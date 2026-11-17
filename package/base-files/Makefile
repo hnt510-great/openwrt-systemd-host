@@ -124,7 +124,6 @@ $(if $(CONFIG_OPENWRT_SYSTEMD),,/etc/inittab)
 /etc/iproute2/rt_protos
 /etc/iproute2/rt_tables
 /etc/passwd
-/etc/profile
 /etc/profile.d
 /etc/protocols
 /etc/rc.local
