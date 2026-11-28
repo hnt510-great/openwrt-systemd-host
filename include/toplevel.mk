@@ -84,9 +84,12 @@ endif
 
 _ignore = $(foreach p,$(IGNORE_PACKAGES),--ignore $(p))
 
-# Kernel module definitions and the compatibility registry are read by the
-# package scan although they sit outside the usual package Makefile inputs.
-SCAN_DEPS_packageinfo:=target/linux/*/modules.mk target/linux/feeds/*/modules.mk configs/apk-migrations.json scripts/apk-migrations.py
+# package/kernel/linux names these files in SCAN_DEPS, including the
+# modules/*.mk files a modules.mk includes, and the compatibility registry
+# is read by the package scan although it sits outside package Makefiles.
+SCAN_DEPS_packageinfo:=target/linux/*/modules.mk target/linux/feeds/*/modules.mk \
+	target/linux/*/modules/*.mk target/linux/feeds/*/modules/*.mk \
+	configs/apk-migrations.json scripts/apk-migrations.py
 
 # $(1): scan target, $(2): scan directory, $(3): scan depth
 SCAN_STAMP=tmp/info/.scan-$(1).stamp
