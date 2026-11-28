@@ -460,6 +460,23 @@ endef
 $(eval $(call KernelPackage,drm-mipi-dbi))
 
 
+define KernelPackage/drm-mipi-dsi
+  SUBMENU:=$(VIDEO_MENU)
+  HIDDEN:=1
+  TITLE:=MIPI DSI bus
+  KCONFIG:=CONFIG_DRM_MIPI_DSI
+  FILES:=$(LINUX_DIR)/drivers/gpu/drm/drm_mipi_dsi.ko
+  AUTOLOAD:=$(call AutoProbe,drm_mipi_dsi)
+endef
+
+define KernelPackage/drm-mipi-dsi/description
+  MIPI Display Serial Interface (DSI) bus, which DSI hosts and DSI panel
+  and bridge drivers register on.
+endef
+
+$(eval $(call KernelPackage,drm-mipi-dsi))
+
+
 define KernelPackage/drm-videomode
   SUBMENU:=$(VIDEO_MENU)
   HIDDEN:=1
@@ -702,7 +719,7 @@ $(eval $(call KernelPackage,drm-dw-hdmi-ahb-audio))
 define KernelPackage/drm-dw-mipi-dsi
   SUBMENU:=$(VIDEO_MENU)
   TITLE:=Synopsys DesignWare MIPI DSI bridge support
-  DEPENDS:=video-support +kmod-drm-kms-helper
+  DEPENDS:=video-support +kmod-drm-kms-helper +kmod-drm-mipi-dsi
   KCONFIG:=CONFIG_DRM_DW_MIPI_DSI
   FILES:=$(LINUX_DIR)/drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi.ko
   AUTOLOAD:=$(call AutoProbe,dw-mipi-dsi)
@@ -719,7 +736,7 @@ $(eval $(call KernelPackage,drm-dw-mipi-dsi))
 define KernelPackage/drm-dw-mipi-dsi2
   SUBMENU:=$(VIDEO_MENU)
   TITLE:=Synopsys DesignWare MIPI DSI2 bridge support
-  DEPENDS:=video-support +kmod-drm-kms-helper
+  DEPENDS:=video-support +kmod-drm-kms-helper +kmod-drm-mipi-dsi
   KCONFIG:=CONFIG_DRM_DW_MIPI_DSI2
   FILES:=$(LINUX_DIR)/drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi2.ko
   AUTOLOAD:=$(call AutoProbe,dw-mipi-dsi2)
@@ -801,7 +818,7 @@ define KernelPackage/drm-i915
 	+kmod-drm-ttm-helper +kmod-drm-kms-helper +kmod-i2c-algo-bit +i915-firmware-dmc \
 	+i915-firmware-guc +i915-firmware-huc \
 	+kmod-drm-display-helper +kmod-drm-buddy +kmod-acpi-video \
-	+kmod-drm-exec +kmod-drm-suballoc-helper
+	+kmod-drm-exec +kmod-drm-suballoc-helper +kmod-drm-mipi-dsi
   KCONFIG:=CONFIG_DRM_I915 \
 	CONFIG_DRM_I915_CAPTURE_ERROR=y \
 	CONFIG_DRM_I915_COMPRESS_ERROR=y \
@@ -952,7 +969,7 @@ define KernelPackage/drm-panel-simple
   SUBMENU:=$(VIDEO_MENU)
   TITLE:=Simple (non-eDP) TFT panels
   DEPENDS:=@USES_DEVICETREE @USES_PM +kmod-drm +kmod-backlight \
-	+kmod-drm-videomode
+	+kmod-drm-mipi-dsi +kmod-drm-videomode
   KCONFIG:=CONFIG_DRM_PANEL_SIMPLE \
 	CONFIG_DRM_PANEL=y
   FILES:=$(LINUX_DIR)/drivers/gpu/drm/panel/panel-simple.ko
@@ -969,10 +986,9 @@ $(eval $(call KernelPackage,drm-panel-simple))
 define KernelPackage/drm-panel-tc358762
   SUBMENU:=$(VIDEO_MENU)
   TITLE:=TC358762 DSI/DPI bridge
-  DEPENDS:=+kmod-drm-kms-helper
+  DEPENDS:=+kmod-drm-kms-helper +kmod-drm-mipi-dsi
   KCONFIG:=CONFIG_DRM_TOSHIBA_TC358762 \
 	CONFIG_DRM_BRIDGE=y \
-	CONFIG_DRM_MIPI_DSI=y \
 	CONFIG_DRM_PANEL=y \
 	CONFIG_DRM_PANEL_BRIDGE=y
   FILES:= \
