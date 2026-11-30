@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=fcitx5-gtk
-PKG_VERSION:=5.1.7
-PKG_RELEASE:=2
+PKG_VERSION:=5.1.8
+PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.zst
 PKG_SOURCE_URL:=https://download.fcitx-im.org/fcitx5/fcitx5-gtk/
-PKG_HASH:=bda5aae72886d0f046e896c48461ffa257ecaa6045e17827ffe27f1530172c42
+PKG_HASH:=30624b941effec61e45c6f3e7012ae819c9f8809e34ee8bc39eba9d237bf6b11
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_INSTALL:=1
 PKG_BUILD_DEPENDS:=extra-cmake-modules

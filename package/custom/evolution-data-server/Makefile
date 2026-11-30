@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=evolution-data-server
-PKG_VERSION:=3.62.1
+PKG_VERSION:=3.62.2
 PKG_RELEASE:=1
-PKG_SOURCE:=evolution-data-server-3.62.1.tar.xz
+PKG_SOURCE:=evolution-data-server-3.62.2.tar.xz
 PKG_SOURCE_URL:=https://download.gnome.org/sources/evolution-data-server/3.62/
-PKG_HASH:=b75c823445d7d30bca797eee929809e8d389abbb8d471f68ae2af60972779f26
+PKG_HASH:=7872fc206b682e8fd8899bb251ad8790704f7b84f3bade48700051333573253d
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1

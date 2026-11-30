@@ -2,14 +2,14 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=ovmf-bin
 # Updated by scripts/update-custom-packages.py from the Debian edk2 pool.
-PKG_VERSION:=2026.08
+PKG_VERSION:=2026.11
 PKG_RELEASE:=1
-PKG_SOURCE_VERSION:=2026.08+ds-3
+PKG_SOURCE_VERSION:=2026.11+ds-1
 
 PKG_SOURCE:=ovmf-generic_$(PKG_SOURCE_VERSION)_all.deb
 PKG_SOURCE_URL:=https://deb.debian.org/debian/pool/main/e/edk2/ \
 	https://ftp.debian.org/debian/pool/main/e/edk2/
-PKG_HASH:=0ee404cbf543ce0077c159a946fa8012b779b94a8c158678dc94f290fbd67eea
+PKG_HASH:=8b00822d65102b902e0473dbe6e2902c774233f49fb860c19336a9639ee606b9
 PKG_BUILD_DIR:=$(BUILD_DIR)/ovmf-generic-$(PKG_SOURCE_VERSION)
 
 PKG_LICENSE:=BSD-2-Clause-Patent

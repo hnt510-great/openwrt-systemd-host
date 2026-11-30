@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=fcitx5
-PKG_VERSION:=5.1.23
-PKG_RELEASE:=3
+PKG_VERSION:=5.1.24
+PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.zst
 PKG_SOURCE_URL:=https://download.fcitx-im.org/fcitx5/fcitx5/
-PKG_HASH:=d287119db9dc3113bb3a2b0e78ce8670e064b744c14d3aaec69799374aadb00b
+PKG_HASH:=cad0c97c3ec262ec29826766e9165edf51597eee3d9a7246d94ba5e4ce72a599
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_INSTALL:=1
 PKG_BUILD_DEPENDS:=extra-cmake-modules nlohmannjson wayland/host wayland-protocols gettext-full/host
