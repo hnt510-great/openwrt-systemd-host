@@ -365,8 +365,8 @@ global lock, is not carried.
 +	}
 +
  	/* Transfer from original range. */
- 	memset(&newrange.min_addr, 0, sizeof(newrange.min_addr));
- 	memset(&newrange.max_addr, 0, sizeof(newrange.max_addr));
+ 	memset(&newrange, 0, sizeof(newrange));
+ 	newrange.flags       = range->flags | NF_NAT_RANGE_MAP_IPS;
 @@ -319,6 +604,8 @@ int nf_nat_masquerade_inet_register_noti
  	if (ret)
  		goto err_unreg_inet;

@@ -223,7 +223,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
  	kfree(*gpt);
  	*gpt = NULL;
  	return 0;
-@@ -456,12 +461,11 @@
+@@ -456,13 +461,12 @@
   *
   * Description: returns 1 if valid,  0 on error.
   */
@@ -232,6 +232,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
 +static inline int is_pte_valid(const gpt_entry *pte, const u64 lastlba)
  {
  	if ((!efi_guidcmp(pte->partition_type_guid, NULL_GUID)) ||
+ 	    le64_to_cpu(pte->starting_lba) > le64_to_cpu(pte->ending_lba) ||
 -	    le64_to_cpu(pte->starting_lba) > lastlba         ||
 -	    le64_to_cpu(pte->ending_lba)   > lastlba)
 +	    le64_to_cpu(pte->starting_lba) > lastlba ||
