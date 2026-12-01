@@ -4191,3 +4191,12 @@ ELF_DEP_gcc_15.3.0-r13:=gcc=15.3.0-r14
 # 2026-11-25 automatic same-version rebuild allocations
 ELF_REBUILD_native-libs-dev_1-r13:=1-r14
 ELF_DEP_native-libs-dev_1-r13:=native-libs-dev=1-r14
+# 2026-12-01 upstream feeds/video wayland bump past reserved 1.26.0-r5/r7
+ELF_REBUILD_libwayland_1.26.0-r5:=1.26.0-r8
+ELF_DEP_libwayland_1.26.0-r5:=libwayland=1.26.0-r8
+# 2026-12-01 upstream feeds/packages btop bump past reserved 1.4.8-r2
+ELF_REBUILD_btop_1.4.8-r2:=1.4.8-r3
+ELF_DEP_btop_1.4.8-r2:=btop=1.4.8-r3
+# 2026-12-01 upstream feeds/packages nano bump past reserved 9.3-r4
+ELF_REBUILD_nano_9.3-r4:=9.3-r5
+ELF_DEP_nano_9.3-r4:=nano=9.3-r5
