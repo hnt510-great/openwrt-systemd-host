@@ -86,13 +86,15 @@ UPSTREAM_RELEASE = re.compile(r'<([A-Z0-9_]+)_RELEASE>')
 
 
 def resolve_derived_version(template, version):
-    """Resolve a DUMP=1 version template such as <LIBC_VERSION>_p3-r<LIBC_RELEASE>.
+    """Resolve a DUMP=1 version template such as <LIBC_VERSION>_p3-r8.
 
-    The built package version is the only reliable source for these values:
-    DUMP=1 leaves the recipe's placeholders unresolved, and the suffix between
-    them (for example ``_p3``) is not part of the version component.
+    Match only the upstream component: the template keeps its original -rN
+    while a repeated rebuild passes -rM, so comparing whole versions would
+    fail. The template's own release is preserved as the recipe/ledger key.
     """
-    parts = DERIVED_VERSION.split(template)
+    template_base, _ = split_version(template)
+    version_base, _ = split_version(version)
+    parts = DERIVED_VERSION.split(template_base)
     expression, seen = [], set()
     for index, part in enumerate(parts):
         if index % 2:
@@ -103,8 +105,8 @@ def resolve_derived_version(template, version):
                 seen.add(part)
         else:
             expression.append(re.escape(part))
-    match = re.fullmatch(''.join(expression), version)
-    if not match:
+    match = re.fullmatch(''.join(expression), version_base)
+    if not match or DERIVED_VERSION.search(template[len(template_base):]):
         raise ValueError(f'version {template} is derived from another package')
     return DERIVED_VERSION.sub(lambda found: match.group(found.group(1)), template)
 
