@@ -4,8 +4,7 @@ sourcename="$1"; shift
 
 for pkg in "$@"; do
 	case "$pkg" in
-		*/"${sourcename}_"*.ipk|\
-		*/"${sourcename}-"[0-9]*.apk)
+		*/"${sourcename}_"*.ipk)
 			rm -vf "$pkg"
 		;;
 		*.ipk)
