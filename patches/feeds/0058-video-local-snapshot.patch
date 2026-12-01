@@ -106,7 +106,7 @@ index 37707f4..0d93a01 100644
      bool "eglfs"
      depends on PACKAGE_qt6base-plugin-platforms-eglfs
 diff --git a/frameworks/qt6/qt6base/Makefile b/frameworks/qt6/qt6base/Makefile
-index 64968e0..b55ab62 100644
+index 64968e0..7124fc3 100644
 --- a/frameworks/qt6/qt6base/Makefile
 +++ b/frameworks/qt6/qt6base/Makefile
 @@ -13,8 +13,8 @@
@@ -145,7 +145,7 @@ index 64968e0..b55ab62 100644
    CONFIG_PACKAGE_qt6base-plugin-imageformats-gif
  
 -HOST_BUILD_DEPENDS:=pcre2/host libdouble-conversion/host
-+HOST_BUILD_DEPENDS:=pcre2/host libdouble-conversion/host wayland/host
++HOST_BUILD_DEPENDS:=pcre2/host libdouble-conversion/host wayland/host glib2/host
  # Forced features fail configure if their library is not staged:
  # FEATURE_libudev is forced on whenever UDEV is enabled, FEATURE_kms whenever
  # DRM is enabled. Neither is guaranteed through the DEPENDS of the selected
