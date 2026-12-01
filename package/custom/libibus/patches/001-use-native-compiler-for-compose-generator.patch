@@ -2,11 +2,11 @@ Subject: Honor native generator flags despite target make command-line overrides
 
 OpenWrt supplies CC/CFLAGS on the make command line. Native compose-table
 generator target-specific settings need override so its objects and executable
-use the same native toolchain.
+use the same native toolchain and bypass the cross-configured libtool wrapper.
 
 --- a/src/Makefile.am
 +++ b/src/Makefile.am
-@@ -204,11 +204,11 @@
+@@ -204,11 +204,14 @@ parser_extra_sources = $(libibus_sources
  glib_cflags = @GLIB_CFLAGS_FOR_BUILD@
  glib_libs = @GLIB_LIBS_FOR_BUILD@
  
@@ -20,12 +20,15 @@ use the same native toolchain.
 +$(noinst_PROGRAMS): override CFLAGS=$(CFLAGS_FOR_BUILD)
 +$(noinst_PROGRAMS): override CPPFLAGS=$(CPPFLAGS_FOR_BUILD)
 +$(noinst_PROGRAMS): override LDFLAGS=$(LDFLAGS_FOR_BUILD)
++$(noinst_PROGRAMS): override gen_internal_compose_table_LINK=$(CCLD) $(gen_internal_compose_table_CFLAGS) $(CFLAGS) $(AM_LDFLAGS) $(LDFLAGS) -o $@
++$(noinst_PROGRAMS): override emoji_parser_LINK=$(CCLD) $(emoji_parser_CFLAGS) $(CFLAGS) $(AM_LDFLAGS) $(LDFLAGS) -o $@
++$(noinst_PROGRAMS): override unicode_parser_LINK=$(CCLD) $(unicode_parser_CFLAGS) $(CFLAGS) $(AM_LDFLAGS) $(LDFLAGS) -o $@
  else
  libnativeibus = $(libibus)
  parser_extra_sources =
 --- a/configure.ac
 +++ b/configure.ac
-@@ -917,12 +917,12 @@
+@@ -871,12 +871,12 @@ AC_DEFINE_UNQUOTED(IBUS_SOCKET_DIR, "$IB
  PKG_CHECK_MODULES(ISOCODES, [
      iso-codes
  ])
