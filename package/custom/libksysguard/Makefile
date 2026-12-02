@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libksysguard
-PKG_VERSION:=6.8.3
+PKG_VERSION:=6.8.4
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.3/
-PKG_HASH:=a44aa32511a1ce842e8c6adac972f268d662d736650cff6c86360112c4dd2681
+PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
+PKG_HASH:=3e74b305d1b6a649ccd1184d6c9222cc7f4365c1d01b0369114573b9b761fbea
 PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
 
 KF6_SUBMENU:=KDE Plasma 6

@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=mutter
-PKG_VERSION:=51.1
+PKG_VERSION:=51.2
 PKG_RELEASE:=1
-PKG_SOURCE:=mutter-51.1.tar.xz
+PKG_SOURCE:=mutter-51.2.tar.xz
 PKG_SOURCE_URL:=https://download.gnome.org/sources/mutter/51/
-PKG_HASH:=0d311d87901dbcb94518fb89304febe30852ce5d8a4befa9f87e85c68eceefde
+PKG_HASH:=6dbdcb65e7ee8b7821ca97875347d804ba9207720169eba307a321f025181b3d
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_BUILD_DEPENDS:=wayland/host wayland-protocols libxcvt/host
 GNOME_TITLE:=GNOME Wayland compositor

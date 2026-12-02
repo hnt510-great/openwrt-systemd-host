@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gnome-shell
-PKG_VERSION:=51.1
-PKG_RELEASE:=4
-PKG_SOURCE:=gnome-shell-51.1.tar.xz
+PKG_VERSION:=51.2
+PKG_RELEASE:=1
+PKG_SOURCE:=gnome-shell-51.2.tar.xz
 PKG_SOURCE_URL:=https://download.gnome.org/sources/gnome-shell/51/
-PKG_HASH:=c1eb08d9651a567ed5d9b2791371f1898e657cf45e75e1d88adefbab807977d6
+PKG_HASH:=70c9439d8f1956acafa92e301c3d95f4f113757db2c1273561d046d2eb5f5399
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_BUILD_DEPENDS:=blueprint-compiler/host
 GNOME_TITLE:=GNOME Shell
