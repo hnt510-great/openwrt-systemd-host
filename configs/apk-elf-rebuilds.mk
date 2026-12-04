@@ -90,7 +90,7 @@ ELF_REBUILD_catatonit_0.2.1-r1:=0.2.1-r3
 ELF_REBUILD_catatonit_0.2.1-r2:=0.2.1-r3
 ELF_REBUILD_cfdisk_2.42.2-r1:=2.42.2-r5
 ELF_REBUILD_cfdisk_2.42.2-r2:=2.42.2-r3
-ELF_REBUILD_cgi-io_2026.07.21~31cb3c89-r1:=2026.07.21~31cb3c89-r7
+ELF_REBUILD_cgi-io_2026.07.21~31cb3c89-r1:=2026.07.21~31cb3c89-r8
 ELF_REBUILD_cgi-io_2026.07.21~31cb3c89-r2:=2026.07.21~31cb3c89-r5
 ELF_REBUILD_cgroup-tools_2.0.3-r1:=2.0.3-r5
 ELF_REBUILD_cgroup-tools_2.0.3-r2:=2.0.3-r3
@@ -979,7 +979,7 @@ ELF_REBUILD_libuclient_2026.06.07~daad21fa-r1:=2026.06.07~daad21fa-r5
 ELF_REBUILD_libuclient_2026.06.07~daad21fa-r2:=2026.06.07~daad21fa-r4
 ELF_REBUILD_libucode_2026.07.09~b885dd0f-r1:=2026.07.09~b885dd0f-r2
 ELF_REBUILD_libucode_2026.10.18~d2e8b8d2-r2:=2026.10.18~d2e8b8d2-r3
-ELF_REBUILD_libudebug_2026.09.25~6726e98a:=2026.09.25~6726e98a-r6
+ELF_REBUILD_libudebug_2026.09.25~6726e98a:=2026.09.25~6726e98a-r7
 ELF_REBUILD_libudebug_2026.09.25~6726e98a-r1:=2026.09.25~6726e98a-r4
 ELF_REBUILD_libudev-zero_1.0.5-r2:=1.0.5-r4
 ELF_REBUILD_libudev-zero_1.0.5-r3:=1.0.5-r4
@@ -1351,7 +1351,7 @@ ELF_REBUILD_rpcd-mod-iwinfo_2026.10.04~d99f703e-r3:=2026.10.04~d99f703e-r4
 ELF_REBUILD_rpcd-mod-luci_20240305-r1:=20240305-r5
 ELF_REBUILD_rpcd-mod-luci_20240305-r2:=20240305-r5
 ELF_REBUILD_rpcd-mod-rpcsys_2026.10.04~d99f703e-r3:=2026.10.04~d99f703e-r4
-ELF_REBUILD_rpcd-mod-rrdns_20170710:=20170710-r6
+ELF_REBUILD_rpcd-mod-rrdns_20170710:=20170710-r7
 ELF_REBUILD_rpcd-mod-rrdns_20170710-r1:=20170710-r4
 ELF_REBUILD_rpcd-mod-ucode_2026.10.04~d99f703e-r3:=2026.10.04~d99f703e-r4
 ELF_REBUILD_rpcd_2026.10.04~d99f703e-r3:=2026.10.04~d99f703e-r4
@@ -1689,7 +1689,7 @@ ELF_DEP_catatonit_0.2.1-r1:=catatonit=0.2.1-r3
 ELF_DEP_catatonit_0.2.1-r2:=catatonit=0.2.1-r3
 ELF_DEP_cfdisk_2.42.2-r1:=cfdisk=2.42.2-r5
 ELF_DEP_cfdisk_2.42.2-r2:=cfdisk=2.42.2-r3
-ELF_DEP_cgi-io_2026.07.21~31cb3c89-r1:=cgi-io=2026.07.21~31cb3c89-r7
+ELF_DEP_cgi-io_2026.07.21~31cb3c89-r1:=cgi-io=2026.07.21~31cb3c89-r8
 ELF_DEP_cgi-io_2026.07.21~31cb3c89-r2:=cgi-io=2026.07.21~31cb3c89-r5
 ELF_DEP_cgroup-tools_2.0.3-r1:=cgroup-tools=2.0.3-r5
 ELF_DEP_cgroup-tools_2.0.3-r2:=cgroup-tools=2.0.3-r3
@@ -2578,7 +2578,7 @@ ELF_DEP_libuclient20201210_2026.06.07~daad21fa-r1:=libuclient20201210=2026.06.07
 ELF_DEP_libuclient20201210_2026.06.07~daad21fa-r2:=libuclient20201210=2026.06.07~daad21fa-r4
 ELF_DEP_libucode20230711_2026.07.09~b885dd0f-r1:=libucode20230711=2026.07.09~b885dd0f-r2
 ELF_DEP_libucode20261009_2026.10.18~d2e8b8d2-r2:=libucode20261009=2026.10.18~d2e8b8d2-r3
-ELF_DEP_libudebug_2026.09.25~6726e98a:=libudebug=2026.09.25~6726e98a-r6
+ELF_DEP_libudebug_2026.09.25~6726e98a:=libudebug=2026.09.25~6726e98a-r7
 ELF_DEP_libudebug_2026.09.25~6726e98a-r1:=libudebug=2026.09.25~6726e98a-r4
 ELF_DEP_libudev-zero_1.0.5-r2:=libudev-zero=1.0.5-r4
 ELF_DEP_libudev-zero_1.0.5-r3:=libudev-zero=1.0.5-r4
@@ -2950,7 +2950,7 @@ ELF_DEP_rpcd-mod-iwinfo_2026.10.04~d99f703e-r3:=rpcd-mod-iwinfo=2026.10.04~d99f7
 ELF_DEP_rpcd-mod-luci_20240305-r1:=rpcd-mod-luci=20240305-r5
 ELF_DEP_rpcd-mod-luci_20240305-r2:=rpcd-mod-luci=20240305-r5
 ELF_DEP_rpcd-mod-rpcsys_2026.10.04~d99f703e-r3:=rpcd-mod-rpcsys=2026.10.04~d99f703e-r4
-ELF_DEP_rpcd-mod-rrdns_20170710:=rpcd-mod-rrdns=20170710-r6
+ELF_DEP_rpcd-mod-rrdns_20170710:=rpcd-mod-rrdns=20170710-r7
 ELF_DEP_rpcd-mod-rrdns_20170710-r1:=rpcd-mod-rrdns=20170710-r4
 ELF_DEP_rpcd-mod-ucode_2026.10.04~d99f703e-r3:=rpcd-mod-ucode=2026.10.04~d99f703e-r4
 ELF_DEP_rpcd_2026.10.04~d99f703e-r3:=rpcd=2026.10.04~d99f703e-r4
@@ -3209,8 +3209,8 @@ ELF_REBUILD_libosinfo_1.12.0-r3:=1.12.0-r4
 ELF_DEP_libosinfo_1.12.0-r3:=libosinfo=1.12.0-r4
 ELF_REBUILD_libportal_0.9.1-r1:=0.9.1-r2
 ELF_DEP_libportal_0.9.1-r1:=libportal=0.9.1-r2
-ELF_REBUILD_librsvg_2.62.4-r1:=2.62.4-r8
-ELF_DEP_librsvg_2.62.4-r1:=librsvg=2.62.4-r8
+ELF_REBUILD_librsvg_2.62.4-r1:=2.62.4-r9
+ELF_DEP_librsvg_2.62.4-r1:=librsvg=2.62.4-r9
 ELF_REBUILD_libudebug_2026.09.25~6726e98a-r2:=2026.09.25~6726e98a-r4
 ELF_DEP_libudebug_2026.09.25~6726e98a-r2:=libudebug=2026.09.25~6726e98a-r4
 ELF_REBUILD_libvirt-glib_5.0.0-r3:=5.0.0-r4
@@ -3219,8 +3219,8 @@ ELF_REBUILD_logd_2025.10.30~6f78fa49-r10:=2025.10.30~6f78fa49-r12
 ELF_DEP_logd_2025.10.30~6f78fa49-r10:=logd=2025.10.30~6f78fa49-r12
 ELF_REBUILD_native-libs-dev_1-r4:=1-r7
 ELF_DEP_native-libs-dev_1-r4:=native-libs-dev=1-r7
-ELF_REBUILD_odhcp6c_2026.06.27~10a52220-r5:=2026.06.27~10a52220-r7
-ELF_DEP_odhcp6c_2026.06.27~10a52220-r5:=odhcp6c=2026.06.27~10a52220-r7
+ELF_REBUILD_odhcp6c_2026.06.27~10a52220-r5:=2026.06.27~10a52220-r9
+ELF_DEP_odhcp6c_2026.06.27~10a52220-r5:=odhcp6c=2026.06.27~10a52220-r9
 ELF_REBUILD_ppp_2.5.4-r4:=2.5.4-r5
 ELF_DEP_ppp_2.5.4-r4:=ppp=2.5.4-r5
 ELF_REBUILD_procd_2026.10.18~5aef7c33-r7:=2026.10.18~5aef7c33-r8
@@ -3279,8 +3279,8 @@ ELF_REBUILD_native-libs-dev_1-r6:=1-r7
 ELF_DEP_native-libs-dev_1-r6:=native-libs-dev=1-r7
 ELF_REBUILD_netifd_2026.10.28~a1e39a45-r4:=2026.10.28~a1e39a45-r7
 ELF_DEP_netifd_2026.10.28~a1e39a45-r4:=netifd=2026.10.28~a1e39a45-r7
-ELF_REBUILD_nginx-ssl-util_1.7-r7:=1.7-r10
-ELF_DEP_nginx-ssl-util_1.7-r7:=nginx-ssl-util=1.7-r10
+ELF_REBUILD_nginx-ssl-util_1.7-r7:=1.7-r11
+ELF_DEP_nginx-ssl-util_1.7-r7:=nginx-ssl-util=1.7-r11
 ELF_REBUILD_rpcd_2026.10.28~469d7852-r5:=2026.10.28~469d7852-r6
 ELF_DEP_rpcd_2026.10.28~469d7852-r5:=rpcd=2026.10.28~469d7852-r6
 ELF_REBUILD_rpcd-mod-file_2026.10.28~469d7852-r5:=2026.10.28~469d7852-r6
@@ -3301,8 +3301,8 @@ ELF_REBUILD_ucode-mod-nl80211_2026.10.28~dfc64d41-r4:=2026.10.28~dfc64d41-r7
 ELF_DEP_ucode-mod-nl80211_2026.10.28~dfc64d41-r4:=ucode-mod-nl80211=2026.10.28~dfc64d41-r7
 ELF_REBUILD_ucode-mod-rtnl_2026.10.28~dfc64d41-r4:=2026.10.28~dfc64d41-r7
 ELF_DEP_ucode-mod-rtnl_2026.10.28~dfc64d41-r4:=ucode-mod-rtnl=2026.10.28~dfc64d41-r7
-ELF_REBUILD_ucode-mod-ubus_2026.10.28~dfc64d41-r4:=2026.10.28~dfc64d41-r7
-ELF_DEP_ucode-mod-ubus_2026.10.28~dfc64d41-r4:=ucode-mod-ubus=2026.10.28~dfc64d41-r7
+ELF_REBUILD_ucode-mod-ubus_2026.10.28~dfc64d41-r4:=2026.10.28~dfc64d41-r8
+ELF_DEP_ucode-mod-ubus_2026.10.28~dfc64d41-r4:=ucode-mod-ubus=2026.10.28~dfc64d41-r8
 ELF_REBUILD_ucode-mod-uci_2026.10.28~dfc64d41-r4:=2026.10.28~dfc64d41-r7
 ELF_DEP_ucode-mod-uci_2026.10.28~dfc64d41-r4:=ucode-mod-uci=2026.10.28~dfc64d41-r7
 ELF_REBUILD_ucode-mod-uloop_2026.10.28~dfc64d41-r4:=2026.10.28~dfc64d41-r7
@@ -3800,8 +3800,8 @@ ELF_REBUILD_libxcb-util_0.4.1-r1:=0.4.1-r3
 ELF_DEP_libxcb-util_0.4.1-r1:=libxcb-util=0.4.1-r3
 ELF_DEP_libxml2_2.15.4-r1:=libxml2=2.15.4-r5
 ELF_DEP_libxtables_1.8.10-r4:=libxtables=1.8.10-r8
-ELF_REBUILD_logd_2026.11.15~b0635f42-r8:=2026.11.15~b0635f42-r10
-ELF_DEP_logd_2026.11.15~b0635f42-r8:=logd=2026.11.15~b0635f42-r10
+ELF_REBUILD_logd_2026.11.15~b0635f42-r8:=2026.11.15~b0635f42-r11
+ELF_DEP_logd_2026.11.15~b0635f42-r8:=logd=2026.11.15~b0635f42-r11
 ELF_REBUILD_loupe_51.2-r1:=51.2-r3
 ELF_DEP_loupe_51.2-r1:=loupe=51.2-r3
 ELF_REBUILD_luci-app-podman_1.0.0-r4:=1.0.0-r6
@@ -3953,20 +3953,20 @@ ELF_REBUILD_qemu-img_11.1.3-r4:=11.1.3-r5
 ELF_DEP_qemu-img_11.1.3-r4:=qemu-img=11.1.3-r5
 ELF_REBUILD_qemu-x86_64-softmmu_11.1.3-r4:=11.1.3-r5
 ELF_DEP_qemu-x86_64-softmmu_11.1.3-r4:=qemu-x86_64-softmmu=11.1.3-r5
-ELF_REBUILD_resources_1.10.2-r1:=1.10.2-r5
-ELF_DEP_resources_1.10.2-r1:=resources=1.10.2-r5
-ELF_REBUILD_rpcd_2026.10.28~469d7852-r8:=2026.10.28~469d7852-r10
-ELF_DEP_rpcd_2026.10.28~469d7852-r8:=rpcd=2026.10.28~469d7852-r10
-ELF_REBUILD_rpcd-mod-file_2026.10.28~469d7852-r8:=2026.10.28~469d7852-r10
-ELF_DEP_rpcd-mod-file_2026.10.28~469d7852-r8:=rpcd-mod-file=2026.10.28~469d7852-r10
-ELF_REBUILD_rpcd-mod-iwinfo_2026.10.28~469d7852-r8:=2026.10.28~469d7852-r10
-ELF_DEP_rpcd-mod-iwinfo_2026.10.28~469d7852-r8:=rpcd-mod-iwinfo=2026.10.28~469d7852-r10
-ELF_REBUILD_rpcd-mod-luci_20261111-r1:=20261111-r3
-ELF_DEP_rpcd-mod-luci_20261111-r1:=rpcd-mod-luci=20261111-r3
-ELF_REBUILD_rpcd-mod-rpcsys_2026.10.28~469d7852-r8:=2026.10.28~469d7852-r10
-ELF_DEP_rpcd-mod-rpcsys_2026.10.28~469d7852-r8:=rpcd-mod-rpcsys=2026.10.28~469d7852-r10
-ELF_REBUILD_rpcd-mod-ucode_2026.10.28~469d7852-r8:=2026.10.28~469d7852-r10
-ELF_DEP_rpcd-mod-ucode_2026.10.28~469d7852-r8:=rpcd-mod-ucode=2026.10.28~469d7852-r10
+ELF_REBUILD_resources_1.10.2-r1:=1.10.2-r6
+ELF_DEP_resources_1.10.2-r1:=resources=1.10.2-r6
+ELF_REBUILD_rpcd_2026.10.28~469d7852-r8:=2026.10.28~469d7852-r11
+ELF_DEP_rpcd_2026.10.28~469d7852-r8:=rpcd=2026.10.28~469d7852-r11
+ELF_REBUILD_rpcd-mod-file_2026.10.28~469d7852-r8:=2026.10.28~469d7852-r11
+ELF_DEP_rpcd-mod-file_2026.10.28~469d7852-r8:=rpcd-mod-file=2026.10.28~469d7852-r11
+ELF_REBUILD_rpcd-mod-iwinfo_2026.10.28~469d7852-r8:=2026.10.28~469d7852-r11
+ELF_DEP_rpcd-mod-iwinfo_2026.10.28~469d7852-r8:=rpcd-mod-iwinfo=2026.10.28~469d7852-r11
+ELF_REBUILD_rpcd-mod-luci_20261111-r1:=20261111-r4
+ELF_DEP_rpcd-mod-luci_20261111-r1:=rpcd-mod-luci=20261111-r4
+ELF_REBUILD_rpcd-mod-rpcsys_2026.10.28~469d7852-r8:=2026.10.28~469d7852-r11
+ELF_DEP_rpcd-mod-rpcsys_2026.10.28~469d7852-r8:=rpcd-mod-rpcsys=2026.10.28~469d7852-r11
+ELF_REBUILD_rpcd-mod-ucode_2026.10.28~469d7852-r8:=2026.10.28~469d7852-r11
+ELF_DEP_rpcd-mod-ucode_2026.10.28~469d7852-r8:=rpcd-mod-ucode=2026.10.28~469d7852-r11
 ELF_REBUILD_rsync_3.5.2-r1:=3.5.2-r3
 ELF_DEP_rsync_3.5.2-r1:=rsync=3.5.2-r3
 ELF_REBUILD_rtkit_0.14-r1:=0.14-r3
@@ -3999,8 +3999,8 @@ ELF_REBUILD_systemd-nspawn_262-r15:=262-r16
 ELF_DEP_systemd-nspawn_262-r15:=systemd-nspawn=262-r16
 ELF_REBUILD_systemd-oomd_262-r15:=262-r16
 ELF_DEP_systemd-oomd_262-r15:=systemd-oomd=262-r16
-ELF_REBUILD_systemd-openwrt-services_11:=11-r2
-ELF_DEP_systemd-openwrt-services_11:=systemd-openwrt-services=11-r2
+ELF_REBUILD_systemd-openwrt-services_11:=11-r3
+ELF_DEP_systemd-openwrt-services_11:=systemd-openwrt-services=11-r3
 ELF_REBUILD_systemd-udev_262-r15:=262-r16
 ELF_DEP_systemd-udev_262-r15:=systemd-udev=262-r16
 ELF_REBUILD_tc-tiny_7.3.0-r1:=7.3.0-r4
@@ -4011,8 +4011,8 @@ ELF_REBUILD_tpm2-tss_4.2.2-r1:=4.2.2-r2
 ELF_DEP_tpm2-tss_4.2.2-r1:=tpm2-tss=4.2.2-r2
 ELF_REBUILD_ttyd_1.7.7-r4:=1.7.7-r6
 ELF_DEP_ttyd_1.7.7-r4:=ttyd=1.7.7-r6
-ELF_REBUILD_ubox_2026.11.15~b0635f42-r8:=2026.11.15~b0635f42-r10
-ELF_DEP_ubox_2026.11.15~b0635f42-r8:=ubox=2026.11.15~b0635f42-r10
+ELF_REBUILD_ubox_2026.11.15~b0635f42-r8:=2026.11.15~b0635f42-r11
+ELF_DEP_ubox_2026.11.15~b0635f42-r8:=ubox=2026.11.15~b0635f42-r11
 ELF_REBUILD_ucode_2026.10.28~dfc64d41-r4:=2026.10.28~dfc64d41-r6
 ELF_DEP_ucode_2026.10.28~dfc64d41-r4:=ucode=2026.10.28~dfc64d41-r6
 ELF_REBUILD_ucode-mod-digest_2026.10.28~dfc64d41-r4:=2026.10.28~dfc64d41-r6
@@ -4027,8 +4027,8 @@ ELF_REBUILD_ucode-mod-math_2026.10.28~dfc64d41-r4:=2026.10.28~dfc64d41-r6
 ELF_DEP_ucode-mod-math_2026.10.28~dfc64d41-r4:=ucode-mod-math=2026.10.28~dfc64d41-r6
 ELF_REBUILD_uhttpd_2026.11.05~93b05e0b-r1:=2026.11.05~93b05e0b-r3
 ELF_DEP_uhttpd_2026.11.05~93b05e0b-r1:=uhttpd=2026.11.05~93b05e0b-r3
-ELF_REBUILD_uhttpd-mod-ubus_2026.11.05~93b05e0b-r1:=2026.11.05~93b05e0b-r3
-ELF_DEP_uhttpd-mod-ubus_2026.11.05~93b05e0b-r1:=uhttpd-mod-ubus=2026.11.05~93b05e0b-r3
+ELF_REBUILD_uhttpd-mod-ubus_2026.11.05~93b05e0b-r1:=2026.11.05~93b05e0b-r4
+ELF_DEP_uhttpd-mod-ubus_2026.11.05~93b05e0b-r1:=uhttpd-mod-ubus=2026.11.05~93b05e0b-r4
 ELF_REBUILD_upower_1.91.5-r2:=1.91.5-r5
 ELF_DEP_upower_1.91.5-r2:=upower=1.91.5-r5
 ELF_REBUILD_usbutils_020-r4:=020-r6
@@ -4189,8 +4189,8 @@ ELF_DEP_gcc_15.3.0-r13:=gcc=15.3.0-r14
 # reserved: ELF_REBUILD_ss_7.3.0-r1 -> 7.3.0-r2
 # reserved: ELF_REBUILD_tc-tiny_7.3.0-r1 -> 7.3.0-r2
 # 2026-11-25 automatic same-version rebuild allocations
-ELF_REBUILD_native-libs-dev_1-r13:=1-r16
-ELF_DEP_native-libs-dev_1-r13:=native-libs-dev=1-r16
+ELF_REBUILD_native-libs-dev_1-r13:=1-r17
+ELF_DEP_native-libs-dev_1-r13:=native-libs-dev=1-r17
 # 2026-12-01 upstream feeds/video wayland bump past reserved 1.26.0-r5/r7
 ELF_REBUILD_libwayland_1.26.0-r5:=1.26.0-r8
 ELF_DEP_libwayland_1.26.0-r5:=libwayland=1.26.0-r8
@@ -5171,8 +5171,8 @@ ELF_REBUILD_kf6-kparts_6.32.0-r1:=6.32.0-r2
 ELF_DEP_kf6-kparts_6.32.0-r1:=kf6-kparts=6.32.0-r2
 ELF_REBUILD_kf6-kpty_6.32.0-r1:=6.32.0-r2
 ELF_DEP_kf6-kpty_6.32.0-r1:=kf6-kpty=6.32.0-r2
-ELF_REBUILD_kf6-kquickcharts_6.32.0-r1:=6.32.0-r2
-ELF_DEP_kf6-kquickcharts_6.32.0-r1:=kf6-kquickcharts=6.32.0-r2
+ELF_REBUILD_kf6-kquickcharts_6.32.0-r1:=6.32.0-r3
+ELF_DEP_kf6-kquickcharts_6.32.0-r1:=kf6-kquickcharts=6.32.0-r3
 ELF_REBUILD_kf6-krunner_6.32.0-r1:=6.32.0-r2
 ELF_DEP_kf6-krunner_6.32.0-r1:=kf6-krunner=6.32.0-r2
 ELF_REBUILD_kf6-kservice_6.32.0-r1:=6.32.0-r2
@@ -5346,8 +5346,8 @@ ELF_REBUILD_nftables-json_1.1.7-r6:=1.1.7-r7
 ELF_DEP_nftables-json_1.1.7-r6:=nftables-json=1.1.7-r7
 ELF_REBUILD_openwrt-flatpak-base_1-r14:=1-r15
 ELF_DEP_openwrt-flatpak-base_1-r14:=openwrt-flatpak-base=1-r15
-ELF_REBUILD_openwrt-needrestart_1.0.0-r17:=1.0.0-r18
-ELF_DEP_openwrt-needrestart_1.0.0-r17:=openwrt-needrestart=1.0.0-r18
+ELF_REBUILD_openwrt-needrestart_1.0.0-r17:=1.0.0-r19
+ELF_DEP_openwrt-needrestart_1.0.0-r17:=openwrt-needrestart=1.0.0-r19
 ELF_REBUILD_parted_3.8-r1:=3.8-r2
 ELF_DEP_parted_3.8-r1:=parted=3.8-r2
 ELF_REBUILD_pipewire_1.6.12-r1:=1.6.12-r2
@@ -5380,10 +5380,10 @@ ELF_REBUILD_ppp_2.5.5-r3:=2.5.5-r4
 ELF_DEP_ppp_2.5.5-r3:=ppp=2.5.5-r4
 ELF_REBUILD_ppp-mod-pppoe_2.5.5-r3:=2.5.5-r4
 ELF_DEP_ppp-mod-pppoe_2.5.5-r3:=ppp-mod-pppoe=2.5.5-r4
-ELF_REBUILD_procd_2026.11.03~fb611687-r13:=2026.11.03~fb611687-r14
-ELF_DEP_procd_2026.11.03~fb611687-r13:=procd=2026.11.03~fb611687-r14
-ELF_REBUILD_procd-ujail_2026.11.03~fb611687-r13:=2026.11.03~fb611687-r14
-ELF_DEP_procd-ujail_2026.11.03~fb611687-r13:=procd-ujail=2026.11.03~fb611687-r14
+ELF_REBUILD_procd_2026.11.03~fb611687-r13:=2026.11.03~fb611687-r15
+ELF_DEP_procd_2026.11.03~fb611687-r13:=procd=2026.11.03~fb611687-r15
+ELF_REBUILD_procd-ujail_2026.11.03~fb611687-r13:=2026.11.03~fb611687-r15
+ELF_DEP_procd-ujail_2026.11.03~fb611687-r13:=procd-ujail=2026.11.03~fb611687-r15
 ELF_REBUILD_pulseaudio-qt_1.9.0-r1:=1.9.0-r2
 ELF_DEP_pulseaudio-qt_1.9.0-r1:=pulseaudio-qt=1.9.0-r2
 ELF_REBUILD_qcoro6_0.13.0-r1:=0.13.0-r2
@@ -5600,3 +5600,37 @@ ELF_REBUILD_zstd_1.6.0-r1:=1.6.0-r2
 ELF_DEP_zstd_1.6.0-r1:=zstd=1.6.0-r2
 ELF_REBUILD_ldd_2.44-r6:=2.44-r7
 ELF_DEP_ldd_2.44-r6:=ldd=2.44-r7
+# 2026-12-04 automatic same-version rebuild allocations
+# reserved: ELF_REBUILD_cgi-io_2026.07.21~31cb3c89-r1 -> 2026.07.21~31cb3c89-r7
+# reserved: ELF_REBUILD_kf6-kquickcharts_6.32.0-r1 -> 6.32.0-r2
+# reserved: ELF_REBUILD_librsvg_2.62.4-r1 -> 2.62.4-r8
+# reserved: ELF_REBUILD_libudebug_2026.09.25~6726e98a -> 2026.09.25~6726e98a-r6
+# reserved: ELF_REBUILD_logd_2026.11.15~b0635f42-r8 -> 2026.11.15~b0635f42-r10
+# reserved: ELF_REBUILD_native-libs-dev_1-r13 -> 1-r16
+# reserved: ELF_REBUILD_nginx-ssl-util_1.7-r7 -> 1.7-r10
+# reserved: ELF_REBUILD_odhcp6c_2026.06.27~10a52220-r5 -> 2026.06.27~10a52220-r7
+# reserved: ELF_REBUILD_openwrt-needrestart_1.0.0-r17 -> 1.0.0-r18
+# reserved: ELF_REBUILD_procd_2026.11.03~fb611687-r13 -> 2026.11.03~fb611687-r14
+# reserved: ELF_REBUILD_procd-ujail_2026.11.03~fb611687-r13 -> 2026.11.03~fb611687-r14
+# reserved: ELF_REBUILD_resources_1.10.2-r1 -> 1.10.2-r5
+# reserved: ELF_REBUILD_rpcd_2026.10.28~469d7852-r8 -> 2026.10.28~469d7852-r10
+# reserved: ELF_REBUILD_rpcd-mod-file_2026.10.28~469d7852-r8 -> 2026.10.28~469d7852-r10
+# reserved: ELF_REBUILD_rpcd-mod-iwinfo_2026.10.28~469d7852-r8 -> 2026.10.28~469d7852-r10
+# reserved: ELF_REBUILD_rpcd-mod-luci_20261111-r1 -> 20261111-r3
+# reserved: ELF_REBUILD_rpcd-mod-rpcsys_2026.10.28~469d7852-r8 -> 2026.10.28~469d7852-r10
+# reserved: ELF_REBUILD_rpcd-mod-rrdns_20170710 -> 20170710-r6
+# reserved: ELF_REBUILD_rpcd-mod-ucode_2026.10.28~469d7852-r8 -> 2026.10.28~469d7852-r10
+# reserved: ELF_REBUILD_systemd-openwrt-services_11 -> 11-r2
+# reserved: ELF_REBUILD_ubox_2026.11.15~b0635f42-r8 -> 2026.11.15~b0635f42-r10
+# reserved: ELF_REBUILD_ucode-mod-ubus_2026.10.28~dfc64d41-r4 -> 2026.10.28~dfc64d41-r7
+# reserved: ELF_REBUILD_uhttpd-mod-ubus_2026.11.05~93b05e0b-r1 -> 2026.11.05~93b05e0b-r3
+ELF_REBUILD_block-mount_2026.11.28~b5f65a44-r6:=2026.11.28~b5f65a44-r7
+ELF_DEP_block-mount_2026.11.28~b5f65a44-r6:=block-mount=2026.11.28~b5f65a44-r7
+ELF_REBUILD_blockd_2026.11.28~b5f65a44-r6:=2026.11.28~b5f65a44-r7
+ELF_DEP_blockd_2026.11.28~b5f65a44-r6:=blockd=2026.11.28~b5f65a44-r7
+ELF_REBUILD_dnsmasq-full_2.93-r19:=2.93-r20
+ELF_DEP_dnsmasq-full_2.93-r19:=dnsmasq-full=2.93-r20
+ELF_REBUILD_odhcpd-ipv6only_2026.11.28~bbba3f7c-r1:=2026.11.28~bbba3f7c-r2
+ELF_DEP_odhcpd-ipv6only_2026.11.28~bbba3f7c-r1:=odhcpd-ipv6only=2026.11.28~bbba3f7c-r2
+ELF_REBUILD_wpad-mbedtls_2026.08.07~831364bf-r12:=2026.08.07~831364bf-r13
+ELF_DEP_wpad-mbedtls_2026.08.07~831364bf-r12:=wpad-mbedtls=2026.08.07~831364bf-r13
