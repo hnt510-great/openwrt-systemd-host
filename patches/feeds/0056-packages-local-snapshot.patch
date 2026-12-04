@@ -218,10 +218,10 @@ index fd2686a46..c1ed0d325 100644
  
  PKG_SOURCE:=Python-$(PKG_VERSION).tar.xz
 diff --git a/lang/rust/Makefile b/lang/rust/Makefile
-index 300dbb16a..4b4053a5f 100644
+index 300dbb16a..fef95d01a 100644
 --- a/lang/rust/Makefile
 +++ b/lang/rust/Makefile
-@@ -48,15 +48,47 @@ endef
+@@ -48,15 +48,49 @@ endef
  RUST_UNINSTALL:=$(STAGING_DIR)/host/lib/rustlib/uninstall.sh
  
  # Target Flags
@@ -248,7 +248,9 @@ index 300dbb16a..4b4053a5f 100644
 +  ifeq ($(CONFIG_USE_GLIBC),y)
 +    # The installed libc is authoritative; the recipe version covers the
 +    # package metadata pass, which runs before the toolchain is built.
-+    RUSTC_HOST_LIBC_VERSION:=$(strip $(shell getconf GNU_LIBC_VERSION 2>/dev/null | sed -n 's/^glibc //p'))
++    # Use command -p so $(TOOLCHAIN_DIR)/bin/getconf (a target binary) does
++    # not shadow the build host's getconf.
++    RUSTC_HOST_LIBC_VERSION:=$(strip $(shell command -p getconf GNU_LIBC_VERSION 2>/dev/null | sed -n 's/^glibc //p'))
 +    RUSTC_TARGET_LIBC_VERSION:=$(shell strings $(TOOLCHAIN_DIR)/lib/libc.so.6 2>/dev/null | \
 +	sed -n 's/^GNU C Library.*release version \([0-9][0-9.]*\)\.$$/\1/p' | head -n1)
 +    RUSTC_TARGET_LIBC_VERSION:=$(strip $(or $(RUSTC_TARGET_LIBC_VERSION), \
