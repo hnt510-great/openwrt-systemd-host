@@ -2,25 +2,25 @@
   "packages": {
     "url": "https://github.com/openwrt/packages.git",
     "upstream": "origin/master",
-    "base": "b8aaef49a306783d6c5b96e7fdb19338ad53695a",
-    "commit": "c467f5e421360a30229ab88768153b462c1f3f42",
-    "tree": "d6f7034b8696b2f4c3e9bc8f63ff20c3afa55055",
+    "base": "ec6a771309d36ce0b7f18f57aa780161a0a46b76",
+    "commit": "f499a8c2e28ceeb603c53eb1f1e4959ea1cb6137",
+    "tree": "e2793e37393966bcba7885abb7315b0ad9e6e5a3",
     "patch": "patches/feeds/0056-packages-local-snapshot.patch"
   },
   "luci": {
     "url": "https://github.com/openwrt/luci.git",
     "upstream": "origin/master",
-    "base": "48f93bd9beb6060f9950b261e494f16f572e1a2b",
-    "commit": "fd50f572cfb18e1478b82fe329f80c6eb1ffb062",
-    "tree": "8583d58409bf13b54b7776e60a08e1cd90b34d3a",
+    "base": "d419987ce96278ac48ed969700bbb5d6c02a01db",
+    "commit": "f63acf5e84fe7c60348532af9a17e568efa6a53c",
+    "tree": "3fda2a65d5ebf736b48d5b45893c245ad0802b98",
     "patch": "patches/feeds/0057-luci-local-snapshot.patch"
   },
   "video": {
     "url": "https://github.com/openwrt/video.git",
     "upstream": "origin/master",
-    "base": "cad79c97f6aa54949a9a5846a8fb69924bc034e8",
-    "commit": "149e3d4d9973f697ec7fbe7f0034eae4187e1ed9",
-    "tree": "47954b0f171777ea503ac4dfd849e871b0008d1a",
+    "base": "4616bdc1e5f811e98240ccae387970dcd1f39f8e",
+    "commit": "0738deb29c2d131d4a8146c666cdc97dc3b5ea71",
+    "tree": "8fdfdfc6fc84b3a4c587e0da7d23a89d7ab40cac",
     "patch": "patches/feeds/0058-video-local-snapshot.patch"
   },
   "taskplan": {

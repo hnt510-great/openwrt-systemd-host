@@ -32,7 +32,7 @@ index ae78fb1867..6246d8c71a 100644
  
  		if (L.hasSystemFeature('offloading')) {
 diff --git a/applications/luci-app-firewall/po/templates/firewall.pot b/applications/luci-app-firewall/po/templates/firewall.pot
-index d77ab9cd09..f45ab10929 100644
+index 8c3af44d13..794ee3925a 100644
 --- a/applications/luci-app-firewall/po/templates/firewall.pot
 +++ b/applications/luci-app-firewall/po/templates/firewall.pot
 @@ -274,6 +274,18 @@ msgstr ""
@@ -199,10 +199,10 @@ index 952c993be5..d2896418c0 100644
  	+ucode-mod-log \
  	+ucode-mod-uci \
 diff --git a/modules/luci-base/po/templates/base.pot b/modules/luci-base/po/templates/base.pot
-index 9aea062f81..414a87712a 100644
+index 0f189ec615..e4f90b9499 100644
 --- a/modules/luci-base/po/templates/base.pot
 +++ b/modules/luci-base/po/templates/base.pot
-@@ -2139,6 +2139,14 @@ msgstr ""
+@@ -2135,6 +2135,14 @@ msgstr ""
  msgid "CNAME or fqdn"
  msgstr ""
  
