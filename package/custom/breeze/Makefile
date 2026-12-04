@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=breeze
-PKG_VERSION:=6.8.3
+PKG_VERSION:=6.8.4
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.3/
-PKG_HASH:=1d47a61f9f397f212d7a23d7ed7a7289b026757a050610304bb945dc067937e2
+PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
+PKG_HASH:=ebda867fc134719273291839ae05ea1e678989b5c822d724549d59612be907c5
 PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
 
 KF6_SUBMENU:=KDE Plasma 6

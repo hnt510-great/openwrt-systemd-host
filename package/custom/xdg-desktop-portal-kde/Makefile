@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=xdg-desktop-portal-kde
-PKG_VERSION:=6.8.3
+PKG_VERSION:=6.8.4
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.3/
-PKG_HASH:=d7d695716ea101a76dbfccc2b97c07058b9caaa7bbbf8ad96a3ba6fcee84a109
+PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
+PKG_HASH:=e3eb79c27aee104ae8e69bca5f1e1e0265b32803051b1947d7352b412f4e23d4
 PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
 
 KF6_SUBMENU:=KDE Plasma 6

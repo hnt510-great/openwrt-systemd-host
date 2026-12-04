@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kactivitymanagerd
-PKG_VERSION:=6.8.3
+PKG_VERSION:=6.8.4
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.3/
-PKG_HASH:=ace8726d6a3f95769dd3c8614d4c0a432ce756bd60ab12584b2d13280db471f1
+PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
+PKG_HASH:=42c4a8da0068870c16a06cfc4396e3162859317815d7129df98fd4efd35ed88c
 PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
 CMAKE_BINARY_SUBDIR:=build
 

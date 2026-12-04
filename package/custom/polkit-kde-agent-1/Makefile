@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=polkit-kde-agent-1
-PKG_VERSION:=6.8.3
+PKG_VERSION:=6.8.4
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.3/
-PKG_HASH:=59abbe4c339966f5961daf0f7151b29b67d749c4f7e78e821af287ea96cab4b3
+PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
+PKG_HASH:=c0a36d7864ce08d8e34f11c910c933afb1f0374e7add85dc6bf1852c1d9277a1
 PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
 
 KF6_SUBMENU:=KDE Plasma 6

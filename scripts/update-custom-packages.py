@@ -429,7 +429,7 @@ def source_location(text):
         return value
 
     filename = expand(values['PKG_SOURCE'])
-    url = expand(values['PKG_SOURCE_URL'])
+    url = expand(values['PKG_SOURCE_URL']).split()[0]
     for alias, base in (('@GNOME/', 'https://download.gnome.org/sources/'),
                         ('@GNU/', 'https://ftp.gnu.org/gnu/'),
                         ('@KERNEL/', 'https://cdn.kernel.org/pub/')):

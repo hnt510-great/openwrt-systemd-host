@@ -205,17 +205,73 @@ index dddf01927..76fdc42ec 100644
  	python-packaging/host \
  	python-typing-extensions/host
 diff --git a/lang/python/python3/Makefile b/lang/python/python3/Makefile
-index 258a5685a..f88b862c9 100644
+index fd2686a46..c1ed0d325 100644
 --- a/lang/python/python3/Makefile
 +++ b/lang/python/python3/Makefile
-@@ -227,7 +227,7 @@ define Build/InstallDev
- 		$(PKG_INSTALL_DIR)/usr/bin/python$(PYTHON3_VERSION)-config \
- 		$(2)/bin/
- 	$(SED) \
--		's|^prefix_real=.*$$$$|prefix_real="$(PYTHON3_DIR)"|' \
-+		'/^prefix_real=/,/^}/c\prefix_real="$(PYTHON3_DIR)"' \
- 		$(2)/bin/python$(PYTHON3_VERSION)-config
- endef
+@@ -11,7 +11,7 @@ include $(TOPDIR)/rules.mk
+ include ../python3-version.mk
+ 
+ PKG_NAME:=python3
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ PKG_VERSION:=$(PYTHON3_VERSION).$(PYTHON3_VERSION_MICRO)
+ 
+ PKG_SOURCE:=Python-$(PKG_VERSION).tar.xz
+diff --git a/lang/rust/Makefile b/lang/rust/Makefile
+index 300dbb16a..fef95d01a 100644
+--- a/lang/rust/Makefile
++++ b/lang/rust/Makefile
+@@ -48,15 +48,49 @@ endef
+ RUST_UNINSTALL:=$(STAGING_DIR)/host/lib/rustlib/uninstall.sh
+ 
+ # Target Flags
+-TARGET_CONFIGURE_ARGS = \
++# When the Rust target triple is also the build host's (x86_64 with glibc,
++# where "openwrt" becomes "unknown"), bootstrap applies target.<triple> to the
++# compiler, cargo and LLVM it builds for the host as well, so one toolchain
++# builds both the host artifacts and the target libraries. It has to satisfy
++# both sides: the host artifacts have to load on the build host, and the
++# target libraries must not reference symbols the target lacks. glibc only
++# guarantees that for binaries linked against an older or equal libc, so use
++# the toolchain with the older libc: normally the build host's, and the
++# OpenWrt one once the build host has been upgraded past the target's glibc.
++RUSTC_TARGET_TOOLCHAIN_ARGS = \
+ 	--set=target.$(RUSTC_TARGET_ARCH).ar=$(TARGET_AR) \
+ 	--set=target.$(RUSTC_TARGET_ARCH).cc=$(TARGET_CC_NOCACHE) \
+ 	--set=target.$(RUSTC_TARGET_ARCH).cxx=$(TARGET_CXX_NOCACHE) \
+ 	--set=target.$(RUSTC_TARGET_ARCH).linker=$(TARGET_CC_NOCACHE) \
+ 	--set=target.$(RUSTC_TARGET_ARCH).ranlib=$(TARGET_RANLIB) \
+-	--set=target.$(RUSTC_TARGET_ARCH).crt-static=false \
+ 	$(if $(CONFIG_USE_MUSL),--set=target.$(RUSTC_TARGET_ARCH).musl-root=$(TOOLCHAIN_ROOT_DIR))
+ 
++ifeq ($(RUSTC_TARGET_ARCH),$(RUSTC_HOST_ARCH))
++  ifeq ($(CONFIG_USE_GLIBC),y)
++    # The installed libc is authoritative; the recipe version covers the
++    # package metadata pass, which runs before the toolchain is built.
++    # Use command -p so $(TOOLCHAIN_DIR)/bin/getconf (a target binary) does
++    # not shadow the build host's getconf.
++    RUSTC_HOST_LIBC_VERSION:=$(strip $(shell command -p getconf GNU_LIBC_VERSION 2>/dev/null | sed -n 's/^glibc //p'))
++    RUSTC_TARGET_LIBC_VERSION:=$(shell strings $(TOOLCHAIN_DIR)/lib/libc.so.6 2>/dev/null | \
++	sed -n 's/^GNU C Library.*release version \([0-9][0-9.]*\)\.$$/\1/p' | head -n1)
++    RUSTC_TARGET_LIBC_VERSION:=$(strip $(or $(RUSTC_TARGET_LIBC_VERSION), \
++	$(shell sed -n 's/^PKG_VERSION:=//p' $(TOPDIR)/toolchain/glibc/common.mk 2>/dev/null)))
++    # Use the build host's toolchain only while its libc is not newer; leave
++    # the OpenWrt toolchain in place when either version is unknown.
++    RUSTC_USE_HOST_TOOLCHAIN:=$(shell \
++	[ -n '$(RUSTC_HOST_LIBC_VERSION)' ] && [ -n '$(RUSTC_TARGET_LIBC_VERSION)' ] && \
++	printf '%s\n%s\n' '$(RUSTC_HOST_LIBC_VERSION)' '$(RUSTC_TARGET_LIBC_VERSION)' | \
++		sort -V | head -n1 | grep -qxF '$(RUSTC_HOST_LIBC_VERSION)' && echo 1)
++  else
++    RUSTC_USE_HOST_TOOLCHAIN:=1
++  endif
++endif
++
++TARGET_CONFIGURE_ARGS = \
++	$(if $(RUSTC_USE_HOST_TOOLCHAIN),,$(RUSTC_TARGET_TOOLCHAIN_ARGS)) \
++	--set=target.$(RUSTC_TARGET_ARCH).crt-static=false
++
+ # CARGO_HOME is an environmental
+ HOST_CONFIGURE_VARS += CARGO_HOME="$(CARGO_HOME)"
  
 diff --git a/libs/avahi/Makefile b/libs/avahi/Makefile
 index 8274ddf9e..c8e551606 100644
@@ -2860,7 +2916,7 @@ index 000000000..3f5a0505e
 +KillMode=control-group
 +TimeoutStopSec=30s
 diff --git a/net/weechat/Makefile b/net/weechat/Makefile
-index e589e5fef..cebe765c9 100644
+index a7c3f483a..46d460348 100644
 --- a/net/weechat/Makefile
 +++ b/net/weechat/Makefile
 @@ -63,6 +63,7 @@ define Package/weechat-minimal
@@ -3647,7 +3703,7 @@ index afd59c98b..85f88f193 100644
  PROG=/usr/bin/dbus-daemon
  
 diff --git a/utils/docker-compose/Makefile b/utils/docker-compose/Makefile
-index 375a85b96..1f7501fbc 100644
+index ac096a410..e7123f6cc 100644
 --- a/utils/docker-compose/Makefile
 +++ b/utils/docker-compose/Makefile
 @@ -29,7 +29,7 @@ define Package/docker-compose
@@ -3698,27 +3754,18 @@ index 626d10dba..249332d17 100644
  	$(CP) $(PKG_INSTALL_DIR)/usr/sbin/mount.fuse3 $(1)/usr/sbin/
  endef
 diff --git a/utils/gnupg2/Makefile b/utils/gnupg2/Makefile
-index 80538dcef..f11166ad9 100644
+index ec03fddbd..fc6a58f44 100644
 --- a/utils/gnupg2/Makefile
 +++ b/utils/gnupg2/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=gnupg
  PKG_VERSION:=2.5.21
--PKG_RELEASE:=2
-+PKG_RELEASE:=4
+-PKG_RELEASE:=3
++PKG_RELEASE:=5
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
  PKG_SOURCE_URL:=https://gnupg.org/ftp/gcrypt/gnupg
-@@ -59,7 +59,7 @@ endef
- 
- define Package/gnupg2-utils
-   $(call Package/gnupg2/Default)
--  DEPENDS:=gnupg2 +libcurl
-+  DEPENDS:=+gnupg2 +libcurl
-   TITLE:=Key management utilities for GnuPG (version 2)
-   PROVIDES:=gnupg-utils
- endef
 @@ -110,7 +110,8 @@ CONFIGURE_ARGS += \
  	--disable-tests \
  	--disable-zip
@@ -4133,7 +4180,7 @@ index 000000000..1cda947cd
 + 	uint64_t last_irq_count;
 + 	uint64_t load;
 diff --git a/utils/owut/Makefile b/utils/owut/Makefile
-index 74037bf1f..f1369e900 100644
+index d231e0e5c..88da1bc4d 100644
 --- a/utils/owut/Makefile
 +++ b/utils/owut/Makefile
 @@ -24,7 +24,7 @@ define Package/owut

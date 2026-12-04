@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libime
-PKG_VERSION:=1.1.17
+PKG_VERSION:=1.1.18
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)_dict.tar.zst
 PKG_SOURCE_URL:=https://download.fcitx-im.org/fcitx5/libime/
-PKG_HASH:=3cd2703359b3080aa005a22a93400c5ebb5bdfcf3454f506a491c8343826176a
+PKG_HASH:=fabe332908d7b0612cd3136dd50487c6ead36e0bd03c1dafb544e41312cbd0cb
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_INSTALL:=1
 PKG_BUILD_DEPENDS:=extra-cmake-modules

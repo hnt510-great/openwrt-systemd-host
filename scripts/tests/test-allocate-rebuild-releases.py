@@ -262,6 +262,66 @@ class AllocationTests(unittest.TestCase):
         self.assertEqual(plan2[0]['recipe'], '15.3.0-r13')
         self.assertEqual(plan2[0]['release'], '15.3.0-r15')
 
+    def test_release_following_package_requires_provider_allocation(self):
+        (self.tree / 'tmp/.packageinfo').write_text(
+            'Source-Makefile: package/custom/glibc-distro-compat/Makefile\n'
+            'Package: glibc-distro-compat\n'
+            'Version: <LIBC_VERSION>_p3-r<LIBC_RELEASE>\n')
+        (self.tree / A.LEDGER).write_text('# header\n')
+        with self.assertRaisesRegex(ValueError, 'release follows libc'):
+            A.plan(self.tree, self.destination, [
+                entry('base/glibc-distro-compat-2.44_p3-r6.apk',
+                      'glibc-distro-compat', '2.44_p3-r6')])
+
+    def test_require_trust_fails_closed_without_trust(self):
+        item = entry('base/foo-1.0-r1.apk', 'foo', '1.0-r1')
+        self.assertFalse(A.eligible(item, require_trust=True))
+        item['trust'] = {'verified': False}
+        self.assertFalse(A.eligible(item, require_trust=True))
+        item['trust'] = {'verified': True}
+        self.assertTrue(A.eligible(item, require_trust=True))
+
+    def test_libgcc_placeholder_resolves_from_built_version(self):
+        (self.tree / 'tmp/.packageinfo').write_text(
+            'Source-Makefile: package/libs/toolchain/Makefile\n'
+            'Package: libgcc\n'
+            'Version: <LIBGCC_VERSION>-r6\n'
+            'ABI-Version: 1\n')
+        (self.tree / A.LEDGER).write_text('# header\n')
+        plan = A.plan(self.tree, self.destination, [
+            entry('target/libgcc1-15.3.0-r6.apk', 'libgcc1', '15.3.0-r6')])
+        self.assertEqual(plan[0]['ledger_name'], 'libgcc')
+        self.assertEqual(plan[0]['recipe'], '15.3.0-r6')
+        self.assertEqual(plan[0]['release'], '15.3.0-r7')
+        A.apply(self.tree, plan, today='2026-12-01')
+        self.assertIn('ELF_REBUILD_libgcc_15.3.0-r6:=15.3.0-r7\n', self.ledger())
+        self.assertIn('ELF_DEP_libgcc_15.3.0-r6:=libgcc=15.3.0-r7\n', self.ledger())
+        self.assertIn('ELF_DEP_libgcc1_15.3.0-r6:=libgcc1=15.3.0-r7\n', self.ledger())
+        # A repeated rebuild is already at 15.3.0-r7 while the recipe template
+        # still ends in -r6. The recipe key stays r6; the release advances to r8.
+        plan2 = A.plan(self.tree, self.destination, [
+            entry('target/libgcc1-15.3.0-r7.apk', 'libgcc1', '15.3.0-r7')])
+        self.assertEqual(plan2[0]['recipe'], '15.3.0-r6')
+        self.assertEqual(plan2[0]['release'], '15.3.0-r8')
+
+    def test_libc_version_placeholder_resolves_across_repeated_rebuilds(self):
+        (self.tree / 'tmp/.packageinfo').write_text(
+            'Source-Makefile: package/custom/glibc-distro-compat/Makefile\n'
+            'Package: glibc-distro-compat\n'
+            'Version: <LIBC_VERSION>_p3-r8\n')
+        (self.tree / A.LEDGER).write_text('# header\n')
+        plan = A.plan(self.tree, self.destination, [
+            entry('base/glibc-distro-compat-2.44_p3-r8.apk',
+                  'glibc-distro-compat', '2.44_p3-r8')])
+        self.assertEqual(plan[0]['recipe'], '2.44_p3-r8')
+        self.assertEqual(plan[0]['release'], '2.44_p3-r9')
+        A.apply(self.tree, plan, today='2026-12-01')
+        plan2 = A.plan(self.tree, self.destination, [
+            entry('base/glibc-distro-compat-2.44_p3-r9.apk',
+                  'glibc-distro-compat', '2.44_p3-r9')])
+        self.assertEqual(plan2[0]['recipe'], '2.44_p3-r8')
+        self.assertEqual(plan2[0]['release'], '2.44_p3-r10')
+
     def test_abi_version_does_not_leak_between_packages(self):
         (self.tree / 'tmp/.packageinfo').write_text(
             'Source-Makefile: feeds/packages/utils/bzip2/Makefile\n'

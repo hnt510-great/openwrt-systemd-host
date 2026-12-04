@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=qqc2-breeze-style
-PKG_VERSION:=6.8.3
+PKG_VERSION:=6.8.4
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.3/
-PKG_HASH:=73501d76471781d1205c6f8e094cadbe9d65443de34246a218a1a802771a9d45
+PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
+PKG_HASH:=a98c73fd3b958110c092a69094d87992bcb72a420d14ad778993d5727c0cdfd4
 PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
 CMAKE_BINARY_SUBDIR:=build
 

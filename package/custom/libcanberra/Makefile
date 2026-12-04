@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libcanberra
 PKG_VERSION:=0.30
-PKG_RELEASE:=1
+PKG_RELEASE:=3
 PKG_SOURCE:=libcanberra-0.30.tar.xz
 PKG_SOURCE_URL:=https://0pointer.de/lennart/projects/libcanberra/
 PKG_HASH:=c2b671e67e0c288a69fc33dc1b6f1b534d07882c2aceed37004bf48c601afa72
@@ -18,10 +18,10 @@ define Package/libcanberra
   SECTION:=libs
   CATEGORY:=Libraries
   TITLE:=libcanberra GNOME platform dependency
-  DEPENDS:=+glib2 +libvorbis +libltdl +libpulse
+  DEPENDS:=+glib2 +libvorbis +libltdl +libpulse +tdb
 endef
 
-CONFIGURE_ARGS += --disable-gtk --disable-gtk3 --disable-gstreamer --disable-alsa --disable-oss --enable-pulse --disable-udev --disable-gtk-doc --disable-lynx --with-builtin=dso
+CONFIGURE_ARGS += --disable-gtk --disable-gtk3 --disable-gstreamer --disable-alsa --disable-oss --enable-pulse --disable-udev --enable-tdb --disable-gtk-doc --disable-lynx --with-builtin=dso
 
 define Build/InstallDev
 	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig

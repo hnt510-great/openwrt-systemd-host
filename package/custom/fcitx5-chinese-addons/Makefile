@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=fcitx5-chinese-addons
-PKG_VERSION:=5.1.15
+PKG_VERSION:=5.1.16
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)_dict.tar.zst
 PKG_SOURCE_URL:=https://download.fcitx-im.org/fcitx5/fcitx5-chinese-addons/
-PKG_HASH:=82f2fef12473ba4e1ffa51b522bf56bfe6a2132ee6d3b5467c653dc1b90cfd08
+PKG_HASH:=b4fe6b716d2631fcd32b16540ac87315bbf9cf74a58987625eadb7f2a9e56e87
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_INSTALL:=1
 PKG_BUILD_DEPENDS:=extra-cmake-modules gettext-full/host

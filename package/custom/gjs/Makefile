@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gjs
-PKG_VERSION:=1.90.1
-PKG_RELEASE:=2
-PKG_SOURCE:=gjs-1.90.1.tar.xz
+PKG_VERSION:=1.90.2
+PKG_RELEASE:=1
+PKG_SOURCE:=gjs-1.90.2.tar.xz
 PKG_SOURCE_URL:=https://download.gnome.org/sources/gjs/1.90/
-PKG_HASH:=05ceaa80f48e3782e5c44938572fad863e02b8c4a6c55657a99aa81db8ce9efa
+PKG_HASH:=f52c8e3d4185a6436dde44f9f2311684c9afa7eb68a5b2a98e3355343ba6f261
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_BUILD_DEPENDS:=
 GNOME_TITLE:=GNOME JavaScript runtime

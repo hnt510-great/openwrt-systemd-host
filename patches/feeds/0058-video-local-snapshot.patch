@@ -106,7 +106,7 @@ index 37707f4..0d93a01 100644
      bool "eglfs"
      depends on PACKAGE_qt6base-plugin-platforms-eglfs
 diff --git a/frameworks/qt6/qt6base/Makefile b/frameworks/qt6/qt6base/Makefile
-index 64968e0..b55ab62 100644
+index 64968e0..7124fc3 100644
 --- a/frameworks/qt6/qt6base/Makefile
 +++ b/frameworks/qt6/qt6base/Makefile
 @@ -13,8 +13,8 @@
@@ -145,7 +145,7 @@ index 64968e0..b55ab62 100644
    CONFIG_PACKAGE_qt6base-plugin-imageformats-gif
  
 -HOST_BUILD_DEPENDS:=pcre2/host libdouble-conversion/host
-+HOST_BUILD_DEPENDS:=pcre2/host libdouble-conversion/host wayland/host
++HOST_BUILD_DEPENDS:=pcre2/host libdouble-conversion/host wayland/host glib2/host
  # Forced features fail configure if their library is not staged:
  # FEATURE_libudev is forced on whenever UDEV is enabled, FEATURE_kms whenever
  # DRM is enabled. Neither is guaranteed through the DEPENDS of the selected
@@ -1305,15 +1305,15 @@ index 040d7b3..d901e61 100644
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
  PKG_LICENSE:=LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
 diff --git a/frameworks/wayland/Makefile b/frameworks/wayland/Makefile
-index bb8667a..105580d 100644
+index 5fdbd95..198630f 100644
 --- a/frameworks/wayland/Makefile
 +++ b/frameworks/wayland/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=wayland
  PKG_VERSION:=1.26.0
--PKG_RELEASE:=2
-+PKG_RELEASE:=4
+-PKG_RELEASE:=3
++PKG_RELEASE:=5
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
  PKG_SOURCE_URL:=https://gitlab.freedesktop.org/wayland/wayland/-/releases/$(PKG_VERSION)/downloads/
@@ -1471,18 +1471,9 @@ index 440c3ce..2cd0509 100644
  
  $(eval $(call BuildPackage,libgraphene))
 diff --git a/libs/harfbuzz/Makefile b/libs/harfbuzz/Makefile
-index 82f8187..dc85b8a 100644
+index 02317bc..c889e5f 100644
 --- a/libs/harfbuzz/Makefile
 +++ b/libs/harfbuzz/Makefile
-@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=harfbuzz
- PKG_VERSION:=14.3.1
--PKG_RELEASE:=1
-+PKG_RELEASE:=2
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://github.com/harfbuzz/harfbuzz/releases/download/$(PKG_VERSION)/
 @@ -30,13 +30,24 @@ define Package/harfbuzz
    SUBMENU:=Video
    TITLE:=hafbuzz
@@ -1617,18 +1608,9 @@ index e8c414d..38225bd 100644
  $(eval $(call BuildPackage,libxkbcommon))
 +$(eval $(call BuildPackage,libxkbcommon-x11))
 diff --git a/libs/mesa/Makefile b/libs/mesa/Makefile
-index fd5c201..05755a6 100644
+index aab1713..8e53377 100644
 --- a/libs/mesa/Makefile
 +++ b/libs/mesa/Makefile
-@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=mesa
- PKG_VERSION:=26.2.2
--PKG_RELEASE:=5
-+PKG_RELEASE:=12
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://archive.mesa3d.org/
 @@ -24,6 +24,7 @@ HOST_BUILD_DEPENDS:=$(MESA_PYTHON_BUILD_DEPENDS) spirv-tools/host MESA_USE_LLVM:
  PKG_CONFIG_DEPENDS:= \
  	CONFIG_PACKAGE_libmesa-amd \
@@ -1637,16 +1619,25 @@ index fd5c201..05755a6 100644
  	CONFIG_PACKAGE_libmesa-tegra \
  	CONFIG_PACKAGE_libmesa-etnaviv \
  	CONFIG_PACKAGE_libmesa-broadcom \
-@@ -110,7 +111,7 @@ endef
+@@ -95,7 +96,7 @@ config MESA_USE_LLVM
+ config MESA_TARGET_LLVM
+ 	bool
+ 	depends on MESA_USE_LLVM
+-	default y if PACKAGE_libmesa-intel || PACKAGE_libmesa-llvmpipe || PACKAGE_libvulkan-lvp
++	default y if PACKAGE_libmesa-intel || PACKAGE_libmesa-virtualization || PACKAGE_libmesa-llvmpipe || PACKAGE_libvulkan-lvp
+ 	default y if PACKAGE_libmesa-amd && (i386 || i686 || x86_64)
+ endef
+ 
+@@ -115,7 +116,7 @@ endef
  define Package/libmesa-amd
  $(call Package/libmesa/Default,$(1))
    TITLE+= (AMD)
--  DEPENDS+=accel-support +libdrm-amdgpu +libdrm-radeon +libelf @MESA_USE_LLVM
-+  DEPENDS+=+accel-support +libdrm-amdgpu +libdrm-radeon +libelf @MESA_USE_LLVM
+-  DEPENDS+=accel-support +libdrm-amdgpu +libdrm-radeon +libelf \
++  DEPENDS+=+accel-support +libdrm-amdgpu +libdrm-radeon +libelf \
+ 	   @(MESA_USE_LLVM||!(i386||i686||x86_64))
    VARIANT:=amd
  endef
- 
-@@ -134,11 +135,27 @@ endef
+@@ -140,11 +141,27 @@ endef
  
  define Package/libmesa-intel
  $(call Package/libmesa/Default,$(1))
@@ -1675,16 +1666,16 @@ index fd5c201..05755a6 100644
  define Package/libmesa-intel/description
  A collection of drivers for GPUs embedded in Intel's CPUs.
  
-@@ -162,7 +179,7 @@ endef
+@@ -168,7 +185,7 @@ endef
  
  define Package/libmesa-tegra
  $(call Package/libmesa/Default,$(1))
--  DEPENDS+=accel-support +libdrm-tegra @(aarch64||arm) @MESA_USE_LLVM
-+  DEPENDS+=+accel-support +libdrm-tegra @(aarch64||arm) @MESA_USE_LLVM
+-  DEPENDS+=accel-support +libdrm-tegra @(aarch64||arm)
++  DEPENDS+=+accel-support +libdrm-tegra @(aarch64||arm)
    TITLE+= (NVIDIA Tegra)
    VARIANT:=tegra
  endef
-@@ -176,7 +193,7 @@ endef
+@@ -182,7 +199,7 @@ endef
  
  define Package/libmesa-etnaviv
  $(call Package/libmesa/Default,$(1))
@@ -1693,16 +1684,16 @@ index fd5c201..05755a6 100644
    TITLE+= (Vivante)
    VARIANT:=etnaviv
  endef
-@@ -190,7 +207,7 @@ endef
+@@ -196,7 +213,7 @@ endef
  
  define Package/libmesa-nouveau
  $(call Package/libmesa/Default,$(1))
--  DEPENDS+=accel-support +libdrm-nouveau @MESA_USE_LLVM
-+  DEPENDS+=+accel-support +libdrm-nouveau @MESA_USE_LLVM
+-  DEPENDS+=accel-support +libdrm-nouveau
++  DEPENDS+=+accel-support +libdrm-nouveau
    TITLE+= (NVIDIA)
    VARIANT:=nouveau
  endef
-@@ -207,7 +224,7 @@ define Package/libmesa-broadcom
+@@ -213,7 +230,7 @@ define Package/libmesa-broadcom
  $(call Package/libmesa/Default,$(1))
    TITLE+= (Broadcom)
    VARIANT:=broadcom
@@ -1711,7 +1702,7 @@ index fd5c201..05755a6 100644
  endef
  
  define Package/libmesa-broadcom/description
-@@ -229,7 +246,7 @@ define Package/libmesa-lima
+@@ -235,7 +252,7 @@ define Package/libmesa-lima
  $(call Package/libmesa/Default,$(1))
    TITLE+= (ARM Mali Utgard)
    VARIANT:=lima
@@ -1720,7 +1711,7 @@ index fd5c201..05755a6 100644
  endef
  
  define Package/libmesa-lima/description
-@@ -252,7 +269,7 @@ define Package/libmesa-panfrost
+@@ -258,7 +275,7 @@ define Package/libmesa-panfrost
  $(call Package/libmesa/Default,$(1))
    TITLE+= (ARM Mali Midgard and later)
    VARIANT:=panfrost
@@ -1729,7 +1720,7 @@ index fd5c201..05755a6 100644
  endef
  
  define Package/libmesa-panfrost/description
-@@ -277,7 +294,7 @@ define Package/libmesa-virgl
+@@ -283,7 +300,7 @@ define Package/libmesa-virgl
  $(call Package/libmesa/Default,$(1))
    TITLE+= (VirtIO GL)
    VARIANT:=virgl
@@ -1738,16 +1729,16 @@ index fd5c201..05755a6 100644
  endef
  
  define Package/libmesa-virgl/description
-@@ -292,7 +309,7 @@ define Package/libmesa-zink
+@@ -298,7 +315,7 @@ define Package/libmesa-zink
  $(call Package/libmesa/Default,$(1))
    TITLE+= (Zink GL via Vulkan)
    VARIANT:=vulkan
--  DEPENDS+=accel-support @MESA_USE_LLVM
-+  DEPENDS+=+accel-support @MESA_USE_LLVM
+-  DEPENDS+=accel-support
++  DEPENDS+=+accel-support
  endef
  
  define Package/libmesa-zink/description
-@@ -334,7 +351,7 @@ endef
+@@ -340,7 +357,7 @@ endef
  
  define Package/libvulkan-broadcom
  $(call Package/mesa/Default)
@@ -1756,7 +1747,7 @@ index fd5c201..05755a6 100644
  	   @(arm||aarch64) @HAS_FPU
    TITLE+= Broadcom Vulkan driver
    VARIANT:=vulkan
-@@ -347,7 +364,7 @@ endef
+@@ -353,7 +370,7 @@ endef
  
  define Package/libvulkan-imagination
  $(call Package/mesa/Default)
@@ -1765,7 +1756,7 @@ index fd5c201..05755a6 100644
  	   +zlib @(aarch64||arm||mips||mips64||mipsel||mips64el||riscv64)
    TITLE+= Imagination PowerVR driver (EXPERIMENTAL)
    VARIANT:=vulkan
-@@ -371,7 +388,7 @@ endef
+@@ -377,7 +394,7 @@ endef
  
  define Package/libvulkan-intel
  $(call Package/mesa/Default)
@@ -1774,7 +1765,7 @@ index fd5c201..05755a6 100644
  	   @(i386||i686||x86_64) @MESA_USE_LLVM
    TITLE+= Intel Gen9+ Vulkan driver
    VARIANT:=vulkan
-@@ -384,7 +401,7 @@ endef
+@@ -390,7 +407,7 @@ endef
  
  define Package/libvulkan-intel-hasvk
  $(call Package/mesa/Default)
@@ -1783,7 +1774,7 @@ index fd5c201..05755a6 100644
  	   @(i386||i686||x86_64) @MESA_USE_LLVM
    TITLE+= Intel Gen7/Gen8 Vulkan driver
    VARIANT:=vulkan
-@@ -410,7 +427,7 @@ endef
+@@ -416,7 +433,7 @@ endef
  define Package/libvulkan-nouveau
  $(call Package/mesa/Default)
    TITLE+= nouveau Vulkan driver for nVidia GPUs
@@ -1792,7 +1783,7 @@ index fd5c201..05755a6 100644
    VARIANT:=vulkan
  # needs rust-bindgen which currently can't be built
  endef
-@@ -426,7 +443,7 @@ endef
+@@ -432,7 +449,7 @@ endef
  
  define Package/libvulkan-panfrost
  $(call Package/mesa/Default)
@@ -1801,7 +1792,7 @@ index fd5c201..05755a6 100644
  	   @(arm||aarch64) @MESA_USE_LLVM
    TITLE+= ARM Mali Midgard/Bifrost/Valhall Vulkan driver
    VARIANT:=vulkan
-@@ -440,7 +457,7 @@ endef
+@@ -446,7 +463,7 @@ endef
  define Package/libvulkan-radeon
  $(call Package/mesa/Default)
    TITLE+= AMD Radeon Vulkan driver
@@ -1810,7 +1801,7 @@ index fd5c201..05755a6 100644
  	   +libzstd +zlib @MESA_USE_LLVM
    VARIANT:=vulkan
  endef
-@@ -452,7 +469,7 @@ endef
+@@ -458,7 +475,7 @@ endef
  define Package/libvulkan-virtio
  $(call Package/mesa/Default)
    TITLE+= virtio-gpu Vulkan driver (venus)
@@ -1819,8 +1810,13 @@ index fd5c201..05755a6 100644
    VARIANT:=vulkan
  endef
  
-@@ -561,13 +578,13 @@ MESON_HOST_ARGS += \
+@@ -562,17 +579,17 @@ MESON_HOST_ARGS += \
+ 	-Dprecomp-compiler=disabled
  endif
+ 
+-MESA_LLVM_VARIANTS:=intel llvmpipe $(if $(filter i386 i686 x86_64,$(ARCH)),amd)
++MESA_LLVM_VARIANTS:=intel virtualization llvmpipe $(if $(filter i386 i686 x86_64,$(ARCH)),amd)
+ MESA_VARIANT_LLVM:=$(if $(CONFIG_MESA_USE_LLVM),$(filter $(MESA_LLVM_VARIANTS),$(BUILD_VARIANT)))
  
  MESON_ARGS += \
 -	-Dplatforms=wayland \
@@ -1836,7 +1832,7 @@ index fd5c201..05755a6 100644
  	-Dopengl=true \
  	-Dandroid-stub=false \
  	-Dlibunwind=disabled \
-@@ -590,6 +607,13 @@ MESON_ARGS += \
+@@ -595,6 +612,13 @@ MESON_ARGS += \
  	-Dintel-rt=$(if $(CONFIG_TARGET_x86_64),en,dis)abled
  endif
  
@@ -1850,16 +1846,16 @@ index fd5c201..05755a6 100644
  ifeq ($(BUILD_VARIANT),tegra)
  MESON_ARGS += \
  	-Dgallium-drivers=tegra,nouveau
-@@ -663,7 +687,7 @@ ifeq ($(BUILD_VARIANT),vulkan)
+@@ -659,7 +683,7 @@ MESON_ARGS += \
+ else ifeq ($(BUILD_VARIANT),llvmpipe)
  MESON_ARGS += \
- 	-Dgallium-drivers=zink \
- 	-Dvulkan-drivers=$(subst $(space),$(comma),$(strip $(VULKAN_DRIVERS)))
+ 	-Dvulkan-drivers=$(if $(CONFIG_PACKAGE_libvulkan-lvp),swrast)
 -else
 +else ifneq ($(BUILD_VARIANT),virtualization)
  MESON_ARGS += \
  	-Dvulkan-drivers=
  endif
-@@ -832,6 +856,14 @@ endef
+@@ -828,6 +852,14 @@ endef
  Package/libteflon-rocket/install = $(Package/libteflon/install)
  Package/libteflon-etnaviv/install = $(Package/libteflon/install)
  
@@ -1874,7 +1870,7 @@ index fd5c201..05755a6 100644
  Package/libmesa-intel/install = $(Package/libmesa/install)
  Package/libmesa-amd/install = $(Package/libmesa/install)
  Package/libmesa-tegra/install = $(Package/libmesa/install)
-@@ -848,6 +880,7 @@ Package/libmesa-llvmpipe/install = $(Package/libmesa/install)
+@@ -844,6 +876,7 @@ Package/libmesa-llvmpipe/install = $(Package/libmesa/install)
  $(eval $(call BuildPackage,mesa3d))
  $(eval $(call BuildPackage,libmesa-amd))
  $(eval $(call BuildPackage,libmesa-intel))

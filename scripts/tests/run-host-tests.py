@@ -28,6 +28,7 @@ HOST_SUITES = {
         'test-diagnose-apk-rebuild.py',
         'test-elf-abi.py',
         'test-firefox-updater.py',
+        'test-ipkg-remove.py',
         'test-kernel-apk-policy.py',
         'test-kernel-build-inputs.py',
         'test-kernel-bundle.py',

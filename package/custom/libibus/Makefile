@@ -31,7 +31,7 @@ CONFIGURE_ARGS += --disable-gtk2 --disable-gtk3 --disable-gtk4 --disable-ui --di
 	--disable-systemd-services --disable-vala --disable-libnotify --enable-introspection
 CONFIGURE_VARS += X11_LOCALEDATADIR=/usr/share/X11/locale \
 	PKG_CONFIG_FOR_BUILD="$(TOPDIR)/scripts/gnome-host-pkg-config" \
-	CC_FOR_BUILD="$(HOSTCC_NOCACHE)" CFLAGS_FOR_BUILD="$(HOST_CFLAGS)" LDFLAGS_FOR_BUILD="$(HOST_LDFLAGS)" \
+	CC_FOR_BUILD="$(HOSTCC_NOCACHE)" CFLAGS_FOR_BUILD="$(HOST_CFLAGS)" LDFLAGS_FOR_BUILD="$(HOST_LDFLAGS) -Wl,-rpath,$(STAGING_DIR_HOSTPKG)/lib" \
 	GI_CROSS_LAUNCHER="$(TOPDIR)/scripts/gi-target-runner" \
 	GI_SCANNER="$(STAGING_DIR)/usr/bin/g-ir-scanner" GI_COMPILER="$(STAGING_DIR)/usr/bin/g-ir-compiler"
 

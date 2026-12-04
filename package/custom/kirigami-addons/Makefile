@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kirigami-addons
-PKG_VERSION:=1.16.1
+PKG_VERSION:=1.16.2
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.kde.org/stable/kirigami-addons/
-PKG_HASH:=124b01267acf603c3afd9fb9599a33fee7a28d65756890163e9593a3932084dd
+PKG_HASH:=71e5c4dcadfb73547450bae0f8bfe3688832045aa7a84e5b9027fe9d810a9673
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=Kirigami Addons

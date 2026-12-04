@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=tpm2-tss
-PKG_VERSION:=4.2.2
+PKG_VERSION:=4.2.3
 PKG_RELEASE:=1
-PKG_SOURCE:=tpm2-tss-4.2.2.tar.gz
-PKG_SOURCE_URL:=https://github.com/tpm2-software/tpm2-tss/releases/download/4.2.2/
-PKG_HASH:=bd4efc89ee01aca8ff771cae268d84333b7594c2d4afee50bb13b859f1113c3f
+PKG_SOURCE:=tpm2-tss-4.2.3.tar.gz
+PKG_SOURCE_URL:=https://github.com/tpm2-software/tpm2-tss/releases/download/4.2.3/
+PKG_HASH:=8c383fca3ccc1c37c4103ecc7b10e8bfad5663bd4968237d02e9fd8367c8dae5
 PKG_BUILD_DIR:=$(BUILD_DIR)/tpm2-tss-$(PKG_VERSION)
 PKG_LICENSE:=BSD-2-Clause
 PKG_INSTALL:=1

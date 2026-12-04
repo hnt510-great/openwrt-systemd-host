@@ -19,6 +19,11 @@ Only the ledger key for the package's current recipe version is written or
 updated. Older keys and superseded effective releases stay reserved against
 reuse by future recipe releases.
 
+A package whose version template tracks a provider release (for example
+<LIBC_VERSION>_p3-r<LIBC_RELEASE>) is refused explicitly: it cannot receive an
+independent ledger release because its recipe moves to the provider's release.
+Decouple the recipe's PKG_RELEASE or allocate the provider instead.
+
 Usage:
   allocate-rebuild-releases.py base/nautilus-51.1-r3.apk [...]          # plan only
   allocate-rebuild-releases.py --apply base/nautilus-51.1-r3.apk [...]  # edit the ledger
@@ -74,6 +79,36 @@ def split_version(version):
     """Split an APK version into (upstream, release); a bare version is release 0."""
     match = re.fullmatch(r'(.+)-r(\d+)', version)
     return (match[1], int(match[2])) if match else (version, 0)
+
+
+DERIVED_VERSION = re.compile(r'<([A-Z0-9_]+)>')
+UPSTREAM_RELEASE = re.compile(r'<([A-Z0-9_]+)_RELEASE>')
+
+
+def resolve_derived_version(template, version):
+    """Resolve a DUMP=1 version template such as <LIBC_VERSION>_p3-r8.
+
+    Match only the upstream component: the template keeps its original -rN
+    while a repeated rebuild passes -rM, so comparing whole versions would
+    fail. The template's own release is preserved as the recipe/ledger key.
+    """
+    template_base, _ = split_version(template)
+    version_base, _ = split_version(version)
+    parts = DERIVED_VERSION.split(template_base)
+    expression, seen = [], set()
+    for index, part in enumerate(parts):
+        if index % 2:
+            if part in seen:
+                expression.append(f'(?P={part})')
+            else:
+                expression.append(f'(?P<{part}>.+?)')
+                seen.add(part)
+        else:
+            expression.append(re.escape(part))
+    match = re.fullmatch(''.join(expression), version_base)
+    if not match or DERIVED_VERSION.search(template[len(template_base):]):
+        raise ValueError(f'version {template} is derived from another package')
+    return DERIVED_VERSION.sub(lambda found: match.group(found.group(1)), template)
 
 
 def package_info(apk, package):
@@ -154,7 +189,7 @@ def matching_approval(entry, approvals):
 
 def eligible(entry, accept=(), approvals=None, require_trust=False):
     """Return True only when the entry is allowed to allocate a new release."""
-    if require_trust and entry.get('trust') and not entry['trust'].get('verified'):
+    if require_trust and not (entry.get('trust') or {}).get('verified'):
         return False
     decision = entry.get('decision')
     if decision:
@@ -337,7 +372,20 @@ def taken_releases(name, upstream, filenames, entries, reservations=None, journa
     return taken
 
 
-def _resolve_recipe(entry, recipes, entries):
+def follows_upstream_release(recipe):
+    """Return the provider whose release this recipe tracks, if any.
+
+    A template such as <LIBC_VERSION>_p3-r<LIBC_RELEASE> moves to the new libc
+    release as soon as libc is allocated. Giving it its own ledger entry would
+    reserve the very version the recipe then derives, so it must be rebuilt at
+    the provider's release instead of allocated independently.
+    """
+    match = UPSTREAM_RELEASE.search(recipe)
+    return match.group(1).lower() if match else None
+
+
+def recipe_template(entry, recipes):
+    """Resolve the package's recipe name and raw (DUMP=1) version template."""
     name = entry['name']
     ledger_name = name
     if name not in recipes:
@@ -348,10 +396,21 @@ def _resolve_recipe(entry, recipes, entries):
     if ledger_name not in recipes:
         raise ValueError(f'{name}: no recipe in tmp/.packageinfo')
     recipe, makefile, abi = recipes[ledger_name]
-    if '<LIBC_VERSION>' in recipe:
-        recipe = recipe.replace('<LIBC_VERSION>', split_version(entry['version'])[0])
+    return ledger_name, recipe, makefile
+
+
+def _resolve_recipe(entry, recipes, entries):
+    name = entry['name']
+    ledger_name, recipe, makefile = recipe_template(entry, recipes)
+    upstream = follows_upstream_release(recipe)
+    if upstream:
+        raise ValueError(f'{name}: release follows {upstream}; '
+                         'rebuild it with the provider instead of allocating a release')
     if '<' in recipe:
-        raise ValueError(f'{name}: version {recipe} is derived from another package')
+        try:
+            recipe = resolve_derived_version(recipe, entry['version'])
+        except ValueError:
+            raise ValueError(f'{name}: version {recipe} is derived from another package') from None
     if recipe == 'x' or recipe.startswith('x-r'):
         built_upstream = split_version(entry['version'])[0]
         recipe = (built_upstream if recipe == 'x'

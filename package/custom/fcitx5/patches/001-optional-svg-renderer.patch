@@ -3,7 +3,7 @@ The bundled default theme uses PNG assets.
 
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -168,7 +168,10 @@
+@@ -168,7 +168,10 @@ if (ENABLE_X11 OR ENABLE_WAYLAND)
      pkg_check_modules(Cairo REQUIRED IMPORTED_TARGET cairo)
      pkg_check_modules(Pango REQUIRED IMPORTED_TARGET pango pangocairo)
      pkg_check_modules(GdkPixbuf REQUIRED IMPORTED_TARGET gdk-pixbuf-2.0)
@@ -17,7 +17,7 @@ The bundled default theme uses PNG assets.
      if (USE_SYSTEM_YOGA)
 --- a/src/ui/classic/CMakeLists.txt
 +++ b/src/ui/classic/CMakeLists.txt
-@@ -42,7 +42,7 @@
+@@ -44,7 +44,7 @@ endif()
  target_link_libraries(classicui
      Fcitx5::Core
      PkgConfig::Cairo PkgConfig::Pango
@@ -26,7 +26,7 @@ The bundled default theme uses PNG assets.
      Fcitx5::Module::NotificationItem
      ${YOGA_TARGET}
      ${CLASSICUI_LIBS}
-@@ -57,3 +57,8 @@
+@@ -59,3 +59,8 @@ install(FILES "${CMAKE_CURRENT_BINARY_DI
  endif()
  
  fcitx5_export_module(ClassicUI TARGET classicui BUILD_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}" HEADERS classicui_public.h)
@@ -47,7 +47,7 @@ The bundled default theme uses PNG assets.
  #include <pango/pango-font.h>
  #include <pango/pango-fontmap.h>
  #include <pango/pango-layout.h>
-@@ -236,6 +238,7 @@
+@@ -236,6 +238,7 @@ ThemeImage::Pixmap loadPixmap(UnixFD &fi
      return pixBufToPixmap(image.get());
  }
  
@@ -55,14 +55,14 @@ The bundled default theme uses PNG assets.
  std::optional<std::pair<int, int>> svgSize(RsvgHandle *svg) {
      double w = 0;
      double h = 0;
-@@ -301,6 +304,10 @@
-     }
+@@ -302,6 +305,10 @@ std::optional<ThemeImage::Svg> loadSvg(U
      return svg;
  }
-+
+ 
 +#else
 +std::optional<ThemeImage::Svg> loadSvg(UnixFD &) { return std::nullopt; }
 +#endif
- 
++
  bool isSvgPath(const std::filesystem::path &path) {
      return path.extension() == ".svg" || path.extension() == ".svgz";
+ }

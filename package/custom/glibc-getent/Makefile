@@ -1,14 +1,16 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=glibc-getent
-# Keep the integration revision independent of libc's runtime release and
-# previously allocated ELF metadata rebuild identities.
-GLIBC_GETENT_RELEASE:=3
+# Integration patch in the version (the _p3 component).
+GLIBC_GETENT_PATCH:=3
+# Package release, independent of libc's runtime release. Bump this whenever
+# the installed payload changes, including a libc runtime update; the exact
+# libc build is still pinned through EXTRA_DEPENDS below.
+GLIBC_GETENT_RELEASE:=8
 
 ifeq ($(DUMP),1)
   GLIBC_VERSION:=<LIBC_VERSION>
   GLIBC_RUNTIME_VERSION:=<LIBC_VERSION>-r<LIBC_RELEASE>
-  GLIBC_RUNTIME_RELEASE:=<LIBC_RELEASE>
 else
   GLIBC_VERSION:=$(LIBC_VERSION)
   GLIBC_RUNTIME_VERSION:=$(strip $(shell cat $(STAGING_DIR)/libc.version 2>/dev/null))
@@ -20,14 +22,10 @@ else
       $(error Missing $(STAGING_DIR)/libc.version; build the target libc package first)
     endif
   endif
-  GLIBC_RUNTIME_RELEASE:=$(patsubst $(GLIBC_VERSION)-r%,%,$(GLIBC_RUNTIME_VERSION))
-  ifeq ($(GLIBC_RUNTIME_RELEASE),$(GLIBC_RUNTIME_VERSION))
-    $(error Unexpected target libc version: $(GLIBC_RUNTIME_VERSION))
-  endif
 endif
 
-PKG_VERSION:=$(GLIBC_VERSION)_p$(GLIBC_GETENT_RELEASE)
-PKG_RELEASE:=$(GLIBC_RUNTIME_RELEASE)
+PKG_VERSION:=$(GLIBC_VERSION)_p$(GLIBC_GETENT_PATCH)
+PKG_RELEASE:=$(GLIBC_GETENT_RELEASE)
 PKG_LICENSE:=LGPL-2.1-or-later
 
 include $(INCLUDE_DIR)/package.mk
