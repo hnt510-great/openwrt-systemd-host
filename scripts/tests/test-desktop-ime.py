@@ -106,7 +106,14 @@ class DesktopIme(unittest.TestCase):
             settings_script = tmp / 'desktop-plasma-settings'
             settings_script.write_text(settings_src)
 
-            env = dict(os.environ, PATH=f'{fake_bin}:{os.environ["PATH"]}', HOME=str(tmp))
+            (fake_bin / 'gdbus').write_text('#!/bin/sh\nexit 1\n')
+            (fake_bin / 'gdbus').chmod(0o755)
+            env = dict(os.environ, PATH=f'{fake_bin}:{os.environ["PATH"]}',
+                       HOME=str(tmp),
+                       XDG_CONFIG_HOME=str(tmp / '.config'),
+                       XDG_DATA_HOME=str(tmp / '.local/share'),
+                       XDG_RUNTIME_DIR=str(tmp),
+                       DBUS_SESSION_BUS_ADDRESS=f'unix:path={tmp}/bus')
             res = subprocess.run(['sh', str(settings_script), '--init-only'],
                                  env=env, capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, res.stderr)

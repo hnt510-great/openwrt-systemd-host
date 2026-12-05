@@ -163,18 +163,25 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
                 'alice:$6$hash:19000:0:99999:7:::',
             ]) + '\n')
 
+            fake_bin = temp / 'bin'
+            fake_bin.mkdir()
+            fake_logger = fake_bin / 'logger'
+            fake_logger.write_text('#!/bin/sh\nexit 0\n')
+            fake_logger.chmod(0o755)
+            env = dict(os.environ, PATH=f'{fake_bin}:{os.environ["PATH"]}')
+
             patched = helper.replace('/etc/passwd', str(passwd)).replace('/etc/shadow', str(shadow))
             script = temp / 'check.sh'
             script.write_text('#!/bin/sh\nset -eu\n' + patched + '\nvirt_manager_validate_user "$1"\n')
 
-            ok = subprocess.run(['sh', str(script), 'alice'], text=True, capture_output=True)
+            ok = subprocess.run(['sh', str(script), 'alice'], env=env, text=True, capture_output=True)
             self.assertEqual(ok.returncode, 0, ok.stderr)
 
             for bad_user in ('', '-alice', 'bad name', 'missing', 'root', 'svc',
                              'rootgrp', 'relhome', 'nohome', 'badsh',
                              'nologinuser', 'locked', 'emptyhash', 'starhash'):
                 with self.subTest(user=bad_user):
-                    res = subprocess.run(['sh', str(script), bad_user], text=True, capture_output=True)
+                    res = subprocess.run(['sh', str(script), bad_user], env=env, text=True, capture_output=True)
                     self.assertNotEqual(res.returncode, 0, f'Expected failure for {bad_user!r}')
 
     def test_pure_router_config_kconfig_isolation(self):

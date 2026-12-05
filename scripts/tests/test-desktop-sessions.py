@@ -37,6 +37,8 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         self.run_dir.mkdir()
         self.env = dict(os.environ, PATH=str(self.bin) + ':' + os.environ['PATH'],
                         HOME=str(self.path),
+                        XDG_CONFIG_HOME=str(self.path / '.config'),
+                        XDG_DATA_HOME=str(self.path / '.local/share'),
                         XDG_RUNTIME_DIR=str(self.path),
                         DBUS_SESSION_BUS_ADDRESS=f'unix:path={self.path}/bus')
         # Never let host session tests invoke the real gdbus against the host desktop.
@@ -514,7 +516,9 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         plasma_src = plasma_src.replace('/usr/bin/kwin_wayland', str(kwin))
         plasma_src = plasma_src.replace('/usr/bin/plasmashell', str(plasmashell))
         plasma_src = plasma_src.replace('/usr/lib/systemd/user/plasma-workspace-wayland.target', str(target))
+        plasma_settings = self.tool('desktop-plasma-settings', ':')
         plasma_src = plasma_src.replace('/usr/libexec/desktop-keyring-unlock', str(keyring))
+        plasma_src = plasma_src.replace('/usr/libexec/desktop-plasma-settings', str(plasma_settings))
         (self.sessions_dir / 'plasma').write_text(plasma_src)
 
         common = self.write_common('desktop_error() { printf "%s\\n" "$*" >&2; return 1; }\n')

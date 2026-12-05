@@ -80,6 +80,9 @@ class DesktopRdpConfiguration(unittest.TestCase):
             path.write_text(script)
             base_env = dict(os.environ, PATH=str(binary) + ':' + os.environ['PATH'],
                             HOME=str(tmp), USER='alice', XDG_RUNTIME_DIR=str(tmp),
+                            XDG_CONFIG_HOME=str(tmp / '.config'),
+                            XDG_DATA_HOME=str(tmp / '.local/share'),
+                            DBUS_SESSION_BUS_ADDRESS=f'unix:path={tmp}/bus',
                             OPENWRT_DESKTOP_SESSION='gnome', SESSION_OUTPUT=str(recording))
             for failure, module, cache in [('1', 'fcitx', 'old-module'),
                                            ('0', 'fcitx', 'old-module'),
@@ -114,17 +117,24 @@ class DesktopRdpConfiguration(unittest.TestCase):
                             'json.dumps([sys.argv[1:],sys.stdin.read()]))\n')
             tool.chmod(0o755)
             for name, body in [('id', 'case "$1" in -u) echo 1000;; -un) echo alice;; esac'),
-                               ('uci', 'echo 3389'), ('gsettings', 'exit 0')]:
+                               ('uci', 'echo 3389'), ('gsettings', 'exit 0'), ('gdbus', 'exit 1')]:
                 tool = binary / name
                 tool.write_text('#!/bin/sh\n' + body + '\n')
                 tool.chmod(0o755)
             capture = tmp / 'capture.json'
             env = dict(os.environ, PATH=str(binary) + ':' + os.environ['PATH'],
+                       HOME=str(tmp),
+                       XDG_CONFIG_HOME=str(tmp / '.config'),
+                       XDG_DATA_HOME=str(tmp / '.local/share'),
+                       XDG_RUNTIME_DIR=str(tmp),
+                       DBUS_SESSION_BUS_ADDRESS=f'unix:path={tmp}/bus',
                        USER='alice', CREDENTIAL_CAPTURE=str(capture))
             fixture = 'fixture-only-password'
             script = tmp / 'configure'
-            script.write_text((FILES / 'desktop-rdp-configure').read_text().replace(
-                '/sbin/uci', str(binary / 'uci')))
+            script.write_text(
+                (FILES / 'desktop-rdp-configure').read_text()
+                .replace('/sbin/uci', str(binary / 'uci'))
+                .replace('/run/user/$(id -u)', str(tmp)))
             subprocess.run(['sh', str(script)],
                            input=fixture + '\n', text=True, env=env,
                            capture_output=True, check=True)
