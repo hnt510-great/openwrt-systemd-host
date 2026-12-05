@@ -36,7 +36,13 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         self.run_dir = self.path / 'run-desktop'
         self.run_dir.mkdir()
         self.env = dict(os.environ, PATH=str(self.bin) + ':' + os.environ['PATH'],
-                        HOME=str(self.path))
+                        HOME=str(self.path),
+                        XDG_CONFIG_HOME=str(self.path / '.config'),
+                        XDG_DATA_HOME=str(self.path / '.local/share'),
+                        XDG_RUNTIME_DIR=str(self.path),
+                        DBUS_SESSION_BUS_ADDRESS=f'unix:path={self.path}/bus')
+        # Never let host session tests invoke the real gdbus against the host desktop.
+        self.tool('gdbus', 'exit 1')
 
     def tool(self, name, body):
         path = self.bin / name
@@ -54,6 +60,15 @@ class DesktopSessionPluginsTest(unittest.TestCase):
             'DESKTOP_SESSION_REQUIRE_ROOT=0')
         path = self.path / 'desktop-common.sh'
         path.write_text(src + '\n' + extra)
+        return path
+
+    def write_user_stop(self, name, common):
+        stop_src = (FILES / 'desktop-user-stop').read_text()
+        stop_src = stop_src.replace('/usr/libexec/desktop-common.sh', str(common))
+        stop_src = stop_src.replace('/run/user/$(id -u)', str(self.path))
+        path = self.path / name
+        path.write_text(stop_src)
+        path.chmod(0o755)
         return path
 
     def write_dummy_plugin(self, exec_path, stop_record):
@@ -96,10 +111,7 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         secret.write_text('sealed')
         secret.chmod(0o600)
 
-        user_stop = self.path / 'desktop-user-stop'
-        user_stop.write_text(
-            (FILES / 'desktop-user-stop').read_text().replace('/usr/libexec/desktop-common.sh', str(common)))
-        user_stop.chmod(0o755)
+        user_stop = self.write_user_stop('desktop-user-stop', common)
 
         systemctl_log = self.path / 'systemctl.log'
         self.tool('logger', ':')
@@ -504,7 +516,9 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         plasma_src = plasma_src.replace('/usr/bin/kwin_wayland', str(kwin))
         plasma_src = plasma_src.replace('/usr/bin/plasmashell', str(plasmashell))
         plasma_src = plasma_src.replace('/usr/lib/systemd/user/plasma-workspace-wayland.target', str(target))
+        plasma_settings = self.tool('desktop-plasma-settings', ':')
         plasma_src = plasma_src.replace('/usr/libexec/desktop-keyring-unlock', str(keyring))
+        plasma_src = plasma_src.replace('/usr/libexec/desktop-plasma-settings', str(plasma_settings))
         (self.sessions_dir / 'plasma').write_text(plasma_src)
 
         common = self.write_common('desktop_error() { printf "%s\\n" "$*" >&2; return 1; }\n')
@@ -556,11 +570,16 @@ class DesktopSessionPluginsTest(unittest.TestCase):
 
         # Verify desktop-user-stop also stops plasma-kwin_wayland.service and unsets stale env
         systemctl_log.unlink()
-        user_stop = self.path / 'desktop-user-stop-plasma'
-        user_stop.write_text(
-            (FILES / 'desktop-user-stop').read_text().replace('/usr/libexec/desktop-common.sh', str(common)))
+        gdbus_log = self.path / 'plasma-gdbus.log'
+        self.tool('gdbus', f'printf "%s|%s\\n" "${{DBUS_SESSION_BUS_ADDRESS:-}}" "$*" >> "{gdbus_log}"; exit 0')
+        user_stop = self.write_user_stop('desktop-user-stop-plasma', common)
         res = subprocess.run(['sh', str(user_stop), 'plasma'], env=self.env, capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
+        gdbus_lines = gdbus_log.read_text().splitlines()
+        self.assertTrue(any(
+            l == f'unix:path={self.path}/bus|call --session --dest org.kde.Shutdown --object-path /Shutdown --method org.kde.Shutdown.logout'
+            for l in gdbus_lines
+        ), gdbus_lines)
         stop_lines = systemctl_log.read_text().splitlines()
         self.assertTrue(any(l.startswith('--user stop ') and 'plasma-kwin_wayland.service' in l for l in stop_lines))
         self.assertTrue(any(l.startswith('--user unset-environment ') and 'WAYLAND_DISPLAY' in l and 'XDG_SESSION_ID' in l for l in stop_lines))

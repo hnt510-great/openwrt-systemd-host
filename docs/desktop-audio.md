@@ -55,6 +55,8 @@ RDP audio behavior depends on the active desktop session:
 - **KDE Plasma (`krdp`)**: includes `001-add-rdpsnd-pipewire-playback.patch`,
   capturing the PipeWire default sink monitor as 48 kHz stereo S16 PCM and
   streaming playback over FreeRDP 3 RDPSND (no microphone redirection).
+  The capture callback copies into a preallocated queue. The sender discards
+  captured chunks that have waited in this queue for more than 80 ms.
 
 Clients without audio redirection continue to share the desktop normally.
 
@@ -110,13 +112,18 @@ remote audio. On Windows, use a shell which preserves binary pipeline data
 
 ## Sunshine and Moonlight
 
-Sunshine (`2026.914.233613-r17`, depending on `openwrt-desktop-audio`) is
+Sunshine (`2026.914.233613-r20`, depending on `openwrt-desktop-audio`) is
 source-built without a system tray, using the tree's target libraries. It
 captures the active GNOME or KDE Plasma Wayland display via `xdg-desktop-portal`
 by default (`--capture=portal`), or optionally via KMS (`--enable-kms`), and
 supports VAAPI encoding on compatible graphics hardware with software encoding
 as a fallback. Its audio capture uses `pipewire-pulse`, and Moonlight audio uses
 Opus.
+
+The package ships a PipeWire-Pulse client rule for Sunshine. It sets the
+minimum capture fragment and requested graph quantum to 1024 frames at
+48 kHz (21.3 ms). This gives monitor capture more scheduling headroom. The
+graph's active quantum also depends on the other connected streams.
 
 Explicitly enroll the already-configured desktop user as root:
 

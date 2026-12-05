@@ -1,5 +1,17 @@
 # GNOME desktop audio validation
 
+## Sunshine underruns under compile load, 2026-12-05
+
+| Check | Result |
+| --- | --- |
+| Physical router journal, 12:33:04–12:33:42 +08 | 23 Sunshine capture underruns with `avail:0` |
+| Router capture and kernel counters | Sunshine requested 256 frames at 48 kHz. The archive shows a swap-out peak of 626980 KiB/s and memory PSI `full` rising by 244 ms in one sample. Sunshine's Pulse thread accumulated 546 ms of runnable wait in one sample. The three recorded UDP receive/send error counters did not grow. |
+| Isolated PipeWire-Pulse 1.6.12 with a virtual sink monitor | Two clients with the same application name and 240-frame capture request negotiated 256 and 1024 frames. Only the client executable named `sunshine` matched the package rule. |
+| KRdp source patch | Zero-fuzz application to 6.8.4. ASan/UBSan queue exercise covered a full queue, a wrapped input buffer, partial PCM frames, and 100000 concurrent handoffs. |
+| OpenWrt package builds | `sunshine-2026.914.233613-r20` and `krdp-6.8.4-r2` compiled and passed APK signature verification. The Sunshine APK contains the tested rule. |
+| Related host tests | Desktop audio, Sunshine, RTKit, and the custom package updater suites passed. The APK source version suite reproduced eight existing release-check failures on the unchanged baseline. Both changed APK versions advance over their installed versions. |
+| Physical router installation | Installed both signed APKs over SSH and matched the installed payloads against the packages. The APK world file and desktop configuration retained their pre-install hashes. The existing PipeWire-Pulse, Sunshine, and KRdp processes remained active. Client tests with the patched processes under the original workload are pending. |
+
 ## GNOME RDP Opus preference and Remmina gaps, 2026-11-12
 
 Remmina 1.4.43 with FreeRDP 3.33.0 on a Fedora 45 client had periodic music

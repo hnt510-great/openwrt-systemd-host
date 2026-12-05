@@ -1,10 +1,10 @@
 include $(TOPDIR)/rules.mk
 PKG_NAME:=libvte3
-PKG_VERSION:=0.84.1
+PKG_VERSION:=0.84.3
 PKG_RELEASE:=1
 PKG_SOURCE:=vte-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.gnome.org/sources/vte/0.84/
-PKG_HASH:=aca1caa8478aebcdbb1d67897fb3511eb7601debae6810e16a15b6fa25f31ac8
+PKG_HASH:=eb3cfccf16d394956ab3f339115aa20b0c736ffbd279daf980a660deb70f985d
 PKG_BUILD_DIR:=$(BUILD_DIR)/vte-$(PKG_VERSION)
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_INSTALL:=1
