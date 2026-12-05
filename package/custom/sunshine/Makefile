@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sunshine
 PKG_VERSION:=2026.914.233613
-PKG_RELEASE:=17
+PKG_RELEASE:=20
 PKG_SOURCE:=sunshine-source-63d35f702ee9.tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/LizardByte/Sunshine/tar.gz/63d35f702ee9e362e43263742981836ec0710384?
 PKG_HASH:=2564df7ee9c1ac1d617e30b406ec0ed7d358cbba485cfb013956bdab528dae5f
@@ -140,6 +140,8 @@ define Package/sunshine/install
 	$(INSTALL_BIN) ./files/sunshine-permissions $(1)/usr/libexec/
 	$(INSTALL_BIN) ./files/sunshine-uinput-udev-notify ./files/sunshine-uinput-reconcile $(1)/usr/libexec/
 	$(INSTALL_BIN) ./files/sunshine-session $(1)/usr/libexec/
+	$(INSTALL_DIR) $(1)/usr/share/pipewire/pipewire-pulse.conf.d
+	$(INSTALL_DATA) ./files/50-sunshine-capture.conf $(1)/usr/share/pipewire/pipewire-pulse.conf.d/
 	$(INSTALL_DIR) $(1)/usr/lib/systemd/user $(1)/usr/lib/systemd/system $(1)/etc/systemd/system/multi-user.target.wants $(1)/usr/lib/udev/rules.d
 	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/hotplug.d/misc $(1)/etc/hotplug.json.d $(1)/lib/upgrade/keep.d
 	$(INSTALL_DATA) ./files/sunshine.service $(1)/usr/lib/systemd/user/app-dev.lizardbyte.app.Sunshine.service
