@@ -12,6 +12,30 @@
 | Related host tests | Desktop audio, Sunshine, RTKit, and the custom package updater suites passed. The APK source version suite reproduced eight existing release-check failures on the unchanged baseline. Both changed APK versions advance over their installed versions. |
 | Physical router installation | Installed both signed APKs over SSH and matched the installed payloads against the packages. The APK world file and desktop configuration retained their pre-install hashes. The existing PipeWire-Pulse, Sunshine, and KRdp processes remained active. Client tests with the patched processes under the original workload are pending. |
 
+## Native x86/64 remote audio, 2026-12-10
+
+The native branch ports Gitea main commit `71821a9f4fe6f47a126e192c71f85e6814d5b609`
+with `sunshine-2026.914.233613-r4` and `krdp-6.8.4-r3`. The signed APKs,
+EFI image and installer ISO built with the existing `7.3.8-96-openwrt`
+kernel. The build reused the M2 toolchain and Track 1 assets.
+
+| Check | Result |
+| --- | --- |
+| Source checks | 78 tests passed and one was skipped. The KRdp queue probe also passed wraparound, partial PCM frame, full queue and 100,000 concurrent handoffs. |
+| Frozen EFI image | Booted to native systemd in a disposable two-vCPU KVM guest. Both package identities and the installed Sunshine rule matched the build. |
+| PipeWire-Pulse capture at 48 kHz | Identical capture probes requested a short fragment. The executable named `sunshine` negotiated 1024 frames and the control negotiated 256. |
+| KRdp initial connection | FreeRDP 3.34.2 received RDPSND PCM and recorded the 997 Hz test tone with a peak amplitude of 12,000. |
+| KRdp reconnect under CPU load | With six CPU load processes in the guest, FreeRDP reconnected and recorded the same tone with a peak amplitude of 16,791. |
+
+Published LAN APK batch `native-9hwip4ud`. The coordinated router upgrade
+simulation passed. Both served indexes and the three new APKs passed
+signature verification. The audio APKs and revision-stamped `base-files`
+matched the frozen build. The physical router continued running
+`7.3.8-95-openwrt`.
+
+Moonlight streaming and the original physical-router compile workload remain
+outside this validation run.
+
 ## Sunshine underruns under compile load on the main branch, 2026-12-05
 
 | Check | Result |
