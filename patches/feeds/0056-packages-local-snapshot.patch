@@ -8498,7 +8498,7 @@ index a651b080553b4bddf036f8f1cb50e00fb0c05970..fea222ce78f207eb67200a05948d4f1c
 +
 +$(eval $(call BuildPackage,libpciaccess-dev))
 diff --git a/libs/libpng/Makefile b/libs/libpng/Makefile
-index 6d395bbe2f1387459688a1cd8af13dab5c4a0295..8681379b243df07a5ecc0c8730d98f71c4c3f965 100644
+index 6ed61f35c0cc9bd70ac411ad05506bfcac40db92..2b6a518da1aa188699932b32f6df0ebf74d5fda0 100644
 --- a/libs/libpng/Makefile
 +++ b/libs/libpng/Makefile
 @@ -20,6 +20,8 @@ PKG_LICENSE:=Libpng GPL-2.0-or-later BSD-3-Clause
@@ -11806,19 +11806,6 @@ index 149e4432a5d02247fa5c525067471b99a9528406..4822776667e83601765cf38bc50019a8
  
 -$(eval $(call RustBinPackage,aardvark-dns))
  $(eval $(call BuildPackage,aardvark-dns))
-diff --git a/net/acme-acmesh/Makefile b/net/acme-acmesh/Makefile
-index e665a049d9eca5446b8e66dab3bf82de48d59933..4735ce893f6210467e7dfbc3017bec05094b9aaa 100644
---- a/net/acme-acmesh/Makefile
-+++ b/net/acme-acmesh/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=acme-acmesh
- PKG_VERSION:=3.1.4
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
- PKG_SOURCE_URL:=https://codeload.github.com/acmesh-official/acme.sh/tar.gz/$(PKG_VERSION)?
 diff --git a/net/bind/Makefile b/net/bind/Makefile
 index 1dba2c5b95533ca9c27870d4d9e4fd65f08f1320..87943c95653a1c04253c12c1b1d51a9ee3d7017f 100644
 --- a/net/bind/Makefile
@@ -11933,10 +11920,10 @@ index 62c00aa8d4577e701e7b30ffe26bcacfa9aac329..f2be2695fe4a0cdffd3eced4775e3fc5
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-download
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-backup
 diff --git a/net/curl/Makefile b/net/curl/Makefile
-index ae63fd72d3c0476a63a73edeb936a3e4eee51a43..6eb48cff4263b83d803b2fb0a14818c502e3b7c4 100644
+index 68c984ea77bffc149b8305f4f44c35ef7d008eff..a5bc81ee4797270037e52b6eded68a6bbd24cb22 100644
 --- a/net/curl/Makefile
 +++ b/net/curl/Makefile
-@@ -6,11 +6,10 @@
+@@ -6,7 +6,6 @@
  #
  
  include $(TOPDIR)/rules.mk
@@ -11944,11 +11931,6 @@ index ae63fd72d3c0476a63a73edeb936a3e4eee51a43..6eb48cff4263b83d803b2fb0a14818c5
  
  PKG_NAME:=curl
  PKG_VERSION:=8.23.0
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://github.com/curl/curl/releases/download/curl-$(subst .,_,$(PKG_VERSION))/ \
 @@ -75,6 +74,13 @@ PKG_CONFIG_DEPENDS:= \
  
  include $(INCLUDE_DIR)/package.mk
@@ -12625,7 +12607,7 @@ index ff1e82eae336e198c5b4359701548de2bbe105bc..de052440365c60c8a9721f9287decccf
  $(eval $(call BuildPackage,nginx-ssl))
  $(eval $(call BuildPackage,nginx-full))
 diff --git a/net/nlbwmon/Makefile b/net/nlbwmon/Makefile
-index bcc17bfe370da7990349ce781c61e8c4b87b4e5b..398bd478d6b9ad9377ea23d0e38aba1af15cf73f 100644
+index 3389c651d777bf25bced14a95a31a4ef11a5c1b8..bddc7a24581e6d7ef672213b6e3953423c869b76 100644
 --- a/net/nlbwmon/Makefile
 +++ b/net/nlbwmon/Makefile
 @@ -1,7 +1,7 @@
@@ -12637,7 +12619,7 @@ index bcc17bfe370da7990349ce781c61e8c4b87b4e5b..398bd478d6b9ad9377ea23d0e38aba1a
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL:=https://github.com/jow-/nlbwmon.git
-@@ -15,11 +15,15 @@ PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+@@ -15,11 +15,15 @@ PKG_MAINTAINER:=
  PKG_LICENSE:=ISC
  PKG_LICENSE_FILES:=COPYING
  
@@ -16044,7 +16026,7 @@ index 65c620bd67bff47c5f32b0c9252208c9dac1895f..8dcd88422fdecf8099aa2ec97b210078
  
  define Package/conmon/description
 diff --git a/utils/coreutils/Makefile b/utils/coreutils/Makefile
-index 460fb1353f2894e27fc902f1dc5c19756828e54a..5b6814c05c5137fb107506d49235df9b1619d216 100644
+index 61b850032f965f8437bbbb909590ce70f6b78ff1..490c963ca9e2ee51020dd70dc1f78c4fcd93af10 100644
 --- a/utils/coreutils/Makefile
 +++ b/utils/coreutils/Makefile
 @@ -9,7 +9,8 @@ include $(TOPDIR)/rules.mk
@@ -17380,7 +17362,7 @@ index e32847c51189161cf99db52e17754432f0f0b3f3..8a40fa753644ae0dc8ab86a59e44c6f8
    Full version of GNU less utility
  endef
 diff --git a/utils/lm-sensors/Makefile b/utils/lm-sensors/Makefile
-index e9da0d19d42100c15997ed8d084f06ea215be938..0e16350dc71539919fa7c81a38c3a38232fb1dd1 100644
+index 6eb436e300cc0ad57b381d4604aea85b7b0f0672..94fcd229ae353db46119930895e0907a19bc7ea6 100644
 --- a/utils/lm-sensors/Makefile
 +++ b/utils/lm-sensors/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
