@@ -2486,7 +2486,7 @@ index 4c947fe335dfc5bf780a29c459c5c6c4ddbf1cdb..3fb17fc693c19acc9dd038c2862dbeb3
  $(eval $(call BuildPackage,python3-hatch-vcs-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python-hatchling/Makefile b/lang/python/python-hatchling/Makefile
-index 2130887f36368b5c082f729de8d01d63d7a25146..7ce5b7ac3b34a7d82a6fa98555d5e050b105b007 100644
+index faffc27259326cc695877a40020a5f9070961ece..0a9f317f6cc606e61b91b7b11a012c88f67c444a 100644
 --- a/lang/python/python-hatchling/Makefile
 +++ b/lang/python/python-hatchling/Makefile
 @@ -18,22 +18,12 @@ PKG_LICENSE:=MIT
@@ -2804,7 +2804,7 @@ index af8d2a96a2d87432aca39678cb9108cf5fab74ae..1b3a68784f2ae7781539378a35d4ae6f
 -$(eval $(call BuildPackage,python3-markupsafe-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python-packaging/Makefile b/lang/python/python-packaging/Makefile
-index 9cf02568168e26d0effc2fc6368df94d68466344..11edf7a7856bb00a2385d22eda6c1bb068254f71 100644
+index 2b4b13f9bd971a3adbcbd20e80cc7572a6dedacf..341ca14761d96eb6b3e4137d154ad1ed141c0f62 100644
 --- a/lang/python/python-packaging/Makefile
 +++ b/lang/python/python-packaging/Makefile
 @@ -17,14 +17,11 @@ PKG_MAINTAINER:=Alexandru Ardelean <ardeleanalex@gmail.com>
@@ -3119,17 +3119,17 @@ index 8b6abce413cb06ee41983fe449270148bee9ff2b..baaac99459dc6ba218a290a0f64e0e7c
  $(eval $(call BuildPackage,python3-setuptools-scm-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python-setuptools/Makefile b/lang/python/python-setuptools/Makefile
-index b40917d853c0b168523c16d7c0f1b12486d83c41..cb7ec0aa42bdd98a43df97dbb1cc5add61c35d22 100644
+index 3c13b353000eeb36a96cc3769a6bb93f810572f0..23d204c6c2bb6acd80deed2fbe850dfa9e1c6408 100644
 --- a/lang/python/python-setuptools/Makefile
 +++ b/lang/python/python-setuptools/Makefile
 @@ -10,6 +10,7 @@ include $(TOPDIR)/rules.mk
  PKG_NAME:=python-setuptools
- PKG_VERSION:=84.0.0
+ PKG_VERSION:=84.2.1
  PKG_RELEASE:=1
 +PKG_BUILD_DEPENDS:=python3 python-build python-installer python-wheel python-packaging
  
  PYPI_NAME:=setuptools
- PKG_HASH:=f4695c21257f0d9b537ec2692c941d02ee143b7cc1276941349a546573b2ef73
+ PKG_HASH:=3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc
 @@ -19,16 +20,9 @@ PKG_LICENSE_FILES:=LICENSE
  PKG_MAINTAINER:=Alexandru Ardelean <ardeleanalex@gmail.com>
  PKG_CPE_ID:=cpe:/a:python:setuptools
