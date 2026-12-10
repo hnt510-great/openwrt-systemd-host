@@ -269,6 +269,17 @@ G6-1–G6-8 已通过。M7 以 M6.5 的桌面镜像、有效配置、同代 Trac
 **后续观察项**是主仓能否持续稳定地合并 OpenWrt 上游、各 feed 能否同步上游变更，
 以及合并后原生构建和适用的发布预检能否持续通过。用后续实际合并和验证结果判断稳定性。
 
+- 2026-12-10 晚间同步合入 OpenWrt main `dbb8aa82ac`、packages
+  `be4b2e107` 和 Passwall LuCI `9024cd96`，其余六个 feed 已包含各自的上游提交。
+  packages 原生分支 `fec1c93973` 和 Passwall LuCI 原生分支 `2ac8b7d9cd`
+  已录入 [可重放快照](../configs/feed-mirrors-snapshot.json)。
+  三个原生 profile 的隔离 `defconfig` 均保留原选包。38 个更新的用户态
+  APK 和隔离索引验签通过。内核保持 7.3.8，本次合并移除旧 SPI ioctl 补丁，
+  并纳入 TPM TIS 共用模块分包。桌面磁盘镜像和安装 ISO 构建通过。UEFI QEMU
+  从磁盘镜像启动 `7.3.8-60001-openwrt`，验证了 TPM 2.0、GDB/strace、
+  UCI/ucode、hostapd、uhttpd P-384 证书、更新后的 Python 包和 Passwall LAN
+  直连开关。[内核审查与构建记录](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-dbb8aa82ac-2026-12-10)
+
 ### 实施步骤
 
 1. 在 M5 已完成顶层 `Makefile` 默认原生入口收敛的基础上，接通 `rolling-packages`、`rebuild-targets` 与正式发布/重建诊断工作流，确保同一正式批次内每个 APK 身份只有一个生产者且满足正式不可变规则。

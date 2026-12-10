@@ -116,6 +116,34 @@ development release. Linux `linux-6.18.y` still resolves to the reviewed
 Track 1 verified the existing `7.3.8-94-openwrt` assets, including 303
 signed APKs and 277 kmods.
 
+## OpenWrt upstream sync through `dbb8aa82ac`, 2026-12-10
+
+Linux 7.3.8 remains the latest final release. The `linux-6.18.y` tip is
+still the reviewed `v6.18.67` commit `18432203ad73`. OpenWrt main added
+no x86-specific 6.18 patches in this range. Its new Rockchip media
+patches apply to Rockchip hardware.
+
+OpenWrt removed the generic `spidev.h` workaround in `2dd0996e5c`.
+The 7.3 stack carried the same hardcoded 13-bit size limit. Removing
+that patch restores x86's 14-bit `_IOC_SIZEBITS` and allows ioctl
+messages with 256–511 transfers. Linux 7.3.8 already includes the
+needed `linux/ioctl.h` header. All 358 remaining patches apply with
+zero fuzz to the SHA-256-verified archive. An x86/64 compile check
+confirmed the ioctl size for 256 and 511 transfers and rejection at 512.
+
+The upstream `985c0709aa` kmod split assigns `tpm_tis_core.ko` to
+`kmod-tpm-tis-core`. The existing MMIO and optional SPI driver recipes
+select the shared core through their package dependencies.
+
+The isolated desktop Track 1 build and `--verify-only` passed for
+`7.3.8-60001-openwrt`, with 304 signed APKs and 278 kmods. The kernel
+bundle contains both TPM TIS modules, and the driver APK declares the
+shared core dependency. Sequence `60001` identifies this isolated
+validation build.
+
+The desktop image booted under UEFI QEMU with systemd and kernel BTF.
+The TIS driver loaded its shared core and detected the emulated TPM 2.0.
+
 ## Known Optional-Config Issue
 
 - **MAP-E `ip6_tunnel.c` compilation error (`CONFIG_IPV6_TUNNEL=y`, unset in current configs)**: `target/linux/generic/pending-7.3/666-Add-support-for-MAP-E-FMRs-mesh-mode.patch` changes `HASH()` in `net/ipv6/ip6_tunnel.c` to take one argument (line 77), while two wildcard lookup calls at lines 155 and 168 still pass two arguments (`HASH(&any, local)` and `HASH(remote, &any)`). Zero-fuzz patch application does not catch this because `CONFIG_IPV6_TUNNEL` is unset.
