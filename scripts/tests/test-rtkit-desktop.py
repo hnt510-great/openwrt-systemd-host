@@ -214,7 +214,7 @@ class DesktopIntegration(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"--property=LoadCredentialEncrypted=keyring-passphrase:{self.path / 'secret.cred'}", arguments)
         self.assertIn("--property=Requires=systemd-logind.service openwrt-desktop-coldplug.service", arguments)
-        self.assertIn("--property=After=systemd-logind.service openwrt-desktop-coldplug.service", arguments)
+        self.assertIn("--property=After=systemd-logind.service openwrt-desktop-coldplug.service user@1000.service", arguments)
 
     def run_session(self, kms_scheduling, inherited=None):
         import socket
