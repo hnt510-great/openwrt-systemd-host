@@ -66,7 +66,7 @@ autologin/`ttylogin` setting is retained.
 
 `desktop-setup alice` requires an existing, unlocked ordinary account and
 provisions the shared desktop TLS/keyring credentials (`openwrt-desktop-base`,
-`openwrt-desktop-keyring`, supporting GNOME 51 and KDE Plasma 6.8.3; configure
+`openwrt-desktop-keyring`, supporting GNOME 51 and KDE Plasma 6.8.4; configure
 LAN RDP separately with `desktop-rdp-setup`). The desktop starts as
 that user in a transient system service with a dedicated PAM stack. It shares
 the logind-managed runtime directory and user D-Bus with that user's SSH

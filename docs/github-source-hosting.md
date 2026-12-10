@@ -1,12 +1,13 @@
 # GitHub source hosting
 
-The main tree is `https://github.com/hnt510-great/openwrt-systemd-host.git`. It uses ten
-public repositories: the main tree, eight active feeds, and the Argon theme.
+The main tree is `https://github.com/hnt510-great/openwrt-systemd-host.git`. It uses eleven
+public repositories: the main tree, eight active feeds, and two tracked Git submodules
+(`package/custom/luci-theme-argon` and `package/custom/daed/src`).
 The complete source, branch and original upstream map is
 [`configs/github-source-repositories.json`](../configs/github-source-repositories.json).
 These are independent public repositories containing the local Git histories.
 
-The main tree, all eight active feeds and the Argon theme can be cloned over
+The main tree, all eight active feeds and both submodules can be cloned over
 HTTPS without signing in to GitHub. Authentication and write access are needed
 only when pushing changes.
 
@@ -29,17 +30,19 @@ The retired `argon_config` feed is saved on the theme repository's separate
 manifest field describes the original migration checkout; use `branch` when
 cloning the archived feed.
 
-The main tree's authoritative source is the private GitLab instance; GitHub
-`origin` is the public publishing destination. The official OpenWrt URL in the
+The main tree's authoritative development source is a private Gitea instance
+(configured locally as the `upstream` remote, synchronized via sanitized
+commits without merging private root history); GitHub `origin` is the public
+publishing destination. The official OpenWrt URL in the
 map records code ancestry, not this checkout's synchronization upstream.
 Each feed has its own history and original project listed in the map. Maintainers
-can add an `upstream` remote in the appropriate feed, merge and test its changes,
-then publish reviewed changes with explicit authorization. Other machines obtain
+can fetch or merge reviewed changes from `upstream`, verify sanitization and
+host tests, then publish to `origin` with explicit authorization. Other machines obtain
 those changes through `scripts/feeds update`; that command does not merge
 original feed upstreams automatically. See [local build](local-build.md) for an
 example and configuration setup.
 
-Inherited GitHub Actions are disabled on all ten repositories. This source
+Inherited GitHub Actions are disabled on the public repositories. This source
 migration does not enable host scheduled maintenance, publish APK feeds or
 deploy a device. Ignored overlays, signing material, stashes and private
 backup/automation refs are not included in branch uploads. Existing commit

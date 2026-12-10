@@ -5,9 +5,9 @@
 <img width="1931" height="1085" alt="Screenshot From 2026-11-05 22-06-51" src="https://github.com/user-attachments/assets/5694540a-657b-4a43-9fa8-368ae20a1a75" />
 
 An x86_64 OpenWrt fork that runs either as a standalone **pure router** or as a
-combined **router, GNOME desktop, container, VM, and native development host**.
+combined **router, GNOME 51 / KDE Plasma 6.8.4 desktop, container, VM, and native development host**.
 It keeps UCI, LuCI, netifd, and the procd service API while building on
-**glibc, GCC 15, signed APK packages, and native systemd**, tracking the
+**self-hosted native glibc, GCC 15, signed APK packages, and native systemd**, tracking the
 **Linux 7.3 mainline kernel**.
 
 ## Key features
@@ -116,21 +116,25 @@ sync
    direct disk imaging.
 2. Open `https://LAN-IP/` (or `http://LAN-IP/`) in a browser, log in to LuCI,
    and adjust WAN/LAN, DNS, and time zone as needed.
-3. Open **System → Desktop Setup Wizard** in LuCI to create or select a regular
-   user and enable GNOME/RDP, Moonlight, containers, Flatpak, and VMs (or reuse
-   the user created by the installer). See [desktop setup](docs/desktop-setup.md).
+3. Open **System → Desktop Setup Wizard** (optional `luci-app-desktop-setup`) in
+   LuCI to create or select a regular user and enable desktop/RDP, Moonlight,
+   containers, Flatpak, and VMs (or reuse the user created by the installer).
+   When both desktops are installed, switch between GNOME and KDE Plasma via
+   **Services → Desktop** or `desktop-ctl`. See [desktop setup](docs/desktop-setup.md)
+   and [session switcher](docs/desktop-session-switcher.md).
 
 Or provision manually in a root shell (replace `alice` with your username):
 
 ```sh
 useradd -m -U alice && passwd alice && usermod -aG sudo alice
-desktop-setup alice                    # start GNOME on VT7 (add --no-autostart to disable autostart)
-desktop-rdp-setup alice                # set the RDP password and print the certificate fingerprint
-desktop-audio-setup alice              # optional: PipeWire audio
-sunshine-setup alice --capture=portal  # optional: Moonlight streaming
-podman-rootless-setup alice            # optional: rootless containers
-flatpak-user-setup alice               # optional: per-user Flatpak
-virt-manager-setup alice               # optional: local VM management
+desktop-setup alice                            # enable VT7 desktop (add --no-autostart to disable autostart)
+desktop-ctl switch --session plasma            # optional: switch to KDE Plasma 6.8.4 (default: gnome)
+desktop-rdp-setup alice --session gnome        # set the RDP password (or --session plasma) and print fingerprint
+desktop-audio-setup alice                      # optional: PipeWire audio
+sunshine-setup alice --capture=portal          # optional: Moonlight streaming
+podman-rootless-setup alice                    # optional: rootless containers
+flatpak-user-setup alice                       # optional: per-user Flatpak
+virt-manager-setup alice                       # optional: local VM management
 /etc/init.d/desktop restart
 ```
 
@@ -138,7 +142,7 @@ Quick reference:
 
 | Feature | Use |
 | --- | --- |
-| Local desktop | Attach a monitor, keyboard, and mouse; **Ctrl+Alt+F7** |
+| Local desktop | Attach a monitor, keyboard, and mouse; **Ctrl+Alt+F7** (`desktop-ctl` or LuCI **Services → Desktop** to switch GNOME / Plasma) |
 | RDP | `LAN-IP:3389`, user `alice`, RDP password |
 | Moonlight | Create the Sunshine account at `https://LAN-IP:47990`, then pair with a PIN in Moonlight |
 | Containers / VMs | `podman`, LuCI **Services → Rootless Podman**; virt-manager on `qemu:///system` |
@@ -149,10 +153,11 @@ Quick reference:
 
 ## Upgrade
 
-Devices receive rolling userspace and kernel updates from a signed LAN APK feed
+Devices receive rolling userspace and kernel updates from a unified signed LAN
+APK feed (`/current/native/packages.adb` and `/kernel-upgrades/packages.adb`)
 published by the build host. After publishing per
-[LAN APK feeds](docs/lan-apk-feeds.md), set the real `base_url` in
-`/etc/lan-apk-feeds.conf` on the device, then run:
+[LAN APK feeds](docs/lan-apk-feeds.md), set the real `base_url` and
+`repositories=native` in `/etc/lan-apk-feeds.conf` on the device, then run:
 
 ```sh
 lan-apk-feeds-sync
@@ -174,9 +179,10 @@ disks before upgrading. See [kernel upgrade](docs/kernel-upgrade.md),
 
 ## Documentation
 
+- **Build & bootstrap**: [local native build guide](docs/local-build.md), [M1–M10 native build plan](docs/native-userspace-build-redo-plan.md), [building OpenWrt on OpenWrt](docs/openwrt-self-host.md), [reusable device settings](docs/openwrt-runtime-settings.md)
 - **System & init**: [native systemd](docs/systemd.md), [systemd-only plan](docs/systemd-only-plan.md), [router decoupling](docs/systemd-router-decoupling-plan.md), [service bridge](docs/systemd-service-bridge.md), [NAS & auxiliary supervision](docs/nas-systemd.md), [udev boundary](docs/systemd-udev-boundary.md), [multi-user](docs/multiuser.md)
 - **Install & upgrades**: [USB/optical installer](docs/installer-iso.md), [offline components](docs/installer-components-plan.md), [kernel upgrade](docs/kernel-upgrade.md), [LAN APK feeds](docs/lan-apk-feeds.md), [APK rebuild diagnosis](docs/apk-rebuild-release.md), [LZ4 squashfs](docs/squashfs-lz4.md)
-- **Desktop & media**: [GNOME](docs/gnome-desktop.md), [desktop setup](docs/desktop-setup.md), [input methods](docs/desktop-ime.md), [audio](docs/desktop-audio.md), [Google Chrome](docs/google-chrome.md), [Konsole](docs/konsole.md), [hardware & kernel](docs/desktop-kernel.md)
+- **Desktop & media**: [GNOME](docs/gnome-desktop.md), [KDE Plasma 6.8.4](docs/kde-plasma.md), [session switcher](docs/desktop-session-switcher.md), [desktop setup](docs/desktop-setup.md), [input methods](docs/desktop-ime.md), [audio](docs/desktop-audio.md), [Firefox ESR](docs/firefox.md), [Google Chrome](docs/google-chrome.md), [Konsole](docs/konsole.md), [hardware & kernel](docs/desktop-kernel.md)
 - **Apps, containers & dev**: [Flatpak](docs/flatpak.md), [AppImage](docs/appimage.md), [Podman](docs/podman-rootless.md), [Distrobox](docs/distrobox.md), [libvirt](docs/libvirt.md), [virt-manager](docs/virt-manager.md), [native development](docs/native-development.md), [Qt6 development](docs/qt6-development.md)
 - **Routing & ops**: [full cone NAT](docs/fullcone-nat.md), [DNS fast path](docs/dnsmasq-nftset.md), [daed](docs/daed.md), [irqbalance netdev pools](docs/irqbalance-netdev-cpus.md), [uci-history](docs/uci-history.md), [router-audit](docs/router-audit.md), [needrestart](docs/needrestart.md)
 - **Sources & release**: [feed repository list](configs/github-source-repositories.json), [GitHub source hosting](docs/github-source-hosting.md), [publication readiness](docs/publication-readiness.md)

@@ -5,8 +5,8 @@
 <img width="1931" height="1085" alt="Screenshot From 2026-11-05 22-06-51" src="https://github.com/user-attachments/assets/5694540a-657b-4a43-9fa8-368ae20a1a75" />
 
 面向 x86_64 的 OpenWrt 分支：既可以作为独立的**纯路由**系统运行，也可以在同一台机器上按需组合
-**GNOME 桌面、容器、虚拟机与原生开发环境**。保留 UCI、LuCI、netifd 与 procd 服务接口，底层采用
-**glibc、GCC 15、签名 APK 与原生 systemd**，内核跟踪 **Linux 7.3 主线**。
+**GNOME 51 / KDE Plasma 6.8.4 双桌面、容器、虚拟机与原生开发环境**。保留 UCI、LuCI、netifd 与 procd 服务接口，底层采用
+**原生自举 glibc、GCC 15、签名 APK 与原生 systemd**，内核跟踪 **Linux 7.3 主线**。
 
 ## 主要特性
 
@@ -96,21 +96,22 @@ sync
    通过安装器安装时，使用向导设置的 root 密码；直接写盘后应先在控制台设置 root 密码。
 2. 浏览器打开 `https://LAN-IP/`（或 `http://LAN-IP/`）登录 LuCI。安装器默认 LAN 地址为 `192.168.1.1`，
    按需调整 WAN/LAN、DNS 和时区。
-3. 首次进入 LuCI 可通过**系统 → 桌面设置向导**创建或选择普通用户，并配置 GNOME/RDP、Moonlight、容器、Flatpak、虚拟机等功能。
-   安装器已创建用户并配置 GNOME 时，可直接使用该用户，按需补充远程桌面等设置。
-   详见 [桌面设置向导](docs/desktop-setup.md)。
+3. 首次进入 LuCI 可通过**系统 → 桌面设置向导**（可选包 `luci-app-desktop-setup`）创建或选择普通用户，并配置桌面/RDP、Moonlight、容器、Flatpak、虚拟机等功能；已装双桌面时可通过 **服务 → 桌面** 或 `desktop-ctl` 在 GNOME 与 KDE Plasma 间切换。
+   安装器已创建用户并配置桌面时，可直接使用该用户，按需补充远程桌面等设置。
+   详见 [桌面设置向导](docs/desktop-setup.md) 与 [桌面会话切换](docs/desktop-session-switcher.md)。
 
 也可以在 root shell 中手动完成（`alice` 换成自己的用户名）：
 
 ```sh
 useradd -m -U alice && passwd alice && usermod -aG sudo alice
-desktop-setup alice                    # 启动 VT7 上的 GNOME（加 --no-autostart 可关闭自启）
-desktop-rdp-setup alice                # 设置 RDP 密码，输出证书指纹
-desktop-audio-setup alice              # 可选：PipeWire 音频
-sunshine-setup alice --capture=portal  # 可选：Moonlight 串流
-podman-rootless-setup alice            # 可选：rootless 容器
-flatpak-user-setup alice               # 可选：用户级 Flatpak
-virt-manager-setup alice               # 可选：本机虚拟机管理
+desktop-setup alice                            # 配置 VT7 桌面（加 --no-autostart 可关闭自启）
+desktop-ctl switch --session plasma            # 可选：切换为 KDE Plasma 6.8.4（默认 gnome）
+desktop-rdp-setup alice --session gnome        # 设置 RDP 密码（或 --session plasma），输出证书指纹
+desktop-audio-setup alice                      # 可选：PipeWire 音频
+sunshine-setup alice --capture=portal          # 可选：Moonlight 串流
+podman-rootless-setup alice                    # 可选：rootless 容器
+flatpak-user-setup alice                       # 可选：用户级 Flatpak
+virt-manager-setup alice                       # 可选：本机虚拟机管理
 /etc/init.d/desktop restart
 ```
 
@@ -118,7 +119,7 @@ virt-manager-setup alice               # 可选：本机虚拟机管理
 
 | 功能 | 使用 |
 | --- | --- |
-| 本地桌面 | 接显示器与键鼠，**Ctrl+Alt+F7** |
+| 本地桌面 | 接显示器与键鼠，**Ctrl+Alt+F7**（`desktop-ctl` 或 LuCI **服务 → 桌面** 切换 GNOME / Plasma） |
 | RDP | `LAN-IP:3389`，用户名 `alice`，密码为 RDP 密码 |
 | Moonlight | 先在 `https://LAN-IP:47990` 设置 Sunshine 账号，再在 Moonlight 中 PIN 配对 |
 | 容器 / 虚拟机 | `podman`、LuCI **服务 → Rootless Podman**；virt-manager 连接 `qemu:///system` |
@@ -129,9 +130,9 @@ virt-manager-setup alice               # 可选：本机虚拟机管理
 
 ## 升级
 
-设备通过构建机发布的签名 LAN APK 源进行用户态与内核滚动升级。构建机按
+设备通过构建机发布的统一签名 LAN APK 源（`/current/native/packages.adb` 与 `/kernel-upgrades/packages.adb`）进行用户态与内核滚动升级。构建机按
 [LAN APK feeds](docs/lan-apk-feeds.md) 发布后，在设备的 `/etc/lan-apk-feeds.conf`
-中填写真实 `base_url`，然后：
+中填写真实 `base_url` 与 `repositories=native`，然后：
 
 ```sh
 lan-apk-feeds-sync
@@ -145,9 +146,10 @@ apk upgrade
 
 ## 文档
 
+- **构建与自举**：[本地原生构建指南](docs/local-build.md)、[M1–M10 原生构建计划](docs/native-userspace-build-redo-plan.md)、[在 OpenWrt 上构建 OpenWrt](docs/openwrt-self-host.md)、[可复用的设备配置](docs/openwrt-runtime-settings.md)
 - **系统与 init**：[原生 systemd](docs/systemd.md)、[systemd 单 init 方案](docs/systemd-only-plan.md)、[纯路由解耦](docs/systemd-router-decoupling-plan.md)、[服务桥接](docs/systemd-service-bridge.md)、[NAS 与辅助服务监管](docs/nas-systemd.md)、[udev 边界](docs/systemd-udev-boundary.md)、[普通用户](docs/multiuser.md)
 - **安装与升级**：[USB／光盘安装器](docs/installer-iso.md)、[离线可选组件](docs/installer-components-plan.md)、[内核升级](docs/kernel-upgrade.md)、[LAN APK feeds](docs/lan-apk-feeds.md)、[APK 复建诊断与发布](docs/apk-rebuild-release.md)、[LZ4 SquashFS](docs/squashfs-lz4.md)
-- **桌面与多媒体**：[GNOME](docs/gnome-desktop.md)、[桌面设置向导](docs/desktop-setup.md)、[中文输入](docs/desktop-ime.md)、[音频](docs/desktop-audio.md)、[Google Chrome](docs/google-chrome.md)、[Konsole](docs/konsole.md)、[硬件与内核支持](docs/desktop-kernel.md)
+- **桌面与多媒体**：[GNOME](docs/gnome-desktop.md)、[KDE Plasma 6.8.4](docs/kde-plasma.md)、[桌面会话切换](docs/desktop-session-switcher.md)、[桌面设置向导](docs/desktop-setup.md)、[中文输入](docs/desktop-ime.md)、[音频](docs/desktop-audio.md)、[Firefox ESR](docs/firefox.md)、[Google Chrome](docs/google-chrome.md)、[Konsole](docs/konsole.md)、[硬件与内核支持](docs/desktop-kernel.md)
 - **应用、容器与开发**：[Flatpak](docs/flatpak.md)、[AppImage](docs/appimage.md)、[Podman](docs/podman-rootless.md)、[Distrobox](docs/distrobox.md)、[Libvirt](docs/libvirt.md)、[virt-manager](docs/virt-manager.md)、[原生开发](docs/native-development.md)、[Qt6 开发](docs/qt6-development.md)
 - **路由与运维**：[Full cone NAT](docs/fullcone-nat.md)、[DNS 快路径](docs/dnsmasq-nftset.md)、[daed](docs/daed.md)、[irqbalance 网卡 CPU 池](docs/irqbalance-netdev-cpus.md)、[配置历史 uci-history](docs/uci-history.md)、[路由审计 router-audit](docs/router-audit.md)、[重启建议 needrestart](docs/needrestart.md)
 - **源码与发布**：[Feeds 仓库清单](configs/github-source-repositories.json)、[GitHub 源码托管](docs/github-source-hosting.md)、[发布就绪规范](docs/publication-readiness.md)

@@ -12,7 +12,8 @@ The checked-in LAN publication settings are examples. They use
 allowed networks, client origin and router SSH target for your installation.
 The service example uses the dedicated `openwrt-feeds` account. Production
 publication still requires a reachable router and its upgrade preflight.
-The changed client defaults are released as `lan-apk-feeds` release 7.
+On the native build tree, `lan-apk-feeds` ships an empty `base_url=` by default
+(`PKG_RELEASE:=1`) so devices never contact an unconfigured feed origin.
 
 Documentation uses anonymized usernames, paths, domains, network addresses,
 MAC addresses and device/boot UUIDs. Evidence paths are illustrative locations,
@@ -20,14 +21,19 @@ not downloadable artifacts. Historical validation results describe earlier
 runs; anonymization does not claim that the changed source has been built or
 validated on hardware.
 
-## Theme repository prerequisite
+## Submodule repository prerequisites
 
-`.gitmodules` points to `../openwrt-luci-theme-argon.git`, a sibling repository
-under the same hosting account or organization as the main project. The public
-GitHub hosting layout uses `hnt510-great/openwrt-luci-theme-argon`, including
-recorded commit `9e263d988b7be4d6319442f297f4105871e12808`. The main tree, feeds and theme
-can be cloned over HTTPS without GitHub authentication. See
-[local build](local-build.md) and the
+`.gitmodules` points to sibling repositories under the same hosting account or
+organization as the main project:
+
+- `package/custom/luci-theme-argon` → `../openwrt-luci-theme-argon.git`
+  (`branch = master`, public GitHub `hnt510-great/openwrt-luci-theme-argon`,
+  updated to Argon 3.2.1 at `4403c4f`).
+- `package/custom/daed/src` → `../daed.git` (`branch = main`, public GitHub
+  `hnt510-great/daed` at `530bab4`).
+
+The main tree, feeds and both submodules can be cloned over HTTPS without
+GitHub authentication. See [local build](local-build.md) and the
 [repository map](../configs/github-source-repositories.json).
 
 ## Publication scope

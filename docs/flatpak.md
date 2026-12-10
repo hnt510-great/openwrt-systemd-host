@@ -2,7 +2,7 @@
 
 This optional package supports ordinary-user and system-wide Flatpak
 applications on the x86_64/glibc/systemd desktop (both GNOME 51 and KDE Plasma
-6.8.3). Applications can be managed from a terminal or through a Flatpak-aware
+6.8.4). Applications can be managed from a terminal or through a Flatpak-aware
 graphical software store. Desktop integration covers Wayland windows and file
 selection through the XDG desktop portal (`xdg-desktop-portal-gtk` +
 `xdg-desktop-portal-gnome` on GNOME, or `xdg-desktop-portal-kde` on Plasma).

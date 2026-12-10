@@ -2,7 +2,7 @@
 
 This profile provides a shared-user **GNOME 51** Wayland desktop on VT7 on
 x86_64/glibc native-systemd OpenWrt (coexisting with optional **KDE Plasma
-6.8.3** via `openwrt-desktop-base` and `sessions.d/`). Local display, GNOME
+6.8.4** via `openwrt-desktop-base` and `sessions.d/`). Local display, GNOME
 Remote Desktop's RDP screen sharing, and Sunshine/Moonlight share one ordinary
 user's Wayland session. There is no VNC backend or separate RDP login session.
 Desktop validation starts in a disposable VM. Publication and installation
@@ -347,5 +347,5 @@ probe; they do not restore the former hard-coded TPM device dependency.
 Pluggable desktop session selection (`sessions.d/`), `desktop-ctl`, and the
 `Services -> Desktop` LuCI panel (`luci-app-desktop`) are documented in
 [desktop session switcher](desktop-session-switcher.md); see also
-[KDE Plasma 6.8.3](kde-plasma.md) and
+[KDE Plasma 6.8.4](kde-plasma.md) and
 [desktop package decoupling validation](desktop-package-decoupling-validation.md).

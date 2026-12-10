@@ -5,7 +5,7 @@ The x86_64/glibc native-systemd desktop uses per-user PipeWire and WirePlumber.
 applications. The audio server's sockets stay in the user's private runtime
 directory. There is no network PulseAudio listener.
 
-`openwrt-desktop-audio` (with `openwrt-desktop-base`, `rtkit` and PipeWire) serves both the GNOME 51 and KDE Plasma 6.8.3 desktops. Merge
+`openwrt-desktop-audio` (with `openwrt-desktop-base`, `rtkit` and PipeWire) serves both the GNOME 51 and KDE Plasma 6.8.4 desktops. Merge
 `configs/desktop-audio.config` into the existing build configuration (or select
 the `audio` component in the offline installer ISO) and run `make defconfig`.
 The native desktop profile selects the audio packages and supplies HDA/HDMI

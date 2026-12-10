@@ -1,7 +1,7 @@
 # AppImage applications on the systemd desktop
 
 `openwrt-appimage` (`1-r7`) supports downloaded x86_64 AppImages on this
-checkout's glibc/native-systemd desktop (both GNOME 51 and KDE Plasma 6.8.3).
+checkout's glibc/native-systemd desktop (both GNOME 51 and KDE Plasma 6.8.4).
 It depends on `openwrt-desktop-base`, `xwayland`, and `glibc-distro-compat`,
 and supplies FUSE 2 and FUSE 3, Mozilla NSS/NSPR, the CUPS client library and
 the existing GTK/audio/font libraries. GNOME (Mutter) and KDE Plasma

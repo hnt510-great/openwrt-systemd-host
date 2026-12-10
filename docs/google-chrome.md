@@ -1,7 +1,7 @@
 # Google Chrome on the systemd desktop
 
 The x86_64/glibc desktop profile can include Google's official Chrome stable
-build as `google-chrome-bin` (supported on both GNOME 51 and KDE Plasma 6.8.3).
+build as `google-chrome-bin` (supported on both GNOME 51 and KDE Plasma 6.8.4).
 The recipe repackages Google's signed Debian
 archive (`google-chrome-stable_VERSION-1_amd64.deb`) without rebuilding or
 stripping it. Chrome's private runtime (SwiftShader, its bundled Vulkan loader,

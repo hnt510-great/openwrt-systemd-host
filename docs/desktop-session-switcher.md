@@ -53,7 +53,7 @@ preflight with an explicit message before touching any running session.
 `openwrt-desktop-plasma-core` installs the `plasma` plugin
 (`/usr/libexec/openwrt-desktop/sessions.d/plasma`). `desktop-ctl` and
 `luci-app-desktop` automatically discover installed plugins.
-See [KDE Plasma 6.8.3](kde-plasma.md) and
+See [KDE Plasma 6.8.4](kde-plasma.md) and
 [desktop package decoupling validation](desktop-package-decoupling-validation.md).
 
 ## Lifecycle and Active-Session Tracking
@@ -117,12 +117,12 @@ through `/usr/share/rpcd/ucode/luci.desktop` with separated read/write ACLs:
   `openwrt-desktop-core`), with GNOME-specific `openwrt-gnome-remotes.service`
   and `openwrt-fcitx5.service` (`openwrt-desktop-ime`). See
   [GNOME desktop](gnome-desktop.md).
-- **KDE Plasma 6.8.3 (`plasma`)**: `/usr/libexec/openwrt-desktop/sessions.d/plasma`
+- **KDE Plasma 6.8.4 (`plasma`)**: `/usr/libexec/openwrt-desktop/sessions.d/plasma`
   (from `openwrt-desktop-plasma-core`), with `openwrt-plasma-remotes.service`,
   KWin-managed Wayland Fcitx5 (`openwrt-desktop-ime-plasma` +
   `org.fcitx.Fcitx5.desktop`), and shared
   Secret Service keyring unlock (`kf6-kwallet` client-only so `gnome-keyring-daemon`
-  owns `org.freedesktop.secrets`). See [KDE Plasma 6.8.3](kde-plasma.md).
+  owns `org.freedesktop.secrets`). See [KDE Plasma 6.8.4](kde-plasma.md).
 - **Shared services**: `openwrt-audio-session.target`,
   `openwrt-flatpak-session.target`, and `sunshine.service` bind to
   `graphical-session.target` via `openwrt-desktop-services.service`.

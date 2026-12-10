@@ -16,7 +16,7 @@ python3 -B scripts/tests/run-host-tests.py --suite staged
 
 Suites:
 
-- `publish`: APK, ELF/ucode ABI, rebuild diagnosis/allocation, LAN feed publication, upgrade preflight, kernel generation/packaging/updates, custom package updaters, parallel build staging, scheduled maintenance.
+- `publish`: APK, ELF/ucode ABI, rebuild diagnosis/allocation, LAN feed publication, upgrade preflight, kernel generation/packaging/updates, custom package updaters, parallel build staging, scheduled maintenance, and native userspace build pipeline (`test-native-{image,m2,m3-pipeline,pkg,release,run,seed}.py`).
 - `systemd`: native systemd/procd/udev boundaries, hotplug migration, service bridge, SSH/Samba/NAS/auxiliary units, journald/logd, needrestart, irqbalance, merged `/usr`, backup CLI.
 - `desktop`: GNOME/Plasma session switcher, RDP config/listener/audio latency, keyring bootstrap, PipeWire audio, Fcitx5 IME, Sunshine, GPU coldplug, icon theme hook, rtkit, Flatpak/Podman/libvirt host checks.
 - `luci`: ucode RPC backend tests (`test-luci-*.py`), C runtime guard (`test-luci-podman-runtime.py`), and Node.js view tests (`test-luci-*.js`, `test-sshd-startup-view.js`).
@@ -44,7 +44,8 @@ With a staged Weston RDP backend and desktop IME packages, run `python3 scripts/
 - `test-daed-client-features-vm.py`: extended KVM validation (V01–V11) for `daed` client policy center, subscriptions, and real VLESS acceptance.
 - `test-installer-iso-vm.py`: hybrid USB/CD-ROM installer ISO KVM harness (imported by `test-installer-components-vm.py` and `test-kde-plasma-vm.py`).
 - `test-installer-components-vm.py`: disposable KVM acceptance for selectable installer components.
-- `test-kde-plasma-vm.py`: disposable KVM validation for KDE Plasma 6.8.3.
+- `test-kde-plasma-vm.py`: disposable KVM validation for KDE Plasma 6.8.4.
+- `test-native-plasma-vm.py`: disposable KVM validation for the native M8 Plasma and on-device Qt 6 SDK image.
 - `test-systemd-router-pppoe-vm.py`: pure-router UEFI KVM validation (systemd PID 1, failsafe, PPPoE AC, LAN NAT).
 - `test-uci-history-vm.py`: exact-image KVM gate for `uci-history` rollback and reboot recovery.
 - `test-input-hotplug.py`: procd/libudev input hotplug probe against a running disposable QEMU VM (`--no-desktop` for non-desktop images; pairs with `input-hotplug-monitor.py`).
@@ -56,7 +57,7 @@ With a staged Weston RDP backend and desktop IME packages, run `python3 scripts/
 
 - **Systemd / Supervision / Logging / Services**: `systemd-guest-smoke.sh`, `systemd-permissions-smoke.sh`, `boot-readiness-guest.py`, `procd-units-guest.sh`, `systemd-service-bridge-guest.py`, `systemd-cgroup-guest.py`, `systemd-cgroup-services-guest.py`, `journald-guest-smoke.sh`, `logd-journal-guest.py`, `sshd-systemd-guest.py`, `samba4-systemd-guest.py`, `nas-systemd-guest.py`, `auxiliary-systemd-guest.py`, `needrestart-guest.py`, `podman-systemd-guest-smoke.sh`.
 - **Desktop / Browser / Audio / Streaming**: `desktop-kernel-smoke.py`, `gnome-desktop-guest.py`, `gnome-desktop-router-guest.py`, `gnome-desktop-input.py`, `gnome-desktop-renderer.py`, `gnome-desktop-stream-surface.py`, `gnome-desktop-https.js`, `gnome-desktop-runtime.js`, `desktop-audio-guest.py`, `desktop-client-audio.py`, `firefox-smoke.sh`, `firefox-vaapi-guest.py`, `sunshine-stream-probe.py`, `sunshine-stream-metrics.py`, `input-hotplug-monitor.py`.
-- **Virtualization / SPICE**: `libvirt-guest-smoke.sh`, `virt-manager-smoke.sh`, `spice-gl-console.py`, `virtio-spice-smoke.py`, `test-libvirt-secondary-drivers.py` (target-only with `sudo`).
+- **Virtualization / SPICE / Native SDK**: `libvirt-guest-smoke.sh`, `virt-manager-smoke.sh`, `spice-gl-console.py`, `virtio-spice-smoke.py`, `test-libvirt-secondary-drivers.py` (target-only with `sudo`), `test-native-rust-guest.sh` (offline Rust/Cargo sandbox check), `test-qt6-native-guest.sh` (ordinary-user on-device Qt 6 SDK check).
 
 ### C Probes & Fixtures
 

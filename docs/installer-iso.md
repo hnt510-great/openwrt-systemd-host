@@ -141,7 +141,7 @@ physical ports, LAN, WAN, firewall, accounts, and confirmation. Cancel/Esc moves
 back one screen and preserves previous selections. Nine optional components
 (`gnome`, `audio`, `ime`, `rdp`, `sunshine`, `flatpak`, `appimage`,
 `virtualization`, `containers`) are selected by default, while `plasma` (KDE
-Plasma 6.8.3) defaults to unchecked and can be enabled alongside or instead of
+Plasma 6.8.4) defaults to unchecked and can be enabled alongside or instead of
 `gnome`. Shared desktop add-ons (`audio`, `ime`, `rdp`, `sunshine`, `flatpak`,
 `appimage`) require at least one desktop (`gnome` or `plasma`) and pull in
 desktop-specific integration packages automatically. Unselected components are

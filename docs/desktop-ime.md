@@ -1,7 +1,7 @@
 # Chinese Pinyin (Fcitx5) on the GNOME and KDE Plasma Desktops
 
 Fcitx5 Chinese Pinyin support is split into three packages in
-`package/custom/openwrt-desktop-ime` (`1-r9`):
+`package/custom/openwrt-desktop-ime`:
 
 - `openwrt-desktop-ime-base`: DE-agnostic Fcitx5 base (`openwrt-desktop-base`,
   `fcitx5-chinese-addons`, `fcitx5-gtk`, `noto-sans-cjk-sc`), default config
@@ -47,7 +47,7 @@ not supported by this build.
 - **GNOME 51**: `sessions.d/gnome` exports `QT_IM_MODULE=fcitx` and
   `openwrt-fcitx5.service` runs Fcitx5 with Kimpanel providing the GNOME Shell
   indicator and candidate popup.
-- **KDE Plasma 6.8.3**: `desktop-plasma-settings` configures KWin's
+- **KDE Plasma 6.8.4**: `desktop-plasma-settings` configures KWin's
   `[Wayland] InputMethod=/usr/share/applications/org.fcitx.Fcitx5.desktop` and
   `VirtualKeyboardEnabled=true`, and `sessions.d/plasma` exports
   `XMODIFIERS=@im=fcitx` for XWayland apps. KWin spawns Fcitx5 directly with

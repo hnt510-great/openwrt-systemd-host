@@ -107,22 +107,23 @@ bootstrap rather than silently replacing it.
 
 ## Configuration and build
 
-The GNOME fragment and full saved desktop configuration select the wizard and
-Chinese translation. For an existing build configuration, merge its fragment
-without replacing other selections:
+To include the wizard and its Chinese translation in a native desktop profile
+(such as `configs/x86-64-native-desktop.config`), copy the baseline to a
+writable config file, merge `configs/desktop-setup.config`, and build via the
+native pipeline:
 
 ```sh
-./scripts/kconfig.pl + .config configs/desktop-setup.config > .config.setup
-mv .config.setup .config
-make defconfig
+./scripts/kconfig.pl + configs/x86-64-native-desktop.config configs/desktop-setup.config > .config.setup
+make defconfig NATIVE_CONFIG=.config.setup
 ./scripts/feeds update -i custom
-make package/custom/luci-app-desktop-setup/compile V=s
+make package/custom/luci-app-desktop-setup/compile V=s NATIVE_CONFIG=.config.setup
 ```
 
-The app selects its helper/UI dependencies. `openwrt-desktop` release 26 adds
-the non-interactive existing-keyring input option while retaining its original
-interactive CLI behavior. A live package installation must use that release
-or newer, plus matching dependencies from this project's signed APK source.
+The package selects its helper and UI dependencies (`+shadow`, `+openwrt-desktop`,
+and optional feature helpers). In this repository's native build, `openwrt-desktop`
+ships `--keyring-password-stdin` out of the box while retaining its interactive
+CLI behavior; live installations should install `luci-app-desktop-setup` together
+with matching packages from the project's signed native APK repository.
 The LuCI package's normal post-install hook refreshes rpcd.
 
 Source and frontend checks:

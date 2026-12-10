@@ -2,7 +2,7 @@
 
 The x86_64/glibc image includes Mozilla's official Simplified Chinese Firefox
 ESR build as `firefox-esr-bin`. It runs directly on Wayland as an ordinary user
-in both GNOME 51 and KDE Plasma 6.8.3 sessions.
+in both GNOME 51 and KDE Plasma 6.8.4 sessions.
 After creating a user, setting a password and running `desktop-setup USER`,
 launch Firefox from the desktop application launcher (GNOME Application Grid or
 KDE Plasma Application Launcher). The browser does not start

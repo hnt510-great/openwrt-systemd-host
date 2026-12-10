@@ -1,7 +1,7 @@
 # Virtual Machine Manager on the systemd desktop
 
 This integration targets x86_64/glibc with native systemd. It adds a GTK 3
-Wayland application to the shared desktop session (GNOME 51 or KDE Plasma 6.8.3;
+Wayland application to the shared desktop session (GNOME 51 or KDE Plasma 6.8.4;
 see [gnome-desktop.md](gnome-desktop.md) and [kde-plasma.md](kde-plasma.md)).
 The client connects to the local modular libvirt daemons using `qemu:///system`.
 

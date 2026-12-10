@@ -93,6 +93,15 @@
       "active_feed": false
     },
     {
+      "path": "package/custom/daed/src",
+      "name": "daed",
+      "branch": "main",
+      "url": "https://github.com/hnt510-great/daed.git",
+      "upstream": "https://github.com/daeuniverse/daed.git",
+      "upstream_branch": "main",
+      "active_feed": false
+    },
+    {
       "path": "feeds/argon_config",
       "name": "openwrt-luci-theme-argon",
       "branch": "retired-argon-config",
