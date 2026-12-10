@@ -18,6 +18,9 @@ MESON_USE_STAGING_PYTHON:=1
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/meson.mk
 
+SYSTEMD_RECIPE_VERSION:=$(PKG_VERSION)-r$(PKG_RELEASE)
+SYSTEMD_APK_VERSION:=$(or $(ELF_REBUILD_systemd_$(SYSTEMD_RECIPE_VERSION)),$(SYSTEMD_RECIPE_VERSION))
+
 define Package/libsystemd
   SECTION:=libs
   CATEGORY:=Libraries
@@ -70,7 +73,7 @@ define Package/systemd/optional
   SECTION:=base
   CATEGORY:=Base system
   DEPENDS:=@OPENWRT_SYSTEMD +systemd
-  EXTRA_DEPENDS:=systemd (=$(PKG_VERSION)-r$(PKG_RELEASE))
+  EXTRA_DEPENDS:=systemd (=$(SYSTEMD_APK_VERSION))
 endef
 
 define Package/systemd-machined
