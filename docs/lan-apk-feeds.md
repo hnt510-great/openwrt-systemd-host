@@ -81,6 +81,26 @@ and subsequently booted `7.3.8-95-openwrt`. The release coordinator verified
 both signed indexes before promotion, and their HTTP-served copies matched
 the published hashes. [Build and physical boot record](native-kernel-build-plan.md#第-95-代正式发布与实机启动2026-12-10)
 
+### Native upstream-sync publication on 2026-12-10
+
+Batch `native-h6v1dh0s` published the OpenWrt, packages and Passwall LuCI
+sync as `7.3.8-96-openwrt`. The SPI patch removal and TPM TIS package split
+required one Track 1 build with 304 signed APKs and 278 kmods. Both
+revision retries reused that generation. The M2 inputs, LLVM and Rust
+build stamps and 50 toolchain APK identities matched the pre-build state.
+
+The kernel sequence also invalidated the GRUB PC, EFI and userspace build
+stamps. Rebuilding them took about 126 seconds in total and produced the
+same APK and boot-file hashes. Lua 5.1 and 5.4 share a native build state
+directory and took about six seconds to rebuild during the last retry.
+
+The release reserved new revisions for 17 userspace APKs. The six optional
+systemd service packages now pin the effective `systemd=262-r3` release.
+The exact frozen disk image passed 11 UEFI QEMU checks, including TPM 2.0,
+Passwall and the rebuilt userspace packages. The router passed the
+coordinated upgrade simulation while running generation 95. Both HTTP
+indexes verified against the signing key and matched the promoted hashes.
+
 ## Legacy per-feed layout
 
 The remaining examples describe the legacy per-feed layout and its historical
