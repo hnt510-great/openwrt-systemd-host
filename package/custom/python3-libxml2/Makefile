@@ -8,7 +8,8 @@ PKG_HASH:=98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821
 PKG_BUILD_DIR:=$(BUILD_DIR)/python-libxml2-$(PKG_VERSION)
 PKG_UNPACK:=mkdir -p $(PKG_BUILD_DIR); xzcat $(DL_DIR)/$(PKG_SOURCE) | $(TAR) --strip-components=1 -C $(PKG_BUILD_DIR) -xf -
 PKG_LICENSE:=MIT
-PKG_BUILD_DEPENDS:=python3/host
+NATIVE_DEV_DEPENDS:=python3-dev libxml2-dev
+NATIVE_TOOL_DEPENDS:=python3
 include $(INCLUDE_DIR)/package.mk
 include $(TOPDIR)/feeds/packages/lang/python/python3-package.mk
 define Package/python3-libxml2
@@ -16,7 +17,7 @@ define Package/python3-libxml2
   CATEGORY:=Languages
   SUBMENU:=Python
   TITLE:=libxml2 legacy Python bindings
-  DEPENDS:=+python3-light +libxml2
+  DEPENDS:=+python3 +libxml2
 endef
 
 define Build/Configure
@@ -24,11 +25,11 @@ endef
 
 define Build/Compile
 	$(CP) $(PKG_BUILD_DIR)/dist-doc/xml $(PKG_BUILD_DIR)/doc/
-	cd $(PKG_BUILD_DIR)/python && $(HOST_PYTHON3_BIN) $(PKG_BUILD_DIR)/python/generator.py
-	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_CPPFLAGS) $(FPIC) -shared \
-		-I$(PYTHON3_INC_DIR) -I$(STAGING_DIR)/usr/include/libxml2 -I$(PKG_BUILD_DIR)/python \
-		$(PKG_BUILD_DIR)/python/libxml2-py.c $(PKG_BUILD_DIR)/python/libxml.c $(PKG_BUILD_DIR)/python/types.c \
-		-o $(PKG_BUILD_DIR)/libxml2mod.so $(TARGET_LDFLAGS) -lxml2 -lpython$(PYTHON3_VERSION)
+	$(NATIVE_PKG_RUN) --chdir /work/src/python -- /usr/bin/python3 /work/src/python/generator.py /work/src/python
+	$(NATIVE_PKG_RUN) --script 'exec gcc $$$$CFLAGS $$$${CPPFLAGS:-} -fPIC -shared \
+		$$$$(pkg-config --cflags python-$(PYTHON3_VERSION) libxml-2.0) -I/work/src/python \
+		/work/src/python/libxml2-py.c /work/src/python/libxml.c /work/src/python/types.c \
+		-o /work/src/libxml2mod.so $$$$LDFLAGS $$$$(pkg-config --libs libxml-2.0 python-$(PYTHON3_VERSION)-embed)'
 endef
 
 define Build/Install

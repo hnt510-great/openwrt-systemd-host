@@ -1,0 +1,25 @@
+diff --git a/luci-app-passwall/Makefile b/luci-app-passwall/Makefile
+index 168b7c16e54506fea4d326ac9640ec873b98d562..90e81aaabafd990462a424e6ebda20ffe59b5c44 100644
+--- a/luci-app-passwall/Makefile
++++ b/luci-app-passwall/Makefile
+@@ -7,9 +7,8 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=luci-app-passwall
+-PKG_VERSION:=26.12.1
+-PKG_RELEASE:=1
+-PKG_PO_VERSION:=$(PKG_VERSION)
++# Use luci.mk's independent Git revisions for code and translations. Upstream
++# changes both between its manual version bumps; published APKs are immutable.
+ 
+ PKG_CONFIG_DEPENDS:= \
+ 	CONFIG_PACKAGE_$(PKG_NAME)_Iptables_Transparent_Proxy \
+@@ -33,7 +32,7 @@ PKG_CONFIG_DEPENDS:= \
+ 
+ LUCI_TITLE:=LuCI support for PassWall
+ LUCI_PKGARCH:=all
+-LUCI_DEPENDS:=+coreutils +coreutils-base64 +coreutils-nohup +coreutils-timeout +curl \
++LUCI_DEPENDS:=+coreutils +curl \
+ 	+chinadns-ng +dns2socks +dnsmasq-full +ip-full \
+ 	+libuci-lua +lua +luci-compat +luci-lib-jsonc \
+ 	+microsocks +resolveip +tcping +lyaml

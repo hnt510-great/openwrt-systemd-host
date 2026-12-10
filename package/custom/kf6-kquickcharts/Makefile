@@ -10,7 +10,8 @@ PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=KQuickCharts
 KF6_DEPENDS:=+qt6base-gui +qt6quick +qt6quick-controls2
-PKG_BUILD_DEPENDS:=qt6shadertools
+
+NATIVE_DEV_DEPENDS:=qt6quick-dev qt6shadertools-dev
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

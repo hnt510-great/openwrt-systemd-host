@@ -50,7 +50,7 @@ else {
 		die "$0: Failure to waitpid(): $!\n";
 	}
 
-	my $exitcode = $? >> 8;
+	my $exitcode = ($? & 127) ? (128 + ($? & 127)) : ($? >> 8);
 	my ($sec2, $usec2) = gettime();
 	my (undef, undef, $cuser, $csystem) = times();
 

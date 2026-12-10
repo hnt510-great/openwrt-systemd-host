@@ -15,8 +15,11 @@ KF6_DEPENDS:=+qt6base-gui +qt6quick-qml +libX11 +libXfixes +libxcb +libxcb-keysy
 # applications started through XWayland.
 KF6_CMAKE_OPTIONS:=-DKWINDOWSYSTEM_QML=ON -DKWINDOWSYSTEM_WAYLAND=ON \
 	-DKWINDOWSYSTEM_X11=ON
-PKG_BUILD_DEPENDS:=qt6base wayland wayland-protocols \
-	plasma-wayland-protocols
+
+NATIVE_DEV_DEPENDS:=libX11-dev libXfixes-dev libwayland-dev libxcb-dev libxcb-keysyms-dev \
+	libxcb-render-util-dev libxcb-wm-dev plasma-wayland-protocols-dev qt6quick-dev qt6waylandclient-dev \
+	wayland-protocols-dev
+NATIVE_TOOL_DEPENDS:=wayland-scanner
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

@@ -1,0 +1,32 @@
+Subject: [PATCH] apk: stop polling when a libuclient request completes
+
+uloop processes deferred EOF and error callbacks before polling for events.
+End that iteration when the stream reaches a terminal state so it does not
+wait for a socket event or the polling timeout after the result is ready.
+
+--- a/src/io_url_libuclient_spec.c
++++ b/src/io_url_libuclient_spec.c
+@@ -242,6 +242,7 @@ static void uclient_header_done(struct uc
+ 
+ exit:
+ 	s->done = true;
++	uloop_end();
+ }
+ 
+ static void uclient_data_eof(struct uclient *cl)
+@@ -252,6 +253,7 @@ static void uclient_data_eof(struct uclie
+ 		s->err = -EIO;
+ 
+ 	s->done = true;
++	uloop_end();
+ }
+ 
+ static void uclient_error(struct uclient *cl, int code)
+@@ -274,6 +276,7 @@ static void uclient_error(struct uclient
+ 	}
+ 
+ 	s->done = true;
++	uloop_end();
+ }
+ 
+ static const struct uclient_cb uclient_cb = {

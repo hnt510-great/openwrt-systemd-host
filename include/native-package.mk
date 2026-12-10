@@ -1,0 +1,404 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# OpenWrt native userspace build adaptation layer (unified M5+ 6-component layout).
+# Activated strictly when NATIVE_BUILD=1.
+
+ifeq ($(NATIVE_BUILD),1)
+
+ifndef __native_package_pre
+__native_package_pre:=1
+
+# Keep in sync with is_dev_package() in scripts/native-root.py.
+native_dev_packages = $(filter %-dev libc-static linux-uapi-headers spirv-headers vulkan-headers \
+	xorgproto xcb-proto xtrans util-macros spice-protocol,$(1))
+
+NATIVE_WORK_DIR ?= $(TOPDIR)/build_dir/native
+NATIVE_M2_DIR ?= $(TOPDIR)/build_dir/native-m2
+NATIVE_ROOT_DIR ?= $(TOPDIR)/build_dir/native-root
+NATIVE_ROOT_MANIFEST ?= $(TOPDIR)/build_dir/native-root.manifest.json
+NATIVE_HOST_ROOT ?= $(TOPDIR)/build_dir/native-host
+NATIVE_HOST_DIR ?= $(NATIVE_HOST_ROOT)/staging_dir/host
+NATIVE_REPO_DIR ?= $(TOPDIR)/bin/systemd/packages/x86_64
+NATIVE_REPO_LOCK ?= $(NATIVE_REPO_DIR)/.repo-index.flock
+NATIVE_ELF_ABI_BOOTSTRAP_ROOT ?= $(NATIVE_M2_DIR)/m2-toolchain-root
+NATIVE_FLAGS_PROFILE ?= default
+NATIVE_JOBS ?= $(NPROC)
+NATIVE_PKG_JOBS ?= $(NATIVE_JOBS)
+NATIVE_AUTO_INDEX ?= 1
+
+# Redirect all package build, staging, pkginfo, and tmp dirs into build_dir/native/
+# and publish signed APKs into the unified repo bin/systemd/packages/x86_64/.
+BUILD_DIR := $(NATIVE_WORK_DIR)/build_dir
+STAGING_DIR := $(NATIVE_WORK_DIR)/staging_dir
+STAGING_DIR_ROOT := $(NATIVE_WORK_DIR)/staging_root
+PKG_INFO_DIR := $(STAGING_DIR)/pkginfo
+PACKAGE_DIR := $(NATIVE_REPO_DIR)
+PACKAGE_DIR_ALL := $(PACKAGE_DIR)
+TMP_DIR := $(NATIVE_WORK_DIR)/tmp
+export TMP_DIR
+export TMPDIR := $(TMP_DIR)
+CONFIGURE_CACHE_DIR :=
+CONFIGURE_CACHE_BASE :=
+
+# Always place APKs directly into $(PACKAGE_DIR) (single unified signed repo).
+CONFIG_PER_FEED_REPO :=
+CONFIG_AUTOREMOVE :=
+CONFIG_CCACHE :=
+CONFIG_USE_LTO :=
+CONFIG_USE_GC_SECTIONS :=
+
+# Bind host packaging tools strictly to audited build_dir/native-host/.
+STAGING_DIR_HOST := $(NATIVE_HOST_DIR)
+export STAGING_DIR_HOST
+STAGING_DIR_HOSTPKG := $(NATIVE_WORK_DIR)/hostpkg
+FAKEROOT := $(NATIVE_HOST_DIR)/bin/fakeroot
+MKHASH := $(NATIVE_HOST_DIR)/bin/mkhash
+export MKHASH
+FILECMD := $(NATIVE_HOST_DIR)/bin/file
+SED := $(NATIVE_HOST_DIR)/bin/sed -i -e
+ESED := $(NATIVE_HOST_DIR)/bin/sed -E -i -e
+
+BUILD_KEY_APK_SEC := $(or $(NATIVE_KEY_APK_SEC),$(NATIVE_HOST_ROOT)/keys/private-key.pem)
+BUILD_KEY_APK_PUB := $(or $(NATIVE_KEY_APK_PUB),$(NATIVE_HOST_ROOT)/keys/public-key.pem)
+
+GNU_TARGET_NAME := x86_64-openwrt-linux-gnu
+REAL_GNU_TARGET_NAME := x86_64-openwrt-linux-gnu
+GNU_HOST_NAME := x86_64-openwrt-linux-gnu
+
+TARGET_CROSS :=
+TOOLCHAIN_DIR :=
+TOOLCHAIN_ROOT_DIR :=
+TOOLCHAIN_BIN_DIRS :=
+TOOLCHAIN_INC_DIRS :=
+TOOLCHAIN_LIB_DIRS :=
+TARGET_CC :=
+TARGET_CXX :=
+TARGET_AR :=
+TARGET_LD :=
+TARGET_NM :=
+TARGET_RANLIB :=
+TARGET_CC_NOCACHE :=
+TARGET_CXX_NOCACHE :=
+HOSTCC :=
+HOSTCXX :=
+HOSTCC_NOCACHE :=
+HOSTCXX_NOCACHE :=
+PKG_CONFIG :=
+BISON_PKGDATADIR :=
+HOST_GNULIB_SRCDIR :=
+M4 :=
+unexport TARGET_CC_NOCACHE TARGET_CXX_NOCACHE HOSTCC_NOCACHE HOSTCXX_NOCACHE
+unexport PKG_CONFIG BISON_PKGDATADIR HOST_GNULIB_SRCDIR M4 GCC_HONOUR_COPTS
+TARGET_PATH := $(NATIVE_HOST_DIR)/bin:/usr/bin:/bin
+TARGET_PATH_PKG := $(NATIVE_HOST_DIR)/bin:/usr/bin:/bin
+export PATH := $(TARGET_PATH)
+
+TARGET_CFLAGS :=
+TARGET_CXXFLAGS :=
+TARGET_CPPFLAGS :=
+TARGET_LDFLAGS :=
+EXTRA_CFLAGS :=
+EXTRA_CXXFLAGS :=
+EXTRA_CPPFLAGS :=
+EXTRA_LDFLAGS :=
+
+# Never allow cross TOOLCHAIN_DIR or cross staging_dir/* as ELF ABI bootstrap fallback.
+ifneq ($(findstring staging_dir/toolchain-,$(NATIVE_ELF_ABI_BOOTSTRAP_ROOT))$(findstring staging_dir/target-,$(NATIVE_ELF_ABI_BOOTSTRAP_ROOT)),)
+  $(error NATIVE_ELF_ABI_BOOTSTRAP_ROOT must not point to cross staging_dir/toolchain-* or staging_dir/target-*: $(NATIVE_ELF_ABI_BOOTSTRAP_ROOT))
+endif
+ELF_ABI_BOOTSTRAP_ROOT := $(NATIVE_ELF_ABI_BOOTSTRAP_ROOT)
+
+ifeq ($(CONFIG_NO_STRIP),)
+  STRIP := strip $(call qstrip,$(CONFIG_STRIP_ARGS))
+  RSTRIP = \
+    export CROSS="" \
+		$(if $(PKG_BUILD_ID),KEEP_BUILD_ID=1) \
+		$(if $(CONFIG_KERNEL_KALLSYMS),NO_RENAME=1) \
+		$(if $(CONFIG_KERNEL_PROFILING),KEEP_SYMBOLS=1); \
+    NM="nm" \
+    STRIP="$(STRIP)" \
+    STRIP_KMOD="$(SCRIPT_DIR)/strip-kmod.sh" \
+    PATCHELF="$(NATIVE_HOST_DIR)/bin/patchelf" \
+    $(SCRIPT_DIR)/rstrip.sh
+else
+  STRIP := :
+  RSTRIP := :
+endif
+
+else # __native_package_pre already loaded -> post-phase after package-defaults/pack
+
+NATIVE_DAILY_USERSPACE = $(if $(NATIVE_BOOTSTRAP_STAGE),,$(if $(filter 1,$(NATIVE_ALLOW_M2_EXPERIMENTAL)),,1))
+NATIVE_BUILD_DIR ?= $(PKG_BUILD_DIR)
+NATIVE_PREFIX_MAP_PKG ?= $(PKG_NAME)$(if $(PKG_VERSION),-$(PKG_VERSION))
+NATIVE_PKG_STATE_DIR := $(NATIVE_WORK_DIR)/pkg-state/$(PKG_NAME)$(if $(BUILD_VARIANT),-$(BUILD_VARIANT))
+NATIVE_OVERLAY_DIR := $(NATIVE_PKG_STATE_DIR)/overlay
+NATIVE_OVERLAY_SYNCED := $(NATIVE_OVERLAY_DIR)/.synced
+NATIVE_OVERLAY_INSTALLED := $(NATIVE_OVERLAY_DIR)/.installed
+NATIVE_OVERLAY_SPEC_STAMP := $(NATIVE_OVERLAY_DIR)/spec.stamp
+NATIVE_OVERLAY_DEPS_FILE := $(NATIVE_OVERLAY_DIR)/dev-closure.d
+NATIVE_FLAGS_STAMP := $(NATIVE_PKG_STATE_DIR)/flags.stamp
+NATIVE_PUBLISH_STAMP := $(NATIVE_PKG_STATE_DIR)/published.stamp
+
+# Evaluate optional COND:pkg or !COND:pkg entries against CONFIG_<COND>.
+native_eval_dep = $(if $(findstring :,$(1)),\
+	$(if $(filter !%,$(1)),\
+		$(if $(CONFIG_$(patsubst !%,%,$(firstword $(subst :, ,$(1))))),,$(word 2,$(subst :, ,$(1)))),\
+		$(if $(CONFIG_$(firstword $(subst :, ,$(1)))),$(word 2,$(subst :, ,$(1))))),\
+	$(1))
+native_resolve_deps = $(strip $(foreach d,$(1),$(call native_eval_dep,$(d))))
+NATIVE_RESOLVED_DEV_DEPENDS = $(call native_resolve_deps,$(NATIVE_DEV_DEPENDS) $(if $(BUILD_VARIANT),$(NATIVE_DEV_DEPENDS/$(BUILD_VARIANT))))
+NATIVE_RESOLVED_TOOL_DEPENDS = $(call native_resolve_deps,$(NATIVE_TOOL_DEPENDS) $(if $(BUILD_VARIANT),$(NATIVE_TOOL_DEPENDS/$(BUILD_VARIANT))))
+# Conditions that change the dependency requests are recipe configuration inputs.
+native_dependency_conditions = $(foreach req,$(1),$(if $(findstring :,$(req)),CONFIG_$(subst !,,$(firstword $(subst :, ,$(req))))))
+NATIVE_DEPENDENCY_CONFIG_VARS = $(if $(NATIVE_DAILY_USERSPACE),$(call native_dependency_conditions,$(NATIVE_DEV_DEPENDS) $(NATIVE_TOOL_DEPENDS) $(NATIVE_DEV_DEPENDS/$(BUILD_VARIANT)) $(NATIVE_TOOL_DEPENDS/$(BUILD_VARIANT))))
+
+NATIVE_EFFECTIVE_CFLAGS = $(strip $(NATIVE_EXTRA_CFLAGS) $(NATIVE_EXTRA_CFLAGS_$(PKG_NAME)))
+NATIVE_EFFECTIVE_CXXFLAGS = $(strip $(NATIVE_EXTRA_CXXFLAGS) $(NATIVE_EXTRA_CXXFLAGS_$(PKG_NAME)))
+NATIVE_EFFECTIVE_CPPFLAGS = $(strip $(NATIVE_EXTRA_CPPFLAGS) $(NATIVE_EXTRA_CPPFLAGS_$(PKG_NAME)))
+NATIVE_EFFECTIVE_LDFLAGS = $(strip $(NATIVE_EXTRA_LDFLAGS) $(NATIVE_EXTRA_LDFLAGS_$(PKG_NAME)))
+
+# Suppress cross Build/Exports (STAGING_DIR, PKG_CONFIG_PATH, CONFIG_SITE, ACLOCAL_INCLUDE).
+define Build/Exports/Native
+  $(1) : export PATH=$$(TARGET_PATH_PKG)
+  $(1) : export GIT_CEILING_DIRECTORIES:=$$(BUILD_DIR)
+endef
+Build/Exports=$(Build/Exports/Native)
+
+ifeq ($(NATIVE_BOOTSTRAP_STAGE),)
+NATIVE_SANDBOX_ARGS = \
+	--root-dir "$(NATIVE_ROOT_DIR)" \
+	--root-manifest "$(NATIVE_ROOT_MANIFEST)" \
+	$(if $(strip $(NATIVE_RESOLVED_DEV_DEPENDS) $(NATIVE_RESOLVED_TOOL_DEPENDS)),--overlay-dir "$(NATIVE_OVERLAY_DIR)")
+else
+NATIVE_SANDBOX_ARGS = --stage "$(NATIVE_BOOTSTRAP_STAGE)" --seed-dir "$(NATIVE_BOOTSTRAP_SEED)" \
+	$(if $(NATIVE_BOOTSTRAP_UPPER),--overlay-upper "$(NATIVE_BOOTSTRAP_UPPER)",\
+		$(if $(strip $(NATIVE_RESOLVED_DEV_DEPENDS) $(NATIVE_RESOLVED_TOOL_DEPENDS)),--overlay-upper "$(NATIVE_OVERLAY_DIR)/upper"))
+endif
+
+NATIVE_PKG_RUN = python3 "$(SCRIPT_DIR)/native-pkg.py" \
+	--repo "$(TOPDIR)" \
+	$(NATIVE_SANDBOX_ARGS) \
+	$(if $(DOTCONFIG),--config "$(DOTCONFIG)") \
+	--profile "$(NATIVE_FLAGS_PROFILE)" \
+	--prefix-map-pkg "$(NATIVE_PREFIX_MAP_PKG)" \
+	--src-dir "$(PKG_BUILD_DIR)" \
+	--build-dir "$(NATIVE_BUILD_DIR)" \
+	--destdir "$(PKG_INSTALL_DIR)" \
+	$(if $(filter 1,$(NATIVE_RO_SRC)),--ro-src) \
+	$(foreach b,$(NATIVE_EXTRA_RO_BINDS),--extra-ro-bind "$(b)") \
+	$(if $(NATIVE_EFFECTIVE_CFLAGS),--extra-cflags="$(NATIVE_EFFECTIVE_CFLAGS)") \
+	$(if $(NATIVE_EFFECTIVE_CXXFLAGS),--extra-cxxflags="$(NATIVE_EFFECTIVE_CXXFLAGS)") \
+	$(if $(NATIVE_EFFECTIVE_CPPFLAGS),--extra-cppflags="$(NATIVE_EFFECTIVE_CPPFLAGS)") \
+	$(if $(NATIVE_EFFECTIVE_LDFLAGS),--extra-ldflags="$(NATIVE_EFFECTIVE_LDFLAGS)") \
+	$(if $(NATIVE_EXTRA_ENV),--env-list '$(subst ','\'',$(NATIVE_EXTRA_ENV))') \
+	$(NATIVE_EXTRA_ENV_ARGS) \
+	--env "SOURCE_DATE_EPOCH=$(PKG_SOURCE_DATE_EPOCH)"
+
+NATIVE_CONFIGURE_ARGS ?= \
+	--build=x86_64-openwrt-linux-gnu \
+	--host=x86_64-openwrt-linux-gnu \
+	--prefix=/usr \
+	--libdir=/usr/lib \
+	--sysconfdir=/etc \
+	--disable-nls
+
+define Native/CleanBeforeReconfigure
+	if [ -f "$(STAMP_BUILT)" ] || [ -f "$(NATIVE_PKG_STATE_DIR)/configured.seen" ] || [ -d "$(PKG_BUILD_DIR)/openwrt-build" ] || [ -d "$(PKG_BUILD_DIR)/openwrt-native-build" ]; then \
+		rm -rf "$(PKG_INSTALL_DIR)" "$(PKG_BUILD_DIR)/openwrt-build" "$(PKG_BUILD_DIR)/openwrt-native-build"; \
+		if [ "$(NATIVE_BUILD_DIR)" != "$(PKG_BUILD_DIR)" ]; then \
+			rm -rf "$(NATIVE_BUILD_DIR)" && mkdir -p "$(NATIVE_BUILD_DIR)"; \
+		elif [ -f "$(PKG_BUILD_DIR)/Makefile" ]; then \
+			stmp=$$$$(mktemp -d); \
+			for f in "$(PKG_BUILD_DIR)"/.prepared* "$(PKG_BUILD_DIR)"/.quilt_* "$(PKG_BUILD_DIR)"/.dep_files "$(PKG_BUILD_DIR)"/version.date; do \
+				[ -e "$$$$f" ] && cp -a "$$$$f" "$$$$stmp/"; \
+			done; \
+			$(NATIVE_PKG_RUN) --script 'make distclean >/dev/null 2>&1 || make clean >/dev/null 2>&1 || true'; \
+			for f in "$$$$stmp"/.prepared* "$$$$stmp"/.quilt_* "$$$$stmp"/.dep_files "$$$$stmp"/version.date; do \
+				[ -e "$$$$f" ] && [ ! -e "$(PKG_BUILD_DIR)/$$$$(basename "$$$$f")" ] && cp -a "$$$$f" "$(PKG_BUILD_DIR)/"; \
+			done; \
+			rm -rf "$$$$stmp"; \
+		fi; \
+	fi
+endef
+define Native/MarkConfiguredOnce
+	mkdir -p "$(NATIVE_PKG_STATE_DIR)" && touch "$(NATIVE_PKG_STATE_DIR)/configured.seen"
+endef
+# Expand inside the recipe, so a no-op or packaging-only invocation never
+# assembles an overlay. Package submakes serialize these phases.
+define Native/RefreshOverlayForBuild
+	$$(if $$(and $$(NATIVE_DAILY_USERSPACE),$$(strip $$(NATIVE_RESOLVED_DEV_DEPENDS) $$(NATIVE_RESOLVED_TOOL_DEPENDS))),$$(if $$(native_overlay_started),,$$(eval native_overlay_started := 1)$$(Native/InstallOverlay)))
+endef
+Hooks/Configure/Pre += Native/CleanBeforeReconfigure
+Hooks/Configure/Post += Native/MarkConfiguredOnce
+
+NATIVE_GLOBAL_FLAG_CONFIG_VARS := \
+	CONFIG_TARGET_OPTIMIZATION \
+	CONFIG_PKG_CHECK_FORMAT_SECURITY \
+	CONFIG_PKG_ASLR_PIE_ALL \
+	CONFIG_PKG_ASLR_PIE_REGULAR \
+	CONFIG_PKG_CC_STACKPROTECTOR_ALL \
+	CONFIG_PKG_CC_STACKPROTECTOR_STRONG \
+	CONFIG_PKG_CC_STACKPROTECTOR_REGULAR \
+	CONFIG_PKG_FORTIFY_SOURCE_3 \
+	CONFIG_PKG_FORTIFY_SOURCE_2 \
+	CONFIG_PKG_FORTIFY_SOURCE_1 \
+	CONFIG_PKG_RELRO_FULL \
+	CONFIG_PKG_RELRO_PARTIAL \
+	CONFIG_PKG_DT_RELR
+
+ifneq ($(NATIVE_INPUT_OUTPUT),)
+.PHONY: native-build-inputs
+native_input_vars := PKG_NAME PKG_VERSION PKG_RELEASE PKG_SOURCE PKG_SOURCE_URL \
+	PKG_SOURCE_PROTO PKG_SOURCE_SUBDIR PKG_SOURCE_VERSION PKG_HASH PKG_MIRROR_HASH \
+	PATCH_DIR NATIVE_INPUT_FILES NATIVE_FLAGS_PROFILE NATIVE_CONFIGURE_ARGS \
+	NATIVE_MAKE_FLAGS CONFIGURE_ARGS NATIVE_EXTRA_CFLAGS NATIVE_EXTRA_LDFLAGS \
+	$(sort $(NATIVE_GLOBAL_FLAG_CONFIG_VARS) $(PKG_CONFIG_DEPENDS))
+native-build-inputs:
+	$(file >$(NATIVE_INPUT_OUTPUT),OpenWrt native Make inputs)
+	$(foreach v,$(native_input_vars),$(file >>$(NATIVE_INPUT_OUTPUT),$(v)=$($(v))))
+	$(foreach v,Build/Prepare Build/Configure Build/Compile Build/Install Download/gmp Download/mpfr Download/mpc,$(file >>$(NATIVE_INPUT_OUTPUT),$(v)=$(value $(v))))
+	$(if $(filter 1,$(NATIVE_APK_REUSE_INPUTS)),\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_MAKEFILES=$(filter-out $(DOTCONFIG) $(NATIVE_CONFIG) $(NATIVE_WORK_DIR)/%,$(sort $(MAKEFILE_LIST))) $(SCRIPT_DIR)/native-pkg.py $(SCRIPT_DIR)/native-run.py $(SCRIPT_DIR)/native-root.py $(SCRIPT_DIR)/merge-usr.py $(SCRIPT_DIR)/elf-abi.py $(SCRIPT_DIR)/rstrip.sh)\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_FLAGS=$(NATIVE_FLAGS_KEY_VALUE))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_PREPARED_STAMP=$(STAMP_PREPARED))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_SOURCE_DATE_EPOCH=$(PKG_SOURCE_DATE_EPOCH))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_ROOT_MANIFEST=$(NATIVE_ROOT_MANIFEST))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_HOST_MANIFEST=$(NATIVE_HOST_ROOT)/native-host-manifest.json)\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_OVERLAY_SOURCES=$(NATIVE_OVERLAY_DIR)/tool-sources.json)\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_REPO_DIR=$(NATIVE_REPO_DIR))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_REPO_LOCK=$(NATIVE_REPO_LOCK))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_PUBLIC_KEY=$(BUILD_KEY_APK_PUB))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_STAGING_ROOT=$(STAGING_DIR_ROOT))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_INSTALL_STAMP=$(PKG_INSTALL_STAMP))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_IMAGE_PACKAGES=$(foreach p,$(sort $(NATIVE_PUBLISH_PKGS)),$(if $(filter y,$(CONFIG_PACKAGE_$(p))),$(p))))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_APKS=$(foreach p,$(sort $(NATIVE_PUBLISH_PKGS)),$(p):$(PACK_$(p))))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_BUILT_STAMP=$(STAMP_BUILT))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_RECEIPT=$(NATIVE_PKG_STATE_DIR)/signed-build.json))
+	@:
+endif
+
+Native/InstallOverlay = $(call Native/OverlayInstallCommand)
+ifeq ($(NATIVE_ALLOW_M2_EXPERIMENTAL),1)
+NATIVE_M2_EXPERIMENTAL_PACKAGE := $(filter $(BUILD_SUBDIR),$(addprefix package/,$(NATIVE_M2_EXPERIMENTAL_RECIPES)))
+endif
+
+define Native/OverlayInstallCommand
+	python3 "$(SCRIPT_DIR)/native-root.py" overlay-install \
+		--repo "$(TOPDIR)" \
+		$(if $(NATIVE_BOOTSTRAP_STAGE),--root-stage "$(NATIVE_BOOTSTRAP_STAGE)" \
+			--seed-dir "$(NATIVE_BOOTSTRAP_SEED)" --package-dir "$(NATIVE_REPO_DIR)" \
+			--m2-repo-dir "$(NATIVE_M2_DIR)/repo" $(if $(filter libcrypt-compat,$(PKG_NAME)),$(if $(NATIVE_BOOTSTRAP_TOOL_REPO),--extra-repo-dir "$(NATIVE_BOOTSTRAP_TOOL_REPO)")),\
+		--root-dir "$(NATIVE_ROOT_DIR)" \
+		--root-manifest "$(NATIVE_ROOT_MANIFEST)" \
+		--repo-dir "$(NATIVE_REPO_DIR)") \
+		--state-dir "$(NATIVE_PKG_STATE_DIR)" \
+		--pkg-info-dir "$(PKG_INFO_DIR)" \
+		$(if $(NATIVE_DAILY_USERSPACE),--build-only) \
+		$(if $(NATIVE_OVERLAY_TOOL_INPUTS),--tool-inputs "$(NATIVE_OVERLAY_TOOL_INPUTS)") \
+		--lock-file "$(NATIVE_REPO_LOCK)" \
+		--dev-depends '$(NATIVE_RESOLVED_DEV_DEPENDS)' \
+		--tool-depends '$(NATIVE_RESOLVED_TOOL_DEPENDS)' $(1)
+endef
+
+define Native/CoreTargets
+  NATIVE_FLAGS_KEY_VALUE = profile=$$(NATIVE_FLAGS_PROFILE)|cflags=$$(NATIVE_EFFECTIVE_CFLAGS)|cxxflags=$$(NATIVE_EFFECTIVE_CXXFLAGS)|cppflags=$$(NATIVE_EFFECTIVE_CPPFLAGS)|ldflags=$$(NATIVE_EFFECTIVE_LDFLAGS)|configure=$$(NATIVE_CONFIGURE_ARGS)|make=$$(NATIVE_MAKE_FLAGS)|subdirs=$$(PKG_SUBDIRS)|gcfg=$$(foreach v,$$(NATIVE_GLOBAL_FLAG_CONFIG_VARS),$$(v)=$$($$(v)))|cfg=$$(foreach v,$$(sort $$(PKG_CONFIG_DEPENDS) $$(NATIVE_DEPENDENCY_CONFIG_VARS)),$$(v)=$$($$(v)))$$(if $$(NATIVE_EXTRA_ENV),|env=$$(NATIVE_EXTRA_ENV))$$(if $$(NATIVE_EXTRA_ENV_ARGS),|env_args=$$(NATIVE_EXTRA_ENV_ARGS))$$(if $$(NATIVE_MAKE_INSTALL_FLAGS),|install=$$(NATIVE_MAKE_INSTALL_FLAGS))$$(if $$(CMAKE_OPTIONS),|cmake=$$(CMAKE_OPTIONS))$$(if $$(MESON_ARGS),|meson=$$(MESON_ARGS))$$(if $$(MESON_VARS),|meson_vars=$$(MESON_VARS))$$(if $$(PYTHON3_PKG_BUILD_ARGS),|py3=$$(PYTHON3_PKG_BUILD_ARGS))$$(if $$(NATIVE_CARGO_FLAGS_KEY),|cargo=$$(NATIVE_CARGO_FLAGS_KEY))
+
+  $(NATIVE_FLAGS_STAMP) : export NATIVE_FLAGS_KEY=$$(NATIVE_FLAGS_KEY_VALUE)
+  $(NATIVE_FLAGS_STAMP): FORCE
+	@mkdir -p $$(@D)
+	@tmp=$$$$(mktemp "$$@.XXXXXX"); \
+	printf '%s\n' "$$$$NATIVE_FLAGS_KEY" > "$$$$tmp"; \
+	if [ ! -f "$$@" ] || ! cmp -s "$$$$tmp" "$$@"; then \
+		mv "$$$$tmp" "$$@"; \
+	else \
+		rm -f "$$$$tmp"; \
+	fi
+
+  $$(STAMP_CONFIGURED): $(NATIVE_FLAGS_STAMP) $(if $(filter all,$(PKGARCH)),,$(wildcard $(NATIVE_WORK_DIR)/tmp/.compiler-inputs))
+
+  ifeq ($(NATIVE_DAILY_USERSPACE),1)
+    # A retry after a failed compile/install must configure against the
+    # newly selected overlay before reusing any upstream build state.
+    ifeq ($(wildcard $(STAMP_BUILT)),)
+      ifneq ($(filter compile .compile install .install,$(MAKECMDGOALS)),)
+        $$(STAMP_CONFIGURED): FORCE
+      endif
+    endif
+    $$(STAMP_PREPARED): $$(call library_abi_stamps,$$(sort $$(NATIVE_RESOLVED_DEV_DEPENDS) $$(call _dep_closure,$$(NATIVE_RESOLVED_DEV_DEPENDS),)))
+  else ifneq ($(strip $(NATIVE_RESOLVED_DEV_DEPENDS) $(NATIVE_RESOLVED_TOOL_DEPENDS)),)
+    -include $(NATIVE_OVERLAY_DEPS_FILE)
+
+    $(NATIVE_OVERLAY_SPEC_STAMP): FORCE
+	@mkdir -p $$(@D)
+	@tmp=$$$$(mktemp "$$@.XXXXXX"); \
+	root_gen=$$$$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("generation_id",""))' "$(NATIVE_ROOT_MANIFEST)" 2>/dev/null || true); \
+	printf '%s\n' "$$$$root_gen" '$(NATIVE_REPO_DIR)' '$(sort $(NATIVE_RESOLVED_DEV_DEPENDS) $(NATIVE_RESOLVED_TOOL_DEPENDS))' > "$$$$tmp"; \
+	if [ ! -f "$$@" ] || ! cmp -s "$$$$tmp" "$$@"; then \
+		mv "$$$$tmp" "$$@"; \
+	else \
+		rm -f "$$$$tmp"; \
+	fi
+
+    $(NATIVE_OVERLAY_SYNCED): $(NATIVE_OVERLAY_SPEC_STAMP) $(foreach d,$(NATIVE_RESOLVED_DEV_DEPENDS),$(PKG_INFO_DIR)/$(d).dev-hash)
+	$(Native/InstallOverlay)
+	@touch "$$@"
+
+    $(NATIVE_OVERLAY_INSTALLED): $(NATIVE_OVERLAY_SYNCED)
+	@:
+
+    $$(STAMP_CONFIGURED): $(NATIVE_OVERLAY_INSTALLED)
+  endif
+
+  $(NATIVE_PUBLISH_STAMP): $(if $(filter 1,$(NATIVE_AUTO_INDEX)),$(if $(shell test -s "$(PACKAGE_DIR)/packages.adb" && echo y),,FORCE))
+	@mkdir -p "$$(@D)"
+	python3 "$(SCRIPT_DIR)/native-root.py" publish-apks \
+		--repo "$(TOPDIR)" \
+		--package-dir "$(PACKAGE_DIR)" \
+		--lock-file "$(NATIVE_REPO_LOCK)" \
+		$(if $(NATIVE_DAILY_USERSPACE),--abi-pkg-info-dir "$(PKG_INFO_DIR)" $$(foreach p,$$(NATIVE_PUBLISH_PKGS),--abi-payload "$$(p):$$(IDIR_$$(p))")) \
+		$(if $(NATIVE_M2_EXPERIMENTAL_PACKAGE),--track m2 --source m2,--track userspace --source "$(BUILD_SUBDIR)$(if $(BUILD_VARIANT),:$(BUILD_VARIANT))") \
+		$$(foreach p,$$(NATIVE_PUBLISH_PKGS),--apk "$$(p):$$(STAGE_PACK_$$(p)):$$(PACK_$$(p))") \
+		$$(foreach p,$$(call native_dev_packages,$$(NATIVE_PUBLISH_PKGS)),--dev-hash "$$(IDIR_$$(p)):$(PKG_INFO_DIR)/$$(p).dev-hash") \
+		$(if $(filter 1,$(NATIVE_AUTO_INDEX)),--auto-index --sign-key "$(BUILD_KEY_APK_SEC)" --pub-key "$(BUILD_KEY_APK_PUB)")
+	@for f in $$(foreach p,$$(NATIVE_PUBLISH_PKGS),"$$(PACK_$$(p))"); do [ -s "$$$$f" ] || exit 1; done
+	@touch "$$@"
+endef
+
+define Build/Configure/Default
+	$(NATIVE_PKG_RUN) --script 'if [ -x ./configure ]; then ./configure $(NATIVE_CONFIGURE_ARGS) $(1); fi'
+endef
+
+NATIVE_MAKE_JOB_ARG = $(if $(filter --jobserver-auth=fifo:%,$(MAKE_JOBSERVER)),,-j$(NATIVE_PKG_JOBS))
+NATIVE_NINJA_JOB_ARG = $(if $(filter --jobserver-auth=fifo:%,$(MAKE_JOBSERVER)),,-j$(NATIVE_PKG_JOBS))
+
+define Build/Compile/Default
+	+$(NATIVE_PKG_RUN) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") -- /usr/bin/make $(NATIVE_MAKE_JOB_ARG) $(NATIVE_MAKE_FLAGS) $(1)
+endef
+
+define Build/Install/Default
+	$(NATIVE_PKG_RUN) -- /usr/bin/make DESTDIR=/work/destdir $(NATIVE_MAKE_INSTALL_FLAGS) $(if $(1),$(1),install)
+endef
+
+Build/Configure=$(call Build/Configure/Default,)
+Build/Compile=$(call Build/Compile/Default,$(if $(PKG_SUBDIRS),SUBDIRS='$(PKG_SUBDIRS)'))
+Build/Install=$(if $(PKG_INSTALL),$(call Build/Install/Default,))
+
+.PHONY: native-pkg-clean
+native-pkg-clean:
+	rm -rf "$(NATIVE_PKG_STATE_DIR)"
+	$(if $(filter-out $(PKG_BUILD_DIR),$(NATIVE_BUILD_DIR)),rm -rf "$(NATIVE_BUILD_DIR)")
+	rm -f "$(PKG_INSTALL_STAMP)" "$(PKG_INSTALL_STAMP).flags"
+	$(foreach p,$(BUILD_PACKAGES),rm -f "$(STAGING_DIR_ROOT)/stamp/.$(p)_installed" "$(PKG_INFO_DIR)/$(p).provides" "$(PKG_INFO_DIR)/$(p).dev-hash" $(if $(NATIVE_DAILY_USERSPACE),,"$(PKG_INFO_DIR)/$(p).sonames" "$(PKG_INFO_DIR)/$(p).private" "$(PKG_INFO_DIR)/$(p).version" "$(PKG_INFO_DIR)/$(p).version.aliases");)
+	$(if $(strip $(BUILD_PACKAGES)),python3 "$(SCRIPT_DIR)/native-root.py" remove-apks \
+		--repo "$(TOPDIR)" \
+		--package-dir "$(PACKAGE_DIR)" \
+		--lock-file "$(NATIVE_REPO_LOCK)" \
+		$(if $(NATIVE_M2_EXPERIMENTAL_PACKAGE),--track m2 --source m2,--track userspace --source "$(BUILD_SUBDIR)$(if $(BUILD_VARIANT),:$(BUILD_VARIANT))") \
+		--pkgs '$(BUILD_PACKAGES)' \
+		$(if $(filter 1,$(NATIVE_AUTO_INDEX)),--auto-index --sign-key "$(BUILD_KEY_APK_SEC)" --pub-key "$(BUILD_KEY_APK_PUB)"))
+
+clean: native-pkg-clean
+
+endif # __native_package_pre
+
+endif # NATIVE_BUILD=1

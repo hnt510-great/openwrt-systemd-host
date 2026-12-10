@@ -10,8 +10,7 @@ PKG_LICENSE:=LGPL-2.1-or-later
 PKG_LICENSE_FILES:=COPYING
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=glib2/host
-PKG_FIXUP:=autoreconf
+NATIVE_DEV_DEPENDS:=glib2-dev liblzma-dev zlib-dev e2fsprogs-dev libcurl-dev libgpgme-dev libarchive-dev util-linux-dev systemd-dev
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -22,13 +21,13 @@ define Package/libostree
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC @OPENWRT_SYSTEMD +glib2 +liblzma +zlib +libe2p +libcurl +libgpgme +libarchive +libmount +libsystemd +libgcc
 endef
 
-CONFIGURE_ARGS += --with-curl --without-soup --without-soup3 --with-gpgme --without-selinux --without-avahi --without-composefs --disable-rofiles-fuse --disable-man --disable-gtk-doc --disable-introspection --disable-installed-tests --without-dracut --without-mkinitcpio
+NATIVE_CONFIGURE_ARGS += --with-curl --without-soup --without-soup3 --with-gpgme --without-selinux --without-avahi --without-composefs --disable-rofiles-fuse --disable-man --disable-gtk-doc --disable-introspection --disable-installed-tests --without-dracut --without-mkinitcpio
 
 
-define Build/InstallDev
+define Package/libostree-dev/install
 	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so $(1)/usr/lib/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
 endef
 
@@ -37,4 +36,13 @@ define Package/libostree/install
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so.* $(1)/usr/lib/
 endef
 
+define Package/libostree-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Development files for libostree
+  DEPENDS:=+libostree
+endef
+
 $(eval $(call BuildPackage,libostree))
+$(eval $(call BuildPackage,libostree-dev))

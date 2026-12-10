@@ -10,6 +10,9 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=libtool
 PKG_VERSION:=2.5.4
 PKG_RELEASE:=1
+PKG_INSTALL:=1
+PKG_BUILD_PARALLEL:=1
+PKG_BUILD_DEPENDS:=perl
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=@GNU/libtool
@@ -19,12 +22,15 @@ PKG_LICENSE:=GPL-2.0+
 PKG_LICENSE_FILES:=COPYING
 PKG_CPE_ID:=cpe:/a:gnu:libtool
 
-PKG_BUILD_PARALLEL:=0
-
 include $(INCLUDE_DIR)/package.mk
 
-CONFIGURE_PREFIX=$(STAGING_DIR_HOSTPKG)
-export GLOBAL_LIBDIR=$(STAGING_DIR)/usr/lib
+define Package/libtool
+  SECTION:=devel
+  CATEGORY:=Development
+  TITLE:=GNU libtool generic library support script
+  URL:=https://www.gnu.org/software/libtool/
+  DEPENDS:=+m4
+endef
 
 define Package/libltdl
   SECTION:=libs
@@ -34,21 +40,38 @@ define Package/libltdl
   ABI_VERSION:=7
 endef
 
-define Build/InstallDev
-	$(MAKE) -C $(PKG_BUILD_DIR) \
-		bindir="$(2)/libltdl/bin" \
-		datadir="$(2)/libltdl/share" \
-		prefix="$(2)/libltdl" \
-		exec_prefix="$(2)/libltdl" \
-		install
-	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/include
-	mv $(2)/libltdl/lib/* $(1)/usr/lib/
-	mv $(2)/libltdl/include/* $(1)/usr/include/
+define Package/libltdl-dev
+  SECTION:=libs
+  CATEGORY:=Libraries
+  TITLE:=A generic dynamic object loading library (development files)
+  URL:=https://www.gnu.org/software/libtool/
+  DEPENDS:=+libltdl
+endef
+
+NATIVE_TOOL_DEPENDS:=perl
+NATIVE_CONFIGURE_ARGS += \
+	--enable-shared \
+	--disable-static \
+	--enable-ltdl-install
+
+define Package/libtool/install
+	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/share/aclocal $(1)/usr/share/libtool
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/libtool $(PKG_INSTALL_DIR)/usr/bin/libtoolize $(1)/usr/bin/
+	$(CP) $(PKG_INSTALL_DIR)/usr/share/aclocal/*.m4 $(1)/usr/share/aclocal/
+	$(CP) $(PKG_INSTALL_DIR)/usr/share/libtool/* $(1)/usr/share/libtool/
 endef
 
 define Package/libltdl/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_BUILD_DIR)/libltdl/.libs/libltdl.so.* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libltdl.so.* $(1)/usr/lib/
 endef
 
+define Package/libltdl-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/ltdl.h $(PKG_INSTALL_DIR)/usr/include/libltdl $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libltdl.so $(1)/usr/lib/
+endef
+
+$(eval $(call BuildPackage,libtool))
 $(eval $(call BuildPackage,libltdl))
+$(eval $(call BuildPackage,libltdl-dev))

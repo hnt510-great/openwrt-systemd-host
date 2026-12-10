@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libffi
 PKG_VERSION:=3.8.0
-PKG_RELEASE:=1
+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/libffi/libffi/releases/download/v$(PKG_VERSION)
@@ -24,7 +24,6 @@ PKG_BUILD_PARALLEL:=1
 PKG_BUILD_FLAGS:=no-mips16
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
 
 define Package/libffi
   SECTION:=libs
@@ -33,6 +32,22 @@ define Package/libffi
   URL:=https://sourceware.org/libffi/
   MAINTAINER:=Peter Wagner <tripolar@gmx.at>
 endef
+
+define Package/libffi-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Development files for libffi
+  URL:=https://sourceware.org/libffi/
+  DEPENDS:=+libffi
+  EXTRA_DEPENDS:=libffi (=$(PKG_VERSION)-r$(PKG_RELEASE))
+endef
+
+NATIVE_CONFIGURE_ARGS += \
+	--disable-docs \
+	--disable-multi-os-directory \
+	--enable-shared \
+	--disable-static
 
 define Package/libffi/description
 The libffi library provides a portable, high level programming interface to
@@ -47,35 +62,11 @@ A layer must exist above libffi that handles type conversions for values passed
 between the two languages.
 endef
 
-HOST_CONFIGURE_ARGS += \
-	--disable-shared \
-	--disable-docs \
-	--disable-multi-os-directory \
-	--disable-raw-api \
-	--disable-structs \
-	--with-pic
-
 CONFIGURE_ARGS += \
 	--disable-docs \
 	--disable-multi-os-directory \
 	--disable-raw-api \
 	--disable-structs
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) \
-		$(PKG_INSTALL_DIR)/usr/lib/libffi.{so*,a,la} \
-		$(1)/usr/lib/
-	$(CP) \
-		$(PKG_INSTALL_DIR)/usr/lib/pkgconfig/* \
-		$(1)/usr/lib/pkgconfig/
-	$(SED) 's,includedir=.*,includedir=$$$${prefix}/include,' $(1)/usr/lib/pkgconfig/libffi.pc
-
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) \
-		$(PKG_INSTALL_DIR)/usr/include/*.h \
-		$(1)/usr/include/
-endef
 
 define Package/libffi/install
 	$(INSTALL_DIR) $(1)/usr/lib
@@ -84,5 +75,12 @@ define Package/libffi/install
 		$(1)/usr/lib/
 endef
 
-$(eval $(call HostBuild))
+define Package/libffi-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/*.h $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libffi.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
+endef
+
 $(eval $(call BuildPackage,libffi))
+$(eval $(call BuildPackage,libffi-dev))

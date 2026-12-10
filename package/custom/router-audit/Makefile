@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=router-audit
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=9
+PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
@@ -11,7 +11,7 @@ define Package/router-audit
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=Read-only router audit export and bounded minute collection
-  DEPENDS:=@OPENWRT_SYSTEMD +python3 +python3-sqlite3 +git +ubus +uci-history +ip-full +nftables-json +sudo
+  DEPENDS:=@OPENWRT_SYSTEMD +python3 +git +ubus +uci-history +ip-full +nftables-json +sudo
   PKGARCH:=all
 endef
 

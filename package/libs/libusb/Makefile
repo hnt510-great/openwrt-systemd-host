@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libusb
 PKG_VERSION:=1.0.29
-PKG_RELEASE:=2
+PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
 PKG_SOURCE_URL:=https://github.com/libusb/libusb/releases/download/v$(PKG_VERSION)
@@ -63,18 +63,31 @@ CONFIGURE_ARGS += \
 # builtin, which every target inlines
 CONFIGURE_VARS += ac_cv_search___atomic_fetch_add_4="none required"
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include/libusb-1.0
+NATIVE_CONFIGURE_ARGS += \
+	--enable-examples-build \
+	--disable-log \
+	--disable-udev \
+	--disable-static
+
+define Package/libusb-1.0-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=A library for accessing Linux USB devices (development files)
+  DEPENDS:=+libusb-1.0
+  URL:=https://libusb.info/
+endef
+
+define Package/libusb-1.0-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/libusb-1.0 $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/libusb-1.0/libusb.h $(1)/usr/include/libusb-1.0/
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libusb-1.0.* $(1)/usr/lib/
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libusb-1.0.pc $(1)/usr/lib/pkgconfig/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libusb-1.0.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libusb-1.0.pc $(1)/usr/lib/pkgconfig/
 endef
 
 define Package/libusb-1.0/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libusb-1.0.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libusb-1.0.so.* $(1)/usr/lib/
 endef
 
 define Package/fxload/install
@@ -84,3 +97,4 @@ endef
 
 $(eval $(call BuildPackage,libusb-1.0))
 $(eval $(call BuildPackage,fxload))
+$(eval $(call BuildPackage,libusb-1.0-dev))

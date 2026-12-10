@@ -13,6 +13,109 @@ Non-OpenWrt-upstream kernel/module patches carried in tree:
 - `target/linux/x86/patches-7.3/992-drm-i915-load-huc-on-gen9-11.patch`
 - `package/kernel/mac80211/patches/build/021-kernel-7.3-hex-helpers.patch`
 
+## OpenWrt upstream sync, 2026-12-06
+
+OpenWrt's upstream changes through `9a7dadf52f` contain no x86-specific
+6.18 patches. The generic BPDU filter rebase and modular DMA-BUF heap
+support are already in the 7.3 stack. Linux 7.3 already supports a modular
+system heap, and the ath12k calibration backport is carried in the
+mac80211 recipe. The remaining generic changes are 6.18 patch refreshes,
+fixes already in the newer kernel, or changes for other hardware or
+build hosts.
+
+The x86 entries in the 6.18.65–6.18.67 stable changelogs are covered by
+the 7.3.6–7.3.8 changelogs or by source already in 7.3.8. The source
+checks cover Hyper-V timer shutdown, the shared x86 string helpers,
+the scattered CPUID flags and the HP WMI board tables.
+
+Updating to 7.3.8 required two changes to the existing patch stack.
+Disabled bridge ports still pass accepted packets to the host without
+forwarding them, using the new bridge/netfilter skb ownership rules.
+The BCM57766 DMA mask patch was retired in favor of the 7.3.8 driver
+fix, which tries the 31-bit coherent mask and keeps probing when it
+is unavailable. All 359 carried kernel patches apply with zero fuzz
+to the SHA256-verified 7.3.8 tarball.
+
+The isolated x86/64 desktop kernel build produced and verified 303
+signed APKs, including 277 kmods, for `7.3.8-92-openwrt`. This
+verification covers the kernel, modules, firmware, headers and BIOS/EFI
+GRUB assets. Runtime validation remains pending.
+
+## OpenWrt upstream sync, 2026-12-08
+
+OpenWrt main advanced from `9a7dadf52f` to `e516585280`. The range adds
+no patches under the x86 or generic 6.18 patch directories. The generic
+6.18 config change disables a MediaTek SoC PHY by default. The
+DesignWare I²C package change restricts BCM27xx board selection and
+leaves x86/64 selection unchanged. The mac80211 recipe now passes module
+flags through `CFLAGS_MODULE` and keeps the local `KCFLAGS` path remapping.
+
+Kernel.org lists 7.3.8 as the latest final release and 7.4-rc6 as the
+development release. The `linux-6.18.y` tip matches the 6.18.67 tag
+already covered by the previous review. No additional x86/64 backport
+was needed.
+
+## OpenWrt upstream sync, 2026-12-09
+
+OpenWrt main advanced from `e516585280` to `8e9e284c88`. The x86
+6.18 patch directory and the 6.18 kernel version metadata have no
+changes in this range. The five generic pending patch changes concern
+MediaTek Ethernet and Wi-Fi flow offload. The generic config change
+disables the Allwinner A31 MIPI CSI-2 receiver. The Gemini and Realtek
+patches in this range apply to their respective SoC targets.
+
+The updated mac80211 patches are carried in the wireless backports
+recipe used by the x86/64 kernel build. The TPM TIS selection change
+relaxes a package dependency for additional targets and keeps the
+x86/64 selection.
+
+The mt76 update calls the new MediaTek WED statistics API from MT7996
+flow offload code. The driver now builds and registers those callbacks
+only when WED is enabled, so the x86/64 PCIe driver can use the 7.3
+headers with WED disabled. The diagnostic CLI and its libnl-tiny link
+flags are enabled when the `mt76-test` package is selected.
+
+Kernel.org lists 7.3.8 as the latest final release and 7.4-rc6 as the
+development release. The Linux `linux-6.18.y` branch points to the
+same commit as the reviewed 6.18.67 tag. No additional x86/64 backport
+was needed. All 359 carried patches apply with zero fuzz to the
+SHA256-verified 7.3.8 archive.
+
+The isolated desktop Track 1 build produced and verified 303 signed
+APKs, including 277 kmods. QEMU booted the bundled
+`7.3.8-92-openwrt` kernel and loaded and unloaded mac80211. The
+optional MT7996 PCIe modules also built against that kernel and loaded
+in QEMU. The `mt76-test` APK built with the signed libnl-tiny inputs.
+Physical wireless validation remains pending.
+
+## OpenWrt upstream sync through `cc5b339bb5`, 2026-12-09
+
+OpenWrt main added the libdeflate image and archive compression changes
+and removed the Raspberry Pi display VRAM helper. The range from
+`8e9e284c88` made no changes to x86 or generic kernel sources, 6.18
+patches or x86/64 kmod recipes. The x86 systemd disk-image path continues
+to use pigz. The legacy rootfs cache key now includes libdeflate-gzip.
+
+Kernel.org still lists 7.3.8 as the latest stable release and 7.4-rc6
+as the development release. The `linux-6.18.y` tip and the peeled
+`v6.18.67` tag both resolve to `18432203ad73`. The previous 6.18 review
+therefore covers the current branch and no additional x86/64 backport
+was needed. Track 1 verified the existing `7.3.8-94-openwrt` assets,
+including 303 signed APKs and 277 kmods.
+
+## OpenWrt upstream sync through `6fb4399f59`, 2026-12-10
+
+OpenWrt main advanced from `cc5b339bb5` with no changes to the x86 or
+generic 6.18 kernel patches, overlays, configuration or version metadata.
+The 6.18 kernel changes are specific to Airoha I²C, Qualcomm SPI NAND,
+and Realtek Ethernet switching and PoE. The hostapd changes are userspace.
+
+Kernel.org lists 7.3.8 as the latest final release and 7.4-rc6 as the
+development release. Linux `linux-6.18.y` still resolves to the reviewed
+`v6.18.67` commit `18432203ad73`. No new x86/64 backport was needed.
+Track 1 verified the existing `7.3.8-94-openwrt` assets, including 303
+signed APKs and 277 kmods.
+
 ## Known Optional-Config Issue
 
 - **MAP-E `ip6_tunnel.c` compilation error (`CONFIG_IPV6_TUNNEL=y`, unset in current configs)**: `target/linux/generic/pending-7.3/666-Add-support-for-MAP-E-FMRs-mesh-mode.patch` changes `HASH()` in `net/ipv6/ip6_tunnel.c` to take one argument (line 77), while two wildcard lookup calls at lines 155 and 168 still pass two arguments (`HASH(&any, local)` and `HASH(remote, &any)`). Zero-fuzz patch application does not catch this because `CONFIG_IPV6_TUNNEL` is unset.

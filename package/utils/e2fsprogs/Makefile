@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=e2fsprogs
 PKG_VERSION:=1.47.4
-PKG_RELEASE:=2
+PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=@KERNEL/linux/kernel/people/tytso/e2fsprogs/v$(PKG_VERSION)/
@@ -19,14 +19,12 @@ PKG_LICENSE:=GPL-2.0
 PKG_LICENSE_FILES:=NOTICE
 PKG_CPE_ID:=cpe:/a:e2fsprogs_project:e2fsprogs
 
-PKG_BUILD_DEPENDS:=util-linux
 PKG_INSTALL:=1
 
 PKG_BUILD_PARALLEL:=1
 PKG_BUILD_FLAGS:=gc-sections lto
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
 
 define Package/e2fsprogs
   SECTION:=utils
@@ -97,6 +95,18 @@ define Package/libcomerr/description
   bundled with e2fsprogs.
 endef
 
+define Package/e2fsprogs-build-tools
+  SECTION:=devel
+  CATEGORY:=Development
+  TITLE:=Error table and subsystem command generators
+endef
+
+define Package/e2fsprogs-build-tools/install
+	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/share
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/compile_et $(PKG_INSTALL_DIR)/usr/bin/mk_cmds $(1)/usr/bin/
+	$(CP) $(PKG_INSTALL_DIR)/usr/share/et $(PKG_INSTALL_DIR)/usr/share/ss $(1)/usr/share/
+endef
+
 define Package/libcomerr-dev
   SECTION:=devel
   CATEGORY:=Development
@@ -107,10 +117,11 @@ endef
 
 define Package/libcomerr-dev/install
 	$(INSTALL_DIR) $(1)/usr/include/et $(1)/usr/lib/pkgconfig
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/lib/et/com_err.h $(PKG_BUILD_DIR)/lib/et/error_table.h $(1)/usr/include/et/
-	printf '%s\n' '#include <et/com_err.h>' > $(1)/usr/include/com_err.h
-	$(LN) libcom_err.so.0 $(1)/usr/lib/libcom_err.so
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/lib/et/com_err.pc $(1)/usr/lib/pkgconfig/
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/et/com_err.h $(1)/usr/include/et/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/lib/et/error_table.h $(1)/usr/include/et/
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/com_err.h $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcom_err.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/com_err.pc $(1)/usr/lib/pkgconfig/
 endef
 
 define Package/tune2fs
@@ -196,50 +207,48 @@ define Build/Prepare
 	$(CP) $(SCRIPT_DIR)/config.{guess,sub} $(PKG_BUILD_DIR)/config/
 endef
 
-define Build/Compile
-	+$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR)/util \
-		BUILDCC="$(HOSTCC)" \
-		CFLAGS="" \
-		CPPFLAGS="" \
-		LDFLAGS="" \
-		V=$(if $(findstring c,$(OPENWRT_VERBOSE)),1,) \
-		subst
-	+$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
-		BUILDCC="$(HOSTCC)" \
-		DESTDIR="$(PKG_INSTALL_DIR)" \
-		ELF_OTHER_LIBS="$(TARGET_LDFLAGS) -luuid" \
-		SYSLIBS="$(TARGET_LDFLAGS) -ldl -L$(PKG_BUILD_DIR)/lib/ -l:libcom_err.so.0.0" \
-		V=$(if $(findstring c,$(OPENWRT_VERBOSE)),1,) \
-		all
+NATIVE_DEV_DEPENDS:=util-linux-dev
+NATIVE_CONFIGURE_ARGS += \
+	--disable-testio-debug \
+	--enable-elf-shlibs \
+	--disable-libuuid \
+	--disable-libblkid \
+	--disable-uuidd \
+	--disable-tls \
+	--disable-nls \
+	--disable-rpath \
+	--disable-fuse2fs \
+	--without-libmagic
+
+define Package/e2fsprogs-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Ext2/3/4 filesystem libraries (development files)
+  URL:=https://e2fsprogs.sourceforge.net/
+  DEPENDS:=+libcomerr-dev +libe2p +libext2fs +libss +util-linux-dev
 endef
 
-define Build/InstallDev
+define Package/e2fsprogs-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/ext2fs $(1)/usr/include/ss $(1)/usr/include/e2p
 	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/ext2fs/*.h $(1)/usr/include/ext2fs/
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/ss/*.h $(1)/usr/include/ss/
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/e2p/*.h $(1)/usr/include/e2p/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libext2fs.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libss.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libe2p.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/{ext2fs,e2p,ss}.pc $(1)/usr/lib/pkgconfig/
+endef
 
-	$(CP) $(PKG_BUILD_DIR)/lib/ext2fs/ext2fs.pc $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_BUILD_DIR)/lib/et/com_err.pc $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_BUILD_DIR)/lib/e2p/e2p.pc $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_BUILD_DIR)/lib/ss/ss.pc $(1)/usr/lib/pkgconfig
+define Build/Compile
+	+$(NATIVE_PKG_RUN) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") -- \
+		/usr/bin/make $(NATIVE_MAKE_JOB_ARG) all
+endef
 
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_BUILD_DIR)/lib/libext2fs.{so,a}* $(1)/usr/lib
-	$(CP) $(PKG_BUILD_DIR)/lib/libcom_err.{so,a}* $(1)/usr/lib
-	$(CP) $(PKG_BUILD_DIR)/lib/libss.{so,a}* $(1)/usr/lib
-	$(CP) $(PKG_BUILD_DIR)/lib/libe2p.{so,a}* $(1)/usr/lib
-
-	$(INSTALL_DIR) $(1)/usr/include/ext2fs
-	$(CP) $(PKG_BUILD_DIR)/lib/ext2fs/*.h $(1)/usr/include/ext2fs
-	$(INSTALL_DIR) $(1)/usr/include/et
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/lib/et/*.h $(1)/usr/include/et
-	# Apparently there is some confusion
-	echo "#include <et/com_err.h>" > $(1)/usr/include/com_err.h
-	$(INSTALL_DIR) $(1)/usr/include/ss
-	$(CP) \
-		$(PKG_BUILD_DIR)/lib/ss/ss.h \
-		$(PKG_BUILD_DIR)/lib/ss/ss_err.h \
-		$(1)/usr/include/ss/
-	$(INSTALL_DIR) $(1)/usr/include/e2p
-	$(CP) $(PKG_BUILD_DIR)/lib/e2p/e2p.h $(1)/usr/include/e2p
+define Build/Install
+	$(NATIVE_PKG_RUN) -- /usr/bin/make DESTDIR=/work/destdir \
+		LDCONFIG="/usr/sbin/ldconfig -n /work/destdir/usr/lib" install
 endef
 
 define Package/e2fsprogs/conffiles
@@ -341,6 +350,7 @@ endef
 
 $(eval $(call BuildPackage,libcomerr))
 $(eval $(call BuildPackage,libcomerr-dev))
+$(eval $(call BuildPackage,e2fsprogs-build-tools))
 $(eval $(call BuildPackage,libss))
 $(eval $(call BuildPackage,libext2fs))
 $(eval $(call BuildPackage,libe2p))
@@ -355,3 +365,4 @@ $(eval $(call BuildPackage,filefrag))
 $(eval $(call BuildPackage,debugfs))
 $(eval $(call BuildPackage,chattr))
 $(eval $(call BuildPackage,lsattr))
+$(eval $(call BuildPackage,e2fsprogs-dev))

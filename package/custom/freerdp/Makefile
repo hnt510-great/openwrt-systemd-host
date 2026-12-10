@@ -1,15 +1,16 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=freerdp
-PKG_VERSION:=3.34.1
+PKG_VERSION:=3.34.2
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://pub.freerdp.com/releases
-PKG_HASH:=2f20a4936ee0b996e99f9c4dbedc1aabc5c780552b12a3932871a1e343211c59
+PKG_HASH:=190007b45a08cccc9a46cd1f792e7e67680a2c545398a3a9a3e99b142e64ba94
 PKG_LICENSE:=Apache-2.0
 PKG_LICENSE_FILES:=LICENSE
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
+NATIVE_DEV_DEPENDS:=libopenssl-dev zlib-dev libopus-dev libsoxr-dev libusb-1.0-dev
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
@@ -54,11 +55,18 @@ CMAKE_OPTIONS += \
 	-DWITH_SIMD=ON -DWITH_RDPEUDP=ON -DWITH_VERBOSE_WINPR_ASSERT=OFF \
 	-DWITH_CLANG_FORMAT=OFF -DWITH_CCACHE=OFF
 
-define Build/InstallDev
+define Package/libfreerdp3-dev
+  $(call Package/libfreerdp3)
+  TITLE+= development files
+  DEPENDS:=+libfreerdp3 +winpr-hash
+endef
+
+define Package/libfreerdp3-dev/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/include $(1)/usr/lib/pkgconfig $(1)/usr/lib/cmake
-	$(CP) $(PKG_INSTALL_DIR)/usr/bin/winpr-* $(1)/usr/bin/
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/winpr-makecert $(1)/usr/bin/
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libwinpr-tools3.so.* $(1)/usr/lib/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake/. $(1)/usr/lib/cmake/
 endef
@@ -83,3 +91,4 @@ endef
 $(eval $(call BuildPackage,libwinpr3))
 $(eval $(call BuildPackage,libfreerdp3))
 $(eval $(call BuildPackage,winpr-hash))
+$(eval $(call BuildPackage,libfreerdp3-dev))

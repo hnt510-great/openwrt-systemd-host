@@ -1,4 +1,4 @@
-source "tmp/.config-target.in"
+source "$(KCONFIG_TMP_DIR)/.config-target.in"
 
 # Kernel/Hardware features
 

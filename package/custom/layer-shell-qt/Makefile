@@ -11,7 +11,10 @@ PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
 KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=LayerShellQt
 KF6_DEPENDS:=+qt6base-gui +qt6quick-qml +qt6waylandclient +libwayland +libxkbcommon
-PKG_BUILD_DEPENDS:=wayland wayland-protocols
+
+NATIVE_DEV_DEPENDS:=libwayland-dev libxkbcommon-dev qt6quick-dev qt6waylandclient-dev \
+	wayland-protocols-dev
+NATIVE_TOOL_DEPENDS:=wayland-scanner
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

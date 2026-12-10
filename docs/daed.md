@@ -95,14 +95,14 @@ BPF syscall/JIT, cgroup BPF, kprobes and BPF trace events were already on.
 The `daed` package depends on the BTF and stream-parser knobs, so it cannot
 be selected without them.
 
-These options change the kernel ABI hash, so installing daed through APK on a
-router that runs an older generation needs the new **kernel generation** and
-a trial reboot first:
+If the running kernel lacks these features, build and boot a new Track 1
+kernel generation before enabling daed:
 
-1. Publish with `scripts/build-and-publish.sh` (or `build-and-publish.py`),
-   which reserves the generation.
-2. On the router: `apk upgrade`; APK installs the new kernel and complete
-   kmod set as a new generation and arms a trial boot.
+1. Build and preflight using the [native release workflow](lan-apk-feeds.md).
+   The release wrapper selects the generation and Track 1 builds the kernel.
+2. After publication, simulate the router upgrade and review the transaction
+   before running `apk upgrade`. APK installs the new kernel alongside the
+   running kernel and arms a trial boot.
 3. Reboot and confirm with `kernelctl check` (see
    [kernel upgrades](kernel-upgrade.md)).
 

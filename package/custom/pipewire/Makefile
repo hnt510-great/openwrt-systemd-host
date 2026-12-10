@@ -11,7 +11,7 @@ PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=COPYING
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=glib2/host
+NATIVE_DEV_DEPENDS:=glib2-dev dbus-dev systemd-dev alsa-lib-dev libsndfile-dev libmpg123-dev libncurses-dev libdrm-dev gst1-plugins-base-dev
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/meson.mk
@@ -63,10 +63,18 @@ MESON_ARGS += --prefix=/usr --libdir=lib --sysconfdir=/etc --localstatedir=/var 
 	-Dpipewire-alsa=enabled -Dsndfile=enabled -Dpw-cat=enabled -Dflatpak=enabled \
 	-Dgstreamer=enabled -Dgstreamer-device-provider=enabled
 
-define Build/InstallDev
+define Package/libpipewire-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=PipeWire development files
+  DEPENDS:=+libpipewire
+endef
+
+define Package/libpipewire-dev/install
 	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so $(1)/usr/lib/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
 endef
 
@@ -135,3 +143,5 @@ $(eval $(call BuildPackage,pipewire))
 $(eval $(call BuildPackage,pipewire-pulse))
 $(eval $(call BuildPackage,pipewire-alsa))
 $(eval $(call BuildPackage,pipewire-tools))
+
+$(eval $(call BuildPackage,libpipewire-dev))

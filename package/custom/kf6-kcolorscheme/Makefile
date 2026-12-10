@@ -11,6 +11,8 @@ PKG_LICENSE:=LGPL-2.1-or-later
 KF6_TITLE:=Color Scheme
 KF6_DEPENDS:=+qt6base-gui +kf6-kconfig +kf6-kguiaddons +kf6-ki18n
 
+NATIVE_DEV_DEPENDS:=kf6-kconfig-dev kf6-kguiaddons-dev kf6-ki18n-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

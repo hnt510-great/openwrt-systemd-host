@@ -5,7 +5,7 @@ x86_64/glibc native-systemd OpenWrt (coexisting with optional **KDE Plasma
 6.8.3** via `openwrt-desktop-base` and `sessions.d/`). Local display, GNOME
 Remote Desktop's RDP screen sharing, and Sunshine/Moonlight share one ordinary
 user's Wayland session. There is no VNC backend or separate RDP login session.
-The first validation milestone is a disposable VM; publication and installation
+Desktop validation starts in a disposable VM. Publication and installation
 on the physical router are separate operations.
 
 The RDP server is `gnome-remote-desktop`, using FreeRDP libraries internally.
@@ -13,15 +13,17 @@ The RDP server is `gnome-remote-desktop`, using FreeRDP libraries internally.
 
 ## Configuration and build
 
-Preserve `.config` before merging `configs/gnome-desktop.config` (full GNOME
-stack with Flatpak/AppImage/audio/IME) or `configs/gnome-desktop-core.config`
-(GNOME without Flatpak), then run `make defconfig`. The fragment requires
+The native desktop profile `configs/x86-64-native-desktop.config` builds
+both GNOME and Plasma and enables the offline installer. To compose a
+separate GNOME profile, merge `configs/gnome-desktop.config` for the full
+stack or `configs/gnome-desktop-core.config` for the core stack into a
+working copy, then normalize with `make defconfig`. The fragment requires
 x86_64, glibc and native systemd. `CONFIG_PACKAGE_libudev-zero`, Weston, seatd
 and the old desktop launcher must be absent from the resulting profile. Keep
 GTK-VNC if virt-manager needs it; that library does not provide a desktop VNC
 listener.
 
-`package/custom/openwrt-desktop` (`r42`) splits shared and GNOME-specific
+`package/custom/openwrt-desktop` splits shared and GNOME-specific
 functionality across six packages:
 
 - `openwrt-desktop-base`: DE-agnostic launcher, `/etc/config/desktop`, PAM
@@ -49,13 +51,13 @@ GTK4 includes Wayland and X11 backends for GNOME's Xwayland frame helper and
 applications. Character conversion modules come from the target glibc
 toolchain and require its exact libc release. GNOME audio clients use the
 optional PulseAudio GLib main-loop adapter with PipeWire's Pulse server.
-Blueprint uses staged host PyGObject and shared GLib libraries; target
-introspection generators run through the matching target loader.
+Blueprint and the introspection generators run in the native sandbox with
+the signed PyGObject, GLib and build-tool dependencies.
 The selected `glibc-locale-utf8` package supplies `C.UTF-8`, `en_US.UTF-8`
 and `zh_CN.UTF-8`. It also accepts `en_us.utf-8` through a directory alias
-to the English locale, without duplicating its data. Select it for a process
-with `LANG=en_US.UTF-8` (or `LANG=en_us.utf-8`); installing locale data does
-not change the system or user language preference.
+to the English locale, without duplicating its data. Login shells default to
+`C.UTF-8` when this locale is installed and `LANG` and `LC_ALL` are unset.
+Set `LANG=en_US.UTF-8` in a user profile to use English regional formatting.
 First-boot cache initialization registers the SVG image loader as well as
 schemas, GIO modules and input modules, so GNOME application icons can load.
 GNOME Shell and GTK rescan an icon theme only when the theme's top directory
@@ -225,11 +227,10 @@ dma-buf fd for the buffer's lifetime. See the
 
 `gnome-remote-desktop` requires a working Vulkan device before it initializes
 `GrdHwAccelVaapi` for hardware H.264 (AVC420/AVC444) RDP encoding. In `feeds/video`,
-`libmesa-virtualization` (26.2.2-r11, mirrored as
-`patches/feeds/0037-video-mesa-vulkan.patch` and `configs/mesa-vulkan-feeds.json`)
+`libmesa-virtualization` (`feeds/video/libs/mesa/Makefile`)
 builds and packages the `intel`, `intel_hasvk` and `virtio` Vulkan ICDs
 (`/usr/lib/libvulkan_*.so` and `/usr/share/vulkan/icd.d/*_icd.*.json`) alongside
-the shared GLVND/EGL/GBM/Gallium stack. `package/custom/freerdp` (3.33.1-r2)
+the shared GLVND/EGL/GBM/Gallium stack. `package/custom/freerdp`
 builds `libfreerdp3` and `libwinpr3` with `-O3`, `-DWITH_SIMD=ON`,
 `-DWITH_RDPEUDP=ON` and `-DWITH_VERBOSE_WINPR_ASSERT=OFF`.
 

@@ -10,23 +10,22 @@ PKG_HASH:=f9bfe4a9ed8c8ab9d2a3b0d49797f046052dadd06b7a8b45dbffaffb137e8290
 PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=COPYING
 PKG_INSTALL:=1
-PKG_BUILD_DEPENDS:=util-macros/host
 include $(INCLUDE_DIR)/package.mk
 
-define Package/$(PKG_NAME)
+NATIVE_TOOL_DEPENDS:=util-macros
+NATIVE_CONFIGURE_ARGS+=--disable-specs --disable-docs --without-xmlto --without-fop --without-xsltproc
+
+define Package/xorgproto
   SECTION:=devel
   CATEGORY:=Development
-  TITLE:=$(PKG_NAME) X.Org build headers
-  BUILDONLY:=1
+  TITLE:=X.Org protocol headers
+  PKGARCH:=all
 endef
 
-CONFIGURE_ARGS += --disable-specs --disable-docs --without-xmlto --without-fop --without-xsltproc
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig $(1)/usr/share
-	[ ! -d $(PKG_INSTALL_DIR)/usr/include ] || $(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
-	[ ! -d $(PKG_INSTALL_DIR)/usr/share/pkgconfig ] || $(CP) $(PKG_INSTALL_DIR)/usr/share/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
-	[ ! -d $(PKG_INSTALL_DIR)/usr/lib/pkgconfig ] || $(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
+define Package/xorgproto/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/share/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/pkgconfig/*.pc $(1)/usr/share/pkgconfig/
 endef
 
-$(eval $(call BuildPackage,$(PKG_NAME)))
+$(eval $(call BuildPackage,xorgproto))

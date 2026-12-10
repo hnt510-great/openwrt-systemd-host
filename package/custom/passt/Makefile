@@ -23,9 +23,9 @@ define Package/passt
   URL:=https://passt.top/
 endef
 
-# The x86_64 target uses 4 KiB pages; do not query a host getconf while
-# cross-compiling. OpenWrt supplies its own fortification flags.
-MAKE_FLAGS += VERSION=$(PKG_SOURCE_VERSION) PAGE_SIZE=4096 FORTIFY_FLAG=
+# The x86_64 target uses 4 KiB pages. Retain the native build hardening flags.
+NATIVE_MAKE_FLAGS += VERSION=$(PKG_SOURCE_VERSION) PAGE_SIZE=4096 FORTIFY_FLAG=
+NATIVE_EXTRA_CFLAGS += -std=gnu11
 
 define Build/Compile
 	$(call Build/Compile/Default,passt $(if $(CONFIG_x86_64),passt.avx2))

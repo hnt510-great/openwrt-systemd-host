@@ -1,4 +1,4 @@
-BPF_DEPENDS := @HAS_BPF_TOOLCHAIN +@NEED_BPF_TOOLCHAIN
+BPF_DEPENDS := @HAS_LEGACY_BPF_TOOLCHAIN +@NEED_BPF_TOOLCHAIN
 
 CLANG_MIN_VER:=12
 
@@ -78,7 +78,7 @@ BPF_IREMAP_CFLAGS := \
 	$(call fremap,$(PKG_BUILD_DIR),$(notdir $(PKG_BUILD_DIR))) \
 	$(call remap_staging_dir,fremap)
 
-ifneq ($(CONFIG_HAS_BPF_TOOLCHAIN),)
+ifneq ($(CONFIG_HAS_LEGACY_BPF_TOOLCHAIN),)
 ifeq ($(DUMP)$(filter download refresh,$(MAKECMDGOALS)),)
   CLANG_VER:=$(shell $(CLANG) --target=$(BPF_TARGET) -dM -E - < /dev/null | grep __clang_major__ | cut -d' ' -f3)
   CLANG_VER_VALID:=$(shell [ "$(CLANG_VER)" -ge "$(CLANG_MIN_VER)" ] && echo 1 )

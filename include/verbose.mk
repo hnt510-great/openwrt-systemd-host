@@ -50,13 +50,14 @@ ifeq ($(findstring s,$(OPENWRT_VERBOSE)),)
     else
       _DIR:=
     endif
-    _MESSAGE:=$(if $(MAKECMDGOALS),$(shell \
+    # The parent make reports progress for native package submakes.
+    _MESSAGE:=$(if $(and $(filter 1,$(NATIVE_BUILD)),$(BUILD_SUBDIR)),,$(if $(MAKECMDGOALS),$(shell \
 		$(call MESSAGE, make[$(MAKELEVEL)]$(if $(_DIR), -C $(_DIR)) $(MAKECMDGOALS)); \
-    ))
+    )))
     ifneq ($(strip $(_MESSAGE)),)
       $(info $(_MESSAGE))
     endif
-    SUBMAKE=$(MAKE)
+    SUBMAKE=$(MAKE) $(if $(filter 1,$(NATIVE_BUILD)),--no-print-directory $(if $(strip $(OPENWRT_VERBOSE)$(SUBDIR_MAKE_DEBUG)),,-s))
   else
     SILENT:=>/dev/null $(if $(findstring w,$(OPENWRT_VERBOSE)),,2>&1)
     export QUIET:=1
@@ -65,7 +66,7 @@ ifeq ($(findstring s,$(OPENWRT_VERBOSE)),)
 
   .SILENT: $(MAKECMDGOALS)
 else
-  SUBMAKE=$(MAKE) -w
+  SUBMAKE=$(MAKE) $(if $(filter 1,$(NATIVE_BUILD)),--no-print-directory,-w)
   define MESSAGE
     printf "%s\n" "$(1)"
   endef

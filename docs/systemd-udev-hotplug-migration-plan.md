@@ -74,7 +74,7 @@ python3 scripts/tests/test-systemd-udev-boundary.py
 | KVM。默认规则含 `GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"`，同一 prepare 会改为 `root:kvm 0660` | 在同一功能包提供规则，同时覆盖静态节点和模块后加载，去除 prepare 的节点改写 | 冷启动、热加载、服务重启后分别检查 mode、组和实际打开结果。确保普通未授权用户与授权组结果符合策略，其他设备如 `vhost-vsock` 仍按自身规则处理。 |
 | virtio。udev 已有 `SYMLINK+="virtio-ports/$attr{name}"`；packages feed 中 `virtio-console-helper` 的 `00-virtio-ports` 再手工 `ln -s` | native 构建只省去这一脚本，保留包名、依赖、兼容目录、非 systemd 分支。单独安装的 `qemu-ga` 仍用自己的 `10-qemu-ga` 响应事件 | 热拔后链接消失，同名端口插回后指向新节点；装有 qemu-ga 的客体实际响应 guest-agent 请求。 |
 
-关键入口为 [libvirt 打包](../package/custom/libvirt/Makefile)、[render hook](../package/custom/libvirt/files/libvirt-render.hotplug)、[libvirt prepare](../package/custom/libvirt/files/libvirt-openwrt-prepare)、工作区独立 feed 的 `feeds/packages/utils/qemu/Makefile` 下两个子包。现有 [procd 单测](../scripts/tests/test-procd-units.py) 专门约束通用 hardware-support 包不能全局收紧 KVM/render；把测试扩展到“装 daemon”和“未装 daemon”两种组合。已有节点随包升级时只重载规则和定向处理涉及的节点。核对 APK 对旧文件和管理员改过的 hook 的实际处理；有本地冲突须提示并保留内容。
+关键入口为 [libvirt 打包](../package/custom/libvirt/Makefile)、[libvirt prepare](../package/custom/libvirt/files/libvirt-openwrt-prepare)、工作区独立 feed 的 `feeds/packages/utils/qemu/Makefile` 下两个子包。提交 `216c75b8d4` 移除了原有的 `libvirt-render.hotplug`，现行规则见 [65-libvirt-devices.rules](../package/custom/libvirt/files/65-libvirt-devices.rules)。现有 [procd 单测](../scripts/tests/test-procd-units.py) 专门约束通用 hardware-support 包不能全局收紧 KVM/render；把测试扩展到“装 daemon”和“未装 daemon”两种组合。已有节点随包升级时只重载规则和定向处理涉及的节点。核对 APK 对旧文件和管理员改过的 hook 的实际处理；有本地冲突须提示并保留内容。
 
 ### 第 3 批 · 迁移桌面、音频、Sunshine 的本地设备响应
 

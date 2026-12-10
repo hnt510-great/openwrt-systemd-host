@@ -15,6 +15,11 @@ KF6_DEPENDS:=+qt6base-widgets +qt6base-network +qt6base-printsupport +qt6base-db
 	+kf6-kglobalaccel
 KF6_CMAKE_OPTIONS:=-DUSE_DBUS=ON
 
+NATIVE_DEV_DEPENDS:=kf6-kconfig-dev kf6-kconfigwidgets-dev kf6-kcoreaddons-dev kf6-kglobalaccel-dev \
+	kf6-kguiaddons-dev kf6-ki18n-dev kf6-kiconthemes-dev kf6-kitemviews-dev kf6-kwidgetsaddons-dev \
+	kf6-kcodecs-dev kf6-kcolorscheme-dev \
+	kf6-karchive-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

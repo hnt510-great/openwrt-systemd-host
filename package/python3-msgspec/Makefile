@@ -19,7 +19,7 @@ define Package/python3-msgspec
   SUBMENU:=Python
   TITLE:=Fast JSON/MessagePack library
   URL:=https://jcristharif.com/msgspec/
-  DEPENDS:=+python3-light
+  DEPENDS:=+python3
 endef
 
 define Package/python3-msgspec/description

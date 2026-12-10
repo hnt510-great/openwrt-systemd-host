@@ -1,0 +1,13 @@
+Install the pkg-config file from the CMake build directory.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -41,7 +41,7 @@
+     @ONLY
+ )
+ 
+-INSTALL(FILES libubox.pc
++INSTALL(FILES "${CMAKE_CURRENT_BINARY_DIR}/libubox.pc"
+ 	DESTINATION lib/pkgconfig
+ )
+ FILE(GLOB headers *.h)

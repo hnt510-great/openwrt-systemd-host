@@ -5,14 +5,14 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=firewall4
-PKG_RELEASE:=4
+PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=$(PROJECT_GIT)/project/firewall4.git
 PKG_SOURCE_DATE:=2026-11-08
 PKG_SOURCE_VERSION:=3722eadc088c3ab81389596ca9796112b436583a
 PKG_MIRROR_HASH:=a95c6cfe419c7d4e22bda5608aa6e46c67dadc9c7096879702d614cc498759d0
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 PKG_LICENSE:=ISC
 
 include $(INCLUDE_DIR)/package.mk
@@ -43,6 +43,10 @@ endef
 
 define Package/firewall4/install
 	$(CP) -a $(PKG_BUILD_DIR)/root/* $(1)/
+	find $(1) -type d -perm /022 ! -perm -1000 -exec chmod go-w {} +
+endef
+
+define Build/Configure
 endef
 
 define Build/Compile

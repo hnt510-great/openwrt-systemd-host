@@ -25,6 +25,9 @@ PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
 
+NATIVE_DEV_DEPENDS:=libpcap-dev
+NATIVE_DEV_DEPENDS/full:=libopenssl-dev
+
 define Package/tcpdump/default
   SECTION:=net
   CATEGORY:=Network
@@ -35,7 +38,9 @@ endef
 
 define Package/tcpdump
   $(Package/tcpdump/default)
+  DEPENDS+=+libopenssl
   VARIANT:=full
+  DEFAULT_VARIANT:=1
 endef
 
 define Package/tcpdump-mini
@@ -45,15 +50,15 @@ define Package/tcpdump-mini
   PROVIDES:=tcpdump
 endef
 
-CONFIGURE_ARGS += \
+NATIVE_CONFIGURE_ARGS += \
 	--without-cap-ng \
-	--without-crypto \
+	$(if $(filter full,$(BUILD_VARIANT)),--with-crypto,--without-crypto) \
 	$(call autoconf_bool,CONFIG_IPV6,ipv6)
 
 ifeq ($(BUILD_VARIANT),mini)
-  TARGET_CFLAGS += -DTCPDUMP_MINI
-  CONFIGURE_ARGS += --disable-smb
-  MAKE_FLAGS += TCPDUMP_MINI=1
+  NATIVE_EXTRA_CFLAGS += -DTCPDUMP_MINI
+  NATIVE_CONFIGURE_ARGS += --disable-smb
+  NATIVE_MAKE_FLAGS += TCPDUMP_MINI=1
 endif
 
 define Package/tcpdump/install

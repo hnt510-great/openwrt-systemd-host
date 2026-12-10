@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=lua
 PKG_VERSION:=5.1.5
-PKG_RELEASE:=11
+PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://www.lua.org/ftp/ \
@@ -26,7 +26,9 @@ PKG_BUILD_FLAGS:=no-lto
 HOST_PATCH_DIR := ./patches-host
 
 include $(INCLUDE_DIR)/package.mk
+ifneq ($(NATIVE_BUILD),1)
 include $(INCLUDE_DIR)/host-build.mk
+endif
 
 define Package/lua/Default
   SUBMENU:=Lua
@@ -34,7 +36,7 @@ define Package/lua/Default
   CATEGORY:=Languages
   TITLE:=Lua programming language
   URL:=https://www.lua.org/
-  MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+  MAINTAINER:=
 endef
 
 define Package/lua/Default/description
@@ -90,26 +92,33 @@ $(call Package/lua/Default/description)
  This package contains Lua language examples.
 endef
 
+define Package/liblua-dev
+$(call Package/lua/Default)
+  SUBMENU:=Libraries
+  SECTION:=devel
+  CATEGORY:=Development
+  TITLE+= (development files)
+  DEPENDS:=+liblua
+endef
+
+define Package/liblua-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/lua{,lib,conf}.h $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/lua.hpp $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/lauxlib.h $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/lnum_config.h $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/liblua.so $(1)/usr/lib/
+	$(LN) liblua.so.$(PKG_VERSION) $(1)/usr/lib/liblualib.so
+	sed 's|^prefix=.*|prefix= /usr|' $(PKG_BUILD_DIR)/etc/lua.pc > $(1)/usr/lib/pkgconfig/lua5.1.pc
+	$(LN) lua5.1.pc $(1)/usr/lib/pkgconfig/lua.pc
+endef
+
 define Build/Configure
 endef
 
-TARGET_CFLAGS += -DLUA_USE_LINUX $(FPIC) -std=gnu99
-
 define Build/Compile
-	$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
-		CC="$(TARGET_CROSS)gcc" \
-		AR="$(TARGET_CROSS)ar rcu" \
-		RANLIB="$(TARGET_CROSS)ranlib" \
-		INSTALL_ROOT=/usr \
-		CFLAGS="$(TARGET_CPPFLAGS) $(TARGET_CFLAGS)" \
-		MYLDFLAGS="$(TARGET_LDFLAGS)" \
-		PKG_VERSION=$(PKG_VERSION) \
-		linux
-	rm -rf $(PKG_INSTALL_DIR)
-	mkdir -p $(PKG_INSTALL_DIR)
-	$(MAKE) -C $(PKG_BUILD_DIR) \
-		INSTALL_TOP="$(PKG_INSTALL_DIR)/usr" \
-		install
+	+$(NATIVE_PKG_RUN) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") --script \
+		'/usr/bin/make $(NATIVE_MAKE_JOB_ARG) CC=gcc AR="ar rcu" RANLIB=ranlib INSTALL_ROOT=/usr CFLAGS="$$$${CPPFLAGS-} $$$${CFLAGS-} -Wall -DLUA_USE_LINUX -fPIC -std=gnu99" MYLDFLAGS="$$$${LDFLAGS-}" PKG_VERSION=$(PKG_VERSION) linux && /usr/bin/make INSTALL_TOP=/work/destdir/usr install'
 endef
 
 define Host/Configure
@@ -145,19 +154,6 @@ define Host/Install
 	$(LN) lua5.1.pc $(STAGING_DIR_HOSTPKG)/lib/pkgconfig/lua.pc
 endef
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/lua{,lib,conf}.h $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/lua.hpp $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/lauxlib.h $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/lnum_config.h $(1)/usr/include/
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/liblua.{a,so*} $(1)/usr/lib/
-	$(LN) liblua.so.$(PKG_VERSION) $(1)/usr/lib/liblualib.so
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_BUILD_DIR)/etc/lua.pc $(1)/usr/lib/pkgconfig/
-endef
-
 define Package/liblua/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/liblua.so.* $(1)/usr/lib/
@@ -185,5 +181,8 @@ $(eval $(call BuildPackage,liblua))
 $(eval $(call BuildPackage,lua))
 $(eval $(call BuildPackage,luac))
 $(eval $(call BuildPackage,lua-examples))
+$(eval $(call BuildPackage,liblua-dev))
+ifneq ($(NATIVE_BUILD),1)
 $(eval $(call HostBuild))
+endif
 

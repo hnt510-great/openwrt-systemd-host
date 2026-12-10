@@ -114,3 +114,20 @@ documented recovery behavior.
 
 Evidence, including the VM driver log, serial logs and the offline image, is in
 `/srv/openwrt-validation/podman-systemd-validation-20261018/`.
+
+## Rootless shutdown regression on 2026-12-08
+
+A disposable KVM guest running `7.3.8-93-openwrt` upgraded to the signed
+`openwrt-podman-rootless-2` and `openwrt-desktop-base-2` APKs while its user
+manager and containers were active. The regenerated Quadlet units and the
+existing pause scope took the new ordering. The existing desktop service also
+picked up the PAM-free stop hook on reload.
+
+On reboot, two Quadlet containers stopped before `podman-restart.service`
+stopped the standalone container with `--restart=unless-stopped`. All three
+recorded a graceful stop before the user D-Bus service and pause scope stopped,
+and all three started again after reboot. The user manager stopped in 1.51 s.
+The test desktop session ran its cleanup as its ordinary user while the bus
+was active, with no PAM failure for the stop hook. This regression used an
+offline container fixture and a test session plugin. Physical-router deployment
+and application-specific container shutdown were outside this validation.

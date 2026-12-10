@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=netifd
-PKG_RELEASE:=4
+PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=$(PROJECT_GIT)/project/netifd.git
@@ -31,18 +31,16 @@ define Package/netifd/conffiles
 /etc/udhcpc.user.d/
 endef
 
-TARGET_CFLAGS += \
-	-I$(STAGING_DIR)/usr/include/libnl-tiny \
-	-I$(STAGING_DIR)/usr/include
+NATIVE_DEV_DEPENDS:=libuci-dev libnl-tiny-dev libubus-dev libubox-dev libudebug-dev libjson-c-dev libucode-dev
 
 CMAKE_OPTIONS += \
-	-DLIBNL_LIBS=-lnl-tiny \
 	-DDEBUG=1
 
 define Package/netifd/install
 	$(INSTALL_DIR) $(1)/sbin
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/netifd $(1)/sbin/
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/netifd $(1)/sbin/
 	$(CP) ./files/* $(1)/
+	find $(1) -type d -perm /022 ! -perm -1000 -exec chmod go-w {} +
 	$(INSTALL_DIR) $(1)/etc/udhcpc.user.d/
 	$(CP) \
 		$(PKG_BUILD_DIR)/scripts/utils.sh \

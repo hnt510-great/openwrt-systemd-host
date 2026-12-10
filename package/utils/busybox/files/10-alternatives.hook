@@ -28,19 +28,25 @@ function reserved(path) {
 		split($i, field, ":")
 		if (field[1] ~ /^[0-9]+$/ && field[2] ~ /^\// && field[3] ~ /^\// &&
 		    !reserved(field[2]))
-			print field[2], field[1], field[3]
+			print field[2], field[3], field[1]
 	}
-}' | sort -k1,1 -k2,2nr -k3,3 | {
+}' | LC_ALL=C sort | {
 	link=
 	chosen=
-	while read -r next priority source; do
+	best_priority=-1
+	while read -r next source priority; do
 		if [ "$next" != "$link" ]; then
 			[ -n "$link" ] && ln -sf "${chosen:-/bin/busybox}" "$link"
 			link="$next"
 			chosen=
+			best_priority=-1
 		fi
-		# Entries are sorted by priority; take the first provider that exists.
-		[ -z "$chosen" ] && [ -e "$source" ] && chosen="$source"
+		# BusyBox sort can be active during the transaction. Compare priorities
+		# explicitly and use the sorted source path to break ties.
+		if [ "$priority" -gt "$best_priority" ] && [ -e "$source" ]; then
+			chosen="$source"
+			best_priority="$priority"
+		fi
 	done
 	[ -n "$link" ] && ln -sf "${chosen:-/bin/busybox}" "$link"
 }

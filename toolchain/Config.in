@@ -73,7 +73,7 @@ menuconfig TARGET_OPTIONS
 
 menuconfig EXTERNAL_TOOLCHAIN
 	bool
-	prompt "Use external toolchain"  if DEVEL && !TARGET_x86_64
+	prompt "Use external toolchain"  if DEVEL
 	help
 	  If enabled, the buildroot will compile using an existing toolchain instead of
 	  compiling one.
@@ -333,8 +333,11 @@ config GDB_PYTHON
 	help
 	  Enable the python bindings for GDB to allow using python in the gdb shell.
 
+config NATIVE_USERSPACE_RUST
+	def_bool TARGET_x86_64 && USE_GLIBC && !NATIVE_TOOLCHAIN
+
 menuconfig RUST_TOOLCHAINOPTS
-	bool "Rust toolchain options" if DEVEL
+	bool "Rust toolchain options" if DEVEL || NATIVE_USERSPACE_RUST
 	depends on aarch64||arm||i386||loongarch64||mips \
 		||(!(MIPS64_ABI_N32)&&mips64&&(USE_MUSL||!SOFT_FLOAT)) \
 		||(!(MIPS64_ABI_N32)&&mips64el&&!SOFT_FLOAT) \
@@ -343,6 +346,7 @@ menuconfig RUST_TOOLCHAINOPTS
 
 choice
 	prompt "Rust toolchain" if RUST_TOOLCHAINOPTS
+	depends on !NATIVE_USERSPACE_RUST
 	default RUST_TOOLCHAIN_BUILD if EXPERIMENTAL && TARGET_mpc85xx
 	default RUST_TOOLCHAIN_PREBUILT if EXPERIMENTAL
 	default RUST_TOOLCHAIN_NONE
@@ -394,6 +398,48 @@ config RUST_TOOLCHAIN_HOST_PATH
 	  Prefix of the host Rust toolchain. If empty, the sysroot of the
 	  rustc found in PATH is used.
 
+config RUST_USE_SYSTEM_LLVM
+	bool "Use the system LLVM for Rust"
+	depends on NATIVE_USERSPACE_RUST && RUST_TOOLCHAINOPTS && USE_RUST_TOOLCHAIN
+	depends on LLVM_LINK_DYLIB && (LLVM_ENABLE_LLD || !RUST_BUILD_LLVM_TOOLS)
+	default y
+	help
+	  Use llvm-dev from the native package repository. This requires an
+	  LLVM version compatible with the selected Rust source release.
+	  Disable this option to build the LLVM bundled with the Rust source.
+
+config RUST_LLVM_TARGETS
+	string "Rust bundled LLVM backends"
+	depends on NATIVE_USERSPACE_RUST && RUST_TOOLCHAINOPTS && USE_RUST_TOOLCHAIN && !RUST_USE_SYSTEM_LLVM
+	default "X86"
+	help
+	  Semicolon-separated LLVM target names. Include X86 for the build host.
+
+config RUST_BUILD_CLIPPY
+	bool "Build Clippy" if RUST_TOOLCHAINOPTS
+	depends on NATIVE_USERSPACE_RUST
+	default y
+
+config RUST_BUILD_RUSTFMT
+	bool "Build rustfmt" if RUST_TOOLCHAINOPTS
+	depends on NATIVE_USERSPACE_RUST
+	default y
+
+config RUST_BUILD_LLVM_TOOLS
+	bool "Build Rust LLVM tools" if RUST_TOOLCHAINOPTS
+	depends on NATIVE_USERSPACE_RUST
+	default y
+
+config RUST_SCCACHE
+	bool "Use sccache for native Rust packages" if RUST_TOOLCHAINOPTS
+	depends on USE_RUST_TOOLCHAIN
+
+config RUST_SCCACHE_DIR
+	string "Sandbox sccache directory" if RUST_SCCACHE
+	default "/work/build/.sccache"
+	help
+	  Use a writable path inside the package sandbox.
+
 config RUST_PREFER_DYNAMIC
 	bool
 	prompt "Link Rust packages to the shared standard library" if RUST_TOOLCHAINOPTS
@@ -409,7 +455,7 @@ config RUST_PANIC_IMMEDIATE_ABORT
 	bool
 	prompt "Abort on panic without a panic message" if RUST_TOOLCHAINOPTS
 	depends on USE_RUST_TOOLCHAIN && !DEBUG
-	default y
+	default y if !NATIVE_USERSPACE_RUST
 	help
 	  Build libstd-rust and all Rust packages with the unstable
 	  -Cpanic=immediate-abort of rustc: a panic stops the program at
@@ -421,6 +467,7 @@ config RUST_PANIC_IMMEDIATE_ABORT
 config KERNEL_RUST
 	bool
 	prompt "Enable Rust in the kernel" if RUST_TOOLCHAINOPTS
+	depends on !NATIVE_USERSPACE_RUST
 	depends on USE_RUST_TOOLCHAIN
 	depends on aarch64 || (arm && arm_v7 && !BIG_ENDIAN && !KERNEL_KASAN) \
 		|| (loongarch64 && !KERNEL_KASAN) || x86_64
@@ -435,7 +482,7 @@ config BUILD_BINDGEN
 	bool
 	prompt "Build bindgen (C-header to Rust bindings)" if RUST_TOOLCHAINOPTS
 	depends on USE_RUST_TOOLCHAIN
-	select USE_LLVM_BUILD if !USE_LLVM_HOST && !USE_LLVM_PREBUILT
+	select USE_LLVM_BUILD if !NATIVE_USERSPACE_RUST && !USE_LLVM_HOST && !USE_LLVM_PREBUILT
 	default y
 	help
 	  Installs bindgen-cli to the host toolchain. Required for kernel Rust
@@ -463,8 +510,11 @@ config USE_CORROSION
 	  Provides Rust_CARGO_TARGET and Corrosion_DIR to cmake.mk automatically.
 
 config HAS_BPF_TOOLCHAIN
-	default y if !BPF_TOOLCHAIN_NONE
-	bool
+	def_bool LLVM_TARGET_BPF || HAS_LEGACY_BPF_TOOLCHAIN
+
+# The cross-build helpers still require the independently configured toolchain.
+config HAS_LEGACY_BPF_TOOLCHAIN
+	def_bool !BPF_TOOLCHAIN_NONE
 
 config NEED_BPF_TOOLCHAIN
 	bool
@@ -484,17 +534,18 @@ config USE_LLVM_BUILD
 	bool
 
 config USE_RUST_BUILD
-	default y if EXPERIMENTAL && !RUST_TOOLCHAINOPTS && TARGET_mpc85xx
+	default y if !NATIVE_USERSPACE_RUST && EXPERIMENTAL && !RUST_TOOLCHAINOPTS && TARGET_mpc85xx
 	bool
 
 config USE_RUST_PREBUILT
-	default y if EXPERIMENTAL && !RUST_TOOLCHAINOPTS && !TARGET_mpc85xx
+	default y if !NATIVE_USERSPACE_RUST && EXPERIMENTAL && !RUST_TOOLCHAINOPTS && !TARGET_mpc85xx
 	bool
 
 config USE_RUST_HOST
 	bool
 
 config USE_RUST_TOOLCHAIN
+	prompt "Enable the native Rust toolchain" if NATIVE_USERSPACE_RUST && RUST_TOOLCHAINOPTS
 	default y if USE_RUST_BUILD || USE_RUST_PREBUILT || USE_RUST_HOST
 	bool
 	depends on aarch64||arm||i386||loongarch64||mips \

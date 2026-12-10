@@ -43,9 +43,30 @@ define Package/jansson/description
   Jansson is a C library for encoding, decoding and manipulating JSON data
 endef
 
+define Package/jansson-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Jansson library (development files)
+  URL:=https://github.com/akheron/jansson
+  DEPENDS:=+jansson
+endef
+
 define Package/jansson/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libjansson*so.* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libjansson.so.* $(1)/usr/lib/
+endef
+
+define Package/jansson-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/jansson*.h $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libjansson.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/jansson.pc $(1)/usr/lib/pkgconfig/
+	if [ -d "$(PKG_INSTALL_DIR)/usr/lib/cmake/jansson" ]; then \
+		$(INSTALL_DIR) $(1)/usr/lib/cmake; \
+		$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake/jansson $(1)/usr/lib/cmake/; \
+	fi
 endef
 
 $(eval $(call BuildPackage,jansson))
+$(eval $(call BuildPackage,jansson-dev))

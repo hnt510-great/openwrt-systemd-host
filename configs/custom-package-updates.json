@@ -97,6 +97,12 @@
       "project": "lu-zero/cargo-c",
       "catalog": "releases"
     },
+    "cbindgen": {
+      "provider": "local",
+      "local_kind": "pinned-upstream",
+      "reason": "Cargo vendor tarball combines upstream source with vendored crates",
+      "upgrade_condition": "Update the cbindgen crate pin and regenerate the locked vendor tarball"
+    },
     "cbindgen-bin": {
       "provider": "github",
       "policy": "series",
@@ -121,6 +127,12 @@
       "project": "hughsie/colord",
       "catalog": "tags"
     },
+    "corrosion": {
+      "provider": "github",
+      "policy": "series",
+      "project": "corrosion-rs/corrosion",
+      "catalog": "tags"
+    },
     "cpio": {
       "provider": "directory",
       "policy": "series",
@@ -139,6 +151,12 @@
       "index": "https://download.gnome.org/sources/dconf/0.40/",
       "filename_pattern": "dconf\\-(?P<version>[0-9]+(?:\\.[0-9]+)*(?:\\.pl[0-9]+)?)\\.tar\\.xz",
       "series_index": "https://download.gnome.org/sources/dconf/"
+    },
+    "desktop-file-utils": {
+      "provider": "directory",
+      "policy": "series",
+      "index": "https://www.freedesktop.org/software/desktop-file-utils/releases/",
+      "filename_pattern": "desktop-file-utils-(?P<version>[0-9]+(?:\\.[0-9]+)*)\\.tar\\.xz"
     },
     "distrobox": {
       "provider": "github",
@@ -290,11 +308,10 @@
       "local_kind": "derived-from-base"
     },
     "glycin": {
-      "provider": "directory",
-      "policy": "series",
-      "index": "https://download.gnome.org/sources/glycin/2.2/",
-      "filename_pattern": "glycin-(?P<version>[0-9]+(?:\\.[0-9]+)*)\\.tar\\.xz",
-      "series_index": "https://download.gnome.org/sources/glycin/"
+      "provider": "local",
+      "local_kind": "pinned-upstream",
+      "reason": "Cargo vendor tarball combines the upstream source with locked crates",
+      "upgrade_condition": "Update the upstream version and PKG_VENDOR_HASH, then regenerate the locked vendor tarball and its PKG_HASH"
     },
     "gmmlib": {
       "provider": "github",
@@ -856,12 +873,10 @@
       "tag_pattern": "libpwquality-(?P<version>[0-9]+(?:\\.[0-9]+)*)"
     },
     "librsvg": {
-      "provider": "directory",
-      "policy": "series",
-      "stable_pattern": "(?!.*\\.9[0-9]$)[0-9]+(?:\\.[0-9]+)*",
-      "index": "https://download.gnome.org/sources/librsvg/2.62/",
-      "filename_pattern": "librsvg-(?P<version>[0-9]+(?:\\.[0-9]+)*)\\.tar\\.xz",
-      "series_index": "https://download.gnome.org/sources/librsvg/"
+      "provider": "local",
+      "local_kind": "pinned-upstream",
+      "reason": "Cargo vendor tarball combines the upstream source with locked crates",
+      "upgrade_condition": "Update the upstream version and PKG_VENDOR_HASH, then regenerate the locked vendor tarball and its PKG_HASH"
     },
     "libsecret": {
       "provider": "directory",
@@ -997,11 +1012,10 @@
       "stable_pattern": "(?!.*\\.99(?:\\.|$))[0-9]+(?:\\.[0-9]+)*"
     },
     "loupe": {
-      "provider": "directory",
-      "policy": "major",
-      "index": "https://download.gnome.org/sources/loupe/51/",
-      "filename_pattern": "loupe\\-(?P<version>[0-9]+(?:\\.[0-9]+)*)\\.tar\\.xz",
-      "series_index": "https://download.gnome.org/sources/loupe/"
+      "provider": "local",
+      "local_kind": "pinned-upstream",
+      "reason": "Cargo vendor tarball combines the upstream source with locked crates",
+      "upgrade_condition": "Update the upstream version and PKG_VENDOR_HASH, then regenerate the locked vendor tarball and its PKG_HASH"
     },
     "luci-app-daed": {
       "provider": "local",
@@ -1015,7 +1029,8 @@
     },
     "luci-app-desktop-setup": {
       "provider": "local",
-      "reason": "First-run and reusable GNOME desktop enrollment wizard"
+      "reason": "First-run and reusable GNOME desktop enrollment wizard",
+      "local_kind": "local-integration"
     },
     "luci-app-needrestart": {
       "provider": "local",
@@ -1115,6 +1130,11 @@
     "openwrt-appimage": {
       "provider": "local",
       "reason": "Locally maintained integration package",
+      "local_kind": "local-integration"
+    },
+    "openwrt-build-deps": {
+      "provider": "local",
+      "reason": "Host dependencies for building OpenWrt on OpenWrt",
       "local_kind": "local-integration"
     },
     "openwrt-desktop": {
@@ -1228,10 +1248,10 @@
       "same_source": true
     },
     "resources": {
-      "provider": "github",
-      "policy": "series",
-      "project": "nokyan/resources",
-      "catalog": "tags"
+      "provider": "local",
+      "local_kind": "pinned-upstream",
+      "reason": "Cargo vendor tarball combines the upstream source with locked crates",
+      "upgrade_condition": "Update the upstream version and PKG_VENDOR_HASH, then regenerate the locked vendor tarball and its PKG_HASH"
     },
     "router-audit": {
       "provider": "local",
@@ -1243,6 +1263,18 @@
       "policy": "series",
       "host": "https://gitlab.freedesktop.org",
       "project": "pipewire/rtkit"
+    },
+    "rust-bindgen": {
+      "provider": "local",
+      "local_kind": "pinned-upstream",
+      "reason": "Cargo vendor tarball combines upstream source with vendored crates",
+      "upgrade_condition": "Update the bindgen-cli crate pin and regenerate the locked vendor tarball"
+    },
+    "sccache": {
+      "provider": "local",
+      "local_kind": "pinned-upstream",
+      "reason": "Cargo vendor tarball combines upstream source with vendored crates",
+      "upgrade_condition": "Update the sccache crate pin and regenerate the locked vendor tarball"
     },
     "spice-gtk": {
       "provider": "directory",

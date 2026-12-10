@@ -152,15 +152,10 @@ in a disposable VM before considering physical deployment.
 
 ## Tests
 
-Run python3 -B scripts/tests/test-systemd-service-bridge.py after building the
-x86_64/glibc toolchain and target libraries. It builds a separate test binary
-with explicit temporary-root and snapshot fixtures; production builds contain
-neither override. It tests the actual binary, Unix transport, init actions,
-state parsing, enablement, concurrency, and absence of proxy/generator actions.
-The staged-image coverage check scans `build_dir/target-x86_64_glibc/root-x86-systemd/etc/init.d`
-and requires every script to declare procd ownership, have an explicit health
-adapter, or be a documented native/recovery-only exclusion. It checks source
-classification against the staged root, not service execution or router health.
+The host test `scripts/tests/test-systemd-service-bridge.py` uses the legacy
+x86_64/glibc toolchain and ubus staging fixtures to build its test binary.
+It skips when those inputs are missing. On the native branch, run the guest
+smoke test against the exact combined EFI image to verify installed services.
 
 The guest smoke test requires an explicit disposable-VM flag. Package and
 host-test success do not establish complete-image or physical-router success.

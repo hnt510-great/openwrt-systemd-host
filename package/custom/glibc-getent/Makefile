@@ -56,5 +56,3 @@ define Package/glibc-getent/install
 	$(INSTALL_DIR) $(1)/usr/bin
 	$(INSTALL_BIN) $(TOOLCHAIN_DIR)/bin/getent $(1)/usr/bin/getent
 endef
-
-$(eval $(call BuildPackage,glibc-getent))

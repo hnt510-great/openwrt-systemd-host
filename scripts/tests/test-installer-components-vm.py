@@ -7,7 +7,7 @@ Covers:
   - Four VM install + cold-boot cases across BIOS/UEFI, USB/CD-ROM, ext4/btrfs/xfs:
       1. base_only (ovmf, usb, nvme, ext4) + native failsafe recovery + kernelctl check
       2. gnome_core (bios, cdrom, sata, btrfs, gnome only, no autostart -> manual start + portal/PipeWire)
-      3. full_desktop (ovmf, usb, virtio, xfs, omitted components -> all 9, autostart GNOME + Audio/IME/RDP/Sunshine/Flatpak/AppImage/virt-manager/Podman)
+      3. full_desktop (ovmf, usb, virtio, xfs, all ten components, autostart GNOME)
       4. headless_virt_containers (bios, cdrom, virtio, ext4, virtualization+containers, virsh + rootless podman, no GNOME/virt-manager)
   - LAN client DHCP, LuCI HTTPS 200, SSH password login on each case.
   - Rolling feed refresh + apk update + apk upgrade against a local HTTP mirror of
@@ -43,9 +43,6 @@ spec = importlib.util.spec_from_file_location('installer_iso_vm', ROOT / 'script
 iso_vm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(iso_vm)
 network = iso_vm.network
-bap_spec = importlib.util.spec_from_file_location('build_and_publish', ROOT / 'scripts/build-and-publish.py')
-bap = importlib.util.module_from_spec(bap_spec)
-bap_spec.loader.exec_module(bap)
 
 
 def start_feed_server(docroot, port):
@@ -66,6 +63,9 @@ def free_port():
 
 def build_local_feed(work_feed, port):
     """Stage a temporary signed feed tree from bin/systemd without touching /srv."""
+    spec = importlib.util.spec_from_file_location('build_and_publish', ROOT / 'scripts/build-and-publish.py')
+    bap = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bap)
     if work_feed.exists():
         shutil.rmtree(work_feed)
     work_feed.mkdir(parents=True, exist_ok=True)
@@ -140,11 +140,16 @@ def static_checks(iso, work):
     if network.sha256(repo_index) != manifest['repo_index_sha256']:
         raise ValueError('repo_index_sha256 mismatch in manifest')
     catalog = json.loads(comp_json.read_text())
+    apk = ROOT / 'build_dir/native-host/staging_dir/host/bin/apk'
+    if not apk.is_file():
+        apk = ROOT / 'staging_dir/host/bin/apk'
+    subprocess.run([str(apk), 'verify', '--keys-dir', str(comp_dir / 'keys'), str(repo_index)],
+                   capture_output=True, check=True)
 
     with iso.open('rb') as f:
         f.seek(446 + 2 * 16 + 8)
         offset = struct.unpack('<I', f.read(4))[0] * 512
-    unsquash = ROOT / 'staging_dir/host/bin/unsquashfs4'
+    unsquash = iso_vm.unsquashfs_tool()
     db_text = subprocess.check_output(
         [str(unsquash), '-o', str(offset), '-cat', str(iso), 'usr/lib/apk/db/installed'],
         text=True,
@@ -161,6 +166,8 @@ def static_checks(iso, work):
     base['format_version'] = 2
     base['base_package_count'] = len(base_pkgs)
     base['offline_repo_apk_count'] = len(catalog['repo_files'])
+    base['repo_index_sha256'] = manifest['repo_index_sha256']
+    base['components'] = [component['id'] for component in catalog['components']]
     return base
 
 
@@ -173,14 +180,18 @@ def make_answers(disk, fs, proto, ipv6, user, fullcone, password_hash, component
     return a
 
 
-def check_installed_packages(guest, required, forbidden):
-    installed = set(guest.run('apk list --installed --manifest | cut -d" " -f1').splitlines())
+def check_installed_packages(guest, required, forbidden, planned):
+    installed = dict(line.split(maxsplit=1) for line in guest.run('apk list --installed --manifest').splitlines())
     missing = [p for p in required if p not in installed]
     leaked = [p for p in forbidden if p in installed]
     if missing:
         raise RuntimeError(f'Missing expected packages: {missing}')
     if leaked:
         raise RuntimeError(f'Unexpected/forbidden packages present: {leaked}')
+    expected = dict(spec.split('=', 1) for spec in planned)
+    mismatches = [f'{name}={version}' for name, version in expected.items() if installed.get(name) != version]
+    if mismatches:
+        raise RuntimeError(f'Installed package versions differ from the signed offline plan: {mismatches}')
     return len(installed)
 
 
@@ -238,8 +249,9 @@ def test_failsafe(disk, work, firmware, bus, password, netargs):
                 '-serial', 'chardev:serial']
         if firmware == 'ovmf':
             vars_fd = work / 'failsafe.vars.fd'
-            shutil.copyfile('/usr/share/OVMF/OVMF_VARS_4M.fd', vars_fd)
-            args += ['-drive', 'if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd',
+            code, template = iso_vm.ovmf_files()
+            shutil.copyfile(template, vars_fd)
+            args += ['-drive', f'if=pflash,format=raw,readonly=on,file={code}',
                      '-drive', 'if=pflash,format=raw,file=' + str(vars_fd)]
         args += ['-drive', f'if=none,id=target,format=qcow2,file={disk}',
                  '-device', 'nvme,drive=target,serial=INSTALLTARGET,bootindex=1' if bus == 'nvme' else 'virtio-blk-pci,drive=target,bootindex=1']
@@ -338,6 +350,7 @@ def main():
     p.add_argument('--work', required=True, type=Path)
     p.add_argument('--case', choices=['base_only', 'gnome_core', 'full_desktop', 'headless_virt_containers', 'all'], default='all')
     p.add_argument('--static-only', action='store_true')
+    p.add_argument('--offline-only', action='store_true', help='Test installation and first boot with no external WAN or upgrade feed')
     p.add_argument('--combined', type=Path)
     a = p.parse_args()
     a.iso = a.iso.resolve()
@@ -352,9 +365,11 @@ def main():
         (a.work / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
         return
 
-    feed_port = free_port()
-    feed_root = build_local_feed(a.work / 'local-feed', feed_port)
-    server = start_feed_server(feed_root, feed_port)
+    server = None
+    if not a.offline_only:
+        feed_port = free_port()
+        feed_root = build_local_feed(a.work / 'local-feed', feed_port)
+        server = start_feed_server(feed_root, feed_port)
 
     password = 'Vm-' + secrets.token_hex(8)
     password_hash = subprocess.check_output(['openssl', 'passwd', '-6', '-stdin'], input=password + '\n', text=True).strip()
@@ -363,7 +378,7 @@ def main():
         # name, firmware, media, bus, fs, proto, ipv6, components, gnome_autostart
         ('base_only', 'ovmf', 'usb', 'nvme', 'ext4', 'dhcp', True, [], False),
         ('gnome_core', 'bios', 'cdrom', 'sata', 'btrfs', 'dhcp', True, ['gnome'], False),
-        ('full_desktop', 'ovmf', 'usb', 'virtio', 'xfs', 'dhcp', True, None, True),
+        ('full_desktop', 'ovmf', 'usb', 'virtio', 'xfs', 'dhcp', True, receipt['static']['components'], True),
         ('headless_virt_containers', 'bios', 'cdrom', 'virtio', 'ext4', 'dhcp', True, ['virtualization', 'containers'], False),
     ]
 
@@ -383,7 +398,7 @@ def main():
             net = [
                 '-netdev', f'socket,id=lan,listen=127.0.0.1:{lan_port}',
                 '-device', 'e1000,netdev=lan,mac=52:54:00:10:00:01',
-                '-netdev', 'user,id=wan',
+                '-netdev', 'user,id=wan,restrict=on' if a.offline_only else 'user,id=wan',
                 '-device', 'e1000,netdev=wan,mac=52:54:00:10:00:02',
             ]
             # 1. Live installer boot & unattended component install
@@ -400,14 +415,24 @@ def main():
                     config = make_answers(candidates[0], fs, proto, ipv6, True, False, password_hash, comps, autostart)
                     encoded = base64.b64encode(json.dumps(config).encode()).decode()
                     live.run('umask 077; echo ' + shlex.quote(encoded) + ' | base64 -d > /tmp/answers.json; openwrt-installer --answers /tmp/answers.json --dry-run > /tmp/dry-run.json')
+                    plan_command = "import json; print(json.dumps(json.load(open('/tmp/dry-run.json'))['components']))"
+                    component_plan = json.loads(live.run('python3 -c ' + shlex.quote(plan_command)))
+                    if set(component_plan['components']) != set(comps):
+                        raise RuntimeError(f'Unexpected selected components: {component_plan["components"]}')
                     live.run('openwrt-installer --answers /tmp/answers.json', timeout=900)
-                    receipt['cases'][name] = {'media_boot': 'pass', 'firmware': firmware, 'media': media, 'bus': bus, 'fs': fs}
+                    receipt['cases'][name] = {
+                        'media_boot': 'pass', 'firmware': firmware, 'media': media, 'bus': bus, 'fs': fs,
+                        'components': component_plan['components'],
+                        'offline_install_count': component_plan['install_count'],
+                    }
                 finally:
                     live.close()
 
             # 2. Cold boot target disk alone (media removed)
             with tempfile.TemporaryDirectory(prefix='owrt-comp-disk-') as runtime:
-                installed = iso_vm.Guest('installed', work, Path(runtime), disk, firmware=firmware, bus=bus, password=password, netargs=net)
+                installed = iso_vm.Guest('installed', work, Path(runtime), disk, firmware=firmware,
+                                         bus=bus, password=password, netargs=net,
+                                         video='virtio' if autostart else 'std')
                 client = None
                 client_runtime = tempfile.TemporaryDirectory(prefix='owrt-comp-client-')
                 try:
@@ -425,11 +450,11 @@ def main():
                     if name == 'base_only':
                         req = base_req + ['ppp-mod-pppoe']
                         forb = ['openwrt-desktop-core', 'gnome-shell', 'gnome-remote-desktop', 'flatpak', 'openwrt-desktop-audio', 'openwrt-desktop-ime', 'sunshine', 'openwrt-appimage', 'libvirt-daemon', 'qemu-x86_64-softmmu', 'virt-manager', 'podman', 'distrobox']
-                        pkg_count = check_installed_packages(installed, req, forb)
+                        pkg_count = check_installed_packages(installed, req, forb, component_plan['packages'])
                     elif name == 'gnome_core':
                         req = base_req + ['openwrt-desktop-core', 'gnome-shell', 'xdg-desktop-portal', 'xdg-desktop-portal-gnome', 'firefox-esr-bin', 'google-chrome-bin']
                         forb = ['openwrt-desktop-rdp', 'gnome-remote-desktop', 'flatpak', 'openwrt-flatpak', 'openwrt-desktop-audio', 'wireplumber', 'openwrt-desktop-ime', 'sunshine', 'openwrt-appimage', 'libvirt-daemon', 'qemu-x86_64-softmmu', 'virt-manager', 'podman', 'distrobox']
-                        pkg_count = check_installed_packages(installed, req, forb)
+                        pkg_count = check_installed_packages(installed, req, forb, component_plan['packages'])
                         # Verify desktop did NOT autostart
                         installed.run('test "$(uci -q get desktop.main.enabled)" = 0 && ! pgrep -u alice -x gnome-shell')
                         # Start GNOME manually and verify session, portal, and PipeWire screen-sharing socket
@@ -447,9 +472,15 @@ def main():
                         )
                         installed.screenshot('gnome.png')
                     elif name == 'full_desktop':
-                        req = base_req + ['openwrt-desktop-core', 'openwrt-desktop-rdp', 'gnome-remote-desktop', 'openwrt-desktop-audio', 'openwrt-desktop-ime', 'sunshine', 'openwrt-flatpak', 'flatpak', 'openwrt-appimage', 'libvirt-daemon', 'qemu-x86_64-softmmu', 'virt-manager', 'podman', 'distrobox']
+                        req = base_req + ['openwrt-desktop-core', 'openwrt-desktop-plasma-core',
+                                          'openwrt-desktop-rdp', 'openwrt-desktop-plasma-rdp',
+                                          'gnome-remote-desktop', 'openwrt-desktop-audio',
+                                          'openwrt-desktop-ime', 'openwrt-desktop-ime-plasma',
+                                          'sunshine', 'openwrt-flatpak', 'flatpak', 'openwrt-appimage',
+                                          'libvirt-daemon', 'qemu-x86_64-softmmu', 'virt-manager',
+                                          'podman', 'distrobox']
                         forb = []
-                        pkg_count = check_installed_packages(installed, req, forb)
+                        pkg_count = check_installed_packages(installed, req, forb, component_plan['packages'])
                         installed.run('for i in $(seq 1 90); do loginctl list-sessions --no-legend | grep "alice.*seat0" && pgrep -u alice -x gnome-shell && exit 0; sleep 2; done; exit 1', timeout=200)
                         installed.run(
                             'uid=$(id -u alice); for i in $(seq 1 30); do '
@@ -470,12 +501,14 @@ def main():
                     elif name == 'headless_virt_containers':
                         req = base_req + ['libvirt-daemon', 'qemu-x86_64-softmmu', 'virsh', 'virt-install', 'luci-app-qemu', 'podman', 'openwrt-podman-rootless', 'distrobox', 'luci-app-podman']
                         forb = ['openwrt-desktop-core', 'gnome-shell', 'virt-manager', 'flatpak', 'openwrt-flatpak', 'openwrt-desktop-audio', 'openwrt-desktop-ime', 'sunshine', 'openwrt-appimage']
-                        pkg_count = check_installed_packages(installed, req, forb)
+                        pkg_count = check_installed_packages(installed, req, forb, component_plan['packages'])
                         installed.run('virsh --connect qemu:///system list --all >/dev/null && qemu-system-x86_64 --version >/dev/null && podman --version >/dev/null && distrobox --version >/dev/null')
 
                     receipt['cases'][name]['installed_package_count'] = pkg_count
+                    receipt['cases'][name]['offline_package_versions'] = 'pass'
                     receipt['cases'][name]['lan_client'] = check_lan_client(client, password)
-                    receipt['cases'][name]['rolling_upgrade'] = test_rolling_upgrade(installed, feed_port, forb)
+                    if server is not None:
+                        receipt['cases'][name]['rolling_upgrade'] = test_rolling_upgrade(installed, feed_port, forb)
                 finally:
                     if client is not None:
                         client.close()
@@ -484,12 +517,14 @@ def main():
 
             if name == 'base_only':
                 receipt['cases'][name]['failsafe'] = test_failsafe(disk, work, firmware, bus, password, net)
-                receipt['cases'][name]['kernel_upgrade_rollback'] = test_kernel_upgrade_and_rollback(disk, work, firmware, bus, password, net)
+                if server is not None:
+                    receipt['cases'][name]['kernel_upgrade_rollback'] = test_kernel_upgrade_and_rollback(disk, work, firmware, bus, password, net)
 
         if a.combined:
             receipt['combined_regression'] = iso_vm.combined_regression(a.combined.resolve(), a.work / 'combined')
     finally:
-        server.shutdown()
+        if server is not None:
+            server.shutdown()
         (a.work / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
 
 

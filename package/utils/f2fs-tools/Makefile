@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=f2fs-tools
 PKG_VERSION:=1.16.0
-PKG_RELEASE:=4
+PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://git.kernel.org/pub/scm/linux/kernel/git/jaegeuk/f2fs-tools.git/snapshot/
@@ -117,10 +117,38 @@ ifneq ($(CONFIG_USE_MUSL),)
   CONFIGURE_VARS += ac_cv_func_lseek64=yes
 endif
 
+NATIVE_DEV_DEPENDS:=util-linux-dev
+NATIVE_EXTRA_ENV += ac_cv_file__git=no
+NATIVE_CONFIGURE_ARGS += \
+	--disable-static \
+	--without-blkid \
+	--without-lzo2 \
+	--without-lz4 \
+	--without-selinux
+
+define Package/f2fs-tools-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Library for Flash-Friendly File System (F2FS) tools (development files)
+  DEPENDS:=+libf2fs +util-linux-dev
+  URL:=https://git.kernel.org/pub/scm/linux/kernel/git/jaegeuk/f2fs-tools.git
+  VARIANT:=default
+endef
+
+define Package/f2fs-tools-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
+	if [ -d "$(PKG_INSTALL_DIR)/usr/include" ]; then $(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/; fi
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libf2fs*.so $(1)/usr/lib/
+	if [ -d "$(PKG_INSTALL_DIR)/usr/lib/pkgconfig" ]; then \
+		$(INSTALL_DIR) $(1)/usr/lib/pkgconfig; \
+		$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/; \
+	fi
+endef
+
 define Package/libf2fs/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) \
-		$(PKG_INSTALL_DIR)/usr/lib/libf2fs.so.* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libf2fs*.so.* $(1)/usr/lib/
 endef
 
 Package/libf2fs-selinux/install = $(Package/libf2fs/install)
@@ -160,3 +188,4 @@ $(eval $(call BuildPackage,f2fsck))
 $(eval $(call BuildPackage,f2fsck-selinux))
 $(eval $(call BuildPackage,f2fs-tools))
 $(eval $(call BuildPackage,f2fs-tools-selinux))
+$(eval $(call BuildPackage,f2fs-tools-dev))

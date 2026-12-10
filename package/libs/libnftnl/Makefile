@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=libnftnl
 PKG_CPE_ID:=cpe:/a:netfilter:libnftnl
 PKG_VERSION:=1.3.2
-PKG_RELEASE:=6
+PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://netfilter.org/projects/$(PKG_NAME)/files
@@ -43,28 +43,20 @@ define Package/libnftnl/description
  programming interface (API) to the in-kernel nf_tables subsystem.
 endef
 
-TARGET_CFLAGS += $(FPIC)
-
-CONFIGURE_ARGS += \
-	--enable-static \
-	--enable-shared
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include/libnftnl
-	$(CP) \
-		$(PKG_INSTALL_DIR)/usr/include/libnftnl/*.h \
-		$(1)/usr/include/libnftnl/
-
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) \
-		$(PKG_INSTALL_DIR)/usr/lib/libnftnl.{so*,a,la} \
-		$(1)/usr/lib/
-
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) \
-		$(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libnftnl.pc \
-		$(1)/usr/lib/pkgconfig/
+define Package/libnftnl-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  DEPENDS:=+libnftnl +libmnl-dev
+  TITLE:=Low-level netlink library for nf_tables (development files)
+  URL:=http://www.netfilter.org/projects/libnftnl
 endef
+
+NATIVE_DEV_DEPENDS:=libmnl-dev
+
+NATIVE_CONFIGURE_ARGS += \
+	--enable-shared \
+	--disable-static
 
 define Package/libnftnl/install
 	$(INSTALL_DIR) $(1)/usr/lib
@@ -73,4 +65,18 @@ define Package/libnftnl/install
 		$(1)/usr/lib/
 endef
 
+define Package/libnftnl-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/libnftnl $(1)/usr/lib/pkgconfig
+	$(CP) \
+		$(PKG_INSTALL_DIR)/usr/include/libnftnl/*.h \
+		$(1)/usr/include/libnftnl/
+	$(CP) \
+		$(PKG_INSTALL_DIR)/usr/lib/libnftnl.so \
+		$(1)/usr/lib/
+	$(INSTALL_DATA) \
+		$(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libnftnl.pc \
+		$(1)/usr/lib/pkgconfig/
+endef
+
 $(eval $(call BuildPackage,libnftnl))
+$(eval $(call BuildPackage,libnftnl-dev))

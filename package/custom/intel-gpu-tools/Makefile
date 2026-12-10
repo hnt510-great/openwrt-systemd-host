@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=igt-gpu-tools
 PKG_VERSION:=2.6
-PKG_RELEASE:=4
+PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://www.x.org/releases/individual/app
@@ -11,10 +11,11 @@ PKG_HASH:=5d5190debfec0ee1728430897f243d0afa271856c2cb5834a23b23f08be8d06e
 PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=COPYING
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=kmod elfutils cairo pixman
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/meson.mk
+
+NATIVE_DEV_DEPENDS:=libdrm-dev libpciaccess-dev libpci-dev systemd-dev glib2-dev elfutils-dev libkmod-dev zlib-dev
 
 define Package/intel-gpu-tools
   SECTION:=utils
@@ -31,6 +32,7 @@ define Package/intel-gpu-tools/description
 endef
 
 MESON_ARGS += \
+	-Dgpu_top_only=true \
 	-Doverlay=disabled \
 	-Dchamelium=disabled \
 	-Dvalgrind=disabled \
@@ -49,7 +51,7 @@ MESON_ARGS += \
 	-Dversion_hash=$(PKG_VERSION) \
 	-Dsrcdir=/usr/src/igt-gpu-tools-$(PKG_VERSION)
 
-# intel_gpu_top uses upstream static helper libraries, not libigt.so.
+# intel_gpu_top links the upstream static helper libraries.
 define Build/Compile
 	$(call Build/Compile/Meson,tools/intel_gpu_top)
 endef

@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 TREE = Path(__file__).resolve().parents[2]
-BUILDER = TREE / 'staging_dir/host/bin/apk'
+BUILDER = TREE / 'build_dir/native-host/staging_dir/host/bin/apk'
 APK = os.environ.get('KERNEL_POLICY_APK')
 
 
@@ -83,10 +83,12 @@ int main(int argc, char **argv) {
                         str(self.repo / 'packages.adb'), *map(str, self.repo.glob('*.apk'))],
                        check=True, capture_output=True)
 
-    def apk(self, *args, success=True):
-        command = ['sudo', '-n', APK, '--root', str(self.root), '--keys-dir', str(self.work),
+    def apk(self, *args, success=True, as_root=True):
+        command = [APK, '--root', str(self.root), '--keys-dir', str(self.work),
                    '--no-logfile', '--repositories-file', '/dev/null',
                    '--repository', str(self.repo / 'packages.adb'), '--no-cache', *args]
+        if as_root:
+            command = ['sudo', '-n', *command]
         result = subprocess.run(command, capture_output=True, text=True)
         if success:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -126,6 +128,31 @@ int main(int argc, char **argv) {
         self.apk('upgrade', '--simulate')
         self.assertEqual(before, (self.root / 'lib/apk/db/installed').read_bytes())
         self.assertFalse((self.root / 'usr/share/kernel-two').exists())
+
+    @unittest.skipIf(os.geteuid() == 0, 'Requires an unprivileged test runner')
+    def test_simulation_blocks_on_unreadable_protected_dependencies(self):
+        protected = self.root / 'etc/openwrt-kernel/protected'
+        protected.chmod(0o600)
+        subprocess.run(['sudo', '-n', 'chown', 'root:root', str(protected)], check=True)
+        self.assertFalse(os.access(protected, os.R_OK))
+
+        inputs = [self.root / 'etc/apk/world', self.root / 'lib/apk/db/installed']
+        before = [path.read_bytes() for path in inputs]
+        self.apk('upgrade', '--simulate')
+        plan = self.work / 'blocked-plan.json'
+        blocker = 'invalid-world-or-protected-dependencies'
+        for args in ((), ('--plan-json', str(plan))):
+            with self.subTest(plan_json=bool(args)):
+                result = self.apk('upgrade', '--simulate', *args, success=False, as_root=False)
+                output = result.stdout + result.stderr
+                self.assertGreater(result.returncode, 0, output)
+                self.assertIn(blocker, output)
+                if args:
+                    report = json.loads(plan.read_text())
+                    self.assertEqual(report['status'], 'blocked')
+                    self.assertEqual(report['blockers'], [blocker])
+                    self.assertEqual(report['changes'], [])
+                self.assertEqual(before, [path.read_bytes() for path in inputs])
 
     def preupgrade_probe(self):
         self.pkg('preupgrade-probe', '1-r1', 'usr/share/preupgrade-probe', b'old tool')

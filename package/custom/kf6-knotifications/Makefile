@@ -12,6 +12,8 @@ KF6_TITLE:=Notifications
 KF6_DEPENDS:=+qt6base-gui +qt6base-dbus +qt6quick-qml +libcanberra +kf6-kconfig
 KF6_CMAKE_OPTIONS:=-DUSE_DBUS=ON
 
+NATIVE_DEV_DEPENDS:=kf6-kconfig-dev libcanberra-dev qt6quick-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

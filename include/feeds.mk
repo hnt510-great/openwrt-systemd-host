@@ -63,7 +63,7 @@ endef
 
 # 1: package name
 define GetABISuffix
-$(if $(ABIV_$(1)),$(ABIV_$(1)),$(call FormatABISuffix,$(1),$(foreach v,$(wildcard $(STAGING_DIR)/pkginfo/$(1).version),$(shell cat $(v)))))
+$(if $(ABIV_$(1)),$(ABIV_$(1)),$(call FormatABISuffix,$(1),$(foreach v,$(wildcard $(PKG_INFO_DIR)/$(1).version),$(strip $(file < $(v))))))
 endef
 
 # 1: package name

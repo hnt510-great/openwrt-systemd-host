@@ -48,7 +48,13 @@ find "$@" -not -path '*/lib/firmware/*' -type f -exec file -N {} + | \
 					*) echo "$SELF: $F: removing rpath $path" ;;
 				esac
 			done
-			[ "$new_rpath" = "$old_rpath" ] || "$PATCHELF" --set-rpath "$new_rpath" "$F"
+			if [ "$new_rpath" != "$old_rpath" ]; then
+				if [ -n "$new_rpath" ]; then
+					"$PATCHELF" --set-rpath "$new_rpath" "$F"
+				else
+					"$PATCHELF" --remove-rpath "$F"
+				fi
+			fi
 		fi
 		eval "$STRIP \"\$F\""
 		a=$(stat -c '%a' "$F")

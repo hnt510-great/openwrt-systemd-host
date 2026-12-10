@@ -25,7 +25,6 @@ PKG_BUILD_PARALLEL:=1
 PKG_INSTALL:=1
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/nls.mk
 
 define Package/libbpf
   SECTION:=libs
@@ -34,39 +33,50 @@ define Package/libbpf
   LICENSE:=LGPL-2.1 OR BSD-2-Clause
   ABI_VERSION:=$(PKG_ABI_VERSION)
   URL:=https://www.kernel.org
-  DEPENDS:=+libelf
+  DEPENDS:=+libelf +zlib
 endef
 
 define Package/libbpf/description
   libbpf is a library for loading eBPF programs and reading and manipulating eBPF objects from user-space.
 endef
 
-MAKE_FLAGS += \
-	$(if $(findstring c,$(OPENWRT_VERBOSE)),V=1,V='') \
-	LIBSUBDIR=lib
-
-MAKE_PATH = src
-
-define Build/InstallDev/libbpf
-	$(INSTALL_DIR) $(1)/usr/include/bpf
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/bpf/*.h $(1)/usr/include/bpf/
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbpf.{a,so*} \
-		$(1)/usr/lib/
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libbpf.pc \
-		$(1)/usr/lib/pkgconfig/
-	$(SED) 's,/usr/include,$$$${prefix}/include,g' \
-		$(1)/usr/lib/pkgconfig/libbpf.pc
-	$(SED) 's,/usr/lib,$$$${exec_prefix}/lib,g' \
-		$(1)/usr/lib/pkgconfig/libbpf.pc
+define Package/libbpf-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libbpf - eBPF helper library (development files)
+  LICENSE:=LGPL-2.1 OR BSD-2-Clause
+  URL:=https://www.kernel.org
+  DEPENDS:=+libbpf +elfutils-dev +zlib-dev
 endef
 
-Build/InstallDev=$(Build/InstallDev/libbpf)
+NATIVE_DEV_DEPENDS:=elfutils-dev zlib-dev
+
+NATIVE_MAKE_FLAGS := \
+	-C src \
+	PREFIX=/usr \
+	LIBSUBDIR=lib \
+	$(if $(findstring c,$(OPENWRT_VERBOSE)),V=1,V='')
+
+NATIVE_MAKE_INSTALL_FLAGS := \
+	-C src \
+	PREFIX=/usr \
+	LIBSUBDIR=lib
+
+define Build/Configure
+endef
 
 define Package/libbpf/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbpf.so.* $(1)/usr/lib/
 endef
 
+define Package/libbpf-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/bpf $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/bpf/*.h $(1)/usr/include/bpf/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbpf.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libbpf.pc $(1)/usr/lib/pkgconfig/
+endef
+
 $(eval $(call BuildPackage,libbpf))
+$(eval $(call BuildPackage,libbpf-dev))

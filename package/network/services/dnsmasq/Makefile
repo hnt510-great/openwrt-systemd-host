@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=dnsmasq
 PKG_UPSTREAM_VERSION:=2.93
 PKG_VERSION:=$(subst test,~~test,$(subst rc,~rc,$(PKG_UPSTREAM_VERSION)))
-PKG_RELEASE:=19
+PKG_RELEASE:=2
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_UPSTREAM_VERSION).tar.xz
 PKG_SOURCE_URL:=https://thekelleys.org.uk/dnsmasq/
@@ -39,12 +39,21 @@ PKG_CONFIG_DEPENDS:= CONFIG_PACKAGE_dnsmasq_$(BUILD_VARIANT)_dhcp \
 
 include $(INCLUDE_DIR)/package.mk
 
+NATIVE_DEV_DEPENDS:=libubus-dev libubox-dev
+NATIVE_DEV_DEPENDS/full:= \
+	PACKAGE_dnsmasq_full_dnssec:libnettle-dev \
+	PACKAGE_dnsmasq_full_dnssec:libgmp-dev \
+	PACKAGE_dnsmasq_full_conntrack:libnetfilter-conntrack-dev \
+	PACKAGE_dnsmasq_full_nftset:libnftnl-dev \
+	PACKAGE_dnsmasq_full_nftset:libmnl-dev \
+	PACKAGE_dnsmasq_full_nftset:libnftables-dev
+
 define Package/dnsmasq/Default
   SECTION:=net
   CATEGORY:=Base system
   TITLE:=DNS and DHCP server
   URL:=http://www.thekelleys.org.uk/dnsmasq/
-  DEPENDS:=+libubus +@BUSYBOX_CONFIG_PIDOF
+  DEPENDS:=+libubus +libubox +@BUSYBOX_CONFIG_PIDOF
   USERID:=dnsmasq=453:dnsmasq=453
 endef
 
@@ -66,6 +75,7 @@ define Package/dnsmasq-full
 $(call Package/dnsmasq/Default)
   TITLE += (with DNSSEC, DHCPv6, Auth DNS, IPset, Nftset, Conntrack, NO_ID enabled by default)
   DEPENDS+=+PACKAGE_dnsmasq_full_dnssec:libnettle \
+	+(PACKAGE_dnsmasq_full_dnssec&&!LIBNETTLE_MINI):libgmp \
 	+PACKAGE_dnsmasq_full_ipset:kmod-ipt-ipset \
 	+PACKAGE_dnsmasq_full_conntrack:libnetfilter-conntrack \
 	+PACKAGE_dnsmasq_full_nftset:nftables-json \
@@ -161,13 +171,23 @@ else
 	COPTS += -DNO_AUTH -DNO_IPSET -DNO_ID
 endif
 
-MAKE_FLAGS := \
-	$(TARGET_CONFIGURE_OPTS) \
-	CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" \
-	LDFLAGS="$(TARGET_LDFLAGS)" \
+NATIVE_MAKE_FLAGS := \
+	PREFIX=/usr \
 	LIBS="$(LIBS)" \
-	COPTS="$(COPTS)" \
-	PREFIX="/usr"
+	COPTS="$(COPTS)"
+
+define Build/Configure
+endef
+
+define Build/Compile
+	+$(NATIVE_PKG_RUN) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") --script \
+		'exec /usr/bin/make $(NATIVE_MAKE_JOB_ARG) PREFIX=/usr CFLAGS="$$$${CFLAGS-} $$$${CPPFLAGS-}" LDFLAGS="$$$${LDFLAGS-}" LIBS="$(LIBS)" COPTS="$(COPTS)"'
+endef
+
+define Build/Install
+	$(NATIVE_PKG_RUN) --script \
+		'exec /usr/bin/make DESTDIR=/work/destdir PREFIX=/usr CFLAGS="$$$${CFLAGS-} $$$${CPPFLAGS-}" LDFLAGS="$$$${LDFLAGS-}" LIBS="$(LIBS)" COPTS="$(COPTS)" install'
+endef
 
 define Package/dnsmasq/install
 	$(INSTALL_DIR) $(1)/usr/sbin

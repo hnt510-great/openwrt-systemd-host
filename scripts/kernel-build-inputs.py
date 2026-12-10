@@ -90,6 +90,26 @@ def _target_dir(tree, board):
     return tree / 'target/linux' / board
 
 
+def kernel_patch_roots(tree, board, subtarget, patchver):
+    """Select patch and overlay directories for the active kernel series."""
+    generic = tree / 'target/linux/generic'
+    target = _target_dir(tree, board)
+    subtarget_dir = target / subtarget if subtarget else None
+    roots = [
+        generic / name
+        for basename in ('backport', 'pending', 'hack', 'files')
+        for name in (basename, f'{basename}-{patchver}')
+    ]
+    for directory in (target, subtarget_dir):
+        if directory is not None and directory.is_dir():
+            roots += [
+                directory / name
+                for basename in ('patches', 'files')
+                for name in (basename, f'{basename}-{patchver}')
+            ]
+    return [path for path in roots if path.exists() or path.name.endswith(f'-{patchver}')]
+
+
 def kernel_patchver(tree, config, make_args=()):
     """Resolve literal board/subtarget selections in the same order as target.mk."""
     board = config.get('CONFIG_TARGET_BOARD', '"x86"').strip('"')
@@ -214,33 +234,7 @@ def fingerprint(tree, config, make_args=()):
     kernel_version_group = _collect_group_files(tree, version_roots, references)
 
     # 2. Active kernel series patches and overlay files only (excludes other series and target/image)
-    patch_roots = [
-        generic / 'backport',
-        generic / f'backport-{patchver}',
-        generic / 'pending',
-        generic / f'pending-{patchver}',
-        generic / 'hack',
-        generic / f'hack-{patchver}',
-        generic / 'files',
-        generic / f'files-{patchver}',
-        target / 'patches',
-        target / f'patches-{patchver}',
-        target / 'files',
-        target / f'files-{patchver}',
-    ]
-    if subtarget_dir is not None and subtarget_dir.is_dir():
-        patch_roots += [
-            subtarget_dir / 'patches',
-            subtarget_dir / f'patches-{patchver}',
-            subtarget_dir / 'files',
-            subtarget_dir / f'files-{patchver}',
-        ]
-    # Include existing active patch/file dirs, plus always track active patches-<patchver>
-    # even if missing so creating a new patch directory is detected.
-    active_patch_roots = [
-        p for p in patch_roots
-        if p.exists() or p.name.endswith(f'-{patchver}')
-    ]
+    active_patch_roots = kernel_patch_roots(tree, board, subtarget, patchver)
     kernel_patches_group = _collect_group_files(tree, active_patch_roots, references)
 
     # 3. Active kernel config files, board/subtarget definitions, env/kernel-config

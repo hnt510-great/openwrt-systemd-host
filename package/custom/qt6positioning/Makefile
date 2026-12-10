@@ -10,14 +10,13 @@ PKG_HASH:=a38695bc412b7261476e8e96178460ec9319e61c34ecc6a14eb2e76e5c73eca1
 PKG_LICENSE:=LGPL-3.0-only GPL-2.0-only GPL-3.0-only
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=qt6base qt6quick
+NATIVE_DEV_DEPENDS:=qt6quick-dev
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
 CMAKE_OPTIONS += \
-	-DQT_HOST_PATH="$(STAGING_DIR_HOSTPKG)" \
-	-DQT_QMAKE_TARGET_MKSPEC="linux-openwrt-g++" \
+	-DQT_GENERATE_SBOM=OFF \
 	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6SerialPort=ON \
 	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Test=ON
 
@@ -42,9 +41,19 @@ define Package/qt6positioning
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC +qt6base-core +qt6base-dbus +qt6quick +libstdcpp
 endef
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/
-	$(CP) $(PKG_INSTALL_DIR)/usr $(1)/
+define Package/qt6positioning-dev
+  $(call Package/qt6positioning)
+  TITLE+= development files
+  DEPENDS:=+qt6positioning +qt6quick-dev
+endef
+
+define Package/qt6positioning-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/qt6 $(1)/usr/lib/cmake $(1)/usr/lib/pkgconfig $(1)/usr/lib/qt6/metatypes
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/qt6/. $(1)/usr/include/qt6/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6Positioning*.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake/Qt6Positioning* $(1)/usr/lib/cmake/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/Qt6Positioning*.pc $(1)/usr/lib/pkgconfig/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/qt6/metatypes/qt6positioning*_metatypes.json $(1)/usr/lib/qt6/metatypes/
 endef
 
 define Package/qt6positioning/install
@@ -57,3 +66,4 @@ define Package/qt6positioning/install
 endef
 
 $(eval $(call BuildPackage,qt6positioning))
+$(eval $(call BuildPackage,qt6positioning-dev))

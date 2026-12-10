@@ -204,6 +204,10 @@ class Installer(unittest.TestCase):
                 self.assertEqual(run('get', 'dhcp.lan.ra').strip(), expected)
                 self.assertEqual(run('get', 'dhcp.lan.dhcpv6').strip(), expected)
                 self.assertEqual(run('get', 'dhcp.lan.ignore').strip(), str(int(not dhcp)))
+                self.assertEqual(run('get', 'dhcp.odhcpd.leasedir').strip(), '/tmp/odhcpd/leases')
+                dhcp_show = run('show', 'dhcp')
+                self.assertNotIn('dhcp.odhcpd.leasefile=', dhcp_show)
+                self.assertNotIn('dhcp.odhcpd.leasetrigger=', dhcp_show)
                 self.assertEqual(run('get', 'dhcp.odhcpd.maindhcp').strip(), '0')
 
     @unittest.skipUnless(shutil.which('whiptail'), 'host whiptail absent')

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Publish signed native-systemd/glibc APK feeds, optionally incrementally."""
 import argparse
+import base64
 from concurrent.futures import ThreadPoolExecutor
 import datetime
 import errno
@@ -319,7 +320,53 @@ def validate_alternatives(pool, alternatives, capabilities):
                        for version in versions])
 
 
-def validate_elf_abi(apk, keys, payload, indexes, work):
+def validate_installability(apk, keys, indexes, requests):
+    """Check each offered APK against the signed view without installed fallbacks."""
+    with tempfile.TemporaryDirectory(prefix='apk-feed-solve-') as work:
+        root = Path(work)
+        (root / 'lib/apk/db').mkdir(parents=True)
+        (root / 'etc/apk').mkdir(parents=True)
+        (root / 'lib/apk/db/installed').touch()
+        (root / 'etc/apk/world').touch()
+        command = [str(apk), '--root', work, '--arch', 'x86_64',
+                   '--keys-dir', str(keys.resolve()), '--no-cache', '--no-network',
+                   '--no-logfile', '--repositories-file', '/dev/null']
+        for index in sorted(set(indexes)):
+            command += ['--repository', index.resolve().as_uri()]
+        command += ['add', '--simulate', '--no-scripts']
+
+        def check(item):
+            name, version, identity, origin = item
+            pin = '><Q1' + base64.b64encode(bytes.fromhex(identity)[:20]).decode()
+            result = subprocess.run([*command, name + pin], capture_output=True, text=True)
+            if result.returncode:
+                return f'{name}={version} ({origin}): {result.stderr.strip() or result.stdout.strip()}'
+            return ''
+
+        failures = list(filter(None, forked_map(check, sorted(set(requests)))))
+        if failures:
+            raise ValueError('APK repository has unsatisfiable packages:\n' + '\n'.join(failures))
+
+
+def validate_snapshot_installability(apk, keys, userspace, kernel=None):
+    root = Path(userspace)
+    unified = root / 'packages.adb'
+    userspace_indexes = [unified] if unified.is_file() else sorted(root.glob('*/packages.adb'))
+    if not userspace_indexes:
+        raise ValueError(f'No signed indices found in {userspace}')
+    indexes = list(userspace_indexes)
+    if kernel:
+        kernel_indexes = sorted(Path(kernel).rglob('packages.adb'))
+        if not kernel_indexes:
+            raise ValueError(f'No signed kernel indices found in {kernel}')
+        indexes.extend(kernel_indexes)
+    verify(apk, keys, indexes)
+    requests = [(info['name'], info['version'], info['hashes'], info.get('origin') or index.parent.name)
+                for index in userspace_indexes for info in dump_index(apk, index)['packages']]
+    validate_installability(apk, keys, indexes, requests)
+
+
+def validate_elf_abi(apk, keys, payload, indexes, work, *, native=False):
     """Inspect actual newest payloads, including retained legacy consumers."""
     selected = {}
     for repo, index in indexes.items():
@@ -337,7 +384,7 @@ def validate_elf_abi(apk, keys, payload, indexes, work):
             selected[name] = (repo, info)
     records = {}
     inventory_errors = []
-    ledger = ELF.migration_releases()
+    ledger = {} if native else ELF.migration_releases()
 
     def check_inventory(root, inventory, name, version):
         if not inventory['files']:
@@ -519,13 +566,18 @@ def validate_expected_apks(apk, expected, indexes, hashes):
 def publish(args):
     tree = Path(__file__).resolve().parent.parent
     source_root = (args.source_root or tree).resolve()
-    apk = tree / 'staging_dir/host/bin/apk'
+    apk = getattr(args, 'host_apk', tree / 'staging_dir/host/bin/apk')
+    signing_dir = getattr(args, 'signing_dir', tree)
+    native = getattr(args, 'native_repo', None)
     kernel_upgrade_view = getattr(args, 'kernel_upgrade_view', False)
     args.kernel = args.kernel or detect_kernel(source_root, apk)
-    sources = [('target', source_root / 'bin/systemd/targets/x86/64-glibc/packages')]
-    package_root = source_root / 'bin/systemd/packages/x86_64'
-    sources += [(p.name, p) for p in sorted(package_root.iterdir())
-                if p.is_dir() and any(p.glob('*.apk'))]
+    if native is None:
+        sources = [('target', source_root / 'bin/systemd/targets/x86/64-glibc/packages')]
+        package_root = source_root / 'bin/systemd/packages/x86_64'
+        sources += [(p.name, p) for p in sorted(package_root.iterdir())
+                    if p.is_dir() and any(p.glob('*.apk'))]
+    else:
+        sources = [('native', native)]
     destination = args.destination.resolve()
     stage_only = getattr(args, 'stage_only', False)
     GUARD.require_coordinator(destination, stage_only or args.dry_run)
@@ -537,9 +589,11 @@ def publish(args):
     aliases.mkdir(exist_ok=True)
     with (destination / '.publish.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        previous = aliases / args.kernel
+        previous = aliases / args.kernel if native is None else public / 'current'
         old = json.loads((previous / 'manifest.json').read_text()) if previous.exists() else None
-        key_hash = sha256(tree / 'public-key.pem')
+        key_hash = sha256(signing_dir / 'public-key.pem')
+        if native is not None and old and set(old['repositories']) != {'native'}:
+            raise ValueError('Native publication requires a separate first-release destination')
         if old and old['signing_key_sha256'] != key_hash:
             raise ValueError('Signing key changed; configure trust before publishing')
         previous_hashes = old.get('apk_files', {}) if old else {}
@@ -610,7 +664,9 @@ def publish(args):
         expected_digests = {path: source_files[path][1] for path in expected or ()}
         origin = args.base_url.rstrip('/')
         baseline_needed = bool(old and old.get('schema_version') != SCHEMA_VERSION)
-        if args.incremental and old and not changes and not baseline_needed and old.get('base_url') == origin:
+        if (args.incremental and old and not changes and not baseline_needed
+                and old.get('base_url') == origin
+                and (kernel_upgrade_view or old.get('installability_checked'))):
             if expected:
                 validate_expected_apks(apk, expected, {
                     name: dump_index(apk, previous / name / 'packages.adb')
@@ -629,7 +685,7 @@ def publish(args):
             payload.mkdir()
             keys = work / 'keys'
             keys.mkdir()
-            shutil.copyfile(tree / 'public-key.pem', keys / 'public-key.pem')
+            shutil.copyfile(signing_dir / 'public-key.pem', keys / 'public-key.pem')
             changed_files = {}
             reused_published_apks = {}
             frozen_artifacts = getattr(args, 'frozen_artifacts', False)
@@ -683,7 +739,7 @@ def publish(args):
             affected = set()
             for repo in sorted(payload.iterdir()):
                 if repo.name in changed_files or not (repo / 'packages.adb').exists():
-                    indexes[repo.name] = index_repository(apk, tree, keys, repo,
+                    indexes[repo.name] = index_repository(apk, signing_dir, keys, repo,
                                                          changed_files.get(repo.name),
                                                          allow_empty=kernel_upgrade_view)
                     affected.add(repo.name)
@@ -692,7 +748,7 @@ def publish(args):
             custom_packages = {}
             # Canonical source repositories take precedence over an older
             # projected custom copy, which may have the same version/name.
-            for name in sorted(indexes, key=lambda name: (name == 'custom', name)):
+            for name in (() if native is not None else sorted(indexes, key=lambda name: (name == 'custom', name))):
                 for info in indexes[name]['packages']:
                     if is_custom_origin(info.get('origin', '')):
                         filename = package_filename(info)
@@ -777,7 +833,10 @@ def publish(args):
                     keys_dir=keys, snapshot=str(immutability_root.resolve()),
                     destination=str(destination))
             manifest['ucode_abi'] = validate_ucode_abi(apk, keys, payload, indexes, work)
-            manifest['elf_abi'] = validate_elf_abi(apk, keys, payload, indexes, work)
+            manifest['elf_abi'] = validate_elf_abi(apk, keys, payload, indexes, work, native=native is not None)
+            if not kernel_upgrade_view:
+                validate_snapshot_installability(apk, keys, payload)
+                manifest['installability_checked'] = True
             if reused_published_apks:
                 manifest['reused_published_apks'] = reused_published_apks
             if expected:
@@ -785,7 +844,8 @@ def publish(args):
                     if manifest['apk_files'].get(path) != digest:
                         raise ValueError(f'Expected staged APK digest differs from candidate: {path}')
                 validate_expected_apks(apk, expected, indexes, manifest['apk_files'])
-            urls = [f'{origin}/abi/{args.kernel}/{name}/packages.adb' for name in indexes]
+            prefix = 'current' if native is not None else f'abi/{args.kernel}'
+            urls = [f'{origin}/{prefix}/{name}/packages.adb' for name in indexes]
             (payload / 'repositories.list').write_text(
                 '# Local native-systemd/glibc feeds; kernel packages are in kernel-upgrades.\n' +
                 ''.join(f'{origin}/current/{name}/packages.adb\n' for name in indexes))

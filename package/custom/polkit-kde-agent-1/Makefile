@@ -12,6 +12,10 @@ KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=Polkit KDE Agent
 KF6_DEPENDS:=+qt6base-core +qt6base-dbus +qt6base-widgets +qt6quick +kf6-ki18n +kf6-kwindowsystem +kf6-knotifications +kf6-kdbusaddons +kf6-kcoreaddons +kf6-kcrash +kf6-kirigami +polkit-qt6
 
+NATIVE_DEV_DEPENDS:=kf6-kcoreaddons-dev kf6-kcrash-dev kf6-kdbusaddons-dev kf6-ki18n-dev kf6-kirigami-dev \
+	kf6-knotifications-dev kf6-kwindowsystem-dev polkit-qt6-dev qt6quick-dev \
+	kf6-kconfig-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

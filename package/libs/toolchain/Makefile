@@ -793,6 +793,7 @@ else
 
 endif
 
+ifneq ($(NATIVE_BUILD),1)
 $(eval $(call BuildPackage,libgcc))
 # libc depends on knowing libgcc's ABI, so it needs to be evaluated first
 $(eval $(call BuildPackage,libc))
@@ -810,3 +811,4 @@ $(eval $(call BuildPackage,libgfortran))
 $(eval $(call BuildPackage,libgomp))
 $(eval $(call BuildPackage,ldd))
 $(eval $(call BuildPackage,ldconfig))
+endif

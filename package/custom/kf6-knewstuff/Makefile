@@ -17,6 +17,11 @@ KF6_DEPENDS:=+qt6base-core +qt6base-gui +qt6base-widgets +qt6base-xml \
 KF6_CMAKE_OPTIONS:=-DBUILD_DESIGNERPLUGIN=OFF \
 	-DCMAKE_DISABLE_FIND_PACKAGE_KF6Syndication=ON
 
+NATIVE_DEV_DEPENDS:=kf6-attica-dev kf6-karchive-dev kf6-kcmutils-dev kf6-kconfig-dev kf6-kcoreaddons-dev \
+	kf6-ki18n-dev kf6-kirigami-dev kf6-kpackage-dev kf6-kwidgetsaddons-dev qt6quick-dev \
+	kf6-kcodecs-dev kf6-kcolorscheme-dev kf6-kconfigwidgets-dev kf6-kglobalaccel-dev \
+	kf6-kguiaddons-dev kf6-kiconthemes-dev kf6-kitemviews-dev kf6-kxmlgui-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

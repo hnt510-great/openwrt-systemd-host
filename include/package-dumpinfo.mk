@@ -28,6 +28,8 @@ Menu-Depends: $(MDEPENDS)
 Provides: $(PROVIDES)
 $(if $(VARIANT),Build-Variant: $(VARIANT)
 $(if $(DEFAULT_VARIANT),Default-Variant: $(VARIANT)
+)$(if $(and $(filter 1,$(NATIVE_BUILD)),$(NATIVE_DEV_DEPENDS/$(VARIANT))),Native-Dev-Depends: $(NATIVE_DEV_DEPENDS/$(VARIANT))
+)$(if $(and $(filter 1,$(NATIVE_BUILD)),$(NATIVE_TOOL_DEPENDS/$(VARIANT))),Native-Tool-Depends: $(NATIVE_TOOL_DEPENDS/$(VARIANT))
 ))Section: $(SECTION)
 Category: $(CATEGORY)
 $(if $(filter nonshared,$(PKGFLAGS)),,Repository: $(if $(FEED),$(FEED),base)
@@ -54,6 +56,6 @@ SOURCE_INFO :=
 endef
 
 dumpinfo: FORCE
-	$(if $(SOURCE_INFO),$(info $(SOURCE_INFO)))
+	$(if $(SOURCE_INFO),$(info $(SOURCE_INFO)))$(if $(and $(filter 1,$(NATIVE_BUILD)),$(NATIVE_DEV_DEPENDS)),$(info Source-Native-Dev-Depends: $(NATIVE_DEV_DEPENDS)))$(if $(and $(filter 1,$(NATIVE_BUILD)),$(NATIVE_TOOL_DEPENDS)),$(info Source-Native-Tool-Depends: $(NATIVE_TOOL_DEPENDS)))
 
 endif

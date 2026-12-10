@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=apk
-PKG_RELEASE:=21
+PKG_RELEASE:=3
 
 PKG_SOURCE_URL=https://gitlab.alpinelinux.org/alpine/apk-tools.git
 PKG_SOURCE_PROTO:=git
@@ -15,12 +15,23 @@ PKG_LICENSE:=GPL-2.0-only
 PKG_LICENSE_FILES:=LICENSE
 PKG_INSTALL:=2
 
-HOST_BUILD_PREFIX:=$(STAGING_DIR_HOST)
-HOST_BUILD_DEPENDS:=lua/host
+ifneq ($(NATIVE_BUILD),1)
+  HOST_BUILD_PREFIX:=$(STAGING_DIR_HOST)
+  HOST_BUILD_DEPENDS:=lua/host
+  HOST_CPPFLAGS+=-DOPENWRT_HOST_APK
+endif
 
 include $(INCLUDE_DIR)/package.mk
+ifneq ($(NATIVE_BUILD),1)
 include $(INCLUDE_DIR)/host-build.mk
+endif
 include $(INCLUDE_DIR)/meson.mk
+
+ifeq ($(NATIVE_BUILD),1)
+NATIVE_DEV_DEPENDS/openssl:=zlib-dev libopenssl-dev libuclient-dev
+NATIVE_DEV_DEPENDS/mbedtls:=zlib-dev libmbedtls-dev libuclient-dev
+NATIVE_TOOL_DEPENDS:=lua
+endif
 
 define Package/apk/default
   SECTION:=base
@@ -28,7 +39,7 @@ define Package/apk/default
   TITLE:=apk package manager
   DEPENDS:=+zlib +libuclient
   URL:=$(PKG_SOURCE_URL)
-  PROVIDES:=apk openwrt-kernel-policy
+  PROVIDES:=apk openwrt-kernel-policy @openwrt-kernel-policy-api=1 @openwrt-apk-transaction-journal=1
 endef
 
 define Package/apk-mbedtls
@@ -96,4 +107,6 @@ Package/apk-openssl/install = $(Package/apk/default/install)
 
 $(eval $(call BuildPackage,apk-mbedtls))
 $(eval $(call BuildPackage,apk-openssl))
+ifneq ($(NATIVE_BUILD),1)
 $(eval $(call HostBuild))
+endif

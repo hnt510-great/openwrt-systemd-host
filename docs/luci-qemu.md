@@ -51,7 +51,7 @@ ACPI fake-reboot disk-lease fix. Build it with
 `make package/custom/libvirt/compile -j4 V=s` and upgrade the matching daemon
 APK along with the UI when installing on older firmware.
 
-Matching APKs are emitted under `bin/systemd/packages/x86_64/base/` in this
+Matching APKs are emitted under `bin/systemd/packages/x86_64/` in this
 checkout. On a router using the LAN APK feed, install with
 `sudo apk add luci-app-qemu luci-i18n-qemu-zh-cn` (or install signed local
 APKs from the same build, e.g. `libvirt-daemon-12.9.0-r*.apk` and

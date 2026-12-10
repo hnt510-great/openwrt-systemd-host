@@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libcap
 PKG_VERSION:=2.69
-PKG_RELEASE:=1
+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=@KERNEL/linux/libs/security/linux-privs/libcap2
@@ -22,7 +22,6 @@ PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/kernel.mk
 
 define Package/libcap/Default
   TITLE:=Linux capabilities library
@@ -44,6 +43,37 @@ define Package/libcap-bin
   $(call Package/libcap/Default)
   TITLE += binaries
   DEPENDS += libcap
+endef
+
+define Package/libcap-dev
+  $(call Package/libcap/Default)
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE += development files
+  DEPENDS:=+libcap
+  EXTRA_DEPENDS:=libcap (=$(PKG_VERSION)-r$(PKG_RELEASE))
+endef
+
+NATIVE_MAKE_FLAGS := \
+	DYNAMIC=yes \
+	PAM_CAP=no \
+	GOLANG=no \
+	RAISE_SETFCAP=no \
+	prefix=/usr \
+	lib=lib \
+	INDENT="| true"
+
+NATIVE_MAKE_INSTALL_FLAGS := \
+	DYNAMIC=yes \
+	PAM_CAP=no \
+	GOLANG=no \
+	RAISE_SETFCAP=no \
+	prefix=/usr \
+	lib=lib \
+	INDENT="| true"
+
+define Build/Configure
 endef
 
 define Package/libcap-bin/description
@@ -84,35 +114,28 @@ endif
 
 TARGET_CFLAGS += $(if $(CONFIG_USE_MUSL),-Dpthread_yield=sched_yield)
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include/sys
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/sys/*.h $(1)/usr/include/sys/
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/lib/libcap.{so*,a} $(1)/usr/lib/
-	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/lib/libpsx.a $(1)/usr/lib/
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/lib/pkgconfig/libcap.pc $(1)/usr/lib/pkgconfig/
-	$(SED) 's,exec_prefix=,exec_prefix=/usr,g' $(1)/usr/lib/pkgconfig/libcap.pc
-	$(SED) 's,/lib,$$$${exec_prefix}/lib,g' $(1)/usr/lib/pkgconfig/libcap.pc
-	$(SED) 's,/usr/include,$$$${prefix}/include,g' $(1)/usr/lib/pkgconfig/libcap.pc
-	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/lib/pkgconfig/libpsx.pc $(1)/usr/lib/pkgconfig/
-	$(SED) 's,exec_prefix=,exec_prefix=/usr,g' $(1)/usr/lib/pkgconfig/libpsx.pc
-	$(SED) 's,/lib,$$$${exec_prefix}/lib,g' $(1)/usr/lib/pkgconfig/libpsx.pc
-	$(SED) 's,/usr/include,$$$${prefix}/include,g' $(1)/usr/lib/pkgconfig/libpsx.pc
-endef
-
 define Package/libcap/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/lib/libcap.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcap.so.* $(1)/usr/lib/
 endef
 
 define Package/libcap-bin/install
 	$(INSTALL_DIR) $(1)/usr/sbin
-	$(CP) $(PKG_INSTALL_DIR)/sbin/capsh     $(1)/usr/sbin/
-	$(CP) $(PKG_INSTALL_DIR)/sbin/getcap    $(1)/usr/sbin/
-	$(CP) $(PKG_INSTALL_DIR)/sbin/getpcaps  $(1)/usr/sbin/
-	$(CP) $(PKG_INSTALL_DIR)/sbin/setcap    $(1)/usr/sbin/
+	$(CP) $(PKG_INSTALL_DIR)/usr/sbin/capsh     $(1)/usr/sbin/
+	$(CP) $(PKG_INSTALL_DIR)/usr/sbin/getcap    $(1)/usr/sbin/
+	$(CP) $(PKG_INSTALL_DIR)/usr/sbin/getpcaps  $(1)/usr/sbin/
+	$(CP) $(PKG_INSTALL_DIR)/usr/sbin/setcap    $(1)/usr/sbin/
+endef
+
+define Package/libcap-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/sys $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/sys/*.h $(1)/usr/include/sys/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcap.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/libpsx.a $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libcap.pc $(1)/usr/lib/pkgconfig/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libpsx.pc $(1)/usr/lib/pkgconfig/
 endef
 
 $(eval $(call BuildPackage,libcap))
 $(eval $(call BuildPackage,libcap-bin))
+$(eval $(call BuildPackage,libcap-dev))

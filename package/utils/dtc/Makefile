@@ -84,7 +84,7 @@ endef
 
 define Package/libfdt/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libfdt*.so* $(1)/usr/lib
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libfdt*.so.* $(1)/usr/lib
 endef
 
 MESON_ARGS += \
@@ -95,13 +95,21 @@ MESON_ARGS += \
 	-Dpython=disabled \
 	$(if $(CONFIG_DTC_STATIC_BUILD),--prefer-static)
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/* $(1)/usr/lib
-endef
-
 $(eval $(call BuildPackage,dtc))
 $(eval $(call BuildPackage,fdt-utils))
+define Package/libfdt-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Development files for libfdt
+  DEPENDS:=+libfdt
+endef
+
+define Package/libfdt-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
+	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,fdt.h libfdt.h libfdt_env.h) $(1)/usr/include/
+	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,libfdt.so) $(1)/usr/lib/
+endef
+
 $(eval $(call BuildPackage,libfdt))
+$(eval $(call BuildPackage,libfdt-dev))

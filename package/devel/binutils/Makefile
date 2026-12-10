@@ -7,17 +7,13 @@
 
 include $(TOPDIR)/rules.mk
 
-PKG_NAME:=binutils
-PKG_VERSION:=2.46.0
-PKG_RELEASE:=1
+include $(TOPDIR)/toolchain/binutils/source.mk
 
-PKG_SOURCE_URL:=@GNU/binutils
-PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
-PKG_HASH:=d75a94f4d73e7a4086f7513e67e439e8fcdcbb726ffe63f4661744e6256b2cf2
+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
+BINUTILS_LD_PATCH:=$(TOPDIR)/toolchain/binutils/patches/$(BASE_VERSION)/300-001_ld_makefile_patch.patch
+PKG_FILE_DEPENDS:=$(BINUTILS_LD_PATCH)
+NATIVE_INPUT_FILES:=$(BINUTILS_LD_PATCH)
 
-PKG_FIXUP:=patch-libtool
-PKG_LIBTOOL_PATHS:=. gas bfd opcodes gprof gprofng binutils ld libiberty gold intl libctf libsframe
-PKG_REMOVE_FILES:=libtool.m4
 PKG_INSTALL:=1
 
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
@@ -33,7 +29,7 @@ define Package/libbfd
   SECTION:=libs
   CATEGORY:=Libraries
   TITLE:=libbfd
-  DEPENDS:=+zlib $(INTL_DEPENDS)
+  DEPENDS:=+zlib +libzstd $(INTL_DEPENDS)
 endef
 
 define Package/libctf
@@ -101,7 +97,6 @@ CONFIGURE_ARGS += \
 	--without-msgpack \
 	--without-zstd \
 
-
 BINUTILS_VARS = \
 	ac_cv_path_EXPECT= \
 	ac_cv_prog_CARGO= \
@@ -118,23 +113,71 @@ BINUTILS_VARS = \
 	acx_cv_cc_gcc_supports_ada=no \
 	acx_cv_d_compiler_works=no \
 
-
 CONFIGURE_VARS += $(BINUTILS_VARS)
 
 MAKE_VARS += $(BINUTILS_VARS) \
 	CPPFLAGS="$(TARGET_CPPFLAGS) $(EXTRA_CPPFLAGS)"
 
-define Build/Install
-	$(call Build/Install/Default)
-	$(MAKE) -C $(PKG_BUILD_DIR)/libiberty \
-		target_header_dir=libiberty \
-		DESTDIR="$(PKG_INSTALL_DIR)" \
-		MULTIOSDIR="" \
-		install
+NATIVE_BUILD_DIR:=$(PKG_BUILD_DIR)-build
+NATIVE_RO_SRC:=1
+NATIVE_EXTRA_CFLAGS:=-Wno-unused-value
+
+define Build/Prepare
+	$(call Build/Prepare/Default)
+	patch -p1 -d $(PKG_BUILD_DIR) < $(BINUTILS_LD_PATCH)
 endef
 
-define Build/InstallDev
-	$(CP) $(PKG_INSTALL_DIR)/* $(1)/
+define Build/Configure
+	rm -rf $(NATIVE_BUILD_DIR)
+	mkdir -p $(NATIVE_BUILD_DIR)
+	$(NATIVE_PKG_RUN) --script ' \
+		$(BINUTILS_VARS) \
+		/work/src/configure \
+			--build=x86_64-openwrt-linux-gnu \
+			--host=x86_64-openwrt-linux-gnu \
+			--target=x86_64-openwrt-linux-gnu \
+			--prefix=/usr \
+			--libdir=/usr/lib \
+			--with-lib-path=/usr/lib:/lib \
+			--enable-shared \
+			--enable-64-bit-bfd \
+			--enable-plugins \
+			--enable-lto \
+			--with-system-zlib \
+			--with-zstd \
+			--enable-relro \
+			--enable-default-hash-style=gnu \
+			--enable-deterministic-archives \
+			--enable-dependency-tracking \
+			--enable-serial-configure \
+			--enable-obsolete \
+			--enable-install-libiberty \
+			--enable-install-libbfd \
+			--enable-install-libctf \
+			--disable-rpath \
+			--disable-werror \
+			--disable-gprofng \
+			--disable-nls \
+			--disable-sim \
+			--disable-gdb \
+			--disable-multilib \
+			--without-debuginfod \
+			--without-msgpack'
+endef
+
+define Build/Compile
+	$(NATIVE_PKG_RUN) -- /usr/bin/make -j$(NATIVE_JOBS) $(BINUTILS_VARS)
+endef
+
+define Build/Install
+	rm -rf $(PKG_INSTALL_DIR)
+	mkdir -p $(PKG_INSTALL_DIR)
+	$(NATIVE_PKG_RUN) -- /usr/bin/make DESTDIR=/work/destdir $(BINUTILS_VARS) install
+	$(NATIVE_PKG_RUN) -- /usr/bin/make -C /work/build/libiberty \
+		target_header_dir=libiberty \
+		DESTDIR=/work/destdir \
+		MULTIOSDIR="" \
+		install
 endef
 
 define Package/libbfd/install
@@ -166,6 +209,8 @@ endef
 define Package/binutils/install
 	$(INSTALL_DIR) $(1)/usr $(1)/bin
 	$(CP) $(PKG_INSTALL_DIR)/usr/bin/ $(1)/usr/
+	$(INSTALL_DIR) $(1)/usr/lib
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/ldscripts $(1)/usr/lib/
 	mv $(1)/usr/bin/strings $(1)/usr/bin/binutils-strings
 	rm -f $(1)/usr/bin/objdump
 	rm -f $(1)/usr/bin/ar

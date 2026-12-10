@@ -12,6 +12,10 @@ KF6_TITLE:=KWallet (client library)
 KF6_DEPENDS:=+qt6base-core +qt6base-gui +qt6base-widgets +qt6base-dbus +kf6-kconfig
 KF6_CMAKE_OPTIONS:=-DBUILD_KSECRETD=OFF -DBUILD_KWALLETD=OFF -DBUILD_KWALLET_QUERY=OFF -DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=ON
 
+NATIVE_DEV_DEPENDS:=kf6-kconfig-dev
+
+NATIVE_DEV_DEPENDS+=libsecret-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

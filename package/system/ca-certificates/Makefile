@@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=ca-certificates
 PKG_VERSION:=20260816
-PKG_RELEASE:=2
+PKG_RELEASE:=1
 PKG_MAINTAINER:=
 
 PKG_LICENSE:=GPL-2.0-or-later MPL-2.0
@@ -20,6 +20,8 @@ PKG_HASH:=d939bcdd0cb058712cf4175bac76997676eb8b68fe9473765e1b40fb3d5b186a
 PKG_INSTALL:=1
 
 include $(INCLUDE_DIR)/package.mk
+
+NATIVE_TOOL_DEPENDS:=python3
 
 TAR_OPTIONS+= --strip-components 1
 TAR_CMD=$(HOST_TAR) -C $(1) $(TAR_OPTIONS)
@@ -40,6 +42,9 @@ define Package/ca-bundle
   TITLE:=System CA certificates as a bundle
   PKGARCH:=all
   PROVIDES:=@ca-certs @ca-certificates-any
+endef
+
+define Build/Configure
 endef
 
 define Build/Install
@@ -68,5 +73,6 @@ define Package/ca-bundle/install
 	cat $(PKG_INSTALL_DIR)/usr/share/ca-certificates/*/*.crt >$(1)/etc/ssl/certs/ca-certificates.crt
 	$(LN) /etc/ssl/certs/ca-certificates.crt $(1)/etc/ssl/cert.pem
 endef
+
 $(eval $(call BuildPackage,ca-bundle))
 $(eval $(call BuildPackage,ca-certificates))

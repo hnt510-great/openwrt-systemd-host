@@ -34,3 +34,16 @@ the packaged uci-defaults on the router.
 
 **Evidence:** command output in the session on 2026-11-01; build logs were
 kept in a temporary scratch directory only.
+
+## Native image with the default uhttpd certificate
+
+On 2026-12-06, the desktop VM's unmodified uhttpd configuration generated
+a DER certificate. The original ttyd failed to start because the OpenSSL
+file loader attempted PEM decoding only. With the repaired libwebsockets
+and rebuilt ttyd installed from signed APKs, ttyd served HTTPS with the
+same certificate fingerprint as uhttpd. The HTTP redirect and ttyd
+stop/start also passed.
+
+A separate ttyd instance verified a PEM leaf plus intermediate chain
+against a test root CA with both PEM and DER private keys. A mismatched
+private key was rejected before the instance opened its listener.

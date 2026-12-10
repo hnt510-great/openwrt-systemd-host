@@ -10,8 +10,11 @@ PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=KIdleTime
 KF6_DEPENDS:=+qt6base-gui +qt6base-dbus +qt6waylandclient +libwayland +libX11 +libxcb
-PKG_BUILD_DEPENDS:=wayland wayland-protocols plasma-wayland-protocols
 KF6_CMAKE_OPTIONS:=-DWITH_WAYLAND=ON -DWITH_X11=ON
+
+NATIVE_DEV_DEPENDS:=libX11-dev libXext-dev libwayland-dev libxcb-dev plasma-wayland-protocols-dev qt6waylandclient-dev \
+	wayland-protocols-dev
+NATIVE_TOOL_DEPENDS:=wayland-scanner
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

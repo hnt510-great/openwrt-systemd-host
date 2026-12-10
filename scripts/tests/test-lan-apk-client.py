@@ -20,7 +20,8 @@ class ClientTests(unittest.TestCase):
         self.repos = self.root / 'etc/apk/repositories.d'
         self.repos.mkdir(parents=True)
         self.config = self.root / 'etc/lan-apk-feeds.conf'
-        self.config.write_bytes((FILES / 'lan-apk-feeds.conf').read_bytes())
+        self.config.write_text((FILES / 'lan-apk-feeds.conf').read_text().replace(
+            'base_url=\n', f'base_url={BASE}\n'))
         self.db = self.root / 'lib/apk/db/installed'
         self.db.parent.mkdir(parents=True)
         self.install_kernel(OLD)
@@ -89,6 +90,12 @@ class ClientTests(unittest.TestCase):
         self.assertIn('http://192.0.2.20:8088/current/custom/packages.adb', listing)
         self.assertIn('http://192.0.2.20:8088/kernel-upgrades/packages.adb', listing)
         self.assertNotIn(BASE, listing)
+
+    def test_native_origin_exposes_one_userspace_index_and_kernel(self):
+        self.config.write_text(f'base_url={BASE}\nrepositories=native\n')
+        urls = [line for line in self.sync().splitlines() if line.startswith('http')]
+        self.assertEqual(urls, [BASE + '/kernel-upgrades/packages.adb',
+                                BASE + '/current/native/packages.adb'])
 
     def test_previous_abi_pinned_managed_list_is_replaced(self):
         self.list.write_text('# Managed by lan-apk-feeds-sync.\n# Installed kernel: ' + OLD + '\n' +

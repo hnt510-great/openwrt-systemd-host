@@ -10,8 +10,9 @@ PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=KAuth
 KF6_DEPENDS:=+qt6base-core +qt6base-gui +qt6base-dbus +kf6-kcoreaddons +kf6-kwindowsystem +polkit-qt6
-PKG_BUILD_DEPENDS:=polkit-qt6
 KF6_CMAKE_OPTIONS:=-DKAUTH_BACKEND_NAME=POLKITQT6-1
+
+NATIVE_DEV_DEPENDS:=kf6-kcoreaddons-dev kf6-kwindowsystem-dev
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

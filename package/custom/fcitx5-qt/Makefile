@@ -9,8 +9,8 @@ PKG_HASH:=47e5ca4b93489b60e3f51c464b06c15bc9c2447d83a224c6709e5333f7a1df8a
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=extra-cmake-modules fcitx5 qt6base \
-	wayland wayland-protocols gettext-full/host
+NATIVE_DEV_DEPENDS:=extra-cmake-modules-dev fcitx5-dev qt6waylandclient-dev libwayland-dev wayland-protocols-dev libX11-dev libxcb-dev libxkbcommon-dev
+NATIVE_TOOL_DEPENDS:=gettext-tools wayland-scanner
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
@@ -21,8 +21,7 @@ CMAKE_OPTIONS += \
 	-DENABLE_X11=ON -DENABLE_QT6_WAYLAND_WORKAROUND=ON \
 	-DBUILD_ONLY_PLUGIN=OFF -DBUILD_STATIC_PLUGIN=OFF \
 	-DCMAKE_INSTALL_LIBDIR=lib \
-	-DCMAKE_INSTALL_QT6PLUGINDIR=/usr/lib/qt6/plugins \
-	-DECM_DIR="$(STAGING_DIR)/usr/share/ECM/cmake"
+	-DCMAKE_INSTALL_QT6PLUGINDIR=/usr/lib/qt6/plugins
 
 define Package/fcitx5-qt
   SECTION:=utils

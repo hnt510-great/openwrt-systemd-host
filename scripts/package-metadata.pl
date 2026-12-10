@@ -9,6 +9,144 @@ use JSON::PP;
 use Digest::MD5 qw(md5_hex);
 
 my %board;
+my $selective = 0;
+my $kernel_track = 0;
+my $config_file;
+my $kernel_manifest_file;
+my $root_manifest_file;
+my $repo_metadata_file;
+
+sub load_dotconfig($) {
+	my $path = shift;
+	my %cfg;
+	open my $fh, '<', $path or die "Cannot open config '$path': $!\n";
+	while (<$fh>) {
+		chomp;
+		if (/^CONFIG_([A-Za-z0-9_.\-]+)=(.+)$/) {
+			$cfg{$1} = $2;
+		}
+	}
+	close $fh;
+	return %cfg;
+}
+
+sub load_kernel_manifest_pkgs($) {
+	my $path = shift;
+	my %pkgs;
+	return %pkgs unless defined $path && $path ne '' && -f $path;
+	open my $fh, '<', $path or die "Cannot open kernel manifest '$path': $!\n";
+	local $/;
+	my $raw = <$fh>;
+	close $fh;
+	my $data = JSON::PP->new->utf8->decode($raw);
+	if (ref($data) eq 'HASH' && ref($data->{packages}) eq 'HASH') {
+		for my $name (keys %{$data->{packages}}) {
+			$pkgs{$name} = $data->{packages}{$name};
+		}
+	}
+	return %pkgs;
+}
+
+sub load_root_manifest_pkgs($) {
+	my $path = shift;
+	my %pkgs;
+	return %pkgs unless defined $path && $path ne '' && -f $path;
+	open my $fh, '<', $path or die "Cannot open root manifest '$path': $!\n";
+	local $/;
+	my $raw = <$fh>;
+	close $fh;
+	my $data = JSON::PP->new->utf8->decode($raw);
+	if (ref($data) eq 'HASH' && ref($data->{installed_packages}) eq 'HASH') {
+		for my $name (keys %{$data->{installed_packages}}) {
+			$pkgs{$name} = $data->{installed_packages}{$name};
+		}
+	}
+	return %pkgs;
+}
+
+sub load_repo_apk_depends($) {
+	my $path = shift;
+	return () unless defined $path;
+	open my $fh, '<', $path or die "Cannot open signed repository metadata '$path': $!\n";
+	local $/;
+	my $data = JSON::PP->new->utf8->decode(<$fh>);
+	close $fh;
+	return map { $_->{pkg_full} => $_->{depends} } values %{$data->{apks}};
+}
+
+sub _eval_cfg_atom($$) {
+	my ($tok, $cfg) = @_;
+	if ($tok =~ /^([A-Za-z0-9_.\-]+)(==|!=|=)(.+)$/) {
+		my ($sym, $op, $val) = ($1, $2, $3);
+		my $cur = defined $cfg->{$sym} ? $cfg->{$sym} : 'n';
+		return ($op eq '!=') ? ($cur ne $val ? 1 : 0) : ($cur eq $val ? 1 : 0);
+	}
+	my $cur = $cfg->{$tok};
+	return (defined $cur && $cur ne '' && $cur ne 'n') ? 1 : 0;
+}
+
+sub eval_config_expr($$) {
+	my ($expr, $cfg) = @_;
+	return 1 if !defined $expr || $expr eq '';
+	my @tokens;
+	my $s = $expr;
+	while ($s =~ /\G\s*(?:(&&|\|\||!=|==|[()!])|([A-Za-z0-9_.\-]+(?:(?:==|!=|=)[A-Za-z0-9_.\-\"]+)*))/gc) {
+		push @tokens, defined $1 ? $1 : $2;
+	}
+	my $pos = 0;
+	my ($parse_or, $parse_and, $parse_unary);
+	$parse_unary = sub {
+		return 0 if $pos >= @tokens;
+		my $t = $tokens[$pos];
+		if ($t eq '!') {
+			$pos++;
+			return $parse_unary->() ? 0 : 1;
+		}
+		if ($t eq '(') {
+			$pos++;
+			my $v = $parse_or->();
+			$pos++ if $pos < @tokens && $tokens[$pos] eq ')';
+			return $v;
+		}
+		$pos++;
+		return _eval_cfg_atom($t, $cfg);
+	};
+	$parse_and = sub {
+		my $v = $parse_unary->();
+		while ($pos < @tokens && $tokens[$pos] eq '&&') {
+			$pos++;
+			my $r = $parse_unary->();
+			$v = ($v && $r) ? 1 : 0;
+		}
+		return $v;
+	};
+	$parse_or = sub {
+		my $v = $parse_and->();
+		while ($pos < @tokens && $tokens[$pos] eq '||') {
+			$pos++;
+			my $r = $parse_and->();
+			$v = ($v || $r) ? 1 : 0;
+		}
+		return $v;
+	};
+	return $parse_or->();
+}
+
+sub resolve_native_dep_pkg($$) {
+	my ($name, $active) = @_;
+	return $package{$name} if defined $package{$name};
+	my $vlist = $vpackage{$name};
+	return undef unless defined $vlist && @$vlist;
+	my @cands = grep { !$_->{buildonly} } @$vlist;
+	@cands = @$vlist unless @cands;
+	for my $p (@cands) {
+		return $p if $active->{$p->{name}};
+	}
+	for my $p (@cands) {
+		return $p if $p->{variant_default};
+	}
+	return $cands[0];
+}
 
 sub version_to_num($) {
 	my $str = shift;
@@ -275,10 +413,10 @@ sub mconf_depends {
 				$depend = "$depend if $condition";
 			} else {
 				next if $dep->{"$depend if $condition"};
-				# These kernel/IP gates are bools, so !(feature && gate) ||
+				# These target feature gates are bools, so !(feature && gate) ||
 				# gate is always true. Keeping it creates spurious Kconfig
 				# edges. Do not generalize to tristates: !m || m is m.
-				next if $depend =~ /^!?(?:LINUX_\d+_\d+|IPV6)$/ &&
+				next if $depend =~ /^!?(?:LINUX_\d+_\d+|IPV6|USE_GLIBC)$/ &&
 					condition_has_term($condition, $depend);
 				$depend = "!($condition) || $depend" unless $dep->{$condition} eq 'select';
 			}
@@ -494,7 +632,428 @@ sub get_conditional_dep($$) {
 	}
 }
 
+sub is_kernel_track_package {
+	my ($pkg) = @_;
+	my ($name, $path) = ($pkg->{name}, $pkg->{src}{path});
+	return $name =~ /^kmod-/
+		|| $path =~ m{^firmware/}
+		|| $path eq 'custom/kernel-dev-headers'
+		|| ($path eq 'boot/grub2' && $pkg->{variant} && $pkg->{variant} =~ /^(?:pc|efi)$/);
+}
+
+sub gen_kernel_selection {
+	die "kernel-selection requires --config <path>\n" unless defined $config_file;
+	parse_package_metadata($ARGV[0]) or exit 1;
+	my %cfg = load_dotconfig($config_file);
+	my %selected;
+	my @missing;
+	for my $key (sort keys %cfg) {
+		next unless $key =~ /^PACKAGE_(.+)$/;
+		my $name = $1;
+		next unless $cfg{$key} =~ /^[ym]$/;
+		my $pkg = $package{$name};
+		if (!defined $pkg) {
+			push @missing, $name if $name =~ /^(?:kmod-.+|grub2(?:-efi)?|kernel-dev-headers)$/;
+			next;
+		}
+		next unless is_kernel_track_package($pkg);
+		$selected{$name} = {
+			source_path => $pkg->{src}{path},
+			variant => $pkg->{variant} // '',
+		};
+	}
+	die "Unresolved Track 1 packages: " . join(', ', @missing) . "\n" if @missing;
+	# The kernel recipe builds its APK directly without a Kconfig package symbol.
+	$selected{kernel} = {source_path => 'kernel/linux', variant => ''};
+	print JSON::PP->new->canonical->encode(\%selected), "\n";
+}
+
+sub gen_package_mk_selective() {
+	die "--selective requires --config <path>\n" unless defined $config_file && $config_file ne '';
+	parse_package_metadata($ARGV[0]) or exit 1;
+	my %cfg = load_dotconfig($config_file);
+	my %kernel_pkgs = load_kernel_manifest_pkgs($kernel_manifest_file);
+	my %root_pkgs = load_root_manifest_pkgs($root_manifest_file);
+	my %repo_depends = load_repo_apk_depends($repo_metadata_file);
+	my $have_kernel_manifest = (defined $kernel_manifest_file && $kernel_manifest_file ne '' && -f $kernel_manifest_file) ? 1 : 0;
+
+	my %active_pkg;
+	my %extra_pkg;
+	# A prebuilt Track 1 APK can require packages produced by this Make graph.
+	# Follow the actual signed APK relationships when the recipe graph enters Track 1.
+	my $kernel_runtime_deps = sub {
+		my ($start_name) = @_;
+		return () unless %kernel_pkgs && %repo_depends;
+		my %seen;
+		my %runtime;
+		my @stack = ($start_name);
+		while (@stack) {
+			my $cur = pop @stack;
+			next if $seen{$cur}++;
+			if ($kernel_pkgs{$cur}) {
+				for my $dep (@{$repo_depends{$cur} || []}) {
+					if ($kernel_pkgs{$dep}) {
+						push @stack, $dep;
+					} else {
+						my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
+						die "Track 1 APK '$cur' requires '$dep' with no native recipe\n" unless defined $dp;
+						$runtime{$dp->{name}} = $dp;
+					}
+				}
+				next;
+			}
+			my $p = $package{$cur};
+			next unless $p;
+			for my $raw_dep (@{$p->{depends} || []}) {
+				next if $raw_dep =~ /@/;
+				my $d = $raw_dep;
+				my $c = '';
+				$d =~ s/\+//g;
+				if ($d =~ /^(.+):(.+)$/) {
+					($c, $d) = ($1, $2);
+				}
+				next if $c ne '' && !eval_config_expr($c, \%cfg);
+				my $dp = resolve_native_dep_pkg($d, \%active_pkg);
+				push @stack, $dp->{name} if defined $dp;
+			}
+		}
+		return values %runtime;
+	};
+	my $add_kernel_runtime_edges = sub {
+		my ($name, $cur_srcname, $deplines_ref) = @_;
+		for my $kp ($kernel_runtime_deps->($name)) {
+			next if $cur_srcname eq $kp->{src}{name};
+			my $depstr = sprintf '$(curdir)/%s/compile', $kp->{src}{path};
+			$deplines_ref->{''}{$depstr}++;
+		}
+	};
+	for my $pname (keys %package) {
+		my $val = $cfg{"PACKAGE_$pname"};
+		if (defined $val && ($val eq 'y' || $val eq 'm')) {
+			next if $kernel_track && !is_kernel_track_package($package{$pname});
+			$active_pkg{$pname} = 1;
+		}
+	}
+
+	my $changed = 1;
+	my $activate = sub {
+		my ($name) = @_;
+		return if $active_pkg{$name};
+		$active_pkg{$name} = 1;
+		$extra_pkg{$name} = 1;
+		$changed = 1;
+	};
+	while ($changed) {
+		$changed = 0;
+		for my $pname (sort keys %active_pkg) {
+			if ($kernel_pkgs{$pname}) {
+				$activate->($_->{name}) for $kernel_runtime_deps->($pname);
+				next;
+			}
+			my $pkg = $package{$pname};
+			next unless $pkg;
+			my $src = $pkg->{src};
+
+			my @native_dev_reqs = (
+				@{$src->{native_dev_depends} || []},
+				@{$pkg->{native_dev_depends} || []},
+			);
+			my @native_tool_reqs = (
+				@{$src->{native_tool_depends} || []},
+				@{$pkg->{native_tool_depends} || []},
+			);
+			for my $tok (@native_dev_reqs) {
+				my ($cond, $dep) = ('', $tok);
+				if ($dep =~ /^(.+):(.+)$/) {
+					($cond, $dep) = ($1, $2);
+				}
+				next if $cond ne '' && !eval_config_expr($cond, \%cfg);
+				my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
+				next unless defined $dp;
+				$activate->($dp->{name});
+				$activate->($_->{name}) for $kernel_runtime_deps->($dp->{name});
+			}
+			for my $tok (@native_tool_reqs) {
+				my ($cond, $dep) = ('', $tok);
+				if ($dep =~ /^(.+):(.+)$/) {
+					($cond, $dep) = ($1, $2);
+				}
+				next if $cond ne '' && !eval_config_expr($cond, \%cfg);
+				next if $root_pkgs{$dep};
+				my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
+				next unless defined $dp;
+				next if $root_pkgs{$dp->{name}};
+				$activate->($dp->{name});
+				$activate->($_->{name}) for $kernel_runtime_deps->($dp->{name});
+			}
+
+			if ($extra_pkg{$pname}) {
+				for my $raw_dep (@{$pkg->{depends} || []}) {
+					next if $raw_dep =~ /@/;
+					my $dep = $raw_dep;
+					my $cond = '';
+					$dep =~ s/\+//g;
+					if ($dep =~ /^(.+):(.+)$/) {
+						($cond, $dep) = ($1, $2);
+					}
+					next if $cond ne '' && !eval_config_expr($cond, \%cfg);
+					my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
+					next unless defined $dp;
+					$activate->($dp->{name});
+				}
+			}
+		}
+	}
+
+	if ($have_kernel_manifest) {
+		my @missing_kernel;
+		for my $pname (sort keys %active_pkg) {
+			my $pkg = $package{$pname};
+			next unless $pkg;
+			if (is_kernel_track_package($pkg) && !$kernel_pkgs{$pname}) {
+				push @missing_kernel, $pname;
+			}
+		}
+		if (@missing_kernel) {
+			die "ERROR: Track 1 kernel manifest missing required signed package(s): "
+				. join(', ', @missing_kernel) . "\n";
+		}
+	}
+
+	my $line = "";
+	my @kernel_satisfied_dirs;
+	foreach my $srcname (sort {uc($a) cmp uc($b)} keys %srcpackage) {
+		my $src = $srcpackage{$srcname};
+		my $variant_default;
+		my @variants;
+		my %variant_active;
+		my %deplines = ('' => {});
+		my %extra_for_src;
+		my ($has_track1_active, $has_track2_active) = (0, 0);
+		my ($emit_y, $emit_m) = (0, 0);
+
+		foreach my $pkg (@{$src->{packages}}) {
+			if ($pkg->{variant}) {
+				if (!defined($variant_default) or $pkg->{variant_default}) {
+					$variant_default = $pkg->{variant};
+				}
+				push @variants, $pkg->{variant} unless exists $variant_active{$pkg->{variant}};
+				$variant_active{$pkg->{variant}} ||= 0;
+			}
+			next if $pkg->{buildonly};
+
+			if ($active_pkg{$pkg->{name}}) {
+				if ($kernel_pkgs{$pkg->{name}}) {
+					$has_track1_active = 1;
+					next;
+				}
+				$has_track2_active = 1;
+				my $cfg_val = $cfg{"PACKAGE_$pkg->{name}"} // '';
+				if ($cfg_val eq 'y') {
+					$emit_y = 1;
+				} else {
+					$emit_m = 1;
+				}
+				$extra_for_src{$pkg->{name}} = 1 if $extra_pkg{$pkg->{name}};
+				$variant_active{$pkg->{variant}} = 1 if $pkg->{variant};
+
+				foreach my $raw_dep (@{$pkg->{depends}}) {
+					next if ($raw_dep =~ /@/);
+					my $dep = $raw_dep;
+					my $condition = '';
+					$dep =~ s/\+//g;
+					if ($dep =~ /^(.+):(.+)/) {
+						$condition = $1;
+						$dep = $2;
+					}
+					next if $condition ne '' && !eval_config_expr($condition, \%cfg);
+
+					my $vpkg_dep = $vpackage{$dep};
+					unless (defined $vpkg_dep) {
+						warn sprintf "WARNING: Makefile '%s' has a dependency on '%s', which does not exist\n",
+							$src->{makefile}, $dep;
+						next;
+					}
+
+					my @vdeps = grep { $srcname ne $_->{src}{name} } @{$vpkg_dep};
+					@vdeps = grep { is_kernel_track_package($_) && $active_pkg{$_->{name}} } @vdeps if $kernel_track;
+					my @selected_vdeps = grep { $active_pkg{$_->{name}} } @vdeps;
+					@vdeps = @selected_vdeps if @selected_vdeps;
+					next if @vdeps && !grep { !$kernel_pkgs{$_->{name}} } @vdeps;
+
+					foreach my $vdep (@vdeps) {
+						next if $kernel_pkgs{$vdep->{name}};
+						my $depstr = sprintf '$(curdir)/%s/compile', $vdep->{src}{path};
+						$deplines{''}{$depstr}++;
+					}
+				}
+
+				for my $tok (@{$pkg->{native_dev_depends} || []}) {
+					my ($cond, $dep) = ('', $tok);
+					if ($dep =~ /^(.+):(.+)$/) {
+						($cond, $dep) = ($1, $2);
+					}
+					next if $cond ne '' && !eval_config_expr($cond, \%cfg);
+					my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
+					unless (defined $dp) {
+						warn sprintf "WARNING: Makefile '%s' has a native dependency on '%s', which does not exist\n",
+							$src->{makefile}, $dep;
+						next;
+					}
+					$add_kernel_runtime_edges->($dp->{name}, $srcname, \%deplines);
+					next if $srcname eq $dp->{src}{name} || $kernel_pkgs{$dp->{name}};
+					my $depstr = sprintf '$(curdir)/%s/compile', $dp->{src}{path};
+					$deplines{''}{$depstr}++;
+				}
+				for my $tok (@{$pkg->{native_tool_depends} || []}) {
+					my ($cond, $dep) = ('', $tok);
+					if ($dep =~ /^(.+):(.+)$/) {
+						($cond, $dep) = ($1, $2);
+					}
+					next if $cond ne '' && !eval_config_expr($cond, \%cfg);
+					next if $root_pkgs{$dep};
+					my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
+					unless (defined $dp) {
+						warn sprintf "WARNING: Makefile '%s' has a native tool dependency on '%s', which does not exist\n",
+							$src->{makefile}, $dep;
+						next;
+					}
+					next if $root_pkgs{$dp->{name}};
+					$add_kernel_runtime_edges->($dp->{name}, $srcname, \%deplines);
+					next if $srcname eq $dp->{src}{name} || $kernel_pkgs{$dp->{name}};
+					my $depstr = sprintf '$(curdir)/%s/compile', $dp->{src}{path};
+					$deplines{''}{$depstr}++;
+				}
+			}
+
+			my $config = sprintf '$(CONFIG_PACKAGE_%s)', $pkg->{name};
+			$pkg->{prereq} and printf "prereq-%s += %s\n", $config, $src->{path};
+		}
+
+		for my $tok (@{$src->{native_dev_depends} || []}) {
+			my ($cond, $dep) = ('', $tok);
+			if ($dep =~ /^(.+):(.+)$/) {
+				($cond, $dep) = ($1, $2);
+			}
+			next if $cond ne '' && !eval_config_expr($cond, \%cfg);
+			my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
+			unless (defined $dp) {
+				warn sprintf "WARNING: Makefile '%s' has a native dependency on '%s', which does not exist\n",
+					$src->{makefile}, $dep;
+				next;
+			}
+			$add_kernel_runtime_edges->($dp->{name}, $srcname, \%deplines);
+			next if $srcname eq $dp->{src}{name} || $kernel_pkgs{$dp->{name}};
+			my $depstr = sprintf '$(curdir)/%s/compile', $dp->{src}{path};
+			$deplines{''}{$depstr}++;
+		}
+		for my $tok (@{$src->{native_tool_depends} || []}) {
+			my ($cond, $dep) = ('', $tok);
+			if ($dep =~ /^(.+):(.+)$/) {
+				($cond, $dep) = ($1, $2);
+			}
+			next if $cond ne '' && !eval_config_expr($cond, \%cfg);
+			next if $root_pkgs{$dep};
+			my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
+			unless (defined $dp) {
+				warn sprintf "WARNING: Makefile '%s' has a native tool dependency on '%s', which does not exist\n",
+					$src->{makefile}, $dep;
+				next;
+			}
+			next if $root_pkgs{$dp->{name}};
+			$add_kernel_runtime_edges->($dp->{name}, $srcname, \%deplines);
+			next if $srcname eq $dp->{src}{name} || $kernel_pkgs{$dp->{name}};
+			my $depstr = sprintf '$(curdir)/%s/compile', $dp->{src}{path};
+			$deplines{''}{$depstr}++;
+		}
+
+		if ($has_track1_active && !$has_track2_active) {
+			push @kernel_satisfied_dirs, $src->{path};
+			printf "package- += %s\n", $src->{path};
+		} elsif ($emit_y || $emit_m) {
+			printf "package-y += %s\n", $src->{path} if $emit_y;
+			printf "package-m += %s\n", $src->{path} if $emit_m && !$emit_y;
+		} else {
+			printf "package- += %s\n", $src->{path};
+		}
+
+		if (keys %extra_for_src) {
+			printf "\$(curdir)/%s/native-extra-pkgs += %s\n",
+				$src->{path}, join(' ', sort keys %extra_for_src);
+		}
+
+		foreach my $variant (@variants) {
+			if ($variant_active{$variant}) {
+				printf "\$(curdir)/%s/variants += %s\n", $src->{path}, $variant;
+			}
+		}
+
+		if (defined($variant_default)) {
+			printf "\$(curdir)/%s/default-variant := %s\n", $src->{path}, $variant_default;
+		}
+
+		if ($src->{parallel_variants}) {
+			printf "\$(curdir)/%s/parallel-variants := 1\n", $src->{path};
+		}
+
+		if (@{$src->{buildtypes}} > 0) {
+			printf "buildtypes-%s = %s\n", $src->{path}, join(' ', @{$src->{buildtypes}});
+		}
+
+		foreach my $type ('', @{$src->{buildtypes}}) {
+			my $suffix = '';
+			$suffix = "/$type" if $type;
+			next unless $src->{"builddepends$suffix"};
+			defined $deplines{$suffix} or $deplines{$suffix} = {};
+
+			foreach my $dep (@{$src->{"builddepends$suffix"}}) {
+				my $depsuffix = "";
+				my $deptype = "";
+				my $condition;
+
+				if ($dep =~ /^(.+):(.+)/) {
+					$condition = $1;
+					$dep = $2;
+				}
+				next if defined($condition) && $condition ne '' && !eval_config_expr($condition, \%cfg);
+				if ($dep =~ /^(.+)\/(.+)/) {
+					$dep = $1;
+					$deptype = $2;
+					$depsuffix = "/$2";
+				}
+
+				next if $srcname.$suffix eq $dep.$depsuffix;
+
+				my $src_dep = $srcpackage{$dep};
+				unless (defined($src_dep) && (!$deptype || grep { $_ eq $deptype } @{$src_dep->{buildtypes}})) {
+					warn sprintf "WARNING: Makefile '%s' has a build dependency on '%s', which does not exist\n",
+						$src->{makefile}, $dep.$depsuffix;
+					next;
+				}
+
+				my $depstr = sprintf '$(curdir)/%s/compile', $src_dep->{path}.$depsuffix;
+				$deplines{$suffix}{$depstr}++;
+			}
+		}
+
+		foreach my $suffix (sort keys %deplines) {
+			my $depline = join(" ", sort keys %{$deplines{$suffix}});
+			if ($depline) {
+				$line .= sprintf "\$(curdir)/%s/compile += %s\n", $src->{path}.$suffix, $depline;
+			}
+		}
+	}
+
+	if (@kernel_satisfied_dirs) {
+		printf "NATIVE_KERNEL_SATISFIED_BUILDDIRS := %s\n", join(' ', sort @kernel_satisfied_dirs);
+	}
+	if ($line ne "") {
+		print "\n$line";
+	}
+}
+
 sub gen_package_mk() {
+	return gen_package_mk_selective() if $selective;
 	my $line;
 
 	parse_package_metadata($ARGV[0]) or exit 1;
@@ -815,10 +1374,10 @@ sub gen_image_cyclonedxsbom() {
 	};
 
 	my %abimap;
-	my @abipkgs = grep { defined $package{$_}->{abi_version} } keys %package;
+	my @abipkgs = grep { !/^kmod-/ and defined $package{$_}->{abi_version} } keys %package;
 	foreach my $name (@abipkgs) {
 		my $pkg = $package{$name};
-		my $abipkg = $name . $pkg->{abi_version};
+		my $abipkg = $name . ($name =~ /\d$/ ? "-" : "") . $pkg->{abi_version};
 		$abimap{$abipkg} = $name;
 	}
 
@@ -928,10 +1487,19 @@ sub gen_package_cyclonedxsbom() {
 }
 
 sub parse_command() {
-	GetOptions("ignore=s", \@ignore);
+	GetOptions(
+		"ignore=s" => \@ignore,
+		"selective!" => \$selective,
+		"kernel-track" => \$kernel_track,
+		"config=s" => \$config_file,
+		"kernel-manifest=s" => \$kernel_manifest_file,
+		"root-manifest=s" => \$root_manifest_file,
+		"repo-metadata=s" => \$repo_metadata_file,
+	);
 	my $cmd = shift @ARGV;
 	for ($cmd) {
 		/^mk$/ and return gen_package_mk();
+		/^kernel-selection$/ and return gen_kernel_selection();
 		/^config$/ and return gen_package_config();
 		/^kconfig/ and return gen_kconfig_overrides();
 		/^source$/ and return gen_package_source();

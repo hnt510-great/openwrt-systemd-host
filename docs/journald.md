@@ -23,14 +23,14 @@ Defaults in `/etc/systemd/journald.conf.d/openwrt.conf`:
 | --- | --- | --- |
 | `Storage` | `persistent` | Keep logs across reboots |
 | `SystemMaxUse` | `1G` | Limit persistent journal usage |
-| `SystemKeepFree` | `1G` | Reserve free space for other root/extroot data |
+| `SystemKeepFree` | `64M` | Reserve free space for other root/extroot data without vacuuming archives on 1024 MiB overlays |
 | `SystemMaxFileSize` | `64M` | Rotate persistent files at this size |
 | `RuntimeMaxUse` | `128M` | Increased RAM allowance before flush or on failure |
 | `RuntimeKeepFree` | `64M` | Reserve free space on `/run` |
 | `RuntimeMaxFileSize` | `16M` | Bound individual runtime files |
 | `MaxRetentionSec` | `30day` | Remove archived files older than 30 days |
 | `MaxFileSec` | `1day` | Rotate files at least daily when logging |
-| `Compress` | `yes` | Compress eligible log payloads (ZSTD default and LZ4 enabled since `systemd 262-r15`) |
+| `Compress` | `yes` | Compress eligible log payloads (ZSTD default with LZ4 support) |
 
 Journald deletes the oldest archived files automatically as limits are
 reached. Retention is an upper bound, not a guarantee of 30 days: heavy logging

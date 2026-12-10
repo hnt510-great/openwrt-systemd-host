@@ -69,7 +69,7 @@ Pod 默认不创建 infra 容器，也不共享命名空间，仅将容器分组
 适合长期运行的 infra 镜像和命令。
 
 在旧版 Podman 5.8.4 上启动内置 infra 根文件系统时曾出现 overlay `invalid argument`
-（当前固件为 Podman `6.1.2-r5`，且 ext4 `/overlay` 默认使用原生 OverlayFS）；如需
+（原生固件使用 Podman 6.1.2，ext4 `/overlay` 默认使用原生 OverlayFS）；如需
 显式指定 infra 镜像，应用同样支持且不修改用户的存储配置。
 
 删除操作需要页面确认，不使用 `--force`，不执行 prune 或 system reset。
@@ -103,9 +103,9 @@ python3 scripts/tests/test-luci-podman.py
 node scripts/tests/test-luci-podman-view.js
 ```
 
-当前 x86_64/glibc native-systemd 产物位于 `bin/systemd/packages/x86_64/base/`
+当前 x86_64/glibc native-systemd 产物位于 `bin/systemd/packages/x86_64/`
 （`luci-app-podman` 与 `luci-i18n-podman-zh-cn`）；已包含在
-`configs/x86-64-systemd-desktop.config` 与离线安装器的 `containers` 组件中，
+`configs/x86-64-native-desktop.config` 与离线安装器的 `containers` 组件中，
 也可通过签名 LAN APK feed 安装：
 
 ```sh

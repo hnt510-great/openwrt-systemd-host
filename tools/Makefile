@@ -89,11 +89,13 @@ tools-$(if $(CONFIG_BUILD_ALL_HOST_TOOLS)$(CONFIG_USES_MINOR),y) += yafut
 tools-$(if $(CONFIG_BUILD_ALL_HOST_TOOLS)$(CONFIG_USE_SPARSE),y) += sparse
 tools-$(if $(CONFIG_BUILD_ALL_HOST_TOOLS)$(CONFIG_USE_LLVM_BUILD),y) += llvm-bpf
 tools-$(if $(CONFIG_BUILD_ALL_HOST_TOOLS)$(CONFIG_USE_MOLD),y) += mold
+ifeq ($(CONFIG_NATIVE_USERSPACE_RUST),)
 tools-$(CONFIG_USE_RUST_TOOLCHAIN) += rust
 tools-$(CONFIG_BUILD_BINDGEN) += bindgen
 tools-$(CONFIG_USE_CBINDGEN) += cbindgen
 tools-$(CONFIG_USE_CORROSION) += corrosion
 tools-$(if $(CONFIG_USE_RUST_TOOLCHAIN),$(CONFIG_RUST_SCCACHE)) += sccache
+endif
 
 # builddir dependencies
 $(curdir)/autoconf/compile := $(curdir)/m4/compile
@@ -164,7 +166,7 @@ endif
 ifeq ($(HOST_OS),Darwin)
   tools-y += bash
 else
-  $(curdir)/dwarves/compile += $(curdir)/elfutils/compile
+  $(curdir)/dwarves/compile += $(curdir)/cmake/compile $(curdir)/elfutils/compile
   tools-$(if $(CONFIG_BUILD_ALL_HOST_TOOLS)$(CONFIG_DWARVES),y) += dwarves
 endif
 

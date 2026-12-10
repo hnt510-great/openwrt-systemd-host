@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=util-linux
 PKG_VERSION:=2.42.2
-PKG_RELEASE:=1
+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=@KERNEL/linux/utils/$(PKG_NAME)/v2.42
@@ -17,9 +17,31 @@ PKG_HASH:=03a05d3adf9602ef128f2da05b84b3205ce60c351e5737c0370f74000679ce8a
 PKG_CPE_ID:=cpe:/a:kernel:util-linux
 
 PKG_INSTALL:=1
+PKG_BUILD_PARALLEL:=1
+PKG_BUILD_DEPENDS:=ncurses readline
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/meson.mk
+NATIVE_DEV_DEPENDS:=libncurses-dev libreadline-dev zlib-dev
+NATIVE_CONFIGURE_ARGS += \
+	--bindir=/usr/bin \
+	--sbindir=/usr/sbin \
+	--enable-usrdir-path \
+	--disable-static \
+	--disable-nls \
+	--without-systemd \
+	--without-systemdsystemunitdir \
+	--without-python \
+	--without-cryptsetup \
+	--disable-su \
+	--disable-login \
+	--disable-runuser \
+	--disable-chfn-chsh \
+	--disable-sulogin \
+	--disable-nologin \
+	--disable-use-tty-group \
+	--disable-makeinstall-chown \
+	--disable-makeinstall-setuid \
+	--with-ncursesw
 
 define Package/util-linux/Default
   SECTION:=utils
@@ -241,7 +263,7 @@ endef
 define Package/fdisk
 $(call Package/util-linux/Default)
   TITLE:=manipulate disk partition table
-  DEPENDS:= +libblkid +libsmartcols +libfdisk +libncursesw
+  DEPENDS:= +libblkid +libsmartcols +libfdisk +libncursesw +libreadline
   SUBMENU=Disc
   LICENSE:=GPL-1.0-or-later
   LICENSE_FILES:=Documentation/licenses/COPYING.GPL-1.0-or-later
@@ -566,7 +588,7 @@ define Package/sfdisk
 $(call Package/util-linux/Default)
   TITLE:=partition table manipulator for Linux
   SUBMENU=Disc
-  DEPENDS:= +libblkid +libfdisk +libsmartcols +libncursesw
+  DEPENDS:= +libblkid +libfdisk +libsmartcols +libncursesw +libreadline
   LICENSE:=GPL-1.0-or-later
   LICENSE_FILES:=Documentation/licenses/COPYING.GPL-1.0-or-later
 endef
@@ -752,34 +774,6 @@ MESON_ARGS += \
 	-Dreadline=disabled \
 	-Dmagic=disabled \
 	-Dncursesw=enabled
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/blkid.pc $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/fdisk.pc $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/mount.pc $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/smartcols.pc $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/uuid.pc $(1)/usr/lib/pkgconfig
-
-	$(INSTALL_DIR) $(1)/usr/include/blkid
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/blkid/blkid.h $(1)/usr/include/blkid
-	$(INSTALL_DIR) $(1)/usr/include/libfdisk
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/libfdisk/libfdisk.h $(1)/usr/include/libfdisk
-	$(INSTALL_DIR) $(1)/usr/include/libmount
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/libmount/libmount.h $(1)/usr/include/libmount
-	$(INSTALL_DIR) $(1)/usr/include/uuid
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/uuid/uuid.h $(1)/usr/include/uuid
-	$(INSTALL_DIR) $(1)/usr/include/libsmartcols
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/libsmartcols/libsmartcols.h $(1)/usr/include/libsmartcols
-
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libblkid.so* $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libfdisk.so* $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libmount.so* $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libuuid.so* $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libsmartcols.so* $(1)/usr/lib
-endef
-
 
 define Package/libfdisk/install
 	$(INSTALL_DIR) $(1)/usr/lib
@@ -1122,4 +1116,26 @@ $(eval $(call BuildPackage,uuidgen))
 $(eval $(call BuildPackage,wall))
 $(eval $(call BuildPackage,wdctl))
 $(eval $(call BuildPackage,whereis))
+define Package/util-linux-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Development files for util-linux libraries
+  URL:=https://www.kernel.org/pub/linux/utils/util-linux/
+  DEPENDS:=+libuuid +libblkid +libfdisk +libmount +libsmartcols
+  EXTRA_DEPENDS:=libuuid1 (=$(PKG_VERSION)-r$(PKG_RELEASE)), libblkid1 (=$(PKG_VERSION)-r$(PKG_RELEASE)), libfdisk1 (=$(PKG_VERSION)-r$(PKG_RELEASE)), libmount1 (=$(PKG_VERSION)-r$(PKG_RELEASE)), libsmartcols1 (=$(PKG_VERSION)-r$(PKG_RELEASE))
+endef
+
+define Package/util-linux-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/blkid $(1)/usr/include/libfdisk $(1)/usr/include/libmount $(1)/usr/include/uuid $(1)/usr/include/libsmartcols $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/blkid/*.h $(1)/usr/include/blkid/
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/libfdisk/*.h $(1)/usr/include/libfdisk/
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/libmount/*.h $(1)/usr/include/libmount/
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/uuid/*.h $(1)/usr/include/uuid/
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/libsmartcols/*.h $(1)/usr/include/libsmartcols/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib{blkid,fdisk,mount,uuid,smartcols}.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/{blkid,fdisk,mount,smartcols,uuid}.pc $(1)/usr/lib/pkgconfig/
+endef
+
 $(eval $(call BuildPackage,wipefs))
+$(eval $(call BuildPackage,util-linux-dev))

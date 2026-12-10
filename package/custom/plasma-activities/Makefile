@@ -12,6 +12,8 @@ KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=Plasma Activities
 KF6_DEPENDS:=+qt6base-core +qt6base-dbus +qt6base-sql +kf6-kconfig +kf6-kcoreaddons
 
+NATIVE_DEV_DEPENDS:=kf6-kconfig-dev kf6-kcoreaddons-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

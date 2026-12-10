@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=ubox
-PKG_RELEASE:=8
+PKG_RELEASE:=1
 PKG_CONFIG_DEPENDS:=CONFIG_OPENWRT_SYSTEMD
 
 PKG_SOURCE_PROTO:=git
@@ -18,6 +18,8 @@ PKG_MAINTAINER:=John Crispin <john@phrozen.org>
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
+
+NATIVE_DEV_DEPENDS:=libubox-dev libubus-dev libuci-dev libudebug-dev libjson-c-dev OPENWRT_SYSTEMD:systemd-dev
 
 CMAKE_OPTIONS += -DOPENWRT_SYSTEMD=$(if $(CONFIG_OPENWRT_SYSTEMD),ON,OFF)
 

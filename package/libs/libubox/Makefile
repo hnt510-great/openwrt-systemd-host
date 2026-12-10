@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libubox
-PKG_RELEASE=1
+PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=$(PROJECT_GIT)/project/libubox.git
@@ -16,12 +16,7 @@ PKG_LICENSE_FILES:=
 
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 
-PKG_BUILD_DEPENDS:=lua
-HOST_BUILD_DEPENDS:=libjson-c/host
-HOST_BUILD_PREFIX:=$(STAGING_DIR_HOST)
-
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
 include $(INCLUDE_DIR)/cmake.mk
 
 define Package/libubox
@@ -66,10 +61,29 @@ define Package/libubox-lua
   TITLE:=Lua binding for the OpenWrt Basic utility library
 endef
 
-TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include
-CMAKE_OPTIONS += \
-	-DLUAPATH=/usr/lib/lua \
+NATIVE_DEV_DEPENDS:=libjson-c-dev
+
+CMAKE_OPTIONS := \
+	-DBUILD_LUA=OFF \
+	-DBUILD_EXAMPLES=OFF \
 	-DABIVERSION="$(PKG_ABI_VERSION)"
+
+define Package/libubox-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Basic utility library (development files)
+  DEPENDS:=+libubox +libblobmsg-json +libjson-script +libjson-c-dev
+endef
+
+define Package/libubox-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/libubox $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libubox.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libblobmsg_json.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libjson_script.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libubox.pc $(1)/usr/lib/pkgconfig/
+endef
 
 define Package/libubox/install
 	$(INSTALL_DIR) $(1)/lib/
@@ -97,25 +111,9 @@ define Package/libubox-lua/install
 	$(CP) $(PKG_BUILD_DIR)/lua/uloop.so $(1)/usr/lib/lua/
 endef
 
-
-CMAKE_HOST_OPTIONS += \
-	-DBUILD_LUA=OFF \
-	-DBUILD_EXAMPLES=OFF \
-	-DCMAKE_SKIP_RPATH=FALSE \
-	-DCMAKE_MACOSX_RPATH=1 \
-	-DCMAKE_INSTALL_RPATH="${STAGING_DIR_HOST}/lib" \
-
-ifeq ($(HOST_OS),Darwin)
-  define Host/Install
-	$(Host/Install/Default)
-	$(INSTALL_DIR) $(STAGING_DIR_HOSTPKG)/lib
-	cd "$(STAGING_DIR_HOSTPKG)/lib" && ln -sf ../../host/lib/libubox.* .
-  endef
-endif
-
 $(eval $(call BuildPackage,libubox))
 $(eval $(call BuildPackage,libblobmsg-json))
 $(eval $(call BuildPackage,jshn))
 $(eval $(call BuildPackage,libjson-script))
 $(eval $(call BuildPackage,libubox-lua))
-$(eval $(call HostBuild))
+$(eval $(call BuildPackage,libubox-dev))

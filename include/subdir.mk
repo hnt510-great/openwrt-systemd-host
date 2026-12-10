@@ -32,21 +32,46 @@ subdir_make_opts = \
 	$(if $(SUBDIR_MAKE_DEBUG),-d) -r -C $(1) \
 		BUILD_SUBDIR="$(1)" \
 		BUILD_VARIANT="$(4)" \
-		ALL_VARIANTS="$(5)"
+		ALL_VARIANTS="$(5)" \
+		$(if $($(1)/native-extra-pkgs),NATIVE_EXTRA_PACKAGES="$($(1)/native-extra-pkgs)")
+
+native_quiet_world = $(and $(filter 1,$(NATIVE_BUILD)),$(filter world,$(MAKECMDGOALS)),$(if $(strip $(OPENWRT_VERBOSE)$(BUILD_LOG)$(SUBDIR_MAKE_DEBUG)),,1))
 
 # 1: subdir
 # 2: target
 # 3: build type
 # 4: build variant
 # 5: all variants
-log_make = \
+subdir_make = \
+	$(if $(native_compile_wrapper),$(native_compile_wrapper) --recipe "$(1)" --) \
+	$(SUBMAKE) $(subdir_make_opts) $(if $(3),$(3)-)$(2)
+
+define native_world_make
+	( log="$(NATIVE_WORK_DIR)/logs/$(1)$(if $(4),/$(4))/$(if $(3),$(3)-)$(2).log"; \
+	mkdir -p "$$(dirname "$$log")" && tmp=$$(mktemp "$$log.XXXXXX") || exit $$?; \
+	trap 'rm -f "$$tmp"' EXIT; \
+	$(call MESSAGE, make[$$(( $(MAKELEVEL) + 1 ))] -C $(1) $(if $(3),$(3)-)$(2)$(if $(4), BUILD_VARIANT=$(4))); \
+	rc=0; $(call subdir_make,$(1),$(2),$(3),$(4),$(5)) > "$$tmp" 2>&1 || rc=$$?; \
+	if [ "$$rc" -ne 0 ] || [ -s "$$tmp" ]; then \
+		mv "$$tmp" "$$log" || exit $$?; \
+	fi; \
+	if [ "$$rc" -ne 0 ]; then \
+		printf 'Build log: %s\n' "$$log" >&2; \
+		tail -n 40 "$$log" >&2; \
+	fi; \
+	exit "$$rc" )
+endef
+
+define log_make
 	 $(if $(call debug,$(1),v),,@)+ \
+	 $(if $(native_quiet_world),$(call native_world_make,$(1),$(2),$(3),$(4),$(5)),\
 	 $(if $(BUILD_LOG), \
 		set -o pipefail; \
 		mkdir -p $(BUILD_LOG_DIR)/$(1)$(if $(4),/$(4));) \
 	$(SCRIPT_DIR)/time.pl "time: $(1)$(if $(4),/$(4))/$(if $(3),$(3)-)$(2)" \
-	$(SUBMAKE) $(subdir_make_opts) $(if $(3),$(3)-)$(2) \
-		$(if $(BUILD_LOG),SILENT= 2>&1 | tee $(BUILD_LOG_DIR)/$(1)$(if $(4),/$(4))/$(if $(3),$(3)-)$(2).txt)
+	$(call subdir_make,$(1),$(2),$(3),$(4),$(5)) \
+		$(if $(BUILD_LOG),SILENT= 2>&1 | tee $(BUILD_LOG_DIR)/$(1)$(if $(4),/$(4))/$(if $(3),$(3)-)$(2).txt))
+endef
 
 ifdef CONFIG_AUTOREMOVE
 rebuild_check = \

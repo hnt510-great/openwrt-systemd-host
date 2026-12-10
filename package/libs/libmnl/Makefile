@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libmnl
 PKG_VERSION:=1.0.5
-PKG_RELEASE:=2
+PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
 PKG_SOURCE_URL:= \
@@ -17,10 +17,11 @@ PKG_SOURCE_URL:= \
 	https://ftp.netfilter.org/pub/libmnl
 PKG_HASH:=274b9b919ef3152bfb3da3a13c950dd60d6e2bcd54230ffeca298d03b40d0525
 
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 
 PKG_FIXUP:=autoreconf
 PKG_INSTALL:=1
+PKG_BUILD_PARALLEL:=1
 PKG_LICENSE:=LGPL-2.1+
 PKG_LICENSE_FILES:=COPYING
 PKG_CPE_ID:=cpe:/a:netfilter:libmnl
@@ -33,6 +34,15 @@ define Package/libmnl
   TITLE:=Minimalistic user-space library for Netlink
   URL:=http://www.netfilter.org/projects/libmnl/
   ABI_VERSION:=0
+endef
+
+define Package/libmnl-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Minimalistic user-space library for Netlink (development files)
+  URL:=http://www.netfilter.org/projects/libmnl/
+  DEPENDS:=+libmnl
 endef
 
 define Package/libmnl/description
@@ -59,22 +69,21 @@ define Package/libmnl/description
    forced to use them.
 endef
 
-CONFIGURE_ARGS+= \
+NATIVE_CONFIGURE_ARGS += \
 	--enable-shared \
-	--enable-static \
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/libmnl $(1)/usr/include/
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libmnl.{a,so*} $(1)/usr/lib/
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libmnl.pc $(1)/usr/lib/pkgconfig/
-endef
+	--disable-static
 
 define Package/libmnl/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libmnl.so.* $(1)/usr/lib/
 endef
 
+define Package/libmnl-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/libmnl $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libmnl.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libmnl.pc $(1)/usr/lib/pkgconfig/
+endef
+
 $(eval $(call BuildPackage,libmnl))
+$(eval $(call BuildPackage,libmnl-dev))

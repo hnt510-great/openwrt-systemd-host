@@ -1,16 +1,17 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=wireplumber
-PKG_VERSION:=0.5.19
+PKG_VERSION:=0.5.20
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/PipeWire/wireplumber/tar.gz/refs/tags/$(PKG_VERSION)?
-PKG_HASH:=f9454eae3a5a6ca903c05ead2a7e47d7d3957fb0ffac3ebb11d92842603ae80f
+PKG_HASH:=60382562b4968713d04d314c914db3b2f95f2151e7ca19635b4dd4eddd538cc4
 PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=LICENSE
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=glib2/host
+NATIVE_DEV_DEPENDS:=libpipewire-dev glib2-dev liblua5.4-dev systemd-dev
+NATIVE_TOOL_DEPENDS:=glib2-utils
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/meson.mk
@@ -19,7 +20,7 @@ define Package/wireplumber
   SECTION:=sound
   CATEGORY:=Sound
   TITLE:=PipeWire session and audio policy manager
-  DEPENDS:=@TARGET_x86_64 @USE_GLIBC @OPENWRT_SYSTEMD +pipewire +glib2 +glib2-gio +liblua5.4 +libsystemd
+  DEPENDS:=@TARGET_x86_64 @USE_GLIBC @OPENWRT_SYSTEMD +pipewire +glib2 +liblua5.4 +libsystemd
 endef
 
 MESON_ARGS += --prefix=/usr --libdir=lib --sysconfdir=/etc --wrap-mode=nodownload \

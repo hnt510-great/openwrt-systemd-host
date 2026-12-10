@@ -1,12 +1,12 @@
 # Custom 包的上游更新
 
-在仓库根目录使用标准 OpenWrt 流程：
+在仓库根目录先准备与原生分支匹配的 feed checkout。需要主动检查并更新上游版本时，
+使用以下流程，先审阅配方差异，再进行原生构建：
 
 ```sh
 ./scripts/feeds update -a
 ./scripts/feeds install -a
-make download
-make -j8 V=s
+make -j8 V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
 ```
 
 本仓库的 `src-link custom ../package/custom` 除了刷新索引，还会在其他
@@ -53,8 +53,8 @@ REST API。对于按正式发行跟踪的包，仅在发现更高的候选版本
   `flatpak` 更新 `FLATPAK_INTERFACES_VERSION` 与 `FLATPAK_INTERFACES_HASH`）。
 - `feed_groups`：跨仓库联动组。Qt6 组以 `feeds/video/frameworks/qt6/common.mk`
   为版本基准，将 `feeds/video` 中的 6 个 Qt6 模块、主树的 6 个 custom Qt6 模块
-  及 `configs/kde-plasma-feeds.json` 指定的补丁镜像作为一个原子更新组；选择任一
-  成员都会展开整组，默认跟踪 `6.11.x` 并将 `6.12` 等新系列单列审阅。任一模块缺失、
+  和 `configs/feed-mirrors-snapshot.json` 中 `video` 条目指定的累积补丁作为一个原子更新组。
+  选择任一成员都会展开整组，默认跟踪 `6.11.x` 并将 `6.12` 等新系列单列审阅。任一模块缺失、
   校验失败或两个仓库存在本地修改时，保留原组合不变。
 - `local`：本地整合包（`local-integration`）、随内核/glibc 派生的包
   （`derived-from-base`）或有明确升级条件的固定上游源码（`pinned-upstream`），

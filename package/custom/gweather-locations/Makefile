@@ -9,16 +9,10 @@ PKG_HASH:=e7570a3661e0a752a06387b2032585cf588fc56770b1f9f39f1a55d17b2835fe
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_LICENSE_FILES:=COPYING
 PKG_INSTALL:=1
-PKG_BUILD_DEPENDS:=pygobject/host glib2-gir
+NATIVE_TOOL_DEPENDS:=python3 python3-gobject glib2-gir gettext-tools
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/meson.mk
-
-MESON_USE_STAGING_PYTHON:=1
-MESON_ARGS += --prefix=/usr --libdir=lib
-# Run the native generator with host PyGObject and the staged GLib typelib.
-MESON_VARS += GI_TYPELIB_PATH="$(STAGING_DIR)/usr/lib/girepository-1.0" \
-	LD_LIBRARY_PATH="$(STAGING_DIR_HOSTPKG)/lib"
 
 define Package/gweather-locations
   SECTION:=libs
@@ -30,11 +24,17 @@ endef
 
 define Build/Configure
 	# The upstream generator serializes GVariant data in native endianness.
-	$(STAGING_DIR_HOSTPKG)/bin/python3 -c 'import sys; assert sys.byteorder == "little", "x86 location data requires a little-endian build host"'
+	$(NATIVE_PKG_RUN) -- /usr/bin/python3 -c 'import sys; assert sys.byteorder == "little"'
 	$(call Build/Configure/Meson)
 endef
 
-define Build/InstallDev
+define Package/gweather-locations-dev
+  $(call Package/gweather-locations)
+  TITLE+= development files
+  DEPENDS:=+gweather-locations
+endef
+
+define Package/gweather-locations-dev/install
 	$(INSTALL_DIR) $(1)/usr/share/pkgconfig
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/pkgconfig/gweather-locations.pc $(1)/usr/share/pkgconfig/
 endef
@@ -47,3 +47,4 @@ define Package/gweather-locations/install
 endef
 
 $(eval $(call BuildPackage,gweather-locations))
+$(eval $(call BuildPackage,gweather-locations-dev))

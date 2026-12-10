@@ -38,6 +38,16 @@
 | Step 3: Sunshine setup (`sunshine-setup alice --capture=portal`) | Disposable KVM VM | PASS (`app-dev.lizardbyte.app.Sunshine.service` `active`; Moonlight client not installed on host) |
 | Physical router deployment / LAN feed publication | Physical device | NOT RUN (out of scope without explicit authorization) |
 
+The 2026-12-06 native image regression probe copied Chinese text once in
+Plasma before connecting from FreeRDP. With the original KRdp package,
+the first connection received the text and two reconnections had an empty
+clipboard. KRdp now reads the current local text when the authenticated
+desktop session starts, as well as when KDE reports a clipboard change.
+The focused VM test keeps the Wayland selection unchanged across
+connections and requires a clipboard match in both. After reinstalling
+the repaired signed KRdp APK, the first connection and two reconnections
+all received the original text.
+
 ## Issues Found & Resolved During VM Validation
 
 1. **`kwin` XWayland flag**: `-DKWIN_BUILD_X11=OFF` disabled XWayland in KWin 6.8, causing `kwin_wayland_wrapper --xwayland` to fail with `Unknown option 'xwayland'`. Switched to `-DKWIN_BUILD_X11=ON`.

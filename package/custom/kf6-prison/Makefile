@@ -12,6 +12,8 @@ KF6_TITLE:=Prison
 KF6_DEPENDS:=+qt6base-core +qt6base-gui +qt6quick +libqrencode
 KF6_CMAKE_OPTIONS:=-DWITH_DMTX=OFF -DWITH_ZXING=OFF -DWITH_MULTIMEDIA=OFF
 
+NATIVE_DEV_DEPENDS:=qt6quick-dev libqrencode-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

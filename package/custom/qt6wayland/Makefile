@@ -19,14 +19,14 @@ PKG_BUILD_PARALLEL:=1
 # and the core Wayland client QPA plugins (owned by qt6waylandclient /
 # qt6waylandclient-dev in feeds/video/frameworks/qt6/qt6base). This recipe
 # only packages optional extra client plugins from the qtwayland submodule.
-PKG_BUILD_DEPENDS:=qt6base wayland wayland-protocols wayland/host
+NATIVE_DEV_DEPENDS:=qt6waylandclient-dev
+NATIVE_TOOL_DEPENDS:=wayland-scanner
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
 CMAKE_OPTIONS += \
-	-DQT_HOST_PATH="$(STAGING_DIR_HOSTPKG)" \
-	-DQT_QMAKE_TARGET_MKSPEC="linux-openwrt-g++" \
+	-DQT_GENERATE_SBOM=OFF \
 	-DFEATURE_wayland_client=ON \
 	-DFEATURE_wayland_server=OFF \
 	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Quick=ON \

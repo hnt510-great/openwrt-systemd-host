@@ -107,7 +107,8 @@ const methods = {
 			if (type(uuid) != 'string' || length(uuid) != 36 || !match(uuid, UUID) ||
 				!(action in [ 'start', 'shutdown', 'reboot' ]))
 				return { success: false, code: 2, error: 'Invalid virtual machine UUID or action.' };
-			let result = virsh([ action, uuid ], 5);
+			// Starting a VM can wait for its firmware and TPM backends.
+			let result = virsh([ action, uuid ], action == 'start' ? 20 : 5);
 			if (result.code != 0)
 				return failure(result);
 			return { success: true, message: result.output };

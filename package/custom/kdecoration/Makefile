@@ -12,6 +12,8 @@ KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=KDecoration3
 KF6_DEPENDS:=+qt6base-core +qt6base-gui +kf6-ki18n
 
+NATIVE_DEV_DEPENDS:=kf6-ki18n-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

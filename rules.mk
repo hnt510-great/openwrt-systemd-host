@@ -6,8 +6,13 @@
 ifneq ($(__rules_inc),1)
 __rules_inc=1
 
+ifeq ($(NATIVE_BUILD),1)
+  DOTCONFIG := $(if $(NATIVE_CONFIG),$(if $(filter /%,$(NATIVE_CONFIG)),$(NATIVE_CONFIG),$(TOPDIR)/$(NATIVE_CONFIG)),$(TOPDIR)/.config)
+else
+  DOTCONFIG := $(TOPDIR)/.config
+endif
 ifeq ($(DUMP),)
-  -include $(TOPDIR)/.config
+  -include $(DOTCONFIG)
 endif
 include $(TOPDIR)/include/debug.mk
 include $(TOPDIR)/include/verbose.mk
@@ -657,5 +662,9 @@ var.%:
 		echo "$* undefined" >&2, \
 		echo "$*='"'$(subst ','"'\"'\"'"',$($*))'"'" \
 	)
+
+ifeq ($(NATIVE_BUILD),1)
+  include $(INCLUDE_DIR)/native-package.mk
+endif
 
 endif #__rules_inc

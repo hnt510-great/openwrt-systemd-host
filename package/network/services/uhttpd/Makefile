@@ -16,11 +16,30 @@ PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 PKG_LICENSE:=ISC
 
 PKG_ASLR_PIE_REGULAR:=1
-PKG_BUILD_DEPENDS = ustream-ssl
+PKG_CONFIG_DEPENDS += \
+	CONFIG_PACKAGE_uhttpd-mod-lua \
+	CONFIG_PACKAGE_uhttpd-mod-ubus \
+	CONFIG_PACKAGE_uhttpd-mod-ucode
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 include $(INCLUDE_DIR)/version.mk
+
+NATIVE_DEV_DEPENDS := \
+	libcrypt-compat-dev \
+	libubox-dev \
+	libjson-c-dev \
+	libustream-openssl-dev \
+	PACKAGE_uhttpd-mod-ubus:libubus-dev \
+	PACKAGE_uhttpd-mod-ucode:libucode-dev
+
+NATIVE_EXTRA_CFLAGS := -D_DEFAULT_SOURCE
+
+CMAKE_OPTIONS += \
+	-DTLS_SUPPORT=ON \
+	-DUBUS_SUPPORT=$(if $(CONFIG_PACKAGE_uhttpd-mod-ubus),ON,OFF) \
+	-DLUA_SUPPORT=$(if $(CONFIG_PACKAGE_uhttpd-mod-lua),ON,OFF) \
+	-DUCODE_SUPPORT=$(if $(CONFIG_PACKAGE_uhttpd-mod-ucode),ON,OFF)
 
 define Package/uhttpd/default
   SECTION:=net
@@ -81,26 +100,22 @@ define Package/uhttpd-mod-ucode/description
 endef
 
 
-ifneq ($(CONFIG_USE_GLIBC),)
-  TARGET_CFLAGS += -D_DEFAULT_SOURCE
-endif
-
 define Package/uhttpd/install
 	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/config $(1)/usr/sbin
 	$(INSTALL_BIN) ./files/uhttpd.init $(1)/etc/init.d/uhttpd
 	$(INSTALL_CONF) ./files/uhttpd.config $(1)/etc/config/uhttpd
 	$(VERSION_SED_SCRIPT) $(1)/etc/config/uhttpd
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/uhttpd $(1)/usr/sbin/uhttpd
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/uhttpd $(1)/usr/sbin/uhttpd
 endef
 
 define Package/uhttpd-mod-lua/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/uhttpd_lua.so $(1)/usr/lib/
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/uhttpd_lua.so $(1)/usr/lib/
 endef
 
 define Package/uhttpd-mod-ubus/install
 	$(INSTALL_DIR) $(1)/usr/lib $(1)/etc/uci-defaults
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/uhttpd_ubus.so $(1)/usr/lib/
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/uhttpd_ubus.so $(1)/usr/lib/
 	$(INSTALL_DATA) ./files/ubus.default $(1)/etc/uci-defaults/00_uhttpd_ubus
 endef
 
@@ -113,7 +128,7 @@ endef
 
 define Package/uhttpd-mod-ucode/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/uhttpd_ucode.so $(1)/usr/lib/
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/uhttpd_ucode.so $(1)/usr/lib/
 endef
 
 

@@ -1,0 +1,91 @@
+--- a/main/Makefile
++++ b/main/Makefile
+@@ -54,6 +54,10 @@
+ VOICES=$(VOXES)
+ VOICELIBS=$(VOICES:%=flite_%)
+ 
++.DEFAULT_GOAL := all
++flite_voice_list.c:
++	$(TOP)/tools/make_voice_list $(VOICES)
++
+ flite_MODS = $(VOICELIBS) $(LANGS:%=flite_%) $(LEXES:%=flite_%) 
+ flite_LIBS = $(flite_MODS) flite
+ 
+@@ -104,16 +108,10 @@
+ 	$(TOP)/tools/make_lang_list $(LANGS) $(LEXES)
+ 	$(MAKE) flite_lang_list.o
+ 
+-$(BINDIR)/flite$(EXEEXT): flite_main.o flite_lang_list $(flite_LIBS_deps)
+-	$(TOP)/tools/make_voice_list $(VOICES)
+-	rm -f flite_voice_list.o
+-	$(MAKE) flite_voice_list.o
++$(BINDIR)/flite$(EXEEXT): flite_main.o flite_lang_list flite_voice_list.o $(flite_LIBS_deps)
+ 	$(CC) $(CFLAGS) -o $@ flite_main.o flite_voice_list.o flite_lang_list.o $(flite_LIBS_flags) $(LDFLAGS)
+ 
+-$(BINDIR)/flitevox_info$(EXEEXT): flitevox_info_main.o flite_lang_list $(flite_LIBS_deps)
+-	$(TOP)/tools/make_voice_list $(VOICES)
+-	rm -f flite_voice_list.o
+-	$(MAKE) flite_voice_list.o
++$(BINDIR)/flitevox_info$(EXEEXT): flitevox_info_main.o flite_lang_list flite_voice_list.o $(flite_LIBS_deps)
+ 	$(CC) $(CFLAGS) -o $@ flitevox_info_main.o flite_voice_list.o flite_lang_list.o $(flite_LIBS_flags) $(LDFLAGS)
+ 
+ $(BINDIR)/world$(EXEEXT): world_main.c
+@@ -138,10 +136,9 @@
+ 	done
+ 
+ $(BINDIR)/flite_${VOICE}: flite_main.o flite_lang_list $(flite_LIBS_deps)
+-	$(TOP)/tools/make_voice_list $(VOICE)
+-	rm -f flite_voice_list.o
+-	$(MAKE) flite_voice_list.o
+-	$(CC) $(CFLAGS) -o $@ flite_main.o flite_voice_list.o flite_lang_list.o $(flite_LIBS_flags) $(LDFLAGS)
++	FLITE_VOICE_LIST_OUTPUT=flite_voice_list_$(VOICE).c $(TOP)/tools/make_voice_list $(VOICE)
++	$(MAKE) flite_voice_list_$(VOICE).o
++	$(CC) $(CFLAGS) -o $@ flite_main.o flite_voice_list_$(VOICE).o flite_lang_list.o $(flite_LIBS_flags) $(LDFLAGS)
+ 
+ install:
+ #       The basic binaries
+--- a/tools/make_voice_list
++++ b/tools/make_voice_list
+@@ -35,27 +35,28 @@
+ ##                                                                       ##
+ ###########################################################################
+ 
+-rm -f flite_voice_list.c
++output=${FLITE_VOICE_LIST_OUTPUT:-flite_voice_list.c}
++rm -f "$output"
+ 
+-echo "/* Generated automatically from make_voice_list */" >flite_voice_list.c
+-echo >>flite_voice_list.c
+-echo '#include "flite.h"' >>flite_voice_list.c
+-echo >>flite_voice_list.c
++echo "/* Generated automatically from make_voice_list */" >"$output"
++echo >>"$output"
++echo '#include "flite.h"' >>"$output"
++echo >>"$output"
+ for i in $*
+ do
+-   echo "cst_voice *register_"$i"(const char *voxdir);">>flite_voice_list.c
++   echo "cst_voice *register_"$i"(const char *voxdir);">>"$output"
+ done
+ 
+-echo >>flite_voice_list.c
+-echo "cst_val *flite_set_voice_list(const char *voxdir)" >>flite_voice_list.c
+-echo "{" >>flite_voice_list.c
++echo >>"$output"
++echo "cst_val *flite_set_voice_list(const char *voxdir)" >>"$output"
++echo "{" >>"$output"
+ for i in $*
+ do
+-   echo "   flite_voice_list = cons_val(voice_val(register_"$i"(voxdir)),flite_voice_list);" >>flite_voice_list.c
++   echo "   flite_voice_list = cons_val(voice_val(register_"$i"(voxdir)),flite_voice_list);" >>"$output"
+ done
+-   echo "   flite_voice_list = val_reverse(flite_voice_list);" >>flite_voice_list.c
+-   echo "   return flite_voice_list;" >>flite_voice_list.c
++   echo "   flite_voice_list = val_reverse(flite_voice_list);" >>"$output"
++   echo "   return flite_voice_list;" >>"$output"
+ 
+-echo "}" >>flite_voice_list.c
+-echo >>flite_voice_list.c
++echo "}" >>"$output"
++echo >>"$output"
+ 

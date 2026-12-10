@@ -20,8 +20,8 @@ only the driver's default (`enable_guc=-1`):
 It is adapted from coolsnowwolf/lede `x86/patches-6.18/992-enable-intel-guc.patch`,
 which also turned on GuC *submission* for Gen11; upstream does not support
 that, so it is not carried. An explicit `i915.enable_guc=` value still
-overrides the default. The patch is recorded under `additions` in
-`configs/mainline-kernel-patches.json`.
+overrides the default. The [kernel patch review](mainline-kernel-patch-review.md)
+lists the patch with the other local Linux 7.3 changes.
 
 `kmod-drm-i915` now depends on `i915-firmware-guc` and `i915-firmware-huc`
 (about 10 MB compressed together, every platform's blobs) next to

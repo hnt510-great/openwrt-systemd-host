@@ -460,7 +460,7 @@ Merge `configs/libvirt-pipewire.config` into a copy of the existing build
 configuration, normalize it with `make defconfig`, and rebuild QEMU and
 libvirt. `QEMU_AUDIO_PIPEWIRE` defaults to disabled and adds `libpipewire` to
 QEMU when enabled. It does not change the SPICE default or existing VM XML.
-The packages feed change is exported in `configs/libvirt-audio-feeds.json`.
+The current QEMU selection and build flags are in `feeds/packages/utils/qemu/Makefile`.
 
 After installing the rebuilt packages, enroll the chosen desktop account with
 `desktop-audio-setup USER`. As root, enable access for its numeric UID:

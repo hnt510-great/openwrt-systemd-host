@@ -256,10 +256,10 @@ def abi_package_name(name, abi):
     return name + ('-' if name[-1].isdigit() else '') + abi
 
 
-def recipe_versions(tree):
+def recipe_versions(tree, packageinfo=None):
     """Map package name -> (recipe version, Source-Makefile, ABI-Version)."""
     result, makefile, name, last = {}, None, None, None
-    for line in (tree / 'tmp/.packageinfo').read_text().splitlines():
+    for line in (packageinfo or (tree / 'tmp/.packageinfo')).read_text().splitlines():
         if line.startswith('Source-Makefile: '):
             makefile, name, last = line.removeprefix('Source-Makefile: '), None, None
         elif line.startswith('Package: '):
@@ -399,7 +399,7 @@ def recipe_template(entry, recipes):
     return ledger_name, recipe, makefile
 
 
-def _resolve_recipe(entry, recipes, entries):
+def resolve_recipe(entry, recipes, entries):
     name = entry['name']
     ledger_name, recipe, makefile = recipe_template(entry, recipes)
     upstream = follows_upstream_release(recipe)
@@ -441,7 +441,7 @@ def suggest_release(tree, destination, entry, recipes=None, entries=None,
     journal = journal if journal is not None else load_journal(tree)
 
     name = entry['name']
-    ledger_name, recipe, makefile = _resolve_recipe(entry, recipes, entries)
+    ledger_name, recipe, makefile = resolve_recipe(entry, recipes, entries)
     current = entries.get(f'ELF_REBUILD_{ledger_name}_{recipe}', recipe)
     upstream, release = split_version(current)
     taken = taken_releases(name, upstream, filenames, entries, reservations, journal)

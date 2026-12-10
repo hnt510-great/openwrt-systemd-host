@@ -22,10 +22,17 @@ KF6_DEPENDS:=+qt6base-core +qt6base-concurrent +qt6base-widgets +qt6base-gui +qt
 KF6_CMAKE_OPTIONS:=-DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=ON \
 	-DCMAKE_DISABLE_FIND_PACKAGE_PackageKitQt6=ON \
 	-DCMAKE_DISABLE_FIND_PACKAGE_KF6Baloo=ON \
-	-DCMAKE_DISABLE_FIND_PACKAGE_KF6BalooWidgets=ON \
-	-DKF6_HOST_TOOLING="$(STAGING_DIR_HOSTPKG)/lib/cmake;$(STAGING_DIR)/usr/lib/cmake"
-PKG_BUILD_DEPENDS:=kf6-kconfig/host
-TARGET_LDFLAGS += -Wl,-rpath-link,$(STAGING_DIR)/usr/lib/pulseaudio
+	-DCMAKE_DISABLE_FIND_PACKAGE_KF6BalooWidgets=ON
+
+NATIVE_DEV_DEPENDS:=kf6-kbookmarks-dev kf6-kcmutils-dev kf6-kcodecs-dev kf6-kcolorscheme-dev \
+	kf6-kcompletion-dev kf6-kconfig-dev kf6-kcoreaddons-dev kf6-kcrash-dev kf6-kdbusaddons-dev \
+	kf6-kfilemetadata-dev kf6-kguiaddons-dev kf6-ki18n-dev kf6-kiconthemes-dev kf6-kio-dev kf6-knewstuff-dev \
+	kf6-knotifications-dev kf6-kparts-dev kf6-ktextwidgets-dev kf6-kuserfeedback-dev kf6-kwidgetsaddons-dev \
+	kf6-kwindowsystem-dev kf6-solid-dev qt6multimedia-dev qt6waylandclient-dev \
+	kf6-karchive-dev kf6-sonnet-dev \
+	kf6-kitemviews-dev kf6-kjobwidgets-dev kf6-kservice-dev \
+	kf6-kconfigwidgets-dev kf6-kglobalaccel-dev kf6-kxmlgui-dev \
+	kf6-attica-dev kf6-kpackage-dev
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

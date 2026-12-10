@@ -198,6 +198,14 @@ so `Network=pasta:-i,br-lan` containers start after `br-lan` exists. See
 PPPoE or establish that DNS is usable by default. Applications that need WAN at
 startup should retry, or select the upstream interface in that service's drop-in.
 
+Before stopping a user manager, the rootless package stops that user's Quadlet
+target and then `podman-restart.service`, whose stop command handles remaining
+containers and preserves their restart policies. Both steps finish before
+systemd begins stopping the runtime scopes. User Podman services and Quadlets
+stop before the D-Bus service and socket, and `podman-pause-*.scope` units stop
+after the bus. Package upgrades reload the running managers so the ordering
+also applies to existing scopes and generated services.
+
 ## Rootful API (opt-in)
 
 The system units are installed but not enabled. To use the rootful API
@@ -224,9 +232,9 @@ make package/feeds/packages/docker-compose/compile V=s
 python3 scripts/build-and-publish.py build-only -j12 V=s
 ```
 
-The native image is written under `bin/systemd`. The feed changes are captured
-in `patches/feeds/0013-packages-podman-systemd.patch`; the feed base and
-commit are recorded in `configs/podman-systemd-feeds.json`.
+The native image is written under `bin/systemd`. The Podman integration is
+maintained in `feeds/packages/utils/podman/`. Prepare the checkout using the
+[native build guide](local-build.md#feed-来源).
 
 See the [2026-10-18 validation record](podman-systemd-validation.md) for the
 VM checks, including the Compose health-check reproduction.

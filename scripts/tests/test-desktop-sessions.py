@@ -112,6 +112,8 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         secret.chmod(0o600)
 
         user_stop = self.write_user_stop('desktop-user-stop', common)
+        user_stop_as = self.tool('desktop-user-stop-as',
+                                 f'test "$1" = alice && exec "{user_stop}" "$2"')
 
         systemctl_log = self.path / 'systemctl.log'
         self.tool('logger', ':')
@@ -119,7 +121,6 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         self.tool('stat', 'echo 0:600')
         self.tool('id', 'echo 1000')
         self.tool('loginctl', 'exit 0')
-        self.tool('su', 'shift; shift; shift; cmd="$1"; sh -c "$cmd"')
         self.tool('uci', 'case "$*" in *desktop.main.user*) echo alice;; *desktop.main.session*) echo gnome;; *) exit 1;; esac')
         self.tool('systemctl', f'printf "%s\\n" "$*" >> "{systemctl_log}"; [ "$1" = is-active ] && exit 3 || exit 0')
         self.tool('systemd-run', f'printf "%s\\n" "$@" > "{self.path / "systemd-run.args"}"')
@@ -128,7 +129,7 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         init_src = init_src.replace('/usr/libexec/desktop-common.sh', str(common))
         init_src = init_src.replace('/run/openwrt-desktop', str(self.run_dir))
         init_src = init_src.replace('"/etc/desktop/gnome/$DESKTOP_USER_UID.keyring-passphrase"', f'"{self.path / "1000.keyring-passphrase"}"')
-        init_src = init_src.replace('/usr/libexec/desktop-user-stop', str(user_stop))
+        init_src = init_src.replace('/usr/libexec/desktop-user-stop-as', str(user_stop_as))
         init_src = init_src.replace('/dev/tty0', str(self.path / 'no-tty0'))
         init_file = self.path / 'desktop.init'
         init_file.write_text(init_src)
@@ -155,10 +156,13 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         active = (self.run_dir / 'active.env').read_text()
         self.assertIn('ACTIVE_SESSION=dummy\n', active)
-        self.assertIn('--setenv=OPENWRT_DESKTOP_SESSION=dummy',
-                      (self.path / 'systemd-run.args').read_text().splitlines())
-        self.assertIn('--property=ExecStopPost=-' + str(user_stop) + ' dummy',
-                      (self.path / 'systemd-run.args').read_text().splitlines())
+        args = (self.path / 'systemd-run.args').read_text().splitlines()
+        self.assertIn('--setenv=OPENWRT_DESKTOP_SESSION=dummy', args)
+        self.assertIn('--property=After=systemd-logind.service openwrt-desktop-coldplug.service user@1000.service', args)
+        self.assertFalse(any(arg.startswith('--property=ExecStopPost=') for arg in args))
+        stop_conf = (FILES / 'openwrt-desktop-stop.conf').read_text()
+        self.assertIn('ExecStopPost=\nExecStopPost=-+/usr/libexec/desktop-user-stop-as '
+                      '${USER} ${OPENWRT_DESKTOP_SESSION}\n', stop_conf)
 
         # Now UCI says 'gnome', but stop_service must stop the OLD active session ('dummy')!
         res = subprocess.run(['sh', str(harness), str(init_file), 'stop_service'],

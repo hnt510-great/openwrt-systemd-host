@@ -13,7 +13,7 @@ PKG_BUILD_PARALLEL:=1
 include $(INCLUDE_DIR)/package.mk
 
 # The interactive UI is the only part that would need curses.
-CONFIGURE_ARGS += --without-ui
+NATIVE_CONFIGURE_ARGS += --without-ui
 
 define Package/hunspell
   SECTION:=libs
@@ -25,15 +25,22 @@ endef
 
 define Package/hunspell/install
 	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/bin
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libhunspell-*.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libhunspell-*.so.* $(1)/usr/lib/
 	$(CP) $(PKG_INSTALL_DIR)/usr/bin/hunspell $(1)/usr/bin/
 endef
 
-define Build/InstallDev
+define Package/hunspell-dev
+  $(call Package/hunspell)
+  TITLE+= development files
+  DEPENDS:=+hunspell
+endef
+
+define Package/hunspell-dev/install
 	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/hunspell $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libhunspell-*.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libhunspell-*.so $(1)/usr/lib/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/hunspell.pc $(1)/usr/lib/pkgconfig/
 endef
 
 $(eval $(call BuildPackage,hunspell))
+$(eval $(call BuildPackage,hunspell-dev))

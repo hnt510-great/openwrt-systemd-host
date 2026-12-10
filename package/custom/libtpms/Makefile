@@ -12,6 +12,8 @@ PKG_INSTALL:=1
 PKG_FIXUP:=autoreconf
 PKG_BUILD_PARALLEL:=1
 
+NATIVE_DEV_DEPENDS:=libopenssl-dev
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/libtpms
@@ -28,24 +30,33 @@ define Package/libtpms/description
 endef
 
 # glibc's C23 const-preserving strstr trips upstream's -Werror.
-TARGET_CFLAGS += -Wno-error=discarded-qualifiers
+NATIVE_EXTRA_CFLAGS += -Wno-error=discarded-qualifiers
 
-CONFIGURE_ARGS += \
+NATIVE_CONFIGURE_ARGS += \
 	--disable-static \
 	--with-openssl \
 	--with-tpm2 \
 	--disable-hardening
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/libtpms $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libtpms.so* $(1)/usr/lib/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libtpms.pc $(1)/usr/lib/pkgconfig/
-endef
 
 define Package/libtpms/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libtpms.so.* $(1)/usr/lib/
 endef
 
+define Package/libtpms-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Development files for libtpms
+  DEPENDS:=+libtpms
+endef
+
+define Package/libtpms-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/libtpms $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libtpms.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libtpms.pc $(1)/usr/lib/pkgconfig/
+endef
+
 $(eval $(call BuildPackage,libtpms))
+$(eval $(call BuildPackage,libtpms-dev))

@@ -16,14 +16,11 @@ PKG_LICENSE:=Apache-2.0 BSD-3-Clause
 PKG_LICENSE_FILES:=LICENSE-APACHE LICENSE-BSD-3-Clause
 PKG_BUILD_PARALLEL:=1
 
+NATIVE_DEV_DEPENDS:=libseccomp-dev libcap-ng-dev
+NATIVE_EXTRA_ENV:=LIBSECCOMP_LIB_PATH=/usr/lib LIBSECCOMP_LINK_TYPE=dylib
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/rust-package.mk
-
-# Link the target libseccomp and libcap-ng shared libraries from staging.
-CARGO_RUSTFLAGS+=-Lnative=$(STAGING_DIR)/usr/lib
-CARGO_PKG_VARS+= \
-	LIBSECCOMP_LIB_PATH=$(STAGING_DIR)/usr/lib \
-	LIBSECCOMP_LINK_TYPE=dylib
 
 define Package/virtiofsd
   SECTION:=utils

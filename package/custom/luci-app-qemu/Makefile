@@ -5,7 +5,7 @@ PKG_RELEASE:=1
 PKG_LICENSE:=Apache-2.0
 
 LUCI_TITLE:=LuCI QEMU virtual machine management
-LUCI_DEPENDS:=+luci-base +rpcd-mod-ucode +ucode-mod-fs +virsh +libvirt-daemon +coreutils-timeout
+LUCI_DEPENDS:=+luci-base +rpcd-mod-ucode +ucode-mod-fs +virsh +libvirt-daemon +coreutils
 LUCI_PKGARCH:=all
 LUCI_EXTRA_DEPENDS:=libvirt-daemon (>=12.8.0-r2)
 

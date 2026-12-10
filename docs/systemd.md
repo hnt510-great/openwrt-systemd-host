@@ -159,17 +159,15 @@ applets use OpenWrt alternatives, with BusyBox as the fallback. Unsupported
 payload collisions fail the build instead of silently overwriting files.
 
 Stock upstream APK repositories are commented out in this variant because
-their payload layout is incompatible. Serve repositories from this build's
-`bin/systemd` tree via `lan-apk-feeds` (which manages
-`/etc/apk/repositories.d/lan-local.list` with `current/` and `kernel-upgrades/`;
-see [LAN APK feeds](lan-apk-feeds.md)).
+their payload layout is incompatible. The release coordinator publishes the signed native repository as
+`/current/native/packages.adb` and `/kernel-upgrades/packages.adb`. The
+`lan-apk-feeds` package manages `/etc/apk/repositories.d/lan-local.list`.
+[LAN APK feeds](lan-apk-feeds.md)
 Use matching native APKs for installation and upgrades. Keep the signing
 key private; the firmware includes the public verification key.
 
-From `systemd` `262-r13` (current `262-r15`, which also enables reviewed
-`99-systemd.rules` device boundaries, zstd/lz4 journal compression, elfutils
-backtraces, and the BPF framework), `-Dtpm2=enabled` (`+tpm2-tss`) is built in
-and the x86_64 desktop snapshot selects `kmod-tpm-crb` and `kmod-tpm-tis`,
+The native desktop build enables systemd TPM2 support and selects
+`kmod-tpm-crb` and `kmod-tpm-tis`,
 enabling `systemd-creds --with-key=tpm2` and `LoadCredentialEncrypted=` on
 hardware TPM 2.0. Because `/lib/upgrade/keep.d/systemd` keeps `/etc/systemd/`
 rather than `/var/lib/systemd/credential.secret`, persistent disk credentials
@@ -202,13 +200,12 @@ local commits and merge history. Review outstanding changes before updating:
 
 ```sh
 git status --short
-git pull --no-rebase
-./scripts/feeds update -a
+./scripts/feeds update -i -a
 ./scripts/feeds install -a
 make defconfig
 ```
 
-These commands assume local edits will not collide with upstream updates.
+This regenerates the configured feed indexes and package links after checkout.
 Committing this integration does not commit other main-tree edits or any
 changes inside `feeds/`, which is ignored by the main repository. Each Git
 feed has its own history and working tree. Inspect modified feeds with

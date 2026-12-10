@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=google-chrome-bin
-PKG_VERSION:=158.0.8127.107
+PKG_VERSION:=159.0.8154.58
 PKG_RELEASE:=1
 PKG_SOURCE:=google-chrome-stable_$(PKG_VERSION)-1_amd64.deb
 PKG_SOURCE_URL:=https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/
-PKG_HASH:=fad824640cf22c30d0107952e4fa725da307e249e3401ffce67106e9229d6c78
+PKG_HASH:=5ab9d93f3a84a2b1d9b5f40ef0561a5f67a242c073988054654f97ba2fa98e9a
 PKG_BUILD_DIR:=$(BUILD_DIR)/google-chrome-$(PKG_VERSION)
 PKG_UNPACK:=rm -rf $(PKG_BUILD_DIR)/deb $(PKG_BUILD_DIR)/upstream; \
 	mkdir -p $(PKG_BUILD_DIR)/deb $(PKG_BUILD_DIR)/upstream; \
@@ -22,8 +22,8 @@ STRIP:=:
 RSTRIP:=:
 
 CHROME_DIR:=opt/google/chrome
-# Optional Qt UI shims need Qt, which this firmware does not ship; Chrome falls
-# back to GTK. The setuid helper is unused when user namespaces are available.
+# Use GTK across desktop profiles. The user-namespace sandbox does not need
+# the setuid helper.
 CHROME_EXCLUDE:=chrome-sandbox cron apparmor.d libqt5_shim.so libqt6_shim.so
 
 define Package/google-chrome-bin
@@ -33,7 +33,7 @@ define Package/google-chrome-bin
   TITLE:=Google Chrome (official stable build)
   URL:=https://www.google.com/chrome/
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC +audio-support +bash +ca-bundle +fontconfig \
-	+dejavu-fonts-ttf-DejaVuSans +noto-sans-cjk-sc +glib2-core +glib2-gobject +glib2-gio \
+	+dejavu-fonts-ttf-DejaVuSans +noto-sans-cjk-sc +glib2 \
 	+libgtk3 +libnss +nspr +at-spi2-core +libdbus +libcups-runtime +libexpat +libgcc \
 	+libpthread +libxcb +libxkbcommon +alsa-lib +libpulse +libmesa +libX11 +libXext \
 	+libXcomposite +libXdamage +libXfixes +libXrandr +libcairo +libpango +libudev-systemd \

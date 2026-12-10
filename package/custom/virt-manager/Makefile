@@ -1,18 +1,15 @@
 include $(TOPDIR)/rules.mk
 PKG_NAME:=virt-manager
 PKG_VERSION:=5.1.0
-PKG_RELEASE:=6
+PKG_RELEASE:=1
 PKG_SOURCE:=virt-manager-5.1.0.tar.xz
 PKG_SOURCE_URL:=https://github.com/virt-manager/virt-manager/releases/download/v5.1.0/
 PKG_HASH:=ccfc44b6c1c0be8398beb687c675d9ea4ca1c721dfb67bd639209a7b0dec11b1
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_INSTALL:=1
-PKG_BUILD_DEPENDS:=python3/host python-docutils/host glib2/host
+NATIVE_TOOL_DEPENDS:=python3 python3-docutils glib2-utils
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/meson.mk
-MESON_USE_STAGING_PYTHON:=1
-PYTHON_BIN:=$(STAGING_DIR_HOSTPKG)/bin/python3
-MESON_VARS += PATH="$(STAGING_DIR_HOSTPKG)/bin:$(TARGET_PATH)"
 MESON_ARGS += -Ddefault-hvs=qemu -Ddefault-graphics=spice -Dupdate-icon-cache=false -Dcompile-schemas=false -Dtests=disabled
 
 define Package/virt-manager-common
@@ -32,7 +29,7 @@ endef
 define Package/virt-manager
   $(call Package/virt-manager-common)
   TITLE:=Virtual Machine Manager for libvirt/QEMU
-  DEPENDS:=+virt-manager-common +libgtk3 +gtk-vnc +spice-gtk +accel-support +libvirt-glib +libvte3 +dconf +glib2-utils +libvirt-daemon +shadow-groupadd +shadow-gpasswd +shadow-usermod
+  DEPENDS:=+virt-manager-common +libgtk3 +gtk-vnc +spice-gtk +accel-support +libvirt-glib +libvte3 +dconf +glib2-utils +libvirt-daemon +shadow
 endef
 
 define Package/virt-manager/conffiles

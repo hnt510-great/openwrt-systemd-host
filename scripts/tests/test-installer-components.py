@@ -138,6 +138,21 @@ class InstallerComponentsTests(unittest.TestCase):
         self.assertIn('openwrt-desktop-core', with_gnome)
         self.assertNotIn('openwrt-desktop-rdp', with_gnome)
 
+    def test_full_profile_offers_only_remaining_packages_after_all_components(self):
+        catalog = sample_catalog()
+        profile = {'base-files': '1', 'gnome-shell': '1', 'clang': '1', 'cargo': '1'}
+        base = {'base-files': '1'}
+        needed = [('gnome-shell', '1')]
+        component = builder.remaining_profile_component(profile, base, needed, catalog['components'])
+        self.assertEqual(component['packages'], ['cargo', 'clang'])
+        self.assertIsNone(builder.remaining_profile_component(
+            {'base-files': '1', 'gnome-shell': '1'}, base, needed, catalog['components']
+        ))
+        catalog['components'].append(component)
+        self.assertNotIn('full-profile', core.default_components(catalog))
+        with self.assertRaisesRegex(ValueError, 'Remaining build-profile packages.*requires'):
+            core.validate_components(['gnome', 'full-profile'], catalog)
+
     def test_overlay_space_calculation(self):
         self.assertEqual(core.min_overlay_mib(0), 2048)
         # 2000 MiB unpacked -> 2300 MiB with 15% overhead + 1024 MiB reserve = 3324 MiB
@@ -262,9 +277,14 @@ class InstallerComponentsTests(unittest.TestCase):
                     return query_out
                 return sim_out
 
-            # Corrupt APK fails preflight before wipe.
+            # The wizard preview resolves metadata without hashing APKs.
             apk_path.write_bytes(b'corrupted!')
             with patch.object(apply, 'run', side_effect=fake_apk):
+                preview = apply.preflight_components(
+                    ['gnome'], loaded, payload, base_root=base_root, verify_packages=False,
+                )
+                self.assertEqual(preview['install_count'], 1)
+                # The final preflight still detects corruption before any disk writes.
                 with self.assertRaisesRegex(ValueError, 'Corrupt package'):
                     apply.preflight_components(['gnome'], loaded, payload, base_root=base_root)
 
@@ -277,8 +297,16 @@ class InstallerComponentsTests(unittest.TestCase):
             # Restore APK -> preflight succeeds, uses /rom/etc/apk/keys (not /install/components/keys), and reads exact size.
             apk_path.write_bytes(b'fake-apk')
             recorded_cmds.clear()
+            progress = []
             with patch.object(apply, 'run', side_effect=fake_apk):
-                plan = apply.preflight_components(['gnome'], loaded, payload, base_root=base_root)
+                plan = apply.preflight_components(
+                    ['gnome'], loaded, payload, base_root=base_root,
+                    progress=lambda percent, message: progress.append((percent, message)),
+                )
+            self.assertEqual(preview, plan)
+            self.assertEqual(progress, [
+                (0, 'Verifying offline packages'), (25, 'Verifying offline packages (100%)'),
+            ])
             self.assertEqual(plan['install_count'], 1)
             self.assertEqual(plan['installed_bytes'], 128 * core.MIB)
             self.assertEqual(plan['min_overlay_mib'], 2048)
@@ -431,7 +459,7 @@ class InstallerComponentsTests(unittest.TestCase):
         with self.assertRaises(RuntimeError) as ctx:
             builder.check_catalog_availability(router_pkgs, CATALOG_CFG['base'], CATALOG_CFG['components'])
         msg = str(ctx.exception)
-        self.assertIn('configs/x86-64-systemd-desktop.config', msg)
+        self.assertIn('configs/x86-64-native-desktop.config', msg)
         self.assertIn('samba4-server', msg)
         self.assertIn('luci-app-passwall', msg)
         self.assertIn('router-audit', msg)
@@ -553,66 +581,41 @@ class InstallerComponentsTests(unittest.TestCase):
         self.assertIn('+xdg-desktop-portal-gtk', fp_gnome)
         self.assertIn('+xdg-desktop-portal-gnome', fp_gnome)
 
-    def test_snapshot_kconfig_reconstruction_selects_all_ten_components(self):
+    def test_native_desktop_config_selects_installer_and_all_ten_components(self):
         conf = ROOT / 'scripts/config/conf'
-        if not conf.is_file():
-            self.skipTest('host Kconfig conf binary not built')
-        base = ROOT / 'configs/x86-64-systemd-desktop.config'
-        plasma_pkgs = ROOT / 'configs/plasma-packages.config'
-        plasma_full = ROOT / 'configs/plasma.config'
-        iso_frag = ROOT / 'configs/installer-iso.config'
+        metadata = ROOT / 'build_dir/native/tmp'
+        if not conf.is_file() or not (metadata / '.config-package.in').is_file():
+            self.skipTest('native Kconfig metadata and conf binary have not been generated')
+        base = ROOT / 'configs/x86-64-native-desktop.config'
         with tempfile.TemporaryDirectory(prefix='test-kconfig-iso-') as td:
-            td = Path(td)
-            # 1. Documented 10-component ISO reconstruction path from desktop snapshot.
-            iso_cfg = td / 'iso.config'
-            merged = subprocess.check_output(
-                [str(ROOT / 'scripts/kconfig.pl'), '+', 'm+', str(base), str(plasma_pkgs), str(iso_frag)],
-                text=True,
+            config = Path(td) / 'desktop.config'
+            env = dict(os.environ, KCONFIG_CONFIG=str(config), TOPDIR=str(ROOT),
+                       OPENWRT_KCONFIG_TMP_DIR=str(metadata))
+            result = subprocess.run(
+                [str(conf), f'--defconfig={base}', 'Config.in'],
+                cwd=ROOT, env=env, capture_output=True, text=True,
             )
-            iso_cfg.write_text(merged)
-            env = {**os.environ, 'KCONFIG_CONFIG': str(iso_cfg), 'TOPDIR': str(ROOT)}
-            subprocess.run(
-                [str(conf), f'--defconfig={iso_cfg}', 'Config.in'],
-                cwd=ROOT, env=env, check=True, capture_output=True, text=True,
-            )
-            resolved = iso_cfg.read_text()
-            self.assertIn('CONFIG_BUILD_qt6base-gui_OPENGL_OPENGLES2=y\n', resolved)
-            self.assertIn('CONFIG_BUILD_qt6base_SQL=y\n', resolved)
-            self.assertIn('CONFIG_PACKAGE_kwin=m\n', resolved)
-            self.assertIn('CONFIG_PACKAGE_krdp=m\n', resolved)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            resolved = set(config.read_text().splitlines())
+            for sym in (
+                'CONFIG_INSTALLER_ISO_IMAGES=y',
+                'CONFIG_SIGNED_PACKAGES=y',
+                'CONFIG_PACKAGE_openwrt-installer=y',
+                'CONFIG_BUILD_qt6base-gui_OPENGL_OPENGLES2=y',
+                'CONFIG_BUILD_qt6base_SQL=y',
+                'CONFIG_PACKAGE_kwin=y',
+                'CONFIG_PACKAGE_krdp=y',
+            ):
+                self.assertIn(sym, resolved)
             missing = []
             for comp in CATALOG_CFG['components']:
                 pkgs = list(comp.get('packages', []))
                 for cond in comp.get('conditional_packages', []):
                     pkgs.extend(cond.get('packages', []))
                 for pkg in pkgs:
-                    if f'CONFIG_PACKAGE_{pkg}=y\n' not in resolved and f'CONFIG_PACKAGE_{pkg}=m\n' not in resolved:
+                    if not {f'CONFIG_PACKAGE_{pkg}=y', f'CONFIG_PACKAGE_{pkg}=m'} & resolved:
                         missing.append((comp['id'], pkg))
             self.assertEqual(missing, [], f'Missing installer component packages after Kconfig: {missing}')
-
-            # 2. Preinstalled Plasma fragment merged onto desktop snapshot.
-            full_cfg = td / 'plasma.config'
-            merged_full = subprocess.check_output(
-                [str(ROOT / 'scripts/kconfig.pl'), '+', str(base), str(plasma_full)],
-                text=True,
-            )
-            full_cfg.write_text(merged_full)
-            env_full = {**os.environ, 'KCONFIG_CONFIG': str(full_cfg), 'TOPDIR': str(ROOT)}
-            subprocess.run(
-                [str(conf), f'--defconfig={full_cfg}', 'Config.in'],
-                cwd=ROOT, env=env_full, check=True, capture_output=True, text=True,
-            )
-            resolved_full = full_cfg.read_text()
-            for sym in (
-                'CONFIG_BUILD_qt6base-gui_OPENGL_OPENGLES2=y',
-                'CONFIG_BUILD_qt6base_SQL=y',
-                'CONFIG_PACKAGE_openwrt-desktop-plasma=y',
-                'CONFIG_PACKAGE_openwrt-desktop-plasma-core=y',
-                'CONFIG_PACKAGE_openwrt-desktop-plasma-rdp=y',
-                'CONFIG_PACKAGE_kwin=y',
-                'CONFIG_PACKAGE_krdp=y',
-            ):
-                self.assertIn(sym + '\n', resolved_full)
 
 
 if __name__ == '__main__':

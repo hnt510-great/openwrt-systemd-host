@@ -41,6 +41,7 @@
 #   --url URL             Download the source archive from URL (archive and meson-wraps modes).
 #   --output PATH         Write vendor tarball to PATH instead of DL_DIR/name-version-vendor.tar.zst.
 #   --subdir DIR          Subdirectory within archive that contains Cargo.toml (github and archive modes).
+#   --manifest-patch PATH Apply Cargo.toml and Cargo.lock changes during vendoring only.
 #   --top-dir DIR         Top directory of the vendor tarball, default name-version.
 #   --wraps PATTERNS      Space separated wrap names, globs allowed, without .wrap (meson-wraps mode).
 #   --quiet               Suppress "Update Makefile:" instructions; for DownloadMethod use.
@@ -71,22 +72,23 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 TAR=tar
 
 tools_prepare() {
-	ZSTD="${TOPDIR}/staging_dir/host/bin/zstd"
-	MKHASH="${MKHASH:-${TOPDIR}/staging_dir/host/bin/mkhash}"
+	HOST_TOOLS="${VENDOR_HOST_TOOLS:-${TOPDIR}/staging_dir/host/bin}"
+	ZSTD="${HOST_TOOLS}/zstd"
+	MKHASH="${MKHASH:-${HOST_TOOLS}/mkhash}"
 	[ -x "$ZSTD" ] || die "OpenWrt zstd not found at $ZSTD"
 	[ -x "$MKHASH" ] || die "OpenWrt mkhash not found at $MKHASH"
 	export MKHASH
 }
 
 cargo_prepare() {
-	if [ -z "${CARGO:-}" ] && "${TOPDIR}/staging_dir/host/bin/cargo" --version &>/dev/null; then
-		CARGO="${TOPDIR}/staging_dir/host/bin/cargo"
+	if [ -z "${CARGO:-}" ] && "${HOST_TOOLS}/cargo" --version &>/dev/null; then
+		CARGO="${HOST_TOOLS}/cargo"
 	fi
 	[ -z "${CARGO:-}" ] || return 0
 	[ -n "${RUST_CARGO_URL:-}" ] && [ -n "${RUST_CARGO_HASH:-}" ] || \
 		die "No cargo in staging_dir/host and no RUST_CARGO_URL and RUST_CARGO_HASH. Set CARGO=/path/to/cargo."
 	local cargo_file="${RUST_CARGO_URL##*/}"
-	local flock="${TOPDIR}/staging_dir/host/bin/flock"
+	local flock="${HOST_TOOLS}/flock"
 	[ -x "$flock" ] || die "OpenWrt flock not found at $flock"
 	mkdir -p "$DL_DIR"
 	"$flock" "${DL_DIR}/.${cargo_file}.flock" \
@@ -103,13 +105,14 @@ options_parse() {
 	OUTPUT=""
 	EXPECTED_HASH=""
 	CARGO_SUBDIR=""
+	MANIFEST_PATCH=""
 	TOP_DIR=""
 	WRAPS=""
 	QUIET=0
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
 			--quiet) QUIET=1; shift; continue ;;
-			--cached-source|--url|--output|--subdir|--top-dir|--wraps|--dl-dir|--hash)
+			--cached-source|--url|--output|--subdir|--manifest-patch|--top-dir|--wraps|--dl-dir|--hash)
 				[[ $# -ge 2 ]] || die "Missing argument for $1" ;;
 			*) die "Unknown option: $1" ;;
 		esac
@@ -118,6 +121,7 @@ options_parse() {
 			--url) SOURCE_URL="$2" ;;
 			--output) OUTPUT="$2" ;;
 			--subdir) CARGO_SUBDIR="$2" ;;
+			--manifest-patch) MANIFEST_PATCH="$(realpath "$2")" ;;
 			--top-dir) TOP_DIR="$2" ;;
 			--wraps) WRAPS="$2" ;;
 			--dl-dir) DL_DIR="$2" ;;
@@ -351,7 +355,13 @@ fi
 if [[ "$MODE" = meson-wraps ]]; then
 	wraps_fetch "$SRCDIR"
 else
+	if [[ -n "$MANIFEST_PATCH" ]]; then
+		patch --batch --forward --fuzz=0 -d "$SRCDIR" -p1 -i "$MANIFEST_PATCH"
+	fi
 	cargo_vendor "$SRCDIR" "${CARGO_SUBDIR:+${CARGO_SUBDIR}/}Cargo.toml"
+	if [[ -n "$MANIFEST_PATCH" ]]; then
+		patch --batch --reverse --fuzz=0 -d "$SRCDIR" -p1 -i "$MANIFEST_PATCH"
+	fi
 fi
 
 echo ">>> Creating vendor tarball: ${OUTFILE} ..."

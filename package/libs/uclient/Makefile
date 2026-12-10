@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=uclient
-PKG_RELEASE=1
+PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=$(PROJECT_GIT)/project/uclient.git
@@ -9,8 +9,6 @@ PKG_MIRROR_HASH:=97449239dfd31eb26ff73287bdd699bd9abdd7331d989ec8f04bf2831b9fe86
 PKG_SOURCE_DATE:=2026-11-27
 PKG_SOURCE_VERSION:=bdfafcd6f3004b8654575a0a06718904f6ae52b1
 CMAKE_INSTALL:=1
-
-PKG_BUILD_DEPENDS:=ustream-ssl
 
 PKG_LICENSE:=ISC
 PKG_LICENSE_FILES:=
@@ -20,6 +18,22 @@ PKG_CONFIG_DEPENDS := CONFIG_PACKAGE_ucode-mod-uclient
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
+
+NATIVE_DEV_DEPENDS:=libubox-dev libustream-openssl-dev PACKAGE_ucode-mod-uclient:libucode-dev
+
+define Package/libuclient-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=HTTP/1.1 client library (development files)
+  DEPENDS:=+libuclient +libubox-dev +libustream-openssl-dev
+endef
+
+define Package/libuclient-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/libubox $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/libubox/uclient*.h $(1)/usr/include/libubox/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/uclient.pc $(1)/usr/lib/pkgconfig/
+endef
 
 define Package/libuclient
   SECTION:=libs
@@ -67,3 +81,4 @@ endef
 $(eval $(call BuildPackage,libuclient))
 $(eval $(call BuildPackage,uclient-fetch))
 $(eval $(call BuildPackage,ucode-mod-uclient))
+$(eval $(call BuildPackage,libuclient-dev))

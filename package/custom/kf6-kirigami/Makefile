@@ -12,11 +12,12 @@ PKG_LICENSE_FILES:=LICENSES/GPL-2.0-or-later.txt LICENSES/LGPL-2.0-or-later.txt 
 	LICENSES/LGPL-3.0-only.txt LICENSES/LicenseRef-KDE-Accepted-LGPL.txt
 
 CMAKE_BINARY_SUBDIR:=build
-PKG_BUILD_DEPENDS:=qt6shadertools
 KF6_TITLE:=Kirigami
 KF6_DEPENDS:=+qt6base-dbus +qt6base-concurrent +qt6svg \
 	+qt6quick-qml-mod-qtquick-controls
 KF6_CMAKE_OPTIONS:=-DCMAKE_DISABLE_FIND_PACKAGE_OpenMP=ON
+
+NATIVE_DEV_DEPENDS:=qt6quick-dev qt6shadertools-dev qt6svg-dev
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

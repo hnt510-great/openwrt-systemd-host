@@ -1,6 +1,6 @@
 # Device management boundary on native-systemd OpenWrt
 
-Since `systemd-udev` 262-r14 (current `262-r17`), the package installs upstream `78-sound-card.rules` (for `SOUND_INITIALIZED` on ALSA cards) alongside a reviewed distribution subset of systemd v262's
+The native `systemd-udev` package installs upstream `78-sound-card.rules` (for `SOUND_INITIALIZED` on ALSA cards) alongside a reviewed distribution subset of systemd v262's
 `rules.d/99-systemd.rules.in`. It restores device units, including
 `dev-tpmrm0.device`, without transferring router policy to systemd.
 The installed file is `package/system/systemd/files/99-systemd.rules`.
@@ -93,9 +93,8 @@ Do not introduce another global replay, settle gate or deduplication daemon.
 Handlers must tolerate repeats. Tags do not themselves emit extra kernel events,
 but RUN commands execute again; v262 device.c also has WANT reconciliation for
 already-known devices. Do not assume repeated add can never submit a start job.
-Keep `openwrt-desktop-base`'s bounded TPM probe (introduced in desktop r34,
-current r46): this change deliberately does not restore its former hard-coded
-`Requires=dev-tpmrm0.device` dependency. Router startup must not acquire
+Keep the bounded TPM probe in `openwrt-desktop-base` so the device timeout
+stays local to the desktop credential path. Router startup must not acquire
 desktop/TPM dependencies. Logind seats, GNOME/Plasma desktop discovery and
 libvirt nodedev enumeration continue through their existing paths; libvirt does
 not acquire network/interface driver ownership.

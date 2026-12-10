@@ -51,11 +51,26 @@ define Package/libubus-lua
   TITLE:=Lua binding for the OpenWrt RPC client
 endef
 
-TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include
+NATIVE_DEV_DEPENDS:=libubox-dev libjson-c-dev PACKAGE_libubus-lua:liblua-dev
 
-CMAKE_OPTIONS += \
-	-DLUAPATH=/usr/lib/lua \
+CMAKE_OPTIONS := \
+	-DBUILD_LUA=$(if $(CONFIG_PACKAGE_libubus-lua),ON,OFF) \
+	-DLUAPATH=/usr/lib/lua -DLUA_CFLAGS=-I/usr/include \
 	-DABIVERSION="$(PKG_ABI_VERSION)"
+
+define Package/libubus-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=OpenWrt RPC client library (development files)
+  DEPENDS:=+libubus +libubox-dev
+endef
+
+define Package/libubus-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/*.h $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libubus.so $(1)/usr/lib/
+endef
 
 define Package/ubus/install
 	$(INSTALL_DIR) $(1)/bin
@@ -74,10 +89,11 @@ endef
 
 define Package/libubus-lua/install
 	$(INSTALL_DIR) $(1)/usr/lib/lua
-	$(CP) $(PKG_BUILD_DIR)/lua/ubus.so $(1)/usr/lib/lua/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lua/ubus.so $(1)/usr/lib/lua/
 endef
 
 $(eval $(call BuildPackage,libubus))
 $(eval $(call BuildPackage,libubus-lua))
 $(eval $(call BuildPackage,ubus))
 $(eval $(call BuildPackage,ubusd))
+$(eval $(call BuildPackage,libubus-dev))

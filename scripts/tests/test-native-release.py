@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Native release coordination and immutable production history."""
+import argparse
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location('native_release_tests', ROOT / 'scripts/native-release.py')
+RELEASE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(RELEASE)
+
+
+class NativeReleaseTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(prefix='native-release-test-')
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.destination = self.root / 'server'
+        self.public = self.destination / 'public'
+        self.data = {'destination': self.destination, 'base_url': 'http://apk.example:8088',
+                     'upgrade_preflight': {'ssh_target': 'test@192.0.2.1'}}
+        self.kernel = {'sequence': 92, 'kernel_release': '7.3.8-92-openwrt'}
+        self.manifest = {'sequence': 92, 'release': self.kernel['kernel_release']}
+        self.native = argparse.Namespace(apk=self.root / 'apk', keys=self.root / 'keys')
+        self.baseline = {'model': 'packages'}
+
+    def make_views(self):
+        def user_publish(_):
+            view = Path(tempfile.mkdtemp(dir=self.public))
+            (view / 'native').mkdir()
+            (view / 'native/packages.adb').write_bytes(b'userspace')
+            RELEASE.write_json(view / 'manifest.json', {'apk_files': {}})
+            path = self.public / 'current'
+            return {'status': 'prepared', 'snapshot': str(view), 'alias': str(path),
+                    'previous': str(path.resolve()) if path.exists() else None}
+
+        def kernel_publish(*args, **kwargs):
+            view = Path(tempfile.mkdtemp(dir=self.public))
+            (view / 'packages.adb').write_bytes(b'kernel')
+            RELEASE.write_json(view / 'manifest.json', {'packages': {}})
+            path = self.public / 'kernel-upgrades'
+            return {'status': 'prepared', 'snapshot': str(view), 'alias': str(path),
+                    'previous': str(path.resolve()) if path.exists() else None}
+
+        return user_publish, kernel_publish
+
+    def coordinate(self, dry_run, fail=False):
+        userspace, kernel = self.make_views()
+
+        def stage_kernel(_data, _paths, _kernel, _packages, stage):
+            stage.mkdir()
+            return 'abi'
+
+        with (
+            patch.object(RELEASE.GUARD, 'policy', return_value=None),
+            patch.object(RELEASE.GUARD, 'capture', return_value=self.baseline),
+            patch.object(RELEASE.GUARD, 'preflight', side_effect=ValueError('solver failure') if fail else None,
+                         return_value={'baseline': self.baseline, 'simulation': {'plan': {'status': 'passed'}}}),
+            patch.object(RELEASE.GUARD, 'authorize'),
+            patch.object(RELEASE.GUARD, 'same_baseline', return_value=True),
+            patch.object(RELEASE, 'verify_bundle', return_value=(self.manifest, self.kernel, [])),
+            patch.object(RELEASE, 'prepare_generation', side_effect=stage_kernel),
+            patch.object(RELEASE, 'managed_elf_apks', return_value=set()),
+            patch.object(RELEASE.LAN, 'publish', side_effect=userspace),
+            patch.object(RELEASE.KERNEL, 'publish', side_effect=kernel),
+            patch.object(RELEASE.LAN, 'validate_snapshot_installability'),
+        ):
+            return RELEASE.coordinate(self.root, self.data, self.native, self.root / 'bundle',
+                                      dry_run=dry_run, progress=lambda *args: None)
+
+    def test_dry_run_keeps_candidate_out_of_served_aliases(self):
+        self.assertEqual(self.coordinate(True)['status'], 'dry-run')
+        self.assertFalse((self.public / 'current').is_symlink())
+        self.assertFalse((self.public / 'kernel-upgrades').is_symlink())
+        self.assertFalse((self.public / 'active').exists())
+        self.assertEqual(list((self.public / 'staging').iterdir()), [])
+
+    def test_joint_promotion_and_failed_followup(self):
+        result = self.coordinate(False)
+        self.assertEqual(result['status'], 'published')
+        live = self.public / 'active'
+        self.assertEqual((self.public / 'current').resolve(), live.resolve() / 'current')
+        self.assertEqual((self.public / 'kernel-upgrades').resolve(), live.resolve() / 'kernel-upgrades')
+        with self.assertRaisesRegex(ValueError, 'solver failure'):
+            self.coordinate(False, fail=True)
+        self.assertEqual(live.readlink().as_posix(), result['active'])
+        self.assertEqual(list((self.public / 'staging').iterdir()), [])
+
+    def test_history_retains_identity_even_outside_active_view(self):
+        old = self.public / 'releases/old'
+        (old / 'current').mkdir(parents=True)
+        (old / 'kernel-upgrades').mkdir()
+        RELEASE.write_json(old / 'current/manifest.json', {'apk_files': {'native/example-1.apk': 'old-digest'}})
+        RELEASE.write_json(old / 'kernel-upgrades/manifest.json', {'packages': {}})
+        RELEASE.atomic_link(self.public / 'active', Path('releases/different'))
+        self.assertEqual(RELEASE.published_hashes(self.public)['example-1.apk'],
+                         ('old-digest', old / 'current/native/example-1.apk'))
+
+    def test_managed_elf_apks_uses_signed_candidate_and_native_history(self):
+        paths = [self.public / 'releases/native-old/current/native',
+                 self.public / 'staging/native-new/current/native',
+                 self.public / 'staging/native-new/kernel-upgrades',
+                 self.public / 'external']
+        for path in paths:
+            path.mkdir(parents=True)
+            (path / 'packages.adb').touch()
+        expected = {(path.name, str(i), RELEASE.GUARD.apk_identity(f'{i:02x}' * 32))
+                    for i, path in enumerate(paths[:3])}
+
+        def dump(_apk, index):
+            i = paths.index(index.parent)
+            return {'packages': [{'name': index.parent.name, 'version': str(i), 'hashes': f'{i:02x}' * 32}]}
+
+        with patch.object(RELEASE.LAN, 'verify') as verify, patch.object(RELEASE.LAN, 'dump_index', side_effect=dump):
+            result = RELEASE.managed_elf_apks(self.native, self.public,
+                                             {'snapshot': paths[1].parent}, {'snapshot': paths[2]})
+        self.assertEqual(result, expected)
+        verify.assert_called_once_with(self.native.apk, self.native.keys,
+                                       sorted(path / 'packages.adb' for path in paths[:3]))
+
+    def test_rolling_inventory_binds_abi_name_version_and_producer(self):
+        inventory = self.root / 'inventory'
+        fragment = inventory / 'package/feeds/packages/sample/libsample'
+        fragment.parent.mkdir(parents=True)
+        apk = self.root / 'libsample8-1.apk'
+        fragment.write_text(f'{apk}\tlibsample8\t1\tx86_64\n')
+        entries = [{'path': apk, 'name': 'libsample8', 'version': '1',
+                    'arch': 'x86_64', 'source': 'package/feeds/packages/sample'}]
+        RELEASE.check_make_inventory(inventory, entries)
+        entries[0]['source'] = 'package/custom/conflict'
+        with self.assertRaisesRegex(ValueError, 'producer conflict'):
+            RELEASE.check_make_inventory(inventory, entries)
+
+    def test_generation_stays_or_advances_using_track_fingerprint(self):
+        paths = argparse.Namespace(config=self.root / 'config', kernel=self.root / 'kernel.json',
+                                   work=self.root / 'work')
+        paths.config.write_text('CONFIG_OPENWRT_KERNEL_SEQUENCE=92\n')
+        active = self.public / 'active'
+        active.mkdir(parents=True)
+        manifest = {**self.kernel, 'kernel_inputs_sha256': 'current'}
+        RELEASE.write_json(active / 'kernel-manifest.json', manifest)
+        RELEASE.write_json(paths.kernel, manifest)
+        with patch.object(RELEASE.TRACK, 'select_packages', return_value={}), patch.object(
+                RELEASE.TRACK, 'compute_kernel_build_inputs_sha256', side_effect=['current', 'changed']):
+            self.assertIn('SEQUENCE=92', RELEASE.plan_kernel(self.root, self.data, paths, self.root).read_text())
+            self.assertIn('SEQUENCE=93', RELEASE.plan_kernel(self.root, self.data, paths, self.root).read_text())
+        self.assertIn('SEQUENCE=92', paths.config.read_text())
+
+    def test_allocation_uses_built_revision_for_luci_translation(self):
+        self.native.repo = self.root / 'repo'
+        self.native.work = self.root / 'work'
+        self.native.repo.mkdir()
+        packageinfo = self.native.work / 'tmp/.packageinfo'
+        packageinfo.parent.mkdir(parents=True)
+        ledger = self.root / 'configs/native-apk-releases.mk'
+        ledger.parent.mkdir()
+        ledger.touch()
+        name = 'luci-i18n-commands-zh-cn'
+        source = 'package/feeds/luci/luci-app-commands'
+        upstream = '26.341.59102~ebef9e6'
+        packageinfo.write_text(f'Source-Makefile: {source}/Makefile\nPackage: {name}\nVersion: x\n')
+        producer = {'source': source, 'track': 'userspace', 'version': upstream, 'sha256': 'candidate'}
+        entry = {'name': name, 'version': upstream, 'new_sha256': 'candidate',
+                 'trust': {'verified': True}, 'decision': {'action': 'allocate_release'}}
+        producer_path = self.native.repo / RELEASE.IMAGE.PRODUCERS_LEDGER_NAME
+        RELEASE.write_json(producer_path, {'packages': {name: producer}})
+        with patch.object(RELEASE.subprocess, 'check_output', return_value='='):
+            result = RELEASE.allocate_releases(self.root, self.data, self.native, [entry], None, dry_run=False)
+            self.assertEqual(result, [{'name': name, 'before': upstream, 'after': upstream + '-r1'}])
+            producer['version'] = entry['version'] = upstream + '-r1'
+            RELEASE.write_json(producer_path, {'packages': {name: producer}})
+            RELEASE.allocate_releases(self.root, self.data, self.native, [entry], None, dry_run=False)
+        self.assertEqual(ledger.read_text(), f'ELF_REBUILD_{name}_{upstream}:={upstream}-r2\n')
+
+        entry['new_sha256'] = 'stale'
+        with self.assertRaisesRegex(ValueError, 'does not match the current native producer'):
+            RELEASE.allocate_releases(self.root, self.data, self.native, [entry], None, dry_run=True)
+
+    def test_rollback_checks_both_views_before_moving_pointer(self):
+        batch = 'native-old'
+        target = self.public / 'releases' / batch
+        stages = {}
+        for kind, name in (('userspace', 'current'), ('kernel', 'kernel-upgrades')):
+            view = target / name
+            view.mkdir(parents=True)
+            (view / 'packages.adb').write_bytes(kind.encode())
+            stages[kind] = {'files': RELEASE.GUARD.snapshot_hashes(view)}
+        receipts = self.destination / 'upgrade-receipts'
+        receipts.mkdir()
+        RELEASE.write_json(receipts / (batch + '.json'),
+                           {'status': 'passed', 'baseline': self.baseline, 'stages': stages})
+        with patch.object(RELEASE.LAN, 'verify'):
+            RELEASE.rollback(self.data, self.native, batch)
+            pointer = self.public / 'active'
+            self.assertEqual(pointer.resolve(), target)
+            (target / 'kernel-upgrades/packages.adb').write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'rollback snapshot changed'):
+                RELEASE.rollback(self.data, self.native, batch)
+            self.assertEqual(pointer.resolve(), target)
+
+
+if __name__ == '__main__':
+    unittest.main()

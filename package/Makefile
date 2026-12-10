@@ -10,7 +10,8 @@ curdir:=package
 include $(INCLUDE_DIR)/feeds.mk
 include $(INCLUDE_DIR)/rootfs.mk
 
--include $(TMP_DIR)/.packagedeps
+PACKAGE_DEPS_FILE ?= $(TMP_DIR)/.packagedeps
+-include $(PACKAGE_DEPS_FILE)
 package-y += kernel/linux
 $(curdir)/autoremove:=1
 $(curdir)/builddirs:=$(sort $(package-) $(package-y) $(package-m))
@@ -101,7 +102,7 @@ endif
 ifndef SDK
   $(curdir)//compile = $(STAGING_DIR)/.prepared $(BIN_DIR)
 ifneq ($(CONFIG_USE_APK),)
-  $(curdir)//compile += $(curdir)/system/apk/host/compile $(BUILD_KEY_APK_SEC) $(BUILD_KEY_APK_PUB)
+  $(curdir)//compile += $(if $(and $(filter 1,$(USE_PREBUILT_HOST_APK)),$(wildcard $(STAGING_DIR_HOST)/bin/apk)),,$(curdir)/system/apk/host/compile) $(BUILD_KEY_APK_SEC) $(BUILD_KEY_APK_PUB)
 else
   $(curdir)/compile: $(curdir)/system/opkg/host/compile
 endif
@@ -125,7 +126,7 @@ $(shell python3 $(SCRIPT_DIR)/rootfs-cache-key.py \
 	--input-file '$(TOPDIR)/.config' \
 	--input-file '$(STAGING_DIR_HOST)/bin/apk' \
 	--input-file '$(STAGING_DIR_HOST)/bin/tar' \
-	--input-file '$(STAGING_DIR_HOST)/bin/gzip' \
+	--input-file '$(STAGING_DIR_HOST)/bin/libdeflate-gzip' \
 	$(if $(CONFIG_SIGNED_PACKAGES),--input-file '$(BUILD_KEY_APK_PUB)') \
 	$(if $(CONFIG_OPENWRT_SYSTEMD),--input-file '$(SCRIPT_DIR)/merge-usr.py') \
 	--input-file '$(INCLUDE_DIR)/rootfs.mk' \
@@ -232,7 +233,7 @@ else
 			{ echo ""; echo ""; } >> Packages;; \
 		esac; \
 		$(SCRIPT_DIR)/make-index-json.py -f opkg -a "$(ARCH_PACKAGES)" Packages > index.json; \
-		gzip -9nc Packages > Packages.gz; \
+		$(STAGING_DIR_HOST)/bin/libdeflate-gzip -12 -n -c Packages > Packages.gz; \
 	); done
 ifdef CONFIG_SIGNED_PACKAGES
 	@echo Signing package index...

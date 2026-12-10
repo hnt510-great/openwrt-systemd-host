@@ -7,7 +7,11 @@ include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=grub
 PKG_VERSION:=2.12
-PKG_RELEASE:=6
+ifeq ($(NATIVE_KERNEL_TRACK),1)
+  PKG_RELEASE:=1
+else
+  PKG_RELEASE:=1
+endif
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=@GNU/grub
@@ -17,7 +21,9 @@ PKG_LICENSE:=GPL-3.0-or-later
 PKG_CPE_ID:=cpe:/a:gnu:grub2
 
 HOST_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=grub2/host
+ifeq ($(NATIVE_KERNEL_TRACK),1)
+  PKG_BUILD_DEPENDS:=grub2/host
+endif
 
 ifneq ($(BUILD_VARIANT),none)
   PKG_ASLR_PIE:=0
@@ -27,8 +33,15 @@ endif
 PKG_FLAGS:=nonshared
 PKG_BUILD_FLAGS:=no-gc-sections no-lto no-mold
 
+ifeq ($(NATIVE_KERNEL_TRACK),1)
 include $(INCLUDE_DIR)/host-build.mk
+endif
 include $(INCLUDE_DIR)/package.mk
+
+# The firmware variants ship bare-metal modules. Linux utilities declare libc.
+ifeq ($(NATIVE_KERNEL_TRACK),1)
+  PKG_DEFAULT_DEPENDS:=
+endif
 
 define Package/grub2/Default
   CATEGORY:=Boot Loaders
@@ -50,7 +63,7 @@ define Package/grub2-editenv
   SUBMENU:=Boot Loaders
   TITLE:=Grub2 Environment editor
   URL:=https://www.gnu.org/software/grub/
-  DEPENDS:=@TARGET_x86
+  DEPENDS:=@TARGET_x86 +libc +liblzma
   VARIANT:=none
 endef
 
@@ -64,13 +77,26 @@ define Package/grub2-bios-setup
   SUBMENU:=Boot Loaders
   TITLE:=Grub2 BIOS boot setup tool
   URL:=https://www.gnu.org/software/grub/
-  DEPENDS:=@TARGET_x86
+  DEPENDS:=@TARGET_x86 +libc
   VARIANT:=none
 endef
 
 define Package/grub2-bios-setup/description
 	Set up images to bootable.
 endef
+
+ifneq ($(NATIVE_KERNEL_TRACK),1)
+NATIVE_DEV_DEPENDS/none:=liblzma-dev
+NATIVE_EXTRA_ENV += grub_build_mkfont_excuse="don't want fonts"
+NATIVE_CONFIGURE_ARGS += \
+	--target=x86_64-openwrt-linux-gnu \
+	--disable-werror \
+	--disable-nls \
+	--disable-device-mapper \
+	--disable-libzfs \
+	--disable-grub-mkfont \
+	--with-platform=none
+endif
 
 HOST_BUILD_PREFIX := $(STAGING_DIR_HOST)
 
@@ -226,7 +252,9 @@ define Package/grub2-bios-setup/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/grub-bios-setup $(1)/usr/sbin/
 endef
 
+ifeq ($(NATIVE_KERNEL_TRACK),1)
 $(eval $(call HostBuild))
+endif
 $(eval $(call BuildPackage,grub2))
 $(eval $(call BuildPackage,grub2-efi))
 $(eval $(call BuildPackage,grub2-efi-arm))

@@ -66,7 +66,7 @@ not respawn. `set-property`, `reset-failed`, `clean`, `freeze`, `thaw`, isolate
 and shutdown keep their existing behavior. Fallback `openwrt-<id>.scope`
 children (vrf, trace, bundle, passed descriptors) remain supervised by procd;
 stopping them follows procd's crash/respawn rules. The restriction was
-introduced in `systemd` `262-r12` (current `262-r15`); no procd upgrade or
+introduced in the legacy `262-r12` build and carried into native systemd; no procd upgrade or
 cgroup-layout change is needed.
 
 `ubus call service list` adds `systemd_unit`, `systemd_placement` (`unit`) and,

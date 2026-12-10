@@ -9,7 +9,14 @@ Widevine CDM) stays under `/opt/google/chrome/`.
 
 ## Installing and starting
 
-The package is selected by the fragment `configs/google-chrome.config`:
+The [native desktop profile](../configs/x86-64-native-desktop.config) includes
+`google-chrome-bin`. Build and sign the package from the repository root:
+
+```sh
+make -j16 NATIVE_CONFIG=configs/x86-64-native-desktop.config package/custom/google-chrome-bin/compile
+```
+
+For a custom profile, enable the package with `configs/google-chrome.config`:
 
 ```sh
 ./scripts/kconfig.pl + .config configs/google-chrome.config > .config.new

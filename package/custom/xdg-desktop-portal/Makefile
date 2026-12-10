@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=xdg-desktop-portal
 PKG_VERSION:=1.22.1
-PKG_RELEASE:=7
+PKG_RELEASE:=1
 PKG_SOURCE:=xdg-desktop-portal-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://github.com/flatpak/xdg-desktop-portal/releases/download/$(PKG_VERSION)
 PKG_HASH:=d4879ddb3d65ff1a8f19187497e6f13dc5d267bcac404a5d501218be355753d3
@@ -10,7 +10,9 @@ PKG_LICENSE:=LGPL-2.1-or-later
 PKG_LICENSE_FILES:=COPYING
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=glib2/host
+NATIVE_DEV_DEPENDS:=glib2-dev gst1-plugins-base-dev json-glib-dev libdrm-dev \
+	libfuse3-dev libgdk-pixbuf-dev libpipewire-dev systemd-dev
+NATIVE_TOOL_DEPENDS:=glib2-utils bubblewrap
 
 FLATPAK_INTERFACES_VERSION:=1.18.6
 FLATPAK_INTERFACES_FILE:=flatpak-$(FLATPAK_INTERFACES_VERSION).tar.xz
@@ -37,7 +39,7 @@ endef
 
 MESON_ARGS += --prefix=/usr --libdir=lib --sysconfdir=/etc --localstatedir=/var \
 	-Ddefault_library=shared --wrap-mode=nodownload -Dflatpak-interfaces=enabled \
-	-Dflatpak-interfaces-dir=$(FLATPAK_INTERFACES_DIR) -Dgeoclue=disabled \
+	-Dflatpak-interfaces-dir=/work/src/flatpak-interfaces -Dgeoclue=disabled \
 	-Dgudev=disabled -Dsystemd=enabled -Ddocumentation=disabled -Dtests=disabled \
 	-Dinstalled-tests=false -Dman-pages=disabled -Dsystemd-user-unit-dir=/usr/lib/systemd/user
 
@@ -49,9 +51,8 @@ define Build/Prepare
 		flatpak-$(FLATPAK_INTERFACES_VERSION)/data/org.freedesktop.portal.Flatpak.xml
 endef
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/share/dbus-1/interfaces $(1)/usr/share/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/share/dbus-1/interfaces/. $(1)/usr/share/dbus-1/interfaces/
+define Package/xdg-desktop-portal-dev/install
+	$(INSTALL_DIR) $(1)/usr/share/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/share/pkgconfig/*.pc $(1)/usr/share/pkgconfig/
 endef
 define Package/xdg-desktop-portal/install
@@ -62,4 +63,13 @@ define Package/xdg-desktop-portal/install
 endef
 
 $(eval $(call Download,flatpak-interfaces))
+define Package/xdg-desktop-portal-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Development files for xdg-desktop-portal
+  DEPENDS:=+xdg-desktop-portal
+endef
+
 $(eval $(call BuildPackage,xdg-desktop-portal))
+$(eval $(call BuildPackage,xdg-desktop-portal-dev))

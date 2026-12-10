@@ -1,31 +1,15 @@
 # 在固件上编译 C/C++ 程序
 
-在 `make menuconfig` 的 **Development → Libraries** 中启用
-`native-libs-dev`。它使用当前 OpenWrt 目标构建的开发文件，并自动选择
-GCC/G++、make、pkgconf、运行库及已有的 zlib、ncurses、libxml2 开发包。
+在原生开发版路由或原生桌面配置中启用 `native-build-deps`，可获得
+GCC/G++、binutils、glibc 头文件、GNU Make、pkgconf 和常用构建工具。
+其中 `native-libs-dev` 是常用开发依赖集合。具体头文件、链接名和构建元数据由各库的
+`-dev` APK 维护，并与对应运行库一起从同批签名仓安装。需要额外库时直接选择它的
+开发包，例如 `libcurl-dev`、`libjson-c-dev`、`libpcap-dev` 或 `libnghttp2-dev`。
 
-提供的第三方库包括 OpenSSL、curl、SQLite、JSON-C、libffi、PCRE2
-（8 位和 POSIX 接口）、bzip2、XZ/liblzma、Zstandard、PNG、JPEG、
-Expat、readline、UUID、GMP、Mbed TLS 和 nghttp2。
-头文件位于 `/usr/include`，链接名称位于 `/usr/lib`，pkg-config 元数据
-位于 `/usr/lib/pkgconfig`。运行库仍由各自的 OpenWrt 包管理。
-同时提供 `pkg-config` 命令，调用镜像中的 `pkgconf`。
-
-
-如果需要编译 Qt 6 C++ 程序，安装 `qt6base-dev`。它提供 Qt Base 头文件、
-CMake/pkg-config 元数据、`qmake6` 以及 `moc`/`uic`/`rcc`，并依赖
-`native-libs-dev` 提供 X11、XCB、OpenGL/EGL、GBM、libdrm、ALSA、
-xkbcommon、Wayland、HarfBuzz、FreeType 和 Fontconfig 等图形开发头文件。
-用法见 [qt6-development.md](qt6-development.md)。
-
-另提供 libsodium、libseccomp、libelf、LZ4、libzip、libpcap、libevent
-core、libmnl、libnl core/route、libsystemd，以及 OpenWrt 的 libubox、
-libubus、libuci、libblobmsg_json、libjson_script 开发文件。
-对应模块名为 `libsodium`、`libseccomp`、`libelf`、`liblz4`、`libzip`、
-`libpcap`、`libevent_core`、`libmnl`、`libnl-3.0`、`libnl-route-3.0`、
-`libsystemd`、`libubox`、`libubus`、`libuci`、`libblobmsg_json`、
-`libjson_script`。OpenWrt 库的 pkg-config 版本使用本次构建的 ABI 日期。
-libevent 提供 core API，libnl 提供 core/route API；其他组件按需安装。
+头文件位于 `/usr/include`，链接名位于 `/usr/lib`，pkg-config 元数据通常位于
+`/usr/lib/pkgconfig` 或 `/usr/share/pkgconfig`。Qt 开发使用 `qt6base-dev`，
+并按模块选择相应的 Qt 开发包。 [Qt 6 开发](qt6-development.md) ·
+[在设备上构建 OpenWrt](openwrt-self-host.md)
 
 在安装新镜像或通过签名 LAN APK feed 安装开发包后，直接编译并运行：
 
@@ -45,72 +29,48 @@ gcc -Wall -Wextra hello.c -o hello $(pkg-config --cflags --libs sqlite3 openssl)
 ./hello
 ```
 
-其他常用模块名：`libcurl`、`json-c`、`libffi`、`libpcre2-8`、
-`liblzma`、`libzstd`、`libpng`、`libjpeg`、`expat`、`readline`、
-`uuid`、`gmp`、`mbedtls`、`libnghttp2`、`libxml-2.0`、`zlib`。
-bzip2 没有上游 pkg-config 文件，使用 `#include <bzlib.h>` 和 `-lbz2`。
-使用 PCRE2 时在包含 `pcre2.h` 前定义 `PCRE2_CODE_UNIT_WIDTH 8`。
-
-此包支持动态链接；不打包这些第三方库的静态 `.a` 文件，也不提供
-`pkg-config --static` 的完整依赖闭包。CMake 可以使用 `FindOpenSSL`、
-`FindCURL` 等内置模块，或 `FindPkgConfig`。修改构建树不会改变旧镜像，
-可通过签名 LAN APK feed 安装更新后的 APK，或使用安装介质/离线写盘替换整机镜像。
+常用 pkg-config 模块有 `libcurl`、`json-c`、`libffi`、`libpcre2-8`、
+`liblzma`、`libzstd`、`libxml-2.0` 和 `zlib`。静态链接需要单独满足有关库的
+静态依赖。正式升级使用 [签名 LAN APK 源](lan-apk-feeds.md)，整机更换使用安装介质
+或离线写盘。
 
 ## 原生应用依赖与 Cockpit
 
-`native-libs-dev`（自 `1-r3` 起，当前配方为 `1-r13`）补齐 Cockpit 源码编译遇到的开发文件：GLib/GIO
-（包括 `gio-unix-2.0` 和 `glibconfig.h`）、JSON-GLib、GnuTLS、
-Nettle/Hogweed、PAM、libcrypt 和 Kerberos。另补充 libtasn1/com_err、
-libcap、libattr/libacl、D-Bus、libuv、YAML、XSLT/EXSLT、libusb 和
-libarchive，作为常见应用的开发依赖。
+运行库和构建工具由独立 APK 提供。编译 Cockpit 时，在
+`native-build-deps` 基础上按需安装下列包及其依赖。
 
-开发文件均来自当前目标构建，与运行库一同通过 APK feeds 分发，安装到
-`/usr`。不再需要把头文件、链接桩和 `.pc` 手工复制到 `/usr/local`。
-运行库仍归各自的包所有；PAM 已有的 `.pc` 和链接名不会重复打包。
-`libcrypt.pc` 使用 glibc 兼容版 libcrypt 的元数据，不使用只含部分算法的
-内部 `libxcrypt` 静态构建。GnuTLS 的 `Requires.private: nettle, hogweed`
-保留，通过一起提供对应开发文件满足依赖。
-
-新增可单独安装的包：
-
-| APK | 内容 |
+| APK | 用途 |
 | --- | --- |
-| `glib2-build-tools` | 目标机版 `gdbus-codegen`、codegen Python 模块、`glib-mkenums`、`glib-genmarshal`、`glib-compile-resources` 等；依赖运行时 schema 工具及所需 Python 模块 |
-| `krb5-dev` | Kerberos 头文件、`.pc`、原生 `krb5-config`；运行库由 `krb5-libs` 提供 |
-| `libcomerr-dev` | Kerberos 公共头文件需要的 `et/com_err.h`、链接名和 `.pc`，由 `krb5-dev` 自动选择 |
-| `gettext-tools` | `msgfmt`、`msgmerge`、`xgettext` 等翻译工具、私有共享库和 ITS 数据，支持 `msgfmt --xml` |
-| `native-build-deps` | `native-libs-dev`、上述工具以及 Autoconf/Automake/Libtool、CMake、Flex/Bison、Python/pip/setuptools、常用 shell/归档工具的依赖集合 |
-| `cockpit-runtime-deps` | 为源码安装的 Cockpit 保留 systemd、GLib、JSON-GLib、GnuTLS、Kerberos、PAM、libcrypt、Python 和 CA 运行依赖；不包含 Cockpit 本体 |
+| `glib2-dev`、`glib2-utils` | GLib/GIO 头文件、原生代码生成工具与运行时 schema 工具 |
+| `json-glib-dev`、`libgnutls-dev`、`libnettle-dev` | JSON-GLib、GnuTLS、Nettle/Hogweed 开发文件 |
+| `libpam-dev`、`libcrypt-compat-dev`、`krb5-dev`、`libcomerr-dev` | PAM、libcrypt、Kerberos 开发文件 |
+| `gettext-tools` | `msgfmt`、`msgmerge`、`xgettext` 及 XML 翻译数据 |
+| `cockpit-runtime-deps` | 在 APK world 中保留源码安装的 Cockpit 所需运行库和 Python，Cockpit 本体单独安装 |
 
-`native-build-deps 1-r2` 要求 `native-libs-dev >= 1-r3`，因此已安装旧开发包
-的设备也会升级到包含新头文件的版本。已使用物理设备安装前的 APK 数据库
-验证：普通 `apk add native-build-deps cockpit-runtime-deps` 即会选择此升级。
-
-GLib 的交叉编译 `.pc` 仍保留构建主机工具路径；只有安装到设备的副本改回
-`${bindir}`，避免破坏交叉构建。Kerberos 的交叉编译 `krb5-config` 同样不变，
-开发包使用原始目标版脚本。Kerberos 构建传入 `WARN_CFLAGS=`，避免较新 GCC
-（当前工具链为 GCC 15.3.0）触发上游的警告即错误策略。
-
-独立 packages feed 的改动导出到
-`patches/feeds/0016-packages-native-app-deps.patch`，基准记录在
-`configs/native-app-build-feeds.json`；当前工作树已应用，不要重复应用。
-
-构建主机可合并 `configs/native-app-build.config`，再生成配置和编译：
+原生配方使用 `NATIVE_DEV_DEPENDS` 和 `NATIVE_TOOL_DEPENDS` 从签名仓装配
+包级沙箱。GLib 工具、Kerberos 构建元数据和程序都来自同一架构的原生包。
+构建两个依赖集合的命令如下。
 
 ```sh
-make defconfig
-scripts/config/conf --fatalrecursive --defconfig=.config -w .config Config.in
 make -j6 package/custom/native-build-deps/compile package/custom/cockpit-runtime-deps/compile V=s
 ./scripts/publish-changed-feeds.sh --dry-run
-./scripts/publish-changed-feeds.sh
 ```
 
-严格 Kconfig 检查失败时应先解决报告的问题，不能把普通 `make defconfig`
-的成功当作严格检查通过。包发布流程见 [本地 APK feeds](lan-apk-feeds.md)。
-发布会处理当前输出中的所有变更，先审阅 dry-run；只供已完成且 ABI 匹配的
-构建使用，包编译本身不会发布或在远端安装。
+配置未选中的 APK 可通过 `make rebuild-targets NATIVE_REBUILD_PACKAGES='包名'` 重建。
+预检和正式发布使用统一签名仓，设备安装是独立操作。
 
-设备使用自身 ABI 对应的本地 feeds：
+本地 native APK 仓库会在库的 ABI 包名变更时保留仍有已索引消费包依赖的
+旧运行库，包括当前配置未选中的消费包。后续更新该库的 APK 批次时，如果旧包名
+和 SONAME 已无消费者，才会从索引中淘汰旧 ABI。恢复构建元数据时，
+基础包名和开发链接使用较新的 ABI，旧运行库仍可通过其完整包名解析。
+
+普通开发包或构建工具升级后，已有 APK 可继续使用兼容的运行库。原生配方
+实际进入构建阶段时才从签名仓准备开发与工具环境。库的 ABI 版本或 SONAME
+变化继续使用 Make 的 ABI stamp 驱动重编。静态链接、内联、模板、生成代码
+或 Rust 工具链中需要传播的修复，按受影响的配方和变体显式清洁重编。
+正式发布前同时检查候选仓的逐包离线求解、ELF 合约及旧设备的升级事务。
+
+设备从同一原生发行版的签名用户态仓安装这些包：
 
 ```sh
 sudo apk update
@@ -124,7 +84,7 @@ sh /path/to/test-native-app-deps.sh
 验证脚本为仓库的 `scripts/test-native-app-deps.sh`，会真正编译和运行
 库调用、生成 D-Bus C 代码、编译 GLib resource，并执行 gettext XML 翻译。
 `native-libs-dev` 是库开发文件集合，`native-build-deps` 额外安装常用工具；
-项目专属的 Node/npm、Meson/Ninja 或测试工具仍需按项目要求准备。
+Meson 和 Ninja 由 `native-build-deps` 选择，应用专属工具按项目要求补齐。
 
 ### 从远端手工安装迁移
 
@@ -184,10 +144,9 @@ APK 安装的系统库；只有新构建实际使用这些系统库后，才完�
 布局并生成内核构建使用的 BTF。
 上游构建选项见 [dwarves README](https://github.com/acmel/dwarves/tree/v1.31)。
 
-独立 packages feed 的 Bison 修复保存在
-`patches/feeds/0006-packages-bison-native-data.patch`，基于 feed 提交
-`a551dd96e41ecfcdae329bafb8c79466abaa45ce`。提交与来源记录在 `configs/native-build-tools-feeds.json`。当前 feed 已应用此修改，
-不要重复应用。窄范围构建命令为：
+当前 Bison 的数据目录和依赖声明见 `feeds/packages/devel/bison/Makefile`。
+通过 [构建指南](local-build.md#feed-来源) 准备对应的 packages feed checkout 后，
+可以单独构建这些工具。
 
 ```sh
 make -j8 package/feeds/packages/flex/compile \
@@ -215,13 +174,12 @@ the kernel's own internal headers come from the cloned kernel source.
 The [upstream build requirements](https://docs.kernel.org/process/changes.html)
 describe configuration-dependent tools such as Rust, LLVM, and pahole.
 
-Native GCC (since release 8; current GCC 15.3.0 release 13) restores the upstream `limitx.h + glimits.h + limity.h`
+The historical GCC cross-build repair restored the upstream `limitx.h + glimits.h + limity.h`
 wrapper during packaging. Cross-building native GCC can otherwise leave only
 its integer limits in `<limits.h>`, hiding glibc/POSIX `PATH_MAX`, `NAME_MAX`,
 and `MB_LEN_MAX`. This causes Kconfig compilation to fail before defconfig.
-The feed change is exported in
-`patches/feeds/0010-packages-gcc-native-limits.patch`; its base is recorded in
-`configs/native-kernel-build-feeds.json`. It is already applied locally.
+The historical patch is in the Git history of `patches/feeds/`.
+The current native GCC comes from the signed M2 toolchain.
 
 Use a writable build disk with at least 20 GiB free, rather than `/tmp` or the
 firmware's small overlay. For a 12-vCPU VM with 10 GiB RAM:

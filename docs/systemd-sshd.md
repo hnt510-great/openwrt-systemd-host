@@ -42,10 +42,33 @@ an instance with procd, even if the init script is called manually.
 Kernel adoption and trial-health checks query `sshd.service`. An inactive
 native listener fails that health check.
 
+### Sign in as a regular administrator
+
+The [SSH policy fragment](../configs/sshd-admin-only.conf) disables direct root
+login. It follows the policy used on the running OpenWrt system. Confirm that
+the regular administrator can sign in over a separate SSH connection and use
+`sudo` before installing the fragment as
+`/etc/ssh/sshd_config.d/00-00-local-admin.conf`. The filename makes OpenSSH read
+it before the image's `00-openwrt-access.conf`.
+
+An older restored configuration may include `00-openwrt-access.conf` directly.
+Change that `Include` to `/etc/ssh/sshd_config.d/*.conf` so it loads the fragment.
+Keep the existing SSH session open. Check the syntax and effective policy before
+reloading the listener.
+
+```sh
+sudo /usr/sbin/sshd -t
+sudo /usr/sbin/sshd -T | awk 'tolower($1) == "permitrootlogin" {print $2}'
+```
+
+Once the result is `no`, run `sudo systemctl reload sshd.service` and verify a
+new administrator login. If it fails, remove the fragment in the original
+session and reload `sshd.service` again.
+
 ## Init script compatibility adapter
 
 On systemd-only x86/64 images (`CONFIG_OPENWRT_SYSTEMD=y`), OpenSSH installs
-`sshd-native.init` as `/etc/init.d/sshd` (`patches/feeds/0046-packages-systemd-only.patch`).
+`feeds/packages/net/openssh/files/sshd-native.init` as `/etc/init.d/sshd`.
 Its `boot`, `shutdown`, and `depends` actions exit 0 so `openwrt-services.service`
 never starts a competing daemon, while `start`, `stop`, `restart`, `reload`,
 `status`, `running`, `enable`, `disable`, and `enabled` delegate directly to

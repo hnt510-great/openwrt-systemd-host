@@ -14,10 +14,22 @@ $(if $(findstring $(space),$(TOPDIR)),$(error ERROR: The path to the OpenWrt dir
 
 world:
 
+ifeq ($(NATIVE_KERNEL_TRACK),1)
+  export NATIVE_KERNEL_TRACK
+  ifeq ($(NATIVE_BUILD),1)
+    $(error NATIVE_BUILD=1 cannot be combined with NATIVE_KERNEL_TRACK=1)
+  endif
+endif
+
 DISTRO_PKG_CONFIG:=$(shell $(TOPDIR)/scripts/command_all.sh pkg-config | grep -e '/usr' -e '/nix/store' -m 1)
+export DISTRO_PKG_CONFIG
 
 export ORIG_PATH:=$(if $(ORIG_PATH),$(ORIG_PATH),$(PATH))
-export PATH:=$(if $(STAGING_DIR),$(abspath $(STAGING_DIR)/../host/bin),$(TOPDIR)/staging_dir/host/bin):$(PATH)
+ifeq ($(NATIVE_KERNEL_TRACK),1)
+  export PATH:=$(if $(STAGING_DIR),$(abspath $(STAGING_DIR)/../host/bin),$(TOPDIR)/staging_dir/host/bin):$(PATH)
+else
+  export PATH:=$(TOPDIR)/build_dir/native-host/staging_dir/host/bin:$(PATH)
+endif
 
 ifneq ($(OPENWRT_BUILD),1)
   _SINGLE=export MAKEFLAGS=$(space);
@@ -31,7 +43,7 @@ ifneq ($(OPENWRT_BUILD),1)
   include $(TOPDIR)/include/debug.mk
   include $(TOPDIR)/include/depends.mk
   include $(TOPDIR)/include/toplevel.mk
-else
+else ifeq ($(NATIVE_KERNEL_TRACK),1)
   include rules.mk
   include $(INCLUDE_DIR)/depends.mk
   include $(INCLUDE_DIR)/subdir.mk
@@ -167,5 +179,99 @@ ifneq ($(filter rolling-packages,$(MAKECMDGOALS)),)
 endif
 
 .PHONY: clean dirclean prereq prepare world package/symlinks package/symlinks-install package/symlinks-clean
+
+else ifeq ($(NATIVE_PREP_MODE),1)
+
+include $(TOPDIR)/include/native-prep.mk
+
+else
+
+export NATIVE_BUILD := 1
+export MAKE_JOBSERVER = $(filter --jobserver%,$(MAKEFLAGS))
+export QUIET ?= 1
+
+include $(TOPDIR)/rules.mk
+include $(INCLUDE_DIR)/depends.mk
+include $(INCLUDE_DIR)/subdir.mk
+
+curdir := package
+
+-include $(TMP_DIR)/.packagedeps
+
+# Frozen M2 toolchain baseline recipes (8 recipes).
+# Satisfied by baseline by default; explicit experimental rebuilds require
+# NATIVE_ALLOW_M2_EXPERIMENTAL=1 with a separate repo and work directory.
+NATIVE_M2_SATISFIED_BUILDDIRS := \
+	libs/toolchain \
+	libs/glibc \
+	libs/zlib \
+	devel/binutils \
+	feeds/packages/gcc \
+	feeds/packages/make \
+	feeds/packages/pkgconf
+
+ifeq ($(NATIVE_ALLOW_M2_EXPERIMENTAL),1)
+  ifeq ($(abspath $(PACKAGE_DIR)),$(abspath $(TOPDIR)/bin/systemd/packages/x86_64))
+    $(error NATIVE_ALLOW_M2_EXPERIMENTAL=1 requires an isolated NATIVE_REPO_DIR outside bin/systemd/packages/x86_64)
+  endif
+  NATIVE_EXPLICIT_BUILDDIRS := $(patsubst package/%/compile,%,$(filter package/%/compile,$(MAKECMDGOALS)))
+  export NATIVE_M2_EXPERIMENTAL_RECIPES := $(strip \
+	$(foreach recipe,$(NATIVE_M2_SATISFIED_BUILDDIRS), \
+		$(if $(filter $(recipe) $(notdir $(recipe)),$(NATIVE_EXPLICIT_BUILDDIRS)),$(recipe))))
+  NATIVE_M2_EFFECTIVE_SATISFIED := $(filter-out $(NATIVE_M2_EXPERIMENTAL_RECIPES),$(NATIVE_M2_SATISFIED_BUILDDIRS))
+else
+  NATIVE_M2_EXPERIMENTAL_RECIPES :=
+  NATIVE_M2_EFFECTIVE_SATISFIED := $(NATIVE_M2_SATISFIED_BUILDDIRS)
+endif
+
+NATIVE_SATISFIED_BUILDDIRS := $(sort $(NATIVE_M2_EFFECTIVE_SATISFIED) $(NATIVE_KERNEL_SATISFIED_BUILDDIRS) $(NATIVE_BOOTSTRAP_SATISFIED))
+
+$(curdir)//compile :=
+$(curdir)/builddirs := $(filter-out $(NATIVE_SATISFIED_BUILDDIRS),$(sort $(package-) $(package-y) $(package-m) $(NATIVE_M2_EXPERIMENTAL_RECIPES) devel/linux-uapi-headers))
+$(curdir)/builddirs-default := . $(filter-out $(NATIVE_SATISFIED_BUILDDIRS),$(sort $(package-y) $(package-m)))
+
+$(foreach bd,$(NATIVE_SATISFIED_BUILDDIRS),\
+	$(eval $(curdir)/$(bd)/compile: ; @:) \
+	$(eval .PHONY: $(curdir)/$(bd)/compile) \
+	$(if $(findstring /,$(bd)),\
+		$(eval $(curdir)/$(notdir $(bd))/compile: $(curdir)/$(bd)/compile) \
+		$(eval .PHONY: $(curdir)/$(notdir $(bd))/compile)))
+
+$(eval $(call subdir,$(curdir)))
+
+package/feeds/packages/rust/compile package/feeds/video/llvm/compile: private export PKG_PREPARE_CONTENT_HASH := 1
+ifeq ($(strip $(QUILT)$(NO_DEPS)$(DEVELOPER)),)
+package/feeds/video/llvm/compile: private native_compile_wrapper := python3 "$(SCRIPT_DIR)/native-compile-cache.py"
+endif
+package/devel/linux-uapi-headers/compile: export NATIVE_SELECT_PACKAGES := linux-uapi-headers
+
+NATIVE_IMAGES_DIR ?= $(TOPDIR)/bin/systemd/targets/x86/64-glibc
+NATIVE_KERNEL_DIR ?= $(TOPDIR)/build_dir/kernel-tree
+NATIVE_KERNEL_MANIFEST ?= $(NATIVE_KERNEL_DIR)/kernel-manifest.json
+
+world: $(curdir)/compile
+	@python3 "$(TOPDIR)/scripts/native-image.py" build \
+		--repo "$(TOPDIR)" \
+		--config "$(DOTCONFIG)" \
+		--repo-dir "$(NATIVE_REPO_DIR)" \
+		--work-dir "$(NATIVE_WORK_DIR)" \
+		--kernel-manifest "$(NATIVE_KERNEL_MANIFEST)" \
+		--m2-manifest "$(NATIVE_M2_DIR)/m2-manifest.json" \
+		--root-manifest "$(NATIVE_ROOT_MANIFEST)" \
+		--host-dir "$(NATIVE_HOST_DIR)" \
+		--keys-dir "$(NATIVE_HOST_ROOT)/keys" \
+		--output-dir "$(NATIVE_IMAGES_DIR)" \
+		$(if $(NATIVE_IMAGE_OUTPUT),--output "$(NATIVE_IMAGE_OUTPUT)") \
+		$(if $(NATIVE_IMAGE_MANIFEST),--manifest "$(NATIVE_IMAGE_MANIFEST)")
+
+rolling-packages: $(curdir)/compile
+
+rebuild-targets:
+	+@python3 "$(SCRIPT_DIR)/native-release.py" rebuild-targets \
+		--repo "$(TOPDIR)" --packages "$(NATIVE_REBUILD_PACKAGES)" \
+		--packageinfo "$(TMP_DIR)/.packageinfo" --packages-dir "$(NATIVE_REPO_DIR)" \
+		--make "$(MAKE)" --config "$(DOTCONFIG)"
+
+.PHONY: world rolling-packages rebuild-targets
 
 endif

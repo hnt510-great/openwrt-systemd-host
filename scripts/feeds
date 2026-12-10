@@ -296,12 +296,15 @@ sub get_feed($) {
 }
 
 sub get_installed() {
-	system("$mk -s prepare-tmpinfo OPENWRT_BUILD=");
+	system($mk, '-s', 'prepare-tmpinfo', 'OPENWRT_BUILD=') == 0
+		or die "Failed to scan installed packages and targets\n";
+	my $tmp = ($ENV{NATIVE_KERNEL_TRACK} // '') eq '1'
+		? './tmp' : ($ENV{NATIVE_WORK_DIR} || './build_dir/native') . '/tmp';
 	clear_packages();
-	parse_package_metadata("./tmp/.packageinfo");
+	parse_package_metadata("$tmp/.packageinfo");
 	%installed_pkg = %vpackage;
 	%installed = %srcpackage;
-	%installed_targets = get_targets("./tmp/.targetinfo");
+	%installed_targets = get_targets("$tmp/.targetinfo");
 }
 
 sub search_feed {
@@ -887,6 +890,8 @@ sub update {
 			    abs_path('feeds/custom') eq abs_path('package/custom')) {
 				$update_custom=1;
 			}
+		} elsif ($type eq 'src-link' && !-e "feeds/$name" && !-l "feeds/$name") {
+			update_feed($type, $name, $src, 0, 0, 0, $flags) == 0 or $failed=1;
 		}
 		push @index_feeds, $name;
 	}

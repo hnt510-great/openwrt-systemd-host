@@ -22,7 +22,7 @@ Sunshine/Moonlight.
 ## Configuration and build
 
 Select `CONFIG_PACKAGE_openwrt-desktop-ime=y` (for GNOME, included in
-`configs/x86-64-systemd-desktop.config`) and/or
+`configs/x86-64-native-desktop.config`) and/or
 `CONFIG_PACKAGE_openwrt-desktop-ime-plasma=y` (for KDE Plasma, included in
 `configs/plasma.config` and `configs/plasma-packages.config`), or merge
 `configs/desktop-ime.config`. The offline installer ISO also provides the
@@ -36,8 +36,8 @@ make defconfig
 make -j3 package/custom/openwrt-desktop-ime/compile V=s
 ```
 
-`libime` compiles its dictionary generators for the target and runs them with
-the matching toolchain loader and explicit library search path. Bundled,
+`libime` runs its dictionary generators in the native build sandbox using the
+matching build dependencies. Bundled,
 hash-pinned upstream data archives avoid downloads from the CMake build.
 The default PNG candidate theme works without librsvg; custom SVG themes are
 not supported by this build.

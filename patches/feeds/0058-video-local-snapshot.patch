@@ -1,5 +1,5 @@
 diff --git a/frameworks/qt5/qt5base/Config.in b/frameworks/qt5/qt5base/Config.in
-index aa89719..768598e 100644
+index aa89719b4322faf9e0f1ce00c72f31fe63baa6a7..768598e2591efbde0fb0ddca4c44807b25d94119 100644
 --- a/frameworks/qt5/qt5base/Config.in
 +++ b/frameworks/qt5/qt5base/Config.in
 @@ -15,10 +15,13 @@ config BUILD_qt5base-gui_DRM
@@ -23,8 +23,39 @@ index aa89719..768598e 100644
  endchoice
 +
 +endmenu
+diff --git a/frameworks/qt6/cmake.mk b/frameworks/qt6/cmake.mk
+index 4774fd3d01df03682869a012da8d2a71b1cf0510..d874e60ecc026a773f49d97834d4879e1af30eb2 100644
+--- a/frameworks/qt6/cmake.mk
++++ b/frameworks/qt6/cmake.mk
+@@ -8,23 +8,6 @@
+ include $(TOPDIR)/rules.mk
+ include $(INCLUDE_DIR)/cmake.mk
+ 
+-# the bin-path should be determined correctly via cmake or qmake queries,
+-# but in case scripts call it relying on it in $PATH, add bin/qt6/ to it.
+-export PATH:=$(STAGING_DIR_HOSTPKG)/bin/qt6:$(PATH)
+-
+-CMAKE_OPTIONS += \
+-  -DQT_HOST_PATH="$(STAGING_DIR_HOSTPKG)" \
+-  -DQT_QMAKE_TARGET_MKSPEC="linux-openwrt-g++"
+-
+-# The rpath is needed for the host libraries and executables to find shared
+-# objects from STAGING_DIR_HOSTPKG (e.g. libdouble-conversion) when linking and
+-# running. It is passed at the end of the link command, so it comes after the
+-# build tree's lib dir; otherwise the executables run during the build would
+-# load a previously installed Qt from STAGING_DIR_HOSTPKG.
+-# qmake based host builds get it from Qt's rpath feature instead.
+-CMAKE_HOST_OPTIONS += \
+-  -DBUILD_SHARED_LIBS=ON \
+-  -DCMAKE_SKIP_RPATH=FALSE \
+-  -DCMAKE_C_STANDARD_LIBRARIES="-Wl,-rpath,$(STAGING_DIR_HOSTPKG)/lib" \
+-  -DCMAKE_CXX_STANDARD_LIBRARIES="-Wl,-rpath,$(STAGING_DIR_HOSTPKG)/lib" \
+-  -DQT_QMAKE_TARGET_MKSPEC="linux-openwrt-host-g++"
++# Build-time generators load Qt libraries from the same CMake build tree.
++CMAKE_OPTIONS += -DCMAKE_SKIP_RPATH=OFF -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON \
++	-DCMAKE_SKIP_INSTALL_RPATH=ON
 diff --git a/frameworks/qt6/common.mk b/frameworks/qt6/common.mk
-index 12ce3f0..896ef60 100644
+index 12ce3f023090842cdfa31ea96b81ea1da1bc42db..254ed81de2bad156758a0b7ea87fc7773ebeb35c 100644
 --- a/frameworks/qt6/common.mk
 +++ b/frameworks/qt6/common.mk
 @@ -74,7 +74,7 @@ QT_HOST_LIBEXECS:=$(QT_HOSTPKG_LIBEXECS)
@@ -36,7 +67,33 @@ index 12ce3f0..896ef60 100644
  
  PKG_SOURCE_URL?=https://download.qt.io/archive/qt/$(basename $(PKG_VERSION))/$(PKG_VERSION)/submodules
  PKG_SYS_NAME?=$(QT_MODULE)
-@@ -217,22 +217,21 @@ define Build/Install/Plugins
+@@ -139,7 +139,7 @@ define Build/Install/Libs_shared
+ 		$(1)/$(QT_INSTALL_LIBS)/$(dir $(2))
+ 
+ 	$(CP) \
+-		$(PKG_INSTALL_DIR)/$(QT_INSTALL_LIBS)/$(2).so* \
++		$(PKG_INSTALL_DIR)/$(QT_INSTALL_LIBS)/$(2).so.* \
+ 		$(1)/$(QT_INSTALL_LIBS)/$(dir $(2))/
+ endef
+ 
+@@ -183,6 +183,16 @@ define Build/Install/Mkspecs
+ 		$(1)/$(QT_INSTALL_MKSPECS)/$(dir $(2))/
+ endef
+ 
++define Build/Install/QmakeDev
++	[ ! -d $(PKG_INSTALL_DIR)/$(QT_INSTALL_MKSPECS)/modules ] || { \
++		$(INSTALL_DIR) $(1)/$(QT_INSTALL_MKSPECS)/modules && \
++		$(CP) $(PKG_INSTALL_DIR)/$(QT_INSTALL_MKSPECS)/modules/. $(1)/$(QT_INSTALL_MKSPECS)/modules/; \
++	}
++	for prl in $(PKG_INSTALL_DIR)/$(QT_INSTALL_LIBS)/libQt6*.prl; do \
++		[ ! -f "$$$$prl" ] || $(CP) "$$$$prl" $(1)/$(QT_INSTALL_LIBS)/; \
++	done
++endef
++
+ define Build/Install/Metatypes
+ 	$(INSTALL_DIR) \
+ 		$(1)/$(QT_INSTALL_METATYPES)/$(dir $(2))
+@@ -217,22 +227,21 @@ define Build/Install/Plugins
  	fi
  endef
  
@@ -67,7 +124,7 @@ index 12ce3f0..896ef60 100644
  	$(CP) \
  	  $$$$files \
 diff --git a/frameworks/qt6/qt6base/Config_qt6base-core.in b/frameworks/qt6/qt6base/Config_qt6base-core.in
-index 3b811bd..5fa9f4e 100644
+index 3b811bd8ed5de6b17d31d3e82e06087b8f5f4c04..5fa9f4e4099adb551cb80ee0d303545c7906c085 100644
 --- a/frameworks/qt6/qt6base/Config_qt6base-core.in
 +++ b/frameworks/qt6/qt6base/Config_qt6base-core.in
 @@ -10,3 +10,11 @@ config BUILD_qt6base-core_ICU
@@ -83,7 +140,7 @@ index 3b811bd..5fa9f4e 100644
 +        qt6base-sql and qt6base-plugin-sqldrivers-sqlite packages install
 +        the library and driver.
 diff --git a/frameworks/qt6/qt6base/Config_qt6base-gui.in b/frameworks/qt6/qt6base/Config_qt6base-gui.in
-index 37707f4..0d93a01 100644
+index 37707f4ac4fca2ccc3d05a46ea964037b455f72b..0d93a01344b619b69567e1a1a277edfa198b8851 100644
 --- a/frameworks/qt6/qt6base/Config_qt6base-gui.in
 +++ b/frameworks/qt6/qt6base/Config_qt6base-gui.in
 @@ -35,6 +35,7 @@ endchoice
@@ -106,21 +163,25 @@ index 37707f4..0d93a01 100644
      bool "eglfs"
      depends on PACKAGE_qt6base-plugin-platforms-eglfs
 diff --git a/frameworks/qt6/qt6base/Makefile b/frameworks/qt6/qt6base/Makefile
-index 64968e0..7124fc3 100644
+index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b2709ac4024 100644
 --- a/frameworks/qt6/qt6base/Makefile
 +++ b/frameworks/qt6/qt6base/Makefile
-@@ -13,8 +13,8 @@
- include $(TOPDIR)/rules.mk
+@@ -14,7 +14,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=qt6base
--PKG_RELEASE:=1
+ PKG_RELEASE:=1
 -PKG_HASH:=c5a1a2f660356ec081febfa782998ae5ddbc5925117e64f50e4be9cd45b8dc6e
-+PKG_RELEASE:=2
 +PKG_HASH:=46de0710b594945a5d446ae44354daa386141c6903c53781b2ca547bc62f8f8f
  
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
  PKG_LICENSE:=LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
-@@ -51,9 +51,11 @@ include ../cmake.mk
+@@ -45,15 +45,16 @@ QT_MODULE:=qtbase
+ 
+ include ../common.mk
+ include $(INCLUDE_DIR)/package.mk
+-include $(INCLUDE_DIR)/host-build.mk
+ include ../cmake.mk
+ 
  PKG_CONFIG_DEPENDS:= \
    CONFIG_BUILD_qt6base-core_ICU \
    CONFIG_BUILD_qt6base-core_INOTIFY \
@@ -132,41 +193,45 @@ index 64968e0..7124fc3 100644
    CONFIG_BUILD_qt6base-gui_QPA_DEFAULT_EGLFS \
    CONFIG_BUILD_qt6base-gui_QPA_DEFAULT_LINUXFB \
    CONFIG_BUILD_qt6base-gui_QPA_DEFAULT_VNC \
-@@ -63,21 +65,47 @@ PKG_CONFIG_DEPENDS:= \
+@@ -63,21 +64,47 @@ PKG_CONFIG_DEPENDS:= \
    CONFIG_BUILD_qt6base-network_SSL \
    CONFIG_PACKAGE_qt6base-gui \
    CONFIG_PACKAGE_qt6base-widgets \
 +  CONFIG_PACKAGE_qt6base-dbus \
 +  CONFIG_PACKAGE_qt6base-printsupport \
 +  CONFIG_PACKAGE_qt6base-plugin-platforms-xcb \
++  CONFIG_PACKAGE_qt6base-plugin-platforms-eglfs \
 +  CONFIG_PACKAGE_qt6waylandclient \
    CONFIG_PACKAGE_qt6base-plugin-platforms-linuxfb \
    CONFIG_PACKAGE_qt6base-plugin-platforms-vnc \
    CONFIG_PACKAGE_qt6base-plugin-imageformats-gif
  
 -HOST_BUILD_DEPENDS:=pcre2/host libdouble-conversion/host
-+HOST_BUILD_DEPENDS:=pcre2/host libdouble-conversion/host wayland/host glib2/host
- # Forced features fail configure if their library is not staged:
- # FEATURE_libudev is forced on whenever UDEV is enabled, FEATURE_kms whenever
- # DRM is enabled. Neither is guaranteed through the DEPENDS of the selected
- # subpackages.
+-# Forced features fail configure if their library is not staged:
+-# FEATURE_libudev is forced on whenever UDEV is enabled, FEATURE_kms whenever
+-# DRM is enabled. Neither is guaranteed through the DEPENDS of the selected
+-# subpackages.
 -PKG_BUILD_DEPENDS:=qt6base/host BUILD_qt6base-gui_UDEV:libudev-zero BUILD_qt6base-gui_DRM:libdrm
-+PKG_BUILD_DEPENDS:=qt6base/host wayland/host BUILD_qt6base-gui_UDEV&&PACKAGE_libudev-systemd:systemd BUILD_qt6base-gui_UDEV&&PACKAGE_libudev-zero:libudev-zero BUILD_qt6base-gui_DRM:libdrm \
-+	BUILD_qt6base-gui_OPENGL_OPENGLES2:mesa \
-+	PACKAGE_qt6base-plugin-platforms-xcb:fontconfig \
-+	PACKAGE_qt6base-plugin-platforms-xcb:harfbuzz \
-+	PACKAGE_qt6base-plugin-platforms-xcb:libX11 \
-+	PACKAGE_qt6base-plugin-platforms-xcb:libxcb \
-+	PACKAGE_qt6base-plugin-platforms-xcb:libxcb-util \
-+	PACKAGE_qt6base-plugin-platforms-xcb:libxcb-image \
-+	PACKAGE_qt6base-plugin-platforms-xcb:libxcb-keysyms \
-+	PACKAGE_qt6base-plugin-platforms-xcb:libxcb-render-util \
-+	PACKAGE_qt6base-plugin-platforms-xcb:libxcb-wm \
-+	PACKAGE_qt6base-plugin-platforms-xcb:libxcb-cursor \
-+	PACKAGE_qt6base-plugin-platforms-xcb:libxkbcommon \
-+	PACKAGE_qt6waylandclient:wayland \
-+	PACKAGE_qt6waylandclient:wayland-protocols \
-+	PACKAGE_qt6waylandclient:libxkbcommon
++NATIVE_DEV_DEPENDS:=zlib-dev libzstd-dev liburing-dev glib2-dev libpcre2-dev \
++	libdouble-conversion-dev libfreetype-dev libpng-dev libjpeg-turbo-dev \
++	BUILD_qt6base-core_ICU:icu-dev BUILD_qt6base-network_SSL:libopenssl-dev \
++	PACKAGE_qt6base-dbus:dbus-dev BUILD_qt6base-gui_UDEV:systemd-dev \
++	BUILD_qt6base-gui_DRM:libdrm-dev BUILD_qt6base-gui_OPENGL_OPENGLES2:libglvnd-dev \
++	BUILD_qt6base-gui_OPENGL_OPENGLES2:libmesa-dev \
++	PACKAGE_qt6base-plugin-platforms-xcb:fontconfig-dev \
++	PACKAGE_qt6base-plugin-platforms-xcb:harfbuzz-dev \
++	PACKAGE_qt6base-plugin-platforms-xcb:libX11-dev \
++	PACKAGE_qt6base-plugin-platforms-xcb:libxcb-dev \
++	PACKAGE_qt6base-plugin-platforms-xcb:libxcb-util-dev \
++	PACKAGE_qt6base-plugin-platforms-xcb:libxcb-image-dev \
++	PACKAGE_qt6base-plugin-platforms-xcb:libxcb-keysyms-dev \
++	PACKAGE_qt6base-plugin-platforms-xcb:libxcb-render-util-dev \
++	PACKAGE_qt6base-plugin-platforms-xcb:libxcb-wm-dev \
++	PACKAGE_qt6base-plugin-platforms-xcb:libxcb-cursor-dev \
++	PACKAGE_qt6base-plugin-platforms-xcb:libxkbcommon-dev \
++	PACKAGE_qt6waylandclient:libxkbcommon-dev \
++	PACKAGE_qt6waylandclient:libwayland-dev PACKAGE_qt6waylandclient:wayland-protocols-dev
++NATIVE_TOOL_DEPENDS:=PACKAGE_qt6waylandclient:wayland-scanner
  
  # KMS-based EGLFS integrations require both OpenGL ES and DRM
  QT6BASE_EGLFS_KMS:=$(and $(CONFIG_BUILD_qt6base-gui_OPENGL_OPENGLES2),$(CONFIG_BUILD_qt6base-gui_DRM))
@@ -182,7 +247,7 @@ index 64968e0..7124fc3 100644
    $(if $(CONFIG_BUILD_qt6base-gui_QPA_DEFAULT_EGLFS),eglfs) \
    $(if $(CONFIG_BUILD_qt6base-gui_QPA_DEFAULT_LINUXFB),linuxfb) \
    $(if $(CONFIG_BUILD_qt6base-gui_QPA_DEFAULT_VNC),vnc) \
-@@ -102,7 +130,7 @@ endef
+@@ -102,7 +129,7 @@ endef
  define Package/qt6base-core
    $(call Package/qt6base/Default)
    TITLE+=core
@@ -191,7 +256,7 @@ index 64968e0..7124fc3 100644
  
  endef
  
-@@ -113,7 +141,11 @@ endef
+@@ -113,7 +140,11 @@ endef
  define Package/qt6base-gui
    $(call Package/qt6base/Default)
    TITLE+=gui
@@ -204,7 +269,7 @@ index 64968e0..7124fc3 100644
  
  endef
  
-@@ -143,6 +175,18 @@ define Package/qt6base-widgets
+@@ -143,6 +174,18 @@ define Package/qt6base-widgets
    DEPENDS+=+qt6base-gui
  endef
  
@@ -223,7 +288,7 @@ index 64968e0..7124fc3 100644
  define Package/qt6base-openglwidgets
    $(call Package/qt6base/Default)
    TITLE+=opengl widgets
-@@ -161,8 +205,28 @@ define Package/qt6base-opengl
+@@ -161,8 +204,28 @@ define Package/qt6base-opengl
    DEPENDS+=+qt6base-gui +libmesa @BUILD_qt6base-gui_OPENGL_OPENGLES2
  endef
  
@@ -252,7 +317,7 @@ index 64968e0..7124fc3 100644
  ####### generic / input
  
  define Package/qt6base-plugin-input-evdevkeyboard
-@@ -217,6 +281,14 @@ define Package/qt6base-plugin-platforms-offscreen
+@@ -217,6 +280,14 @@ define Package/qt6base-plugin-platforms-offscreen
    DEPENDS+=+qt6base-gui
  endef
  
@@ -267,10 +332,36 @@ index 64968e0..7124fc3 100644
  define Package/qt6base-plugin-platforms-linuxfb
    $(call Package/qt6base/Default)
    TITLE+=platform linuxfb (plugin)
-@@ -235,6 +307,21 @@ define Package/qt6base-plugin-platforms-eglfs
+@@ -235,32 +306,21 @@ define Package/qt6base-plugin-platforms-eglfs
    DEPENDS+=+qt6base-gui +qt6base-opengl +BUILD_qt6base-gui_UDEV:libudev +BUILD_qt6base-gui_DRM:libdrm
  endef
  
+-define Build/Prepare
+-	$(call Build/Prepare/Default)
+-	# qt6base takes custom mkspecs only from its source dir, see:
+-	# https://bugreports.qt.io/browse/QTBUG-136244
+-	# Installed from there, linux-openwrt-g++ ends up in the target staging dir.
+-	$(CP) \
+-	  ./files/mkspecs/* \
+-	  $(PKG_BUILD_DIR)/mkspecs/
+-endef
+-
+-define Host/Prepare
+-	$(call Host/Prepare/Default)
+-	# Installed from the source dir, linux-openwrt-host-g++ ends up in the host
+-	# staging dir for host qmake builds, see ../qmake.mk
+-	$(CP) \
+-	  ./files/mkspecs/* \
+-	  $(HOST_BUILD_DIR)/mkspecs/
+-endef
+-
+-# mkspecs are not actually used/read when compiling via cmake,
+-# but at least the respective mkspec-dir still needs to be present.
+-# ../cmake.mk sets linux-openwrt-g++ as mkspec, which eventually
+-# needs to be present in the *target*-staging-dir for other modules
+-# to find and include it.
+-# qt6base itself, though, expects all custom mkspecs to be present in
+-# its own source dir.
 +define Package/qt6waylandclient
 +  $(call Package/qt6base/Default)
 +  TITLE:=Qt6 Wayland client platform plugins
@@ -283,13 +374,13 @@ index 64968e0..7124fc3 100644
 +  $(call Package/qt6base/Default)
 +  TITLE:=Qt6 Wayland client development files
 +  DEPENDS:=@TARGET_x86_64 @USE_GLIBC +qt6base-dev +qt6waylandclient \
-+	+wayland-scanner +wayland-protocols
++	+libwayland-dev +wayland-scanner +wayland-protocols
 +endef
 +
- define Build/Prepare
- 	$(call Build/Prepare/Default)
- 	# qt6base takes custom mkspecs only from its source dir, see:
-@@ -285,6 +372,7 @@ CMAKE_OPTIONS += \
+ CMAKE_OPTIONS += \
+ 	-DINSTALL_PREFIX=$(QT_INSTALL_PREFIX) \
+ 	-DINSTALL_ARCHDATADIR=$(QT_INSTALL_ARCHDATA) \
+@@ -285,6 +345,7 @@ CMAKE_OPTIONS += \
  	-DFEATURE_optimize_size=ON \
  	-DFEATURE_reduce_exports=OFF \
  	-DFEATURE_reduce_relocations=OFF \
@@ -297,7 +388,7 @@ index 64968e0..7124fc3 100644
  	-DFEATURE_rpath=OFF \
  	-DQT_GENERATE_SBOM=OFF \
  	-DFEATURE_intelcet=OFF \
-@@ -297,12 +385,13 @@ CMAKE_OPTIONS += \
+@@ -297,12 +358,13 @@ CMAKE_OPTIONS += \
  	-DFEATURE_pkg_config=ON \
  	-DFEATURE_gui=$(if $(CONFIG_PACKAGE_qt6base-gui),ON,OFF) \
  	-DFEATURE_widgets=$(if $(CONFIG_PACKAGE_qt6base-widgets),ON,OFF) \
@@ -314,7 +405,7 @@ index 64968e0..7124fc3 100644
  	-DFEATURE_inotify=$(if $(CONFIG_BUILD_qt6base-core_INOTIFY),ON,OFF) \
  	-DFEATURE_icu=$(if $(CONFIG_BUILD_qt6base-core_ICU),ON,OFF) \
  	-DINPUT_pcre=system \
-@@ -323,10 +412,10 @@ CMAKE_OPTIONS += \
+@@ -323,10 +385,10 @@ CMAKE_OPTIONS += \
  	-DFEATURE_system_proxies=ON \
  	-DFEATURE_cups=OFF \
  	-DFEATURE_emojisegmenter=OFF \
@@ -328,7 +419,7 @@ index 64968e0..7124fc3 100644
  	-DFEATURE_system_textmarkdownreader=OFF \
  	-DFEATURE_gtk3=OFF \
  	-DINPUT_opengl=$(if $(CONFIG_BUILD_qt6base-gui_OPENGL_OPENGLES2),es2,no) \
-@@ -345,24 +434,26 @@ CMAKE_OPTIONS += \
+@@ -345,179 +407,27 @@ CMAKE_OPTIONS += \
  	-DFEATURE_drm_atomic=$(if $(CONFIG_BUILD_qt6base-gui_DRM),ON,OFF) \
  	-DFEATURE_linuxfb=$(if $(CONFIG_PACKAGE_qt6base-plugin-platforms-linuxfb),ON,OFF) \
  	-DFEATURE_vnc=$(if $(CONFIG_PACKAGE_qt6base-plugin-platforms-vnc),ON,OFF) \
@@ -358,31 +449,169 @@ index 64968e0..7124fc3 100644
  	-DINPUT_libjpeg=system \
 -	-DFEATURE_sql=OFF \
 -	-DFEATURE_sqlmodel=OFF
+-
+-
+-# BUILD_SHARED_LIBS=ON (set in ../cmake.mk) is needed for the host build:
+-# qtdeclarative builds qmltime and qmlscene only with shared libraries, and its
+-# cross build requires host versions of all tools its target build defines.
+-# FEATURE_gui=ON for the host build is required, as qtshadertools builds
+-# nothing without Qt GUI, and its qsb tool is needed to build qtdeclarative
+-# for the target.
+-# The host build only provides what is needed to build Qt and Qt based
+-# software for the target: everything else is disabled, except evdev, which
+-# is needed for Qt::InputSupportPrivate used by tools like kmap2qmap.
+-#
+-# Files/dirs within most install paths are properly versioned and can be
+-# distinguished among versions (e.g. qt5 and qt6). Some are not, though, and
+-# are set to version specific paths explicitly.
+-CMAKE_HOST_OPTIONS += \
+-	-DINSTALL_PREFIX=$(QT_HOSTPKG_PREFIX) \
+-	-DINSTALL_ARCHDATADIR=$(QT_HOSTPKG_ARCHDATA) \
+-	-DINSTALL_BINDIR=$(QT_HOSTPKG_BINS) \
+-	-DINSTALL_DATADIR=$(QT_HOSTPKG_DATA) \
+-	-DINSTALL_DOCDIR=$(QT_HOSTPKG_DOCS) \
+-	-DINSTALL_EXAMPLESDIR=$(QT_HOSTPKG_EXAMPLES) \
+-	-DINSTALL_INCLUDEDIR=$(QT_HOSTPKG_HEADERS) \
+-	-DINSTALL_LIBDIR=$(QT_HOSTPKG_LIBS) \
+-	-DINSTALL_LIBEXECDIR=$(QT_HOSTPKG_LIBEXECS) \
+-	-DINSTALL_PLUGINSDIR=$(QT_HOSTPKG_PLUGINS) \
+-	-DINSTALL_QMLDIR=$(QT_HOSTPKG_QML) \
+-	-DINSTALL_SYSCONFDIR=$(QT_HOSTPKG_SYSCONF) \
+-	-DINSTALL_TESTSDIR=$(QT_HOSTPKG_TESTS) \
+-	-DINSTALL_TRANSLATIONSDIR=$(QT_HOSTPKG_TRANSLATIONS) \
+-	-DINSTALL_MKSPECSDIR=$(QT_HOSTPKG_MKSPECS) \
+-	-DBUILD_WITH_PCH=ON \
+-	-DQT_USE_CCACHE=OFF \
+-	-DQT_USE_VCPKG=OFF \
+-	-DQT_BUILD_EXAMPLES=FALSE \
+-	-DQT_BUILD_TESTS=FALSE \
+-	-DFEATURE_optimize_size=ON \
+-	-DFEATURE_reduce_exports=OFF \
+-	-DFEATURE_reduce_relocations=OFF \
+-	-DQT_GENERATE_SBOM=OFF \
+-	-DFEATURE_intelcet=OFF \
+-	-DFEATURE_stack_protector=OFF \
+-	-DFEATURE_stack_clash_protection=OFF \
+-	-DFEATURE_glibc_fortify_source=OFF \
+-	-DFEATURE_libstdcpp_assertions=OFF \
+-	-DFEATURE_valgrind=OFF \
+-	-DFEATURE_androiddeployqt=OFF \
+-	-DFEATURE_vkgen=OFF \
+-	-DINPUT_linker=bfd \
+-	-DFEATURE_pkg_config=ON \
+-	-DFEATURE_gui=ON \
+-	-DFEATURE_widgets=OFF \
+-	-DFEATURE_printsupport=OFF \
+-	-DFEATURE_dbus=OFF \
+-	-DFEATURE_accessibility=OFF \
+-	-DFEATURE_accessibility_atspi_bridge=OFF \
+-	-DINPUT_doubleconversion=system \
+-	-DFEATURE_glib=OFF \
+-	-DFEATURE_inotify=OFF \
+-	-DFEATURE_icu=OFF \
+-	-DINPUT_pcre=system \
+-	-DFEATURE_system_zlib=ON \
+-	-DFEATURE_zstd=ON \
+-	-DFEATURE_system_libb2=OFF \
+-	-DFEATURE_backtrace=OFF \
+-	-DFEATURE_journald=OFF \
+-	-DFEATURE_syslog=OFF \
+-	-DFEATURE_slog2=OFF \
+-	-DFEATURE_ssl=OFF \
+-	-DINPUT_openssl=no \
+-	-DFEATURE_sctp=OFF \
+-	-DFEATURE_libproxy=OFF \
+-	-DFEATURE_gssapi=OFF \
+-	-DFEATURE_libresolv=OFF \
+-	-DFEATURE_brotli=OFF \
+-	-DFEATURE_system_proxies=ON \
+-	-DFEATURE_cups=OFF \
+-	-DFEATURE_emojisegmenter=OFF \
+-	-DFEATURE_fontconfig=OFF \
+-	-DFEATURE_freetype=OFF \
+-	-DFEATURE_harfbuzz=OFF \
+-	-DFEATURE_system_harfbuzz=OFF \
+-	-DFEATURE_system_textmarkdownreader=OFF \
+-	-DFEATURE_gtk3=OFF \
+-	-DINPUT_opengl=no \
+-	-DFEATURE_opengl_desktop=OFF \
+-	-DFEATURE_egl=OFF \
+-	-DFEATURE_vulkan=OFF \
+-	-DFEATURE_directfb=OFF \
+-	-DFEATURE_eglfs=OFF \
+-	-DFEATURE_eglfs_vsp2=OFF \
+-	-DFEATURE_gbm=OFF \
+-	-DFEATURE_kms=OFF \
+-	-DFEATURE_drm_atomic=OFF \
+-	-DFEATURE_linuxfb=OFF \
+-	-DFEATURE_vnc=OFF \
+-	-DFEATURE_wayland=OFF \
+-	-DFEATURE_xcb=OFF \
+-	-DFEATURE_libudev=OFF \
+-	-DFEATURE_evdev=ON \
+-	-DFEATURE_tuiotouch=OFF \
+-	-DFEATURE_libinput=OFF \
+-	-DFEATURE_mtdev=OFF \
+-	-DFEATURE_tslib=OFF \
+-	-DFEATURE_xkbcommon=OFF \
+-	-DFEATURE_xkbcommon_x11=OFF \
+-	-DFEATURE_xlib=OFF \
+-	-DFEATURE_xcb_xlib=OFF \
+-	-DFEATURE_gif=OFF \
+-	-DFEATURE_ico=OFF \
+-	-DINPUT_libpng=no \
+-	-DINPUT_libjpeg=no \
+-	-DFEATURE_sql=OFF \
+-	-DFEATURE_sqlmodel=OFF
+-
+-define Build/InstallDev
+-	$(call Build/InstallDev/Qt,$(1))
+-
+-	# target specific host tool `qmake`
+-	$(INSTALL_DIR) \
+-	  $(1)/host/etc/qt6 \
+-	  $(1)/host/$(subst $(QT_HOST_PREFIX),,$(QT_HOST_BINS)) \
+-	  $(1)/host/$(subst $(QT_HOST_PREFIX),,$(QT_HOST_LIBS)) \
+-	  $(1)/host/$(subst $(QT_HOST_PREFIX),,$(QT_HOST_LIBEXECS)) \
+-	  $(1)/host/$(subst $(QT_HOST_PREFIX),,$(QT_HOST_DATA)) \
+-
+-	# while there were 2 qmakes in qt5, one for the host, one for the target,
+-	# it's the same binary but with different configs for qt6.
+-	# the config is generated at build time and contains relative paths to its own location
+-	# which assumptions are poor and don't allow for moving around.
+-	# so we generate the qmake6 wrapper for the target and modify the config ourselves.
+-	# (Sub)paths are computed based on Prefix and HostPrefix and derived from config/cmake
+-	# INSTALL_*DIR-args.
+-	# HostData is where qmake reads the mkspecs, qconfig.pri and the module
+-	# .pri files from. For target builds it has to be the target's ArchData,
+-	# otherwise qmake uses the configuration and modules of the host build.
+-	# HostSpec makes host parts (host_build) of target builds use OpenWrt's
+-	# host compiler and flags.
+-	sed \
+-	  -e 's#\(^Prefix=\).*#\1$(STAGING_DIR)/$(QT_INSTALL_PREFIX)#' \
+-	  -e 's#\(^HostPrefix=\).*#\1$(QT_HOST_PREFIX)#' \
+-	  -e 's#\(^HostBinaries=\).*#\1$(subst $(QT_HOST_PREFIX)/,,$(QT_HOST_BINS))#' \
+-	  -e 's#\(^HostLibraries=\).*#\1$(subst $(QT_HOST_PREFIX)/,,$(QT_HOST_LIBS))#' \
+-	  -e 's#\(^HostLibraryExecutables=\).*#\1$(subst $(QT_HOST_PREFIX)/,,$(QT_HOST_LIBEXECS))#' \
+-	  -e 's#\(^HostData=\).*#\1$(STAGING_DIR)$(QT_INSTALL_ARCHDATA)#' \
+-	  -e 's#\(^HostSpec=\).*#\1linux-openwrt-host-g++#' \
+-	  $(PKG_INSTALL_DIR)/$(QT_INSTALL_BINS)/target_qt.conf \
+-	  > $(1)/host/etc/qt6/qmake-cross.conf
+-
+-	printf '%s\n' \
+-	  '#!/bin/sh' \
+-	  'exec $(QT_HOSTPKG_BINS)/qmake6 -qtconf "$(STAGING_DIR)/host/etc/qt6/qmake-cross.conf" "$$$$@"' \
+-	  > $(1)/host/bin/qt6/qmake
+-	chmod +x $(1)/host/bin/qt6/qmake
+-endef
 +	-DFEATURE_sql=$(if $(CONFIG_BUILD_qt6base_SQL),ON,OFF) \
 +	-DFEATURE_sqlmodel=$(if $(CONFIG_BUILD_qt6base_SQL),ON,OFF) \
 +	-DFEATURE_sql_sqlite=$(if $(CONFIG_BUILD_qt6base_SQL),ON,OFF)
++
  
- 
- # BUILD_SHARED_LIBS=ON (set in ../cmake.mk) is needed for the host build:
-@@ -414,13 +505,14 @@ CMAKE_HOST_OPTIONS += \
- 	-DINPUT_linker=bfd \
- 	-DFEATURE_pkg_config=ON \
- 	-DFEATURE_gui=ON \
--	-DFEATURE_widgets=OFF \
-+	-DFEATURE_widgets=ON \
- 	-DFEATURE_printsupport=OFF \
--	-DFEATURE_dbus=OFF \
-+	-DFEATURE_dbus=ON \
-+	-DINPUT_dbus=runtime \
- 	-DFEATURE_accessibility=OFF \
- 	-DFEATURE_accessibility_atspi_bridge=OFF \
- 	-DINPUT_doubleconversion=system \
--	-DFEATURE_glib=OFF \
-+	-DFEATURE_glib=ON \
- 	-DFEATURE_inotify=OFF \
- 	-DFEATURE_icu=OFF \
- 	-DINPUT_pcre=system \
-@@ -529,6 +621,7 @@ endef
+ define Package/qt6base-concurrent/install
+ 	$(call Build/Install/Libs,$(1),libQt6Concurrent)
+@@ -529,6 +439,7 @@ endef
  
  define Package/qt6base-gui/install
  	$(call Build/Install/Libs,$(1),libQt6Gui)
@@ -390,7 +619,7 @@ index 64968e0..7124fc3 100644
  endef
  
  define Package/qt6base-network/install
-@@ -544,6 +637,14 @@ define Package/qt6base-widgets/install
+@@ -544,6 +455,14 @@ define Package/qt6base-widgets/install
  	$(call Build/Install/Libs,$(1),libQt6Widgets)
  endef
  
@@ -405,7 +634,7 @@ index 64968e0..7124fc3 100644
  define Package/qt6base-openglwidgets/install
  	$(call Build/Install/Libs,$(1),libQt6OpenGLWidgets)
  endef
-@@ -556,6 +657,14 @@ define Package/qt6base-opengl/install
+@@ -556,6 +475,14 @@ define Package/qt6base-opengl/install
  	$(call Build/Install/Libs,$(1),libQt6OpenGL)
  endef
  
@@ -420,7 +649,7 @@ index 64968e0..7124fc3 100644
  define Package/qt6base-plugin-platforms-eglfs/install
  	$(call Build/Install/Libs,$(1),libQt6EglFSDeviceIntegration)
  	$(call Build/Install/Plugins,$(1),platforms,libqeglfs)
-@@ -565,6 +674,10 @@ define Package/qt6base-plugin-platforms-eglfs/install
+@@ -565,6 +492,10 @@ define Package/qt6base-plugin-platforms-eglfs/install
  	$(if $(QT6BASE_EGLFS_KMS),$(call Build/Install/Plugins,$(1),egldeviceintegrations,libqeglfs-kms-integration))
  endef
  
@@ -431,7 +660,7 @@ index 64968e0..7124fc3 100644
  define Package/qt6base-plugin-input-evdevkeyboard/install
  	$(call Build/Install/Plugins,$(1),generic,libqevdevkeyboardplugin)
  endef
-@@ -601,20 +714,161 @@ define Package/qt6base-plugin-platforms-offscreen/install
+@@ -601,20 +532,153 @@ define Package/qt6base-plugin-platforms-offscreen/install
  	$(call Build/Install/Plugins,$(1),platforms,libqoffscreen)
  endef
  
@@ -453,9 +682,12 @@ index 64968e0..7124fc3 100644
 +  TITLE+=development files
 +  DEPENDS:=+qt6base-core +qt6base-gui +qt6base-widgets +qt6base-network \
 +	+qt6base-dbus +qt6base-xml +qt6base-printsupport \
-+	+qt6base-plugin-platforms-xcb +native-libs-dev +gcc +cmake-bin \
++	+qt6base-plugin-platforms-xcb +native-libs-dev +gcc +cmake +qt6base-concurrent +qt6base-test \
++	+libxkbcommon-dev +libX11-dev +libxcb-image-dev +libxcb-render-util-dev \
++	+libxcb-keysyms-dev +libxcb-wm-dev +libxcb-cursor-dev \
 +	+BUILD_qt6base_SQL:qt6base-sql \
 +	+BUILD_qt6base_SQL:qt6base-plugin-sqldrivers-sqlite \
++	+BUILD_qt6base-gui_OPENGL_OPENGLES2:libglvnd-dev \
 +	+BUILD_qt6base-gui_OPENGL_OPENGLES2:qt6base-opengl \
 +	+BUILD_qt6base-gui_OPENGL_OPENGLES2:qt6base-openglwidgets
 +endef
@@ -468,45 +700,31 @@ index 64968e0..7124fc3 100644
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake/. $(1)/usr/lib/cmake/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/Qt6*.pc $(1)/usr/lib/pkgconfig/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/qt6/mkspecs/. $(1)/usr/lib/qt6/mkspecs/
-+	$(INSTALL_DATA) ./files/mkspecs/linux-openwrt-g++/qmake.conf \
-+		$(1)/usr/lib/qt6/mkspecs/linux-openwrt-g++/qmake.conf
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/qt6/metatypes/. $(1)/usr/lib/qt6/metatypes/
-+	$(CP) $(STAGING_DIR_HOSTPKG)/lib/qt6/mkspecs/linux-openwrt-host-g++ \
-+		$(1)/usr/lib/qt6/mkspecs/
-+	# On-device builds do not set OpenWrt's cross-build HOSTCC/HOSTCXX vars.
-+	$(SED) '/^QMAKE_CC[[:space:]]*=/a\isEmpty(QMAKE_CC): QMAKE_CC = gcc' \
-+		-e '/^QMAKE_CXX[[:space:]]*=/a\isEmpty(QMAKE_CXX): QMAKE_CXX = g++' \
-+		$(1)/usr/lib/qt6/mkspecs/linux-openwrt-host-g++/qmake.conf
-+	# Host-built command line tools run against the target Qt libraries.
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6*.so $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6*.prl $(1)/usr/lib/
 +	for tool in moc uic rcc syncqt tracepointgen tracegen cmake_automoc_parser \
 +		qlalr qvkgen; do \
-+		[ ! -f $(STAGING_DIR_HOSTPKG)/lib/qt6/libexec/$$$$tool ] || \
-+			$(INSTALL_BIN) $(STAGING_DIR_HOSTPKG)/lib/qt6/libexec/$$$$tool \
++		[ ! -f $(PKG_INSTALL_DIR)/usr/lib/qt6/libexec/$$$$tool ] || \
++			$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/qt6/libexec/$$$$tool \
 +				$(1)/usr/lib/qt6/libexec/; \
 +	done
-+	for tool in qmake6 qtpaths6 qdbuscpp2xml qdbusxml2cpp wasmdeployqt; do \
-+		[ ! -f $(STAGING_DIR_HOSTPKG)/bin/qt6/$$$$tool ] || \
-+			$(INSTALL_BIN) $(STAGING_DIR_HOSTPKG)/bin/qt6/$$$$tool $(1)/usr/bin/qt6/; \
++	for tool in qmake qtpaths qdbuscpp2xml qdbusxml2cpp wasmdeployqt androiddeployqt androidtestrunner; do \
++		[ ! -f $(PKG_INSTALL_DIR)/usr/bin/qt6/$$$$tool ] || \
++			$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/qt6/$$$$tool $(1)/usr/bin/qt6/; \
 +	done
-+	$(LN) qmake6 $(1)/usr/bin/qt6/qmake
-+	$(LN) qtpaths6 $(1)/usr/bin/qt6/qtpaths
-+	$(INSTALL_DATA) ./files/qt.conf $(1)/usr/bin/qt6/qt.conf
++	$(LN) qmake $(1)/usr/bin/qt6/qmake6
++	$(LN) qtpaths $(1)/usr/bin/qt6/qtpaths6
 +	$(INSTALL_BIN) ./files/qt-cmake $(1)/usr/bin/qt-cmake
-+	$(LN) qt6/qmake6 $(1)/usr/bin/qmake6
-+	$(LN) qt6/qmake6 $(1)/usr/bin/qmake
-+	$(LN) qt6/qtpaths6 $(1)/usr/bin/qtpaths6
++	$(LN) qt6/qmake $(1)/usr/bin/qmake6
++	$(LN) qt6/qmake $(1)/usr/bin/qmake
++	$(LN) qt6/qtpaths $(1)/usr/bin/qtpaths6
 +	for tool in moc uic rcc; do $(LN) ../lib/qt6/libexec/$$$$tool $(1)/usr/bin/$$$$tool; done
 +	# Plugin CMake targets describe every plugin built for the target. The
 +	# runtime packages install only a subset, so keep their CMake packages out
 +	# of the on-device tree; Qt loads plugins by path at runtime.
 +	rm -rf $(1)/usr/lib/cmake/Qt6*/Qt6Q*Plugin*
 +	rm -f $(1)/usr/lib/cmake/Qt6Gui/Qt6GuiPlugins.cmake
-+	# The target CMake files embed the cross-build host prefix. On the device
-+	# the host tools live under the same /usr prefix.
-+	for m in Tools CoreTools GuiTools WidgetsTools DBusTools; do \
-+		[ ! -d $(STAGING_DIR_HOSTPKG)/lib/cmake/Qt6$$$$m ] || \
-+			$(CP) $(STAGING_DIR_HOSTPKG)/lib/cmake/Qt6$$$$m $(1)/usr/lib/cmake/; \
-+	done
 +	# Wayland client development files are owned by qt6waylandclient-dev.
 +	rm -rf $(1)/usr/include/qt6/QtWayland* \
 +		$(1)/usr/include/qt6/QtWlShellIntegration \
@@ -514,7 +732,9 @@ index 64968e0..7124fc3 100644
 +		$(1)/usr/lib/cmake/Qt6WlShellIntegrationPrivate \
 +		$(1)/usr/lib/pkgconfig/Qt6Wayland*.pc \
 +		$(1)/usr/lib/qt6/metatypes/qt6wayland* \
-+		$(1)/usr/lib/qt6/metatypes/qt6wlshellintegration*
++		$(1)/usr/lib/qt6/metatypes/qt6wlshellintegration* \
++		$(1)/usr/lib/libQt6Wayland*.so $(1)/usr/lib/libQt6Wl*.so \
++		$(1)/usr/lib/libQt6Wayland*.prl $(1)/usr/lib/libQt6Wl*.prl
 +	# Static private support libraries and disabled EglFS integration libs
 +	# are not packaged on the target; drop their CMake configs so consumers
 +	# see no dangling targets.
@@ -526,8 +746,13 @@ index 64968e0..7124fc3 100644
 +			$(1)/usr/lib/cmake/Qt6EglFSDeviceIntegrationPrivate \
 +			$(1)/usr/lib/cmake/Qt6EglFsKmsGbmSupportPrivate \
 +			$(1)/usr/lib/cmake/Qt6EglFsKmsSupportPrivate)
-+	find $(1)/usr/lib/cmake -type f -name '*.cmake' -exec \
-+		sed -i 's|$(STAGING_DIR_HOSTPKG)|/usr|g' {} +
++	$(if $(CONFIG_PACKAGE_qt6base-plugin-platforms-eglfs),, \
++		$(RM) $(foreach lib,EglFSDeviceIntegration EglFsKmsGbmSupport EglFsKmsSupport, \
++			$(1)/usr/lib/libQt6$(lib).so $(1)/usr/lib/libQt6$(lib).prl) \
++			$(1)/usr/lib/qt6/mkspecs/modules/qt_lib_eglfs*_private.pri \
++			$(1)/usr/lib/qt6/metatypes/qt6eglfs*_metatypes.json)
++	$(SED) 's|^set(QT_SOURCE_TREE "/work/src"|set(QT_SOURCE_TREE "/usr/src/qt6base-$(PKG_VERSION)"|' \
++		$(1)/usr/lib/cmake/Qt6BuildInternals/QtBuildInternalsExtra.cmake
 +	# OpenWrt links Qt shared libraries with -Wl,-Bsymbolic-functions even
 +	# when FEATURE_reduce_relocations=OFF. Require PIC for consumers built
 +	# via pkg-config or CMake so taking &Class::signal resolves through the
@@ -556,6 +781,7 @@ index 64968e0..7124fc3 100644
 +		$(1)/usr/lib/qt6/metatypes
 +	$(CP) $(PKG_INSTALL_DIR)/usr/include/qt6/QtWayland* $(1)/usr/include/qt6/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6Wayland*.so $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6Wayland*.prl $(1)/usr/lib/
 +	[ ! -e $(PKG_INSTALL_DIR)/usr/lib/libQt6Wl*.so ] 2>/dev/null || \
 +		$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6Wl*.so $(1)/usr/lib/
 +	[ ! -d $(PKG_INSTALL_DIR)/usr/include/qt6/QtWlShellIntegration ] || \
@@ -563,15 +789,10 @@ index 64968e0..7124fc3 100644
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake/Qt6Wayland* $(1)/usr/lib/cmake/
 +	[ ! -d $(PKG_INSTALL_DIR)/usr/lib/cmake/Qt6WlShellIntegrationPrivate ] || \
 +		$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake/Qt6WlShellIntegrationPrivate $(1)/usr/lib/cmake/
-+	[ ! -d $(STAGING_DIR_HOSTPKG)/lib/cmake/Qt6WaylandScannerTools ] || \
-+		$(CP) $(STAGING_DIR_HOSTPKG)/lib/cmake/Qt6WaylandScannerTools $(1)/usr/lib/cmake/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/Qt6Wayland*.pc $(1)/usr/lib/pkgconfig/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/qt6/metatypes/qt6wayland* $(1)/usr/lib/qt6/metatypes/
-+	[ ! -x $(STAGING_DIR_HOSTPKG)/lib/qt6/libexec/qtwaylandscanner ] || \
-+		$(INSTALL_BIN) $(STAGING_DIR_HOSTPKG)/lib/qt6/libexec/qtwaylandscanner \
-+			$(1)/usr/lib/qt6/libexec/
-+	find $(1)/usr/lib/cmake -type f -name '*.cmake' -exec \
-+		sed -i 's|$(STAGING_DIR_HOSTPKG)|/usr|g' {} +
++	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/qt6/libexec/qtwaylandscanner \
++		$(1)/usr/lib/qt6/libexec/
 +endef
 +
  # $(eval $(call BuildPackage,qt6base))
@@ -593,18 +814,18 @@ index 64968e0..7124fc3 100644
  $(eval $(call BuildPackage,qt6base-plugin-input-evdevkeyboard))
  $(eval $(call BuildPackage,qt6base-plugin-input-evdevmouse))
  $(eval $(call BuildPackage,qt6base-plugin-input-evdevtablet))
-@@ -624,6 +878,9 @@ $(eval $(call BuildPackage,qt6base-plugin-imageformats-jpeg))
+@@ -624,6 +688,8 @@ $(eval $(call BuildPackage,qt6base-plugin-imageformats-jpeg))
  $(eval $(call BuildPackage,qt6base-plugin-platforms-minimal))
  $(eval $(call BuildPackage,qt6base-plugin-platforms-linuxfb))
  $(eval $(call BuildPackage,qt6base-plugin-platforms-offscreen))
 +$(eval $(call BuildPackage,qt6base-plugin-platforms-xcb))
  $(eval $(call BuildPackage,qt6base-plugin-platforms-vnc))
  $(eval $(call BuildPackage,qt6base-plugin-platforms-eglfs))
+-$(eval $(call HostBuild))
 +$(eval $(call BuildPackage,qt6waylandclient))
 +$(eval $(call BuildPackage,qt6waylandclient-dev))
- $(eval $(call HostBuild))
 diff --git a/frameworks/qt6/qt6base/files/mkspecs/linux-openwrt-g++/qmake.conf b/frameworks/qt6/qt6base/files/mkspecs/linux-openwrt-g++/qmake.conf
-index 6c768c3..49e3397 100644
+index 6c768c392b7089829157e09dcc6923ca23b4c0f1..49e339726dd7eac289fd5a04be907442e6c43641 100644
 --- a/frameworks/qt6/qt6base/files/mkspecs/linux-openwrt-g++/qmake.conf
 +++ b/frameworks/qt6/qt6base/files/mkspecs/linux-openwrt-g++/qmake.conf
 @@ -22,6 +22,13 @@ QMAKE_CFLAGS           += $$(TARGET_CFLAGS)
@@ -623,7 +844,7 @@ index 6c768c3..49e3397 100644
  QMAKE_CXX               = $$(TARGET_CROSS)g++
 diff --git a/frameworks/qt6/qt6base/files/qt-cmake b/frameworks/qt6/qt6base/files/qt-cmake
 new file mode 100755
-index 0000000..5b8f826
+index 0000000000000000000000000000000000000000..5b8f82688c1a93d8ecef9411d657e1d2fa114444
 --- /dev/null
 +++ b/frameworks/qt6/qt6base/files/qt-cmake
 @@ -0,0 +1,2 @@
@@ -631,7 +852,7 @@ index 0000000..5b8f826
 +exec cmake "$@"
 diff --git a/frameworks/qt6/qt6base/files/qt.conf b/frameworks/qt6/qt6base/files/qt.conf
 new file mode 100644
-index 0000000..ec39a39
+index 0000000000000000000000000000000000000000..ec39a39f2a9566b7e85b1fdae01e5462d1dd86b9
 --- /dev/null
 +++ b/frameworks/qt6/qt6base/files/qt.conf
 @@ -0,0 +1,21 @@
@@ -657,21 +878,118 @@ index 0000000..ec39a39
 +Sysroot=
 +SysrootifyPrefix=false
 diff --git a/frameworks/qt6/qt6quick/Makefile b/frameworks/qt6/qt6quick/Makefile
-index 107674f..460f410 100644
+index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..8812f045f13525f5d79858257990a92b2c32c02e 100644
 --- a/frameworks/qt6/qt6quick/Makefile
 +++ b/frameworks/qt6/qt6quick/Makefile
-@@ -8,8 +8,8 @@
- include $(TOPDIR)/rules.mk
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=qt6declarative
--PKG_RELEASE:=1
+ PKG_RELEASE:=1
 -PKG_HASH:=5a071b227229afbf5c976b7b59a0d850818d06ae861fcdf6d690351ca3f8a260
-+PKG_RELEASE:=2
 +PKG_HASH:=6d6db328a02ae3bb0b1e6944aeef8dfe44cd6b55ab59b1708bbf0400f5759cb5
  
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
  PKG_LICENSE:=LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
-@@ -278,6 +278,28 @@ define Package/qt6quick-widgets
+@@ -23,20 +23,20 @@ PKG_LICENSE_FILES:= \
+   LICENSES/BSD-2-Clause.txt \
+   LICENSES/MIT.txt
+ 
+-PKG_BUILD_DEPENDS:=qt6quick/host qt6shadertools qt6shadertools/host
+-HOST_BUILD_DEPENDS:=qt6shadertools/host
++NATIVE_DEV_DEPENDS:=qt6base-dev qt6shadertools-dev
++NATIVE_TOOL_DEPENDS:=python3 qt6shadertools-dev
+ 
+ QT_MODULE:=qtdeclarative
+ 
+ include ../common.mk
+ include $(INCLUDE_DIR)/package.mk
+-include $(INCLUDE_DIR)/host-build.mk
+ include $(INCLUDE_DIR)/nls.mk
+ include ../cmake.mk
+ 
+ PKG_CONFIG_DEPENDS:= \
+     CONFIG_BUILD_qt6base-gui_OPENGL_OPENGLES2 \
+     CONFIG_BUILD_qt6base-network_SSL \
++    CONFIG_PACKAGE_qt6labs-wavefrontmesh \
+     CONFIG_PACKAGE_qt6quick-qml-debug \
+     CONFIG_PACKAGE_qt6quick-widgets
+ 
+@@ -128,74 +128,6 @@ CMAKE_OPTIONS += \
+ # quicktemplates2_container disabled, qquickpopupwindow.cpp still includes the
+ # menubar header, whose sources are not built then. Only the separate modules
+ # are disabled (Particles, the other Controls styles, WorkerScript, ...).
+-CMAKE_HOST_OPTIONS += \
+-	-DCMAKE_REQUIRE_FIND_PACKAGE_Qt6Gui=ON \
+-	-DCMAKE_REQUIRE_FIND_PACKAGE_Qt6Network=ON \
+-	-DCMAKE_REQUIRE_FIND_PACKAGE_Qt6Test=ON \
+-	-DCMAKE_REQUIRE_FIND_PACKAGE_Qt6ShaderToolsTools=ON \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6ShaderTools=ON \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6OpenGL=ON \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Widgets=ON \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6OpenGLWidgets=ON \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Concurrent=ON \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Sql=ON \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Svg=ON \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6LinguistTools=ON \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6LanguageServerPrivate=ON \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6TestInternalsPrivate=ON \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6ExamplesAssetDownloaderPrivate=ON \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_LTTngUST=ON \
+-	-DFEATURE_qml_network=ON \
+-	-DFEATURE_qml_ssl=OFF \
+-	-DFEATURE_qml_jit=OFF \
+-	-DFEATURE_qml_debug=ON \
+-	-DFEATURE_qml_profiler=ON \
+-	-DFEATURE_qml_preview=OFF \
+-	-DFEATURE_qml_xml_http_request=OFF \
+-	-DFEATURE_qml_locale=ON \
+-	-DFEATURE_qml_animation=ON \
+-	-DFEATURE_qml_worker_script=OFF \
+-	-DFEATURE_qml_itemmodel=ON \
+-	-DFEATURE_qml_xmllistmodel=OFF \
+-	-DFEATURE_qml_type_loader_thread=ON \
+-	-DFEATURE_qml_python=ON \
+-	-DFEATURE_qml_object_model=ON \
+-	-DFEATURE_qml_list_model=ON \
+-	-DFEATURE_qml_delegate_model=ON \
+-	-DFEATURE_qml_table_model=ON \
+-	-DFEATURE_quick_animatedimage=ON \
+-	-DFEATURE_quick_canvas=ON \
+-	-DFEATURE_quick_designer=ON \
+-	-DFEATURE_quick_flipable=ON \
+-	-DFEATURE_quick_gridview=ON \
+-	-DFEATURE_quick_itemview=ON \
+-	-DFEATURE_quick_viewtransitions=ON \
+-	-DFEATURE_quick_listview=ON \
+-	-DFEATURE_quick_tableview=ON \
+-	-DFEATURE_quick_treeview=ON \
+-	-DFEATURE_quick_particles=OFF \
+-	-DFEATURE_quick_path=ON \
+-	-DFEATURE_quick_pathview=ON \
+-	-DFEATURE_quick_positioners=ON \
+-	-DFEATURE_quick_repeater=ON \
+-	-DFEATURE_quick_shadereffect=ON \
+-	-DFEATURE_quick_sprite=ON \
+-	-DFEATURE_quick_draganddrop=ON \
+-	-DFEATURE_quick_pixmap_cache_threaded_download=ON \
+-	-DFEATURE_quickcontrols2_basic=OFF \
+-	-DFEATURE_quickcontrols2_fusion=OFF \
+-	-DFEATURE_quickcontrols2_imagine=OFF \
+-	-DFEATURE_quickcontrols2_material=OFF \
+-	-DFEATURE_quickcontrols2_universal=OFF \
+-	-DFEATURE_quickcontrols2_fluentwinui3=OFF \
+-	-DFEATURE_quickcontrols2_macos=OFF \
+-	-DFEATURE_quickcontrols2_ios=OFF \
+-	-DFEATURE_quickcontrols2_windows=OFF \
+-	-DFEATURE_quicktemplates2_hover=ON \
+-	-DFEATURE_quicktemplates2_multitouch=ON \
+-	-DFEATURE_quicktemplates2_calendar=ON \
+-	-DFEATURE_quicktemplates2_container=ON
+-
+ define Package/qt6quick/Default
+   SECTION:=video-frameworks
+   CATEGORY:=Video
+@@ -278,6 +210,32 @@ define Package/qt6quick-widgets
    DEPENDS+=+qt6quick +qt6base-widgets
  endef
  
@@ -694,23 +1012,32 @@ index 107674f..460f410 100644
 +  DEPENDS:=+qt6base-dev +qt6quick-tools +qt6quick +qt6quick-qml \
 +	+qt6quick-qml-meta +qt6quick-controls2 +qt6quick-templates2 \
 +	+qt6quick-layouts +qt6quick-shapes +qt6quick-effects \
-+	+qt6quick-widgets +qt6quick-test
++	+qt6quick-widgets +qt6quick-test +qt6quick-dialogs2 +qt6quick-particles \
++	+qt6quick-qml-core +qt6quick-qml-network +qt6quick-qml-xmllistmodel \
++	+qt6labs-animation +qt6labs-folderlistmodel +qt6labs-platform \
++	+qt6labs-qmlmodels +qt6labs-settings +qt6labs-sharedimage \
++	+PACKAGE_qt6labs-wavefrontmesh:qt6labs-wavefrontmesh
 +endef
 +
  ###
  
  define Package/qt6quick-qml
-@@ -571,6 +593,74 @@ define Package/qt6quick-widgets/install
+@@ -529,8 +487,6 @@ endef
+ 
+ ####
+ 
+-Build/InstallDev = $(Build/InstallDev/Qt)
+-
+ define Package/qt6quick/install
+ 	$(call Build/Install/Libs,$(1),libQt6Quick)
+ endef
+@@ -571,6 +527,74 @@ define Package/qt6quick-widgets/install
  	$(call Build/Install/Libs,$(1),libQt6QuickWidgets)
  endef
  
 +define Package/qt6quick-tools/install
 +	$(INSTALL_DIR) $(1)/usr/bin/qt6 $(1)/usr/lib \
 +		$(1)/usr/lib/qt6/libexec
-+	# qml, qmlscene and qmltestrunner are target binaries built with the
-+	# module. qmllint and the other tooling binaries are host builds, like
-+	# moc and uic in qt6base-dev; x86_64 host and target share the ABI, and
-+	# the tools resolve the target Qt libraries through their RUNPATH.
 +	for tool in qml qmlscene qmltestrunner qmleasing; do \
 +		[ ! -x $(PKG_INSTALL_DIR)/$(QT_INSTALL_BINS)/$$$$tool ] || { \
 +			$(INSTALL_BIN) $(PKG_INSTALL_DIR)/$(QT_INSTALL_BINS)/$$$$tool \
@@ -720,8 +1047,8 @@ index 107674f..460f410 100644
 +	done
 +	for tool in qmllint qmlformat qmldom qmltc qmlplugindump \
 +		qmlprofiler qmltime qmlcontextpropertydump; do \
-+		[ ! -x $(STAGING_DIR_HOSTPKG)/bin/qt6/$$$$tool ] || { \
-+			$(INSTALL_BIN) $(STAGING_DIR_HOSTPKG)/bin/qt6/$$$$tool \
++		[ ! -x $(PKG_INSTALL_DIR)/usr/bin/qt6/$$$$tool ] || { \
++			$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/qt6/$$$$tool \
 +				$(1)/usr/bin/qt6/; \
 +			$(LN) qt6/$$$$tool $(1)/usr/bin/$$$$tool; \
 +		}; \
@@ -729,8 +1056,8 @@ index 107674f..460f410 100644
 +	# Build-time helpers referenced by Qt6QmlTools; CMake calls them by path.
 +	for tool in qmlaotstats qmlcachegen qmlimportscanner qmljsrootgen \
 +		qmltyperegistrar; do \
-+		[ ! -x $(STAGING_DIR_HOSTPKG)/lib/qt6/libexec/$$$$tool ] || \
-+			$(INSTALL_BIN) $(STAGING_DIR_HOSTPKG)/lib/qt6/libexec/$$$$tool \
++		[ ! -x $(PKG_INSTALL_DIR)/usr/lib/qt6/libexec/$$$$tool ] || \
++			$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/qt6/libexec/$$$$tool \
 +				$(1)/usr/lib/qt6/libexec/; \
 +	done
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6QmlCompiler.so.* $(1)/usr/lib/
@@ -743,9 +1070,6 @@ index 107674f..460f410 100644
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake/Qt6Qml* \
 +		$(PKG_INSTALL_DIR)/usr/lib/cmake/Qt6Quick* \
 +		$(PKG_INSTALL_DIR)/usr/lib/cmake/Qt6Labs* $(1)/usr/lib/cmake/
-+	# Qt6QmlConfig requires the host tools package; its imported paths are
-+	# relative to the /usr prefix, so it can be copied unchanged.
-+	$(CP) $(STAGING_DIR_HOSTPKG)/lib/cmake/Qt6QmlTools $(1)/usr/lib/cmake/
 +	[ ! -d $(PKG_INSTALL_DIR)/usr/lib/qt6/metatypes ] || \
 +		$(CP) $(PKG_INSTALL_DIR)/usr/lib/qt6/metatypes/. \
 +			$(1)/usr/lib/qt6/metatypes/
@@ -753,9 +1077,9 @@ index 107674f..460f410 100644
 +		$(PKG_INSTALL_DIR)/usr/lib/pkgconfig/Qt6Quick*.pc \
 +		$(PKG_INSTALL_DIR)/usr/lib/pkgconfig/Qt6Labs*.pc \
 +		$(1)/usr/lib/pkgconfig/
-+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6QmlCompiler.so $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6*.so $(1)/usr/lib/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.a $(1)/usr/lib/
-+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.prl $(1)/usr/lib/
++	$(call Build/Install/QmakeDev,$(1))
 +	# Drop CMake/pkg-config metadata for optional Labs/DesignHelpers libs
 +	# that have no runtime package selected on the target.
 +	rm -rf $(1)/usr/lib/cmake/Qt6LabsStyleKit* \
@@ -766,6 +1090,13 @@ index 107674f..460f410 100644
 +		$(if $(CONFIG_PACKAGE_qt6labs-wavefrontmesh),, \
 +			$(1)/usr/lib/cmake/Qt6LabsWavefrontMesh* \
 +			$(1)/usr/lib/pkgconfig/Qt6LabsWavefrontMesh.pc)
++	$(RM) $(foreach lib,LabsStyleKit LabsStyleKitImpl LabsSynchronizer QuickShapesDesignHelpers \
++		$(if $(CONFIG_PACKAGE_qt6labs-wavefrontmesh),,LabsWavefrontMesh), \
++		$(1)/usr/lib/libQt6$(lib).so $(1)/usr/lib/libQt6$(lib).prl) \
++		$(foreach module,labsstylekit labssynchronizer quickshapesdesignhelpers \
++		$(if $(CONFIG_PACKAGE_qt6labs-wavefrontmesh),,labswavefrontmesh), \
++		$(1)/usr/lib/qt6/mkspecs/modules/qt_lib_$(module)*.pri \
++		$(1)/usr/lib/qt6/metatypes/qt6$(module)*_metatypes.json)
 +	# Plugin CMake targets describe every QML plugin built for the target.
 +	# Runtime packages install only a subset, so keep them out of the
 +	# on-device tree; Qt loads QML modules by path at runtime.
@@ -775,7 +1106,7 @@ index 107674f..460f410 100644
  ### libQt6Qml*.so*
  
  define Package/qt6quick-qml/install
-@@ -760,6 +850,8 @@ $(eval $(call BuildPackage,qt6quick-shapes))
+@@ -760,6 +784,8 @@ $(eval $(call BuildPackage,qt6quick-shapes))
  $(eval $(call BuildPackage,qt6quick-templates2))
  $(eval $(call BuildPackage,qt6quick-test))
  $(eval $(call BuildPackage,qt6quick-widgets))
@@ -784,8 +1115,14 @@ index 107674f..460f410 100644
  
  $(eval $(call BuildPackage,qt6quick-qml))
  $(eval $(call BuildPackage,qt6quick-qml-core))
+@@ -800,5 +826,3 @@ $(eval $(call BuildPackage,qt6quick-qml-mod-qtquick-shapes))
+ $(eval $(call BuildPackage,qt6quick-qml-mod-qtquick-templates))
+ $(eval $(call BuildPackage,qt6quick-qml-mod-qtquick-window))
+ $(eval $(call BuildPackage,qt6quick-qml-mod-qttest))
+-
+-$(eval $(call HostBuild))
 diff --git a/frameworks/qt6/qt6shadertools/Makefile b/frameworks/qt6/qt6shadertools/Makefile
-index cdd1681..6db2489 100644
+index cdd1681d0a320a0967411a6cf9cd99b4d4652ea2..6c95649c54b3d8ec64e2a6be64aba5d0ee09ef19 100644
 --- a/frameworks/qt6/qt6shadertools/Makefile
 +++ b/frameworks/qt6/qt6shadertools/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -797,7 +1134,23 @@ index cdd1681..6db2489 100644
  
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
  PKG_LICENSE:=LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
-@@ -44,11 +44,15 @@ define Package/qt6shadertools
+@@ -28,14 +28,12 @@ PKG_LICENSE_FILES:= \
+   LICENSES/LicenseRef-MIT-Khronos-old.txt \
+   LICENSES/MIT.txt
+ 
+-PKG_BUILD_DEPENDS:=qt6base qt6shadertools/host
+-HOST_BUILD_DEPENDS:=qt6base/host
++NATIVE_DEV_DEPENDS:=qt6base-dev libxkbcommon-dev
+ 
+ QT_MODULE:=qtshadertools
+ 
+ include ../common.mk
+ include $(INCLUDE_DIR)/package.mk
+-include $(INCLUDE_DIR)/host-build.mk
+ include $(INCLUDE_DIR)/nls.mk
+ include ../cmake.mk
+ 
+@@ -44,11 +42,31 @@ define Package/qt6shadertools
    CATEGORY:=Video
    SUBMENU:=Frameworks and Toolkits
    TITLE:=Qt6ShaderTools
@@ -806,16 +1159,34 @@ index cdd1681..6db2489 100644
    URL:=https://www.qt.io
  endef
  
- Build/InstallDev = $(Build/InstallDev/Qt)
- 
+-Build/InstallDev = $(Build/InstallDev/Qt)
 +define Package/qt6shadertools/install
 +	$(call Build/Install/Libs,$(1),libQt6ShaderTools)
 +endef
-+
+ 
  $(eval $(call BuildPackage,qt6shadertools))
- $(eval $(call HostBuild))
+-$(eval $(call HostBuild))
++
++define Package/qt6shadertools-dev
++  $(call Package/qt6shadertools)
++  TITLE+= development files and qsb
++  DEPENDS:=+qt6shadertools +qt6base-dev
++endef
++
++define Package/qt6shadertools-dev/install
++	$(INSTALL_DIR) $(1)/usr/include/qt6 $(1)/usr/lib/cmake $(1)/usr/lib/pkgconfig \
++		$(1)/usr/lib/qt6/metatypes $(1)/usr/bin/qt6
++	$(CP) $(PKG_INSTALL_DIR)/usr/include/qt6/QtShaderTools $(1)/usr/include/qt6/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6ShaderTools.so $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake/Qt6ShaderTools* $(1)/usr/lib/cmake/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/Qt6ShaderTools.pc $(1)/usr/lib/pkgconfig/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/qt6/metatypes/qt6shadertools* $(1)/usr/lib/qt6/metatypes/
++	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/qt6/qsb $(1)/usr/bin/qt6/
++endef
++
++$(eval $(call BuildPackage,qt6shadertools-dev))
 diff --git a/frameworks/qt6/qt6svg/Makefile b/frameworks/qt6/qt6svg/Makefile
-index d0a132c..9b94ffc 100644
+index d0a132c6a1de5a4317a64c85b4e4c0b7da072149..28ebbd436853298cf2ea9c9d763200d7fb778f8c 100644
 --- a/frameworks/qt6/qt6svg/Makefile
 +++ b/frameworks/qt6/qt6svg/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -827,40 +1198,68 @@ index d0a132c..9b94ffc 100644
  
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
  PKG_LICENSE:=LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
-@@ -60,6 +60,12 @@ define Package/qt6svg-widgets
+@@ -21,14 +21,12 @@ PKG_LICENSE_FILES:= \
+   LICENSES/GPL-3.0-only.txt \
+   LICENSES/HPND-sell-variant.txt
+ 
+-PKG_BUILD_DEPENDS:=qt6base qt6shadertools/host
+-HOST_BUILD_DEPENDS:=qt6base/host
++NATIVE_DEV_DEPENDS:=qt6base-dev libxkbcommon-dev
+ 
+ QT_MODULE:=qtsvg
+ 
+ include ../common.mk
+ include $(INCLUDE_DIR)/package.mk
+-include $(INCLUDE_DIR)/host-build.mk
+ include $(INCLUDE_DIR)/nls.mk
+ include ../cmake.mk
+ 
+@@ -38,9 +36,6 @@ PKG_CONFIG_DEPENDS:=CONFIG_PACKAGE_qt6svg-widgets
+ CMAKE_OPTIONS += \
+ 	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Widgets=$(if $(CONFIG_PACKAGE_qt6svg-widgets),OFF,ON)
+ 
+-CMAKE_HOST_OPTIONS += \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Widgets=ON
+-
+ define Package/qt6svg/Default
+   SECTION:=video-frameworks
+   CATEGORY:=Video
+@@ -60,7 +55,11 @@ define Package/qt6svg-widgets
    DEPENDS+=+qt6svg +qt6base-widgets
  endef
  
+-Build/InstallDev = $(Build/InstallDev/Qt)
 +define Package/qt6svg-dev
 +  $(call Package/qt6svg/Default)
 +  TITLE+=development files
 +  DEPENDS:=+qt6base-dev +qt6svg +PACKAGE_qt6svg-widgets:qt6svg-widgets
 +endef
-+
- Build/InstallDev = $(Build/InstallDev/Qt)
  
  define Package/qt6svg/install
-@@ -72,6 +78,18 @@ define Package/qt6svg-widgets/install
+ 	$(call Build/Install/Libs,$(1),libQt6Svg)
+@@ -72,6 +71,19 @@ define Package/qt6svg-widgets/install
  	$(call Build/Install/Libs,$(1),libQt6SvgWidgets)
  endef
  
 +define Package/qt6svg-dev/install
 +	$(INSTALL_DIR) $(1)/usr/include/qt6 $(1)/usr/lib/cmake \
 +		$(1)/usr/lib/pkgconfig $(1)/usr/lib/qt6/metatypes
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6Svg*.so $(1)/usr/lib/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/include/qt6/. $(1)/usr/include/qt6/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake/Qt6Svg* $(1)/usr/lib/cmake/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/Qt6Svg*.pc \
 +		$(1)/usr/lib/pkgconfig/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/qt6/metatypes/. \
 +		$(1)/usr/lib/qt6/metatypes/
++	$(call Build/Install/QmakeDev,$(1))
 +endef
 +
  $(eval $(call BuildPackage,qt6svg))
  $(eval $(call BuildPackage,qt6svg-widgets))
+-$(eval $(call HostBuild))
 +$(eval $(call BuildPackage,qt6svg-dev))
- $(eval $(call HostBuild))
 diff --git a/frameworks/qt6/qt6tools/Makefile b/frameworks/qt6/qt6tools/Makefile
-index 1e57c28..1606d1d 100644
+index 1e57c284e33a5d2906ded88b717f14a8d3a80ebb..5effd03a228ced62ee454ea9a7ca976556a01526 100644
 --- a/frameworks/qt6/qt6tools/Makefile
 +++ b/frameworks/qt6/qt6tools/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -872,7 +1271,31 @@ index 1e57c28..1606d1d 100644
  
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
  # license of the tools built (Qt Linguist tools, kmap2qmap)
-@@ -51,9 +51,7 @@ QT6TOOLS_OPTIONS:= \
+@@ -19,22 +19,15 @@ PKG_LICENSE_FILES:= \
+   LICENSES/GPL-3.0-only.txt \
+   LICENSES/Qt-GPL-exception-1.0.txt
+ 
+-PKG_BUILD_DEPENDS:=qt6base qt6tools/host
+-HOST_BUILD_DEPENDS:=qt6base/host qt6quick/host
++NATIVE_DEV_DEPENDS:=qt6quick-dev
+ 
+ QT_MODULE:=qttools
+ 
+ include ../common.mk
+ include $(INCLUDE_DIR)/package.mk
+-include $(INCLUDE_DIR)/host-build.mk
+ include $(INCLUDE_DIR)/nls.mk
+ include ../cmake.mk
+ 
+-# The tools are host tools: the host build provides the Qt Linguist tools
+-# (lupdate, lrelease, lconvert) and kmap2qmap. The target build compiles
+-# nothing, as a cross build takes the tools from the host build. Every other
+-# tool is disabled, as is the lookup of the optional modules and libraries
+-# they would otherwise be built against.
+ QT6TOOLS_OPTIONS:= \
+ 	-DFEATURE_linguist=ON \
+ 	-DFEATURE_assistant=OFF \
+@@ -51,9 +44,7 @@ QT6TOOLS_OPTIONS:= \
  	-DFEATURE_qtdiag=OFF \
  	-DFEATURE_qtplugininfo=OFF \
  	-DCMAKE_DISABLE_FIND_PACKAGE_WrapLibClang=ON \
@@ -882,25 +1305,24 @@ index 1e57c28..1606d1d 100644
  	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Quick=ON \
  	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6QuickWidgets=ON \
  	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6QmlLSPrivate=ON \
-@@ -70,11 +68,14 @@ CMAKE_OPTIONS += \
- 	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Qml=ON
- 
- # lupdate uses Qt QML to extract translatable strings from QML and JavaScript
--# files. Qt Network is needed, as the host's Qt QML depends on it.
-+# files. Qt Network is needed, as the host's Qt QML depends on it. kmap2qmap is
-+# not built: it is the only tool that needs Qt's private input support, and KF6
-+# only needs lrelease from this host build.
- CMAKE_HOST_OPTIONS += \
+@@ -65,32 +56,45 @@ QT6TOOLS_OPTIONS:= \
+ CMAKE_OPTIONS += \
  	$(QT6TOOLS_OPTIONS) \
+ 	-DFEATURE_kmap2qmap=OFF \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6InputSupportPrivate=ON \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Network=ON \
+-	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Qml=ON
+-
+-# lupdate uses Qt QML to extract translatable strings from QML and JavaScript
+-# files. Qt Network is needed, as the host's Qt QML depends on it.
+-CMAKE_HOST_OPTIONS += \
+-	$(QT6TOOLS_OPTIONS) \
 -	-DFEATURE_kmap2qmap=ON \
 -	-DCMAKE_REQUIRE_FIND_PACKAGE_Qt6InputSupportPrivate=ON \
-+	-DFEATURE_kmap2qmap=OFF \
-+	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6DBus=ON \
-+	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Widgets=ON \
- 	-DCMAKE_REQUIRE_FIND_PACKAGE_Qt6Network=ON \
+-	-DCMAKE_REQUIRE_FIND_PACKAGE_Qt6Network=ON \
  	-DCMAKE_REQUIRE_FIND_PACKAGE_Qt6Qml=ON
  
-@@ -82,9 +83,25 @@ define Package/qt6tools
+ define Package/qt6tools
    SECTION:=video-frameworks
    CATEGORY:=Video
    SUBMENU:=Frameworks and Toolkits
@@ -914,23 +1336,42 @@ index 1e57c28..1606d1d 100644
 +define Package/qt6tools/install
 +	$(INSTALL_DIR) $(1)/usr/bin/qt6 $(1)/usr/lib
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6UiTools.so.* $(1)/usr/lib/
-+	# The Linguist tools are host builds, like moc and uic in qt6base-dev.
-+	# x86_64 host and target share the ABI, and the binaries resolve the
-+	# target Qt libraries through their RUNPATH. Designer and Linguist (the
-+	# GUI applications) remain disabled in this build.
 +	for tool in lupdate lrelease lconvert; do \
-+		[ ! -x $(STAGING_DIR_HOSTPKG)/bin/qt6/$$$$tool ] || { \
-+			$(INSTALL_BIN) $(STAGING_DIR_HOSTPKG)/bin/qt6/$$$$tool \
++		[ ! -x $(PKG_INSTALL_DIR)/usr/bin/qt6/$$$$tool ] || { \
++			$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/qt6/$$$$tool \
 +				$(1)/usr/bin/qt6/; \
 +			$(LN) qt6/$$$$tool $(1)/usr/bin/$$$$tool; \
 +		}; \
 +	done
  endef
  
- # The target build is still needed: it installs the CMake packages through
+-# The target build is still needed: it installs the CMake packages through
+-# which target builds use the tools, e.g. Qt6Linguist, without which
+-# qttranslations builds nothing.
+-Build/InstallDev = $(Build/InstallDev/Qt)
++define Package/qt6tools-dev
++  $(call Package/qt6tools)
++  TITLE+= development files
++  DEPENDS:=+qt6tools +qt6quick-dev
++endef
++
++define Package/qt6tools-dev/install
++	$(INSTALL_DIR) $(1)/usr/bin/qt6 $(1)/usr/include/qt6 $(1)/usr/lib/cmake \
++		$(1)/usr/lib/pkgconfig $(1)/usr/lib/qt6/metatypes
++	$(INSTALL_BIN) $(addprefix $(PKG_INSTALL_DIR)/usr/bin/qt6/,lcheck lrelease-pro lupdate-pro ltext2id) $(1)/usr/bin/qt6/
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/qt6/,QtUiPlugin QtUiTools) $(1)/usr/include/qt6/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6UiTools.so $(1)/usr/lib/
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/cmake/,Qt6Linguist Qt6LinguistTools Qt6UiPlugin Qt6UiTools*) $(1)/usr/lib/cmake/
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/,Qt6Linguist.pc Qt6UiPlugin.pc Qt6UiTools.pc) $(1)/usr/lib/pkgconfig/
++	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/qt6/metatypes/qt6uitools_metatypes.json $(1)/usr/lib/qt6/metatypes/
++endef
+ 
+ $(eval $(call BuildPackage,qt6tools))
+-$(eval $(call HostBuild))
++$(eval $(call BuildPackage,qt6tools-dev))
 diff --git a/frameworks/qt6/qt6tools/patches/001-Re-enable-the-build-of-kmap2qmap.patch b/frameworks/qt6/qt6tools/patches/001-Re-enable-the-build-of-kmap2qmap.patch
 deleted file mode 100644
-index 8e3cc51..0000000
+index 8e3cc51da2cef837ce7586be7ea39c9b4c0ab981..0000000000000000000000000000000000000000
 --- a/frameworks/qt6/qt6tools/patches/001-Re-enable-the-build-of-kmap2qmap.patch
 +++ /dev/null
 @@ -1,357 +0,0 @@
@@ -1292,7 +1733,7 @@ index 8e3cc51..0000000
 -                 for (int i = 0; i < symbol_dead_unicode_size; ++i) {
 -                     if (symbol_dead_unicode[i].dead == qtcode) {
 diff --git a/frameworks/qt6/qt6translations/Makefile b/frameworks/qt6/qt6translations/Makefile
-index 040d7b3..d901e61 100644
+index 040d7b34f6b76bc891b40de0df8ed30efb629e1c..2226bd80ffeab834bb08a0dd1a8963dce3cdccd5 100644
 --- a/frameworks/qt6/qt6translations/Makefile
 +++ b/frameworks/qt6/qt6translations/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -1304,8 +1745,77 @@ index 040d7b3..d901e61 100644
  
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
  PKG_LICENSE:=LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+@@ -18,7 +18,7 @@ PKG_LICENSE_FILES:= \
+   LICENSES/LicenseRef-Qt-Commercial.txt \
+   LICENSES/GPL-3.0-only.txt
+ 
+-PKG_BUILD_DEPENDS:=qt6tools/host qt6tools
++NATIVE_TOOL_DEPENDS:=python3 qt6tools-dev
+ 
+ QT_MODULE:=qttranslations
+ 
+@@ -27,6 +27,8 @@ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/nls.mk
+ include ../cmake.mk
+ 
++CMAKE_OPTIONS += -DQT_GENERATE_SBOM=OFF
++
+ define Package/qt6translations
+   SECTION:=video-frameworks
+   CATEGORY:=Video
+diff --git a/frameworks/wayland-protocols/Makefile b/frameworks/wayland-protocols/Makefile
+index 429cb8d85d086c4ba67418fe2bbf81b95d16d612..509d7704f55f36de5636a4e004390eaaddec4839 100644
+--- a/frameworks/wayland-protocols/Makefile
++++ b/frameworks/wayland-protocols/Makefile
+@@ -14,12 +14,11 @@ PKG_LICENSE_FILES:=COPYING
+ 
+ PKG_INSTALL:=1
+ 
+-PKG_BUILD_DEPENDS:=wayland
+-HOST_BUILD_DEPENDS:=wayland/host
+-
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/meson.mk
+ 
++NATIVE_DEV_DEPENDS:=libwayland-dev
++
+ MESON_ARGS += \
+ 	-Dtests=false
+ 
+@@ -35,18 +34,22 @@ endef
+ define Package/wayland-protocols/description
+ endef
+ 
+-define Build/InstallDev
+-	$(INSTALL_DIR) $(1)/usr/share/wayland-protocols
+-	$(CP) $(PKG_INSTALL_DIR)/usr/share/wayland-protocols/* $(1)/usr/share/wayland-protocols
+-	$(INSTALL_DIR) $(1)/usr/include/wayland-protocols
+-	$(CP) $(PKG_INSTALL_DIR)/usr/include/wayland-protocols/*.h $(1)/usr/include/wayland-protocols
+-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+-	$(CP) $(PKG_INSTALL_DIR)/usr/share/pkgconfig/*.pc $(1)/usr/lib/pkgconfig
+-endef
+-
+ define Package/wayland-protocols/install
+ 	$(INSTALL_DIR) $(1)/usr/share/wayland-protocols
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/share/wayland-protocols/* $(1)/usr/share/wayland-protocols
+ endef
+ 
+ $(eval $(call BuildPackage,wayland-protocols))
++
++define Package/wayland-protocols-dev
++  $(call Package/wayland-protocols)
++  TITLE+= development files
++  DEPENDS:=+wayland-protocols
++endef
++
++define Package/wayland-protocols-dev/install
++	$(INSTALL_DIR) $(1)/usr/share/pkgconfig
++	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/pkgconfig/wayland-protocols.pc $(1)/usr/share/pkgconfig/
++endef
++
++$(eval $(call BuildPackage,wayland-protocols-dev))
 diff --git a/frameworks/wayland/Makefile b/frameworks/wayland/Makefile
-index 5fdbd95..198630f 100644
+index 5fdbd955be3afa75814935911dbde10f22f674cc..ea5f020e177d660ea7f940fbbd8d8700cd1249f6 100644
 --- a/frameworks/wayland/Makefile
 +++ b/frameworks/wayland/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
@@ -1313,21 +1823,85 @@ index 5fdbd95..198630f 100644
  PKG_NAME:=wayland
  PKG_VERSION:=1.26.0
 -PKG_RELEASE:=3
-+PKG_RELEASE:=5
++PKG_RELEASE:=1
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
  PKG_SOURCE_URL:=https://gitlab.freedesktop.org/wayland/wayland/-/releases/$(PKG_VERSION)/downloads/
-@@ -68,6 +68,8 @@ define Build/InstallDev
- 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so* $(1)/usr/lib/
- 	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
- 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig
-+	$(INSTALL_DIR) $(1)/usr/share/wayland
-+	$(CP) $(PKG_INSTALL_DIR)/usr/share/wayland/wayland.xml $(1)/usr/share/wayland/
- 	$(SED) 's/^wayland_scanner=$$$${bindir}\/\(.*\)/wayland_scanner=$$$${prefix_hostpkg}\/bin\/\1/' $(1)/usr/lib/pkgconfig/wayland-scanner.pc
+@@ -13,13 +13,12 @@ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=COPYING
+ 
+ PKG_INSTALL:=1
+-PKG_BUILD_DEPENDS:=libffi/host libxml2/host wayland/host
+-HOST_BUILD_DEPENDS:=$(PKG_BUILD_DEPENDS)
+ 
+ include $(INCLUDE_DIR)/package.mk
+-include $(INCLUDE_DIR)/host-build.mk
+ include $(INCLUDE_DIR)/meson.mk
+ 
++NATIVE_DEV_DEPENDS:=libexpat-dev libffi-dev libxml2-dev
++
+ define Package/libwayland
+   SECTION:=libs
+   CATEGORY:=Video
+@@ -45,31 +44,12 @@ endef
+ define Package/wayland-scanner/description
  endef
  
+-MESON_HOST_ARGS += \
+-	-Dscanner=true \
+-	-Dlibraries=false \
+-	-Dtests=false \
+-	-Ddocumentation=false \
+-	-Ddtd_validation=true
+-
+-HOST_LDFLAGS += $(STAGING_DIR_HOST)/lib/libz.a -lm
+-
+ MESON_ARGS += \
+ 	-Dscanner=true \
+ 	-Dlibraries=true \
+ 	-Ddocumentation=false \
+ 	-Ddtd_validation=true \
+-	-Dscanner_bin="$(STAGING_DIR_HOSTPKG)/bin/wayland-scanner"
+-
+-define Build/InstallDev
+-	$(INSTALL_DIR) $(1)/usr/include
+-	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so* $(1)/usr/lib/
+-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig
+-	$(SED) 's/^wayland_scanner=$$$${bindir}\/\(.*\)/wayland_scanner=$$$${prefix_hostpkg}\/bin\/\1/' $(1)/usr/lib/pkgconfig/wayland-scanner.pc
+-endef
++	-Dtests=false
+ 
+ define Package/libwayland/install
+ 	$(INSTALL_DIR) $(1)/usr/lib
+@@ -87,4 +67,22 @@ endef
+ 
+ $(eval $(call BuildPackage,libwayland))
+ $(eval $(call BuildPackage,wayland-scanner))
+-$(eval $(call HostBuild))
++
++define Package/libwayland-dev
++  $(call Package/libwayland)
++  TITLE+= development files
++  USERID:=
++  DEPENDS:=+libwayland +wayland-scanner +libffi-dev
++endef
++
++define Package/libwayland-dev/install
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libwayland-*.so $(1)/usr/lib/
++	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
++	$(INSTALL_DIR) $(1)/usr/share/wayland
++	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/wayland/wayland.xml $(1)/usr/share/wayland/
++endef
++
++$(eval $(call BuildPackage,libwayland-dev))
 diff --git a/frameworks/wayland/files/xdg-runtime-dir.profile b/frameworks/wayland/files/xdg-runtime-dir.profile
-index d031cd6..0becb10 100644
+index d031cd62053a3270c5f427cf459d619e9e04f410..0becb10c696598599612ed1e646f436f5a05b36f 100644
 --- a/frameworks/wayland/files/xdg-runtime-dir.profile
 +++ b/frameworks/wayland/files/xdg-runtime-dir.profile
 @@ -1,2 +1,5 @@
@@ -1338,20 +1912,68 @@ index d031cd6..0becb10 100644
 +	export XDG_RUNTIME_DIR="/tmp/run/$LOGNAME"
 +	mkdir -m 0700 -p "$XDG_RUNTIME_DIR"
 +fi
+diff --git a/frameworks/weston/Makefile b/frameworks/weston/Makefile
+index 096134d74fc495c7bfe4bb1831609ddce66a5e0b..484e1dddf4bdb2314387469e1ba5d643f6e403a9 100644
+--- a/frameworks/weston/Makefile
++++ b/frameworks/weston/Makefile
+@@ -14,7 +14,12 @@ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=COPYING
+ 
+ PKG_INSTALL:=1
+-PKG_BUILD_DEPENDS:=wayland/host
++PKG_CONFIG_DEPENDS:=CONFIG_WESTON_XWAYLAND
++NATIVE_TOOL_DEPENDS:=wayland-scanner glslang
++NATIVE_DEV_DEPENDS:=gst1-plugins-base-dev libcairo-dev libevdev-dev libdisplay-info-dev libdrm-dev systemd-dev \
++	libinput-dev libmesa-dev libpango-dev libseat-dev libwayland-dev libwebp-dev \
++	libxkbcommon-dev pixman-dev vulkan-loader-dev wayland-protocols-dev libjpeg-turbo-dev \
++	WESTON_XWAYLAND:xwayland-dev WESTON_XWAYLAND:libxcb-dev WESTON_XWAYLAND:libXcursor-dev
+ 
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/meson.mk
+@@ -25,10 +30,18 @@ define Package/weston
+   SUBMENU:=Frameworks and Toolkits
+   TITLE:=weston
+   URL:=https://wayland.freedesktop.org/
+-  DEPENDS:=+gstreamer1-plugins-base +libcairo +libevdev +libdisplay-info \
++  DEPENDS:=+gstreamer1-plugins-base +libcairo +libevdev +libdisplay-info +libdrm +libudev +libjpeg \
+ 	+libgst1allocators +libgst1app +libgst1video +libgstreamer1 +libinput \
+ 	+libmesa +libpango +libseat +libwayland +libwebp +libxkbcommon +pixman \
+-	+seatd +vulkan-loader +wayland-protocols +xkeyboard-config
++	+seatd +vulkan-loader +wayland-protocols +xkeyboard-config \
++		+WESTON_XWAYLAND:xwayland +WESTON_XWAYLAND:libxcb +WESTON_XWAYLAND:libXcursor
++endef
++
++define Package/weston/config
++	config WESTON_XWAYLAND
++	  bool "Xwayland support"
++	  depends on PACKAGE_weston
++	  default n
+ endef
+ 
+ define Package/weston/description
+@@ -43,7 +56,7 @@ MESON_ARGS += \
+ 	-Dbackend-vnc=false \
+ 	-Dbackend-x11=false \
+ 	-Dbackend-wayland=true \
+-	-Dxwayland=false \
++	-Dxwayland=$(if $(CONFIG_WESTON_XWAYLAND),true,false) \
+ 	-Dcolor-management-lcms=false \
+ 	-Dsystemd=false \
+ 	-Ddeprecated-pipewire=false \
 diff --git a/libs/cairo/Makefile b/libs/cairo/Makefile
-index 55f8441..cf55070 100644
+index 55f8441493cafcd91cdf5ead979f4274ccd2db70..4122d10ecb08f8b8fe059f1b96a031803f9a6b78 100644
 --- a/libs/cairo/Makefile
 +++ b/libs/cairo/Makefile
-@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+@@ -12,6 +12,8 @@ PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
+ PKG_LICENSE:=LGPL-2.1-or-later MPL-1.1
+ PKG_LICENSE_FILES:=COPYING COPYING-LGPL-2.1 COPYING-MPL-1.1
  
- PKG_NAME:=cairo
- PKG_VERSION:=1.18.4
--PKG_RELEASE:=1
-+PKG_RELEASE:=3
++NATIVE_DEV_DEPENDS:=libpng-dev libfreetype-dev fontconfig-dev libmesa-dev pixman-dev glib2-dev libjpeg-turbo-dev zlib-dev liblzo-dev libX11-dev libXext-dev libXrender-dev libxcb-dev
++
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/meson.mk
  
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://cairo.freedesktop.org/releases/
-@@ -21,7 +21,7 @@ define Package/libcairo
+@@ -21,7 +23,7 @@ define Package/libcairo
    SUBMENU:=Video
    TITLE:=cairo
    URL:=https://cairo.freedesktop.org/
@@ -1360,7 +1982,7 @@ index 55f8441..cf55070 100644
  endef
  
  define Package/libcairo/description
-@@ -33,8 +33,8 @@ MESON_ARGS += \
+@@ -33,27 +35,33 @@ MESON_ARGS += \
  	-Dfontconfig=enabled \
  	-Dfreetype=enabled \
  	-Dpng=enabled \
@@ -1371,80 +1993,237 @@ index 55f8441..cf55070 100644
  	-Dxlib-xcb=disabled \
  	-Dzlib=enabled
  
+-define Build/InstallDev
+-	$(INSTALL_DIR) $(1)/usr/include/cairo
+-	$(CP) $(PKG_INSTALL_DIR)/usr/include/cairo/*.h $(1)/usr/include/cairo
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib
+-	$(INSTALL_DIR) $(1)/usr/lib/cairo
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cairo/*.so $(1)/usr/lib/cairo
+-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig
++define Package/libcairo-dev
++  SECTION:=devel
++  CATEGORY:=Development
++  SUBMENU:=Libraries
++  TITLE:=Development files for libcairo
++  DEPENDS:=+libcairo +libpng-dev +libfreetype-dev +fontconfig-dev +pixman-dev +zlib-dev \
++	+libX11-dev +libXext-dev +libXrender-dev +libxcb-dev
++endef
++
++define Package/libcairo-dev/install
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,cairo) $(1)/usr/include/
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,libcairo*.so) $(1)/usr/lib/
++	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
+ endef
+ 
+ define Package/libcairo/install
+ 	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so.* $(1)/usr/lib
+ 	$(INSTALL_DIR) $(1)/usr/lib/cairo
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cairo/*.so $(1)/usr/lib/cairo
+ endef
+ 
+ $(eval $(call BuildPackage,libcairo))
++$(eval $(call BuildPackage,libcairo-dev))
+diff --git a/libs/fribidi/Makefile b/libs/fribidi/Makefile
+index eba5e159789b944424d2ef5bff8b031c0e218c78..6beb2c26ae5be2fd8ee358007f469db076975372 100644
+--- a/libs/fribidi/Makefile
++++ b/libs/fribidi/Makefile
+@@ -31,18 +31,25 @@ endef
+ define Package/fribidi/description
+ endef
+ 
+-define Build/InstallDev
+-	$(INSTALL_DIR) $(1)/usr/include
+-	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
+-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
++define Package/fribidi-dev
++  SECTION:=devel
++  CATEGORY:=Development
++  SUBMENU:=Libraries
++  TITLE:=Development files for fribidi
++  DEPENDS:=+fribidi
++endef
++
++define Package/fribidi-dev/install
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,fribidi) $(1)/usr/include/
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,libfribidi.so) $(1)/usr/lib/
++	$(INSTALL_DATA) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/,fribidi.pc) $(1)/usr/lib/pkgconfig/
+ endef
+ 
+ define Package/fribidi/install
+ 	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so.* $(1)/usr/lib/
+ endef
+ 
+ $(eval $(call BuildPackage,fribidi))
++$(eval $(call BuildPackage,fribidi-dev))
 diff --git a/libs/gdk-pixbuf/Makefile b/libs/gdk-pixbuf/Makefile
-index 3f8fbf3..01ede65 100644
+index 3f8fbf3019c1792f0c89ffd38c6e2277f20170f3..224fbd025fee9c5da40baf7890d4b861766e8b88 100644
 --- a/libs/gdk-pixbuf/Makefile
 +++ b/libs/gdk-pixbuf/Makefile
-@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+@@ -13,7 +13,9 @@ PKG_LICENSE:=LGPL-2.1-or-later
+ PKG_LICENSE_FILES:=COPYING
+ PKG_CPE_ID:=cpe:/a:gnome:gdk-pixbuf
  
- PKG_NAME:=gdk-pixbuf
- PKG_VERSION:=2.44.8
--PKG_RELEASE:=1
-+PKG_RELEASE:=2
+-PKG_BUILD_DEPENDS:=glib2/host
++
++NATIVE_DEV_DEPENDS:=glib2-dev giflib-dev libpng-dev libtiff-dev libjpeg-turbo-dev
++NATIVE_TOOL_DEPENDS:=shared-mime-info
  
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=@GNOME/$(PKG_NAME)/$(basename $(PKG_VERSION))
-@@ -29,7 +29,7 @@ define Package/libgdk-pixbuf
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/meson.mk
+@@ -29,7 +31,7 @@ define Package/libgdk-pixbuf
    SECTION:=video-frameworks
    CATEGORY:=Video
    SUBMENU:=Frameworks and Toolkits
 -  DEPENDS:=+giflib +libpng +libtiff +libjpeg +shared-mime-info
-+  DEPENDS:=+PACKAGE_glib2-gir:glib2-gir +giflib +libpng +libtiff +libjpeg +shared-mime-info
++  DEPENDS:=+glib2-gir +giflib +libpng +libtiff +libjpeg +shared-mime-info
    TITLE:=GdkPixbuf: Image loading library
    URL:=http://www.gtk.org/
  endef
-@@ -38,7 +38,18 @@ define Package/libgdk-pixbuf/description
+@@ -38,29 +40,35 @@ define Package/libgdk-pixbuf/description
    GdkPixbuf is a library that loads image data in various formats and stores it as linear buffers in memory.
  endef
  
-+PKG_CONFIG_DEPENDS += CONFIG_PACKAGE_glib2-gir
-+# Metadata scans ignore .config, so declare the GIR build deps conditionally.
-+PKG_BUILD_DEPENDS += PACKAGE_glib2-gir:gobject-introspection/host PACKAGE_glib2-gir:gobject-introspection PACKAGE_glib2-gir:glib2-gir
-+ifeq ($(CONFIG_PACKAGE_glib2-gir),y)
+-define Build/InstallDev
+-	$(INSTALL_DIR) $(1)/usr/include/gdk-pixbuf-2.0/gdk-pixbuf
+-	$(CP) \
+-		$(PKG_INSTALL_DIR)/usr/include/gdk-pixbuf-2.0/gdk-pixbuf/*.h \
+-		$(1)/usr/include/gdk-pixbuf-2.0/gdk-pixbuf/
 +include $(INCLUDE_DIR)/gobject-introspection.mk
-+MESON_ARGS += -Dintrospection=enabled -Ddefault_library=both
-+endif
-+
- define Build/InstallDev
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(INSTALL_DIR) $(1)/usr/share/gir-1.0 $(1)/usr/lib/girepository-1.0)
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(CP) $(PKG_INSTALL_DIR)/usr/share/gir-1.0/*.gir $(1)/usr/share/gir-1.0/)
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(CP) $(PKG_INSTALL_DIR)/usr/lib/girepository-1.0/*.typelib $(1)/usr/lib/girepository-1.0/)
- 	$(INSTALL_DIR) $(1)/usr/include/gdk-pixbuf-2.0/gdk-pixbuf
- 	$(CP) \
- 		$(PKG_INSTALL_DIR)/usr/include/gdk-pixbuf-2.0/gdk-pixbuf/*.h \
-@@ -56,6 +67,8 @@ define Build/InstallDev
++MESON_ARGS += -Dintrospection=enabled
+ 
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) \
+-		$(PKG_INSTALL_DIR)/usr/lib/*.{so*,a} \
+-		$(1)/usr/lib/
++define Package/libgdk-pixbuf-dev
++  SECTION:=devel
++  CATEGORY:=Development
++  SUBMENU:=Libraries
++  TITLE:=Development files for libgdk-pixbuf
++  DEPENDS:=+libgdk-pixbuf +glib2-dev +libpng-dev +libjpeg-turbo-dev +libtiff-dev
++endef
+ 
+-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+-	$(INSTALL_DATA) \
+-		$(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc \
+-		$(1)/usr/lib/pkgconfig
++define Package/libgdk-pixbuf-dev/install
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,gdk-pixbuf-2.0) $(1)/usr/include/
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,libgdk_pixbuf*.so) $(1)/usr/lib/
++	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
++	$(INSTALL_DIR) $(1)/usr/share/gir-1.0
++	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/gir-1.0/*.gir $(1)/usr/share/gir-1.0/
  endef
  
  define Package/libgdk-pixbuf/install
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(INSTALL_DIR) $(1)/usr/lib/girepository-1.0)
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(CP) $(PKG_INSTALL_DIR)/usr/lib/girepository-1.0/*.typelib $(1)/usr/lib/girepository-1.0/)
++	$(INSTALL_DIR) $(1)/usr/lib/girepository-1.0
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/girepository-1.0/*.typelib $(1)/usr/lib/girepository-1.0/
  	$(INSTALL_DIR) $(1)/usr/lib
- 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so.* $(1)/usr/lib/
  
+ 	$(INSTALL_DIR) $(1)/usr/bin
+-	$(CP) $(PKG_INSTALL_DIR)/usr/bin/* $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/bin/* $(1)/usr/bin/
+ endef
+ 
+ $(eval $(call BuildPackage,libgdk-pixbuf))
++$(eval $(call BuildPackage,libgdk-pixbuf-dev))
+diff --git a/libs/glslang/Makefile b/libs/glslang/Makefile
+index ab81b64d2a55c3112c4383effa1e7b0a7cbf2aa3..ceb1e7cca4ed28cf5de11eaf9a7e9c66ec1e25c1 100644
+--- a/libs/glslang/Makefile
++++ b/libs/glslang/Makefile
+@@ -15,13 +15,18 @@ PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
+ PKG_LICENSE:=BSD-3-Clause BSD-2-Clause MIT Apache GPL-3.0-or-later
+ PKG_LICENSE_FILES:=LICENSE.txt
+ 
+-CMAKE_INSTALL:=1
++NATIVE_DEV_DEPENDS:=spirv-headers spirv-tools-dev
++NATIVE_TOOL_DEPENDS:=cmake ninja python3
+ PKG_BUILD_FLAGS:=gc-sections no-lto
+ 
+ include $(INCLUDE_DIR)/package.mk
+-include $(INCLUDE_DIR)/host-build.mk
+ include $(INCLUDE_DIR)/cmake.mk
+ 
++CMAKE_OPTIONS += \
++	-DBUILD_SHARED_LIBS=ON \
++	-DENABLE_OPT=ON \
++	-DALLOW_EXTERNAL_SPIRV_TOOLS=ON
++
+ define Package/glslang
+   SECTION:=libs
+   CATEGORY:=Libraries
+@@ -30,26 +35,24 @@ define Package/glslang
+   DEPENDS:=+libstdcpp
+ endef
+ 
+-define Package/glslang/description
+-Khronos-reference front end for GLSL/ESSL, partial front end for HLSL, and a SPIR-V generator.
++define Package/glslang-dev
++  SECTION:=devel
++  CATEGORY:=Development
++  TITLE:=Glslang headers and CMake package
++  DEPENDS:=+glslang +spirv-tools-dev
+ endef
+ 
+-CMAKE_OPTIONS += \
+-	-DBUILD_SHARED_LIBS=ON \
+-	-DBUILD_TESTING=OFF \
+-	-DENABLE_OPT=0
+-
+-CMAKE_HOST_OPTIONS += \
+-	-DBUILD_SHARED_LIBS=OFF \
+-	-DBUILD_TESTING=OFF \
+-	-DENABLE_OPT=0
+-
+-TARGET_CXXFLAGS += -fno-rtti
+-
+ define Package/glslang/install
++	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/bin/glslang* $(1)/usr/bin/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so.* $(1)/usr/lib/
++endef
++
++define Package/glslang-dev/install
+ 	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so* $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/include $(1)/usr/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake $(PKG_INSTALL_DIR)/usr/lib/lib*.so $(1)/usr/lib/
+ endef
+ 
+ $(eval $(call BuildPackage,glslang))
+-$(eval $(call HostBuild))
++$(eval $(call BuildPackage,glslang-dev))
 diff --git a/libs/graphene/Makefile b/libs/graphene/Makefile
-index 440c3ce..2cd0509 100644
+index 440c3ceb14dac848d288c854bdbab49d9db8941c..5c6bf44bade26af760ab14c96a1656bca934ca8a 100644
 --- a/libs/graphene/Makefile
 +++ b/libs/graphene/Makefile
-@@ -1,7 +1,8 @@
- include $(TOPDIR)/rules.mk
+@@ -2,6 +2,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=graphene
--PKG_RELEASE:=1
-+PKG_RELEASE:=4
+ PKG_RELEASE:=1
 +PKG_CONFIG_DEPENDS:=CONFIG_PACKAGE_gtk4
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_DATE:=2025-12-19
-@@ -19,10 +20,17 @@ PKG_FORTIFY_SOURCE:=0
+@@ -19,10 +20,12 @@ PKG_FORTIFY_SOURCE:=0
  include $(INCLUDE_DIR)/package.mk
  include $(INCLUDE_DIR)/meson.mk
  
-+# Metadata scans ignore .config, so declare the GIR build deps conditionally.
-+PKG_BUILD_DEPENDS += PACKAGE_gtk4:gobject-introspection/host PACKAGE_gtk4:gobject-introspection PACKAGE_gtk4:glib2-gir
-+ifneq ($(CONFIG_PACKAGE_gtk4),)
-+PKG_BUILD_DEPENDS+=glib2-gir
-+include $(INCLUDE_DIR)/gobject-introspection.mk
-+endif
++NATIVE_DEV_DEPENDS:=glib2-dev PACKAGE_gtk4:glib2-gir-dev
 +
  MESON_ARGS += \
  	-Dgtk_doc=false \
@@ -1454,75 +2233,224 @@ index 440c3ce..2cd0509 100644
  	-Dtests=false \
  	-Dinstalled_tests=false
  
-@@ -48,11 +56,15 @@ define Build/InstallDev
+@@ -39,20 +42,30 @@ define Package/libgraphene/description
+  A thin layer of types for graphic libraries
+ endef
+ 
+-define Build/InstallDev
++define Package/libgraphene-dev
++  $(call Package/libgraphene)
++  TITLE+= development files
++  DEPENDS:=+libgraphene
++endef
++
++define Package/libgraphene-dev/install
+ 	$(INSTALL_DIR) $(1)/usr/include/graphene-1.0
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/include/graphene-1.0/*.h $(1)/usr/include/graphene-1.0
+ 	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so $(1)/usr/lib
+ 	$(INSTALL_DIR) $(1)/usr/lib/graphene-1.0/include/
  	$(CP) $(PKG_INSTALL_DIR)/usr/lib/graphene-1.0/include/*.h $(1)/usr/lib/graphene-1.0/include
  	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
  	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig
 +	$(if $(CONFIG_PACKAGE_gtk4),$(INSTALL_DIR) $(1)/usr/share/gir-1.0 $(1)/usr/lib/girepository-1.0)
 +	$(if $(CONFIG_PACKAGE_gtk4),$(CP) $(PKG_INSTALL_DIR)/usr/share/gir-1.0/. $(1)/usr/share/gir-1.0/)
-+	$(if $(CONFIG_PACKAGE_gtk4),$(CP) $(PKG_INSTALL_DIR)/usr/lib/girepository-1.0/. $(1)/usr/lib/girepository-1.0/)
  endef
  
  define Package/libgraphene/install
  	$(INSTALL_DIR) $(1)/usr/lib
- 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so.* $(1)/usr/lib
 +	$(if $(CONFIG_PACKAGE_gtk4),$(CP) $(PKG_INSTALL_DIR)/usr/lib/girepository-1.0 $(1)/usr/lib/)
  endef
  
  $(eval $(call BuildPackage,libgraphene))
++$(eval $(call BuildPackage,libgraphene-dev))
 diff --git a/libs/harfbuzz/Makefile b/libs/harfbuzz/Makefile
-index 02317bc..c889e5f 100644
+index 02317bc358b60980239f3889406cc566f70a742f..24bcd9408b2b5f980f32db5bb5e0c2f144d77c2d 100644
 --- a/libs/harfbuzz/Makefile
 +++ b/libs/harfbuzz/Makefile
-@@ -30,13 +30,24 @@ define Package/harfbuzz
+@@ -14,7 +14,8 @@ PKG_LICENSE_FILES:=COPYING
+ 
+ PKG_INSTALL:=1
+ 
+-PKG_BUILD_DEPENDS:=glib2/host
++
++NATIVE_DEV_DEPENDS:=glib2-dev icu-dev libcairo-dev libfreetype-dev
+ 
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/meson.mk
+@@ -30,24 +31,38 @@ define Package/harfbuzz
    SUBMENU:=Video
    TITLE:=hafbuzz
    URL:=http://www.harfbuzz.org/
 -  DEPENDS:=+glib2 +icu +libcairo +libfreetype
-+  DEPENDS:=+PACKAGE_glib2-gir:glib2-gir +glib2 +icu +libcairo +libfreetype
++  DEPENDS:=+glib2-gir +glib2 +icu +libcairo +libfreetype
  endef
  
  define Package/harfbuzz/description
  endef
  
-+PKG_CONFIG_DEPENDS += CONFIG_PACKAGE_glib2-gir
-+# Metadata scans ignore .config, so declare the GIR build deps conditionally.
-+PKG_BUILD_DEPENDS += PACKAGE_glib2-gir:gobject-introspection/host PACKAGE_glib2-gir:gobject-introspection PACKAGE_glib2-gir:glib2-gir
-+ifeq ($(CONFIG_PACKAGE_glib2-gir),y)
+-define Build/InstallDev
+-	$(INSTALL_DIR) $(1)/usr/include
+-	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
+-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
 +include $(INCLUDE_DIR)/gobject-introspection.mk
 +MESON_ARGS += -Dintrospection=enabled
-+endif
 +
- define Build/InstallDev
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(INSTALL_DIR) $(1)/usr/share/gir-1.0 $(1)/usr/lib/girepository-1.0)
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(CP) $(PKG_INSTALL_DIR)/usr/share/gir-1.0/*.gir $(1)/usr/share/gir-1.0/)
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(CP) $(PKG_INSTALL_DIR)/usr/lib/girepository-1.0/*.typelib $(1)/usr/lib/girepository-1.0/)
- 	$(INSTALL_DIR) $(1)/usr/include
- 	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
- 	$(INSTALL_DIR) $(1)/usr/lib
-@@ -46,6 +57,8 @@ define Build/InstallDev
++define Package/harfbuzz-dev
++  SECTION:=devel
++  CATEGORY:=Development
++  SUBMENU:=Libraries
++  TITLE:=Development files for harfbuzz
++  DEPENDS:=+harfbuzz
++endef
++
++define Package/harfbuzz-dev/install
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,harfbuzz) $(1)/usr/include/
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,libharfbuzz*.so) $(1)/usr/lib/
++	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
++	$(INSTALL_DIR) $(1)/usr/share/gir-1.0
++	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/gir-1.0/*.gir $(1)/usr/share/gir-1.0/
  endef
  
  define Package/harfbuzz/install
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(INSTALL_DIR) $(1)/usr/lib/girepository-1.0)
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(CP) $(PKG_INSTALL_DIR)/usr/lib/girepository-1.0/*.typelib $(1)/usr/lib/girepository-1.0/)
++	$(INSTALL_DIR) $(1)/usr/lib/girepository-1.0
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/girepository-1.0/*.typelib $(1)/usr/lib/girepository-1.0/
  	$(INSTALL_DIR) $(1)/usr/lib
- 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so.* $(1)/usr/lib/
  endef
+ 
+ $(eval $(call BuildPackage,harfbuzz))
++$(eval $(call BuildPackage,harfbuzz-dev))
+diff --git a/libs/libdisplay-info/Makefile b/libs/libdisplay-info/Makefile
+index a97d9ecf56275209a032e11569c7b159f66c24a2..bf020c39e18557b465a83974dca20862451181b1 100644
+--- a/libs/libdisplay-info/Makefile
++++ b/libs/libdisplay-info/Makefile
+@@ -12,11 +12,11 @@ PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
+ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=LICENSE
+ 
+-PKG_BUILD_DEPENDS:=hwdata
+-
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/meson.mk
+ 
++NATIVE_DEV_DEPENDS:=hwdata-dev
++
+ define Package/libdisplay-info
+   SECTION:=libs
+   CATEGORY:=Libraries
+@@ -30,18 +30,26 @@ define Package/libdisplay-info/description
+   EDID and DisplayID library for use with compositors.
+ endef
+ 
+-define Build/InstallDev
+-	$(INSTALL_DIR) $(1)/usr/include/libdisplay-info
+-	$(CP) $(PKG_INSTALL_DIR)/usr/include/libdisplay-info/*.h $(1)/usr/include/libdisplay-info
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib
+-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig
+-endef
+-
+ define Package/libdisplay-info/install
+ 	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so.* $(1)/usr/lib
+ endef
+ 
+ $(eval $(call BuildPackage,libdisplay-info))
++
++define Package/libdisplay-info-dev
++  $(call Package/libdisplay-info)
++  TITLE+= development files
++  ABI_VERSION:=
++  DEPENDS:=+libdisplay-info
++endef
++
++define Package/libdisplay-info-dev/install
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/include/libdisplay-info $(1)/usr/include/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libdisplay-info.so $(1)/usr/lib/
++	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libdisplay-info.pc $(1)/usr/lib/pkgconfig/
++endef
++
++$(eval $(call BuildPackage,libdisplay-info-dev))
+diff --git a/libs/libdouble-conversion/Makefile b/libs/libdouble-conversion/Makefile
+index d8f399808025bcd9b7dcdcf091a84f3a4213175c..529ad81cb97c9f3a478eacd438fbc775c7b5d615 100644
+--- a/libs/libdouble-conversion/Makefile
++++ b/libs/libdouble-conversion/Makefile
+@@ -15,7 +15,6 @@ PKG_SOURCE:=double-conversion-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/google/double-conversion/tar.gz/v$(PKG_VERSION)?
+ PKG_HASH:=42fd4d980ea86426e457b24bdfa835a6f5ad9517ddb01cdb42b99ab9c8dd5dc9
+ 
+-HOST_BUILD_DIR:=$(BUILD_DIR_HOST)/double-conversion-$(PKG_VERSION)
+ PKG_BUILD_DIR:=$(BUILD_DIR)/double-conversion-$(PKG_VERSION)
+ 
+ PKG_MAINTAINER:=Yaroslav Petrov <info@lank.me>
+@@ -26,7 +25,6 @@ CMAKE_INSTALL:=1
+ PKG_BUILD_FLAGS:=gc-sections lto
+ 
+ include $(INCLUDE_DIR)/package.mk
+-include $(INCLUDE_DIR)/host-build.mk
+ include $(INCLUDE_DIR)/cmake.mk
+ 
+ define Package/libdouble-conversion
+@@ -49,16 +47,24 @@ CMAKE_OPTIONS += \
+ 	-DBUILD_SHARED_LIBS=ON \
+ 	-DBUILD_TESTING=OFF
+ 
+-CMAKE_HOST_OPTIONS += \
+-	-DBUILD_SHARED_LIBS=ON \
+-	-DBUILD_TESTING=OFF
+-
+-TARGET_CXXFLAGS += -fno-rtti
+-
+ define Package/libdouble-conversion/install
+ 	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so* $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so.* $(1)/usr/lib/
+ endef
+ 
+ $(eval $(call BuildPackage,libdouble-conversion))
+-$(eval $(call HostBuild))
++define Package/libdouble-conversion-dev
++  $(call Package/libdouble-conversion)
++  TITLE+= development files
++  DEPENDS:=+libdouble-conversion
++endef
++
++define Package/libdouble-conversion-dev/install
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/cmake $(1)/usr/lib/pkgconfig
++	$(CP) $(PKG_INSTALL_DIR)/usr/include/double-conversion $(1)/usr/include/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libdouble-conversion.so $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake/double-conversion $(1)/usr/lib/cmake/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/double-conversion.pc $(1)/usr/lib/pkgconfig/
++endef
++
++$(eval $(call BuildPackage,libdouble-conversion-dev))
 diff --git a/libs/libepoxy/Makefile b/libs/libepoxy/Makefile
-index 4a2464d..f411de9 100644
+index 4a2464db86be8ecbbd7dd768e7e7914b05d13ff7..5cc1d3c45412fbb130a0971daa65c293fa1c96b4 100644
 --- a/libs/libepoxy/Makefile
 +++ b/libs/libepoxy/Makefile
-@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+@@ -12,6 +12,8 @@ PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
+ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=COPYING
  
- PKG_NAME:=libepoxy
- PKG_VERSION:=1.5.10
--PKG_RELEASE:=1
-+PKG_RELEASE:=2
++NATIVE_DEV_DEPENDS:=libmesa-dev libX11-dev
++
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/meson.mk
  
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
- PKG_SOURCE_URL:=https://codeload.github.com/anholt/libepoxy/tar.gz/$(PKG_VERSION)?
-@@ -21,7 +21,7 @@ define Package/libepoxy
+@@ -21,7 +23,7 @@ define Package/libepoxy
    SUBMENU:=Video
    TITLE:=Epoxy OpenGL function pointer management
    URL:=https://github.com/anholt/libepoxy
@@ -1531,7 +2459,7 @@ index 4a2464d..f411de9 100644
  endef
  
  define Package/libepoxy/description
-@@ -30,9 +30,9 @@ endef
+@@ -30,23 +32,30 @@ endef
  
  MESON_ARGS += \
  	-Ddocs=false \
@@ -1543,25 +2471,142 @@ index 4a2464d..f411de9 100644
  	-Dtests=false
  
  define Package/libepoxy/install
+ 	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so* $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libepoxy.so.* $(1)/usr/lib/
+ endef
+ 
+-define Build/InstallDev
+-	$(INSTALL_DIR) $(1)/usr/include/epoxy
+-	$(CP) $(PKG_INSTALL_DIR)/usr/include/epoxy/*.h $(1)/usr/include/epoxy
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib
+-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig
++define Package/libepoxy-dev
++  SECTION:=devel
++  CATEGORY:=Development
++  SUBMENU:=Libraries
++  TITLE:=Development files for libepoxy
++  DEPENDS:=+libepoxy +libglvnd-dev
++endef
++
++define Package/libepoxy-dev/install
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,epoxy) $(1)/usr/include/
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,libepoxy.so) $(1)/usr/lib/
++	$(INSTALL_DATA) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/,epoxy.pc) $(1)/usr/lib/pkgconfig/
+ endef
+ 
+ $(eval $(call BuildPackage,libepoxy))
++$(eval $(call BuildPackage,libepoxy-dev))
+diff --git a/libs/libva/Makefile b/libs/libva/Makefile
+index bbf806a38abb0591d2d4c02436a48321aacd48a1..cf30e363ad69ef56b7fa5c9c318c673463ad34ab 100644
+--- a/libs/libva/Makefile
++++ b/libs/libva/Makefile
+@@ -15,13 +15,41 @@ PKG_LICENSE_FILES:=COPYING
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/meson.mk
+ 
++NATIVE_DEV_DEPENDS:=libdrm-dev LIBVA_WAYLAND:libwayland-dev LIBVA_X11:libX11-dev \
++	LIBVA_X11:libXext-dev LIBVA_X11:libXfixes-dev LIBVA_X11:libxcb-dev LIBVA_GLX:libglvnd-dev
++NATIVE_TOOL_DEPENDS:=LIBVA_WAYLAND:wayland-scanner
++PKG_CONFIG_DEPENDS+=CONFIG_LIBVA_DRM CONFIG_LIBVA_WAYLAND CONFIG_LIBVA_X11 CONFIG_LIBVA_GLX
++
+ define Package/libva
+   SECTION:=libs
+   CATEGORY:=Libraries
+   SUBMENU:=Video
+   TITLE:=Video Acceleration API
+   URL:=https://intel.github.io/libva/
+-  DEPENDS:=+libdrm +libwayland
++  DEPENDS:=+libdrm +LIBVA_WAYLAND:libwayland +LIBVA_X11:libX11 \
++	+LIBVA_X11:libXext +LIBVA_X11:libXfixes +LIBVA_X11:libxcb +LIBVA_GLX:libglvnd
++endef
++
++define Package/libva/config
++config LIBVA_DRM
++	bool "VA-API DRM display"
++	depends on PACKAGE_libva
++	default y
++
++config LIBVA_WAYLAND
++	bool "VA-API Wayland display"
++	depends on PACKAGE_libva
++	default y
++
++config LIBVA_X11
++	bool "VA-API X11 display"
++	depends on PACKAGE_libva
++	default n
++
++config LIBVA_GLX
++	bool "VA-API GLX interop"
++	depends on LIBVA_X11
++	default n
+ endef
+ 
+ define Package/libva/description
+@@ -34,26 +62,34 @@ each supported hardware vendor.
+ endef
+ 
+ MESON_ARGS += \
+-	-Ddisable_drm=false \
+-	-Dwith_x11=no \
+-	-Dwith_glx=no \
+-	-Dwith_wayland=yes \
++	-Ddisable_drm=$(if $(CONFIG_LIBVA_DRM),false,true) \
++	-Dwith_x11=$(if $(CONFIG_LIBVA_X11),yes,no) \
++	-Dwith_glx=$(if $(CONFIG_LIBVA_GLX),yes,no) \
++	-Dwith_wayland=$(if $(CONFIG_LIBVA_WAYLAND),yes,no) \
+ 	-Dwith_win32=no \
+ 	-Dwith_legacy= \
+ 	-Denable_docs=false
+ 
+ define Package/libva/install
+ 	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so* $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libva*.so.* $(1)/usr/lib/
+ endef
+ 
+-define Build/InstallDev
+-	$(INSTALL_DIR) $(1)/usr/include/va
+-	$(CP) $(PKG_INSTALL_DIR)/usr/include/va/*.h $(1)/usr/include/va
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib
++$(eval $(call BuildPackage,libva))
++
++define Package/libva-dev
++  $(call Package/libva)
++  TITLE+= development files
++  ABI_VERSION:=
++  DEPENDS:=+libva +libdrm-dev +LIBVA_WAYLAND:libwayland-dev +LIBVA_X11:libX11-dev +LIBVA_GLX:libglvnd-dev
++endef
++
++define Package/libva-dev/install
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/include/va $(1)/usr/include/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libva*.so $(1)/usr/lib/
+ 	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libva*.pc $(1)/usr/lib/pkgconfig/
+ endef
+ 
+-$(eval $(call BuildPackage,libva))
++$(eval $(call BuildPackage,libva-dev))
 diff --git a/libs/libxkbcommon/Makefile b/libs/libxkbcommon/Makefile
-index e8c414d..38225bd 100644
+index e8c414d2b83c6566b8508a947aafa3ac94f05cc8..b897ccee6addce3afaf03aaef58b75ddda69d754 100644
 --- a/libs/libxkbcommon/Makefile
 +++ b/libs/libxkbcommon/Makefile
-@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=libxkbcommon
- PKG_VERSION:=1.13.2
--PKG_RELEASE:=1
-+PKG_RELEASE:=5
- 
- PKG_SOURCE_PROTO:=git
- PKG_SOURCE_VERSION:=xkbcommon-$(PKG_VERSION)
-@@ -14,13 +14,13 @@ PKG_LICENSE:=BSD-3-Clause
+@@ -14,13 +14,16 @@ PKG_LICENSE:=BSD-3-Clause
  
  PKG_INSTALL:=1
  
 -PKG_BUILD_DEPENDS:=wayland
-+PKG_BUILD_DEPENDS:=wayland libxcb
++
++NATIVE_DEV_DEPENDS:=libxcb-dev libxml2-dev libwayland-dev wayland-protocols-dev
++
++NATIVE_TOOL_DEPENDS:=bison wayland-scanner
  
  include $(INCLUDE_DIR)/package.mk
  include $(INCLUDE_DIR)/meson.mk
@@ -1572,18 +2617,25 @@ index e8c414d..38225bd 100644
  	-Denable-docs=false \
  	-Denable-wayland=true \
  	-Dxkb-config-unversioned-extensions-path=/usr/share/xkeyboard-config.d \
-@@ -46,13 +46,33 @@ define Build/InstallDev
- 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
+@@ -37,22 +40,49 @@ endef
+ define Package/libxkbcommon/description
  endef
  
+-define Build/InstallDev
+-	$(INSTALL_DIR) $(1)/usr/include
+-	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
+-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
 +define Package/libxkbcommon-x11
 +  SECTION:=libs
 +  CATEGORY:=Libraries
 +  TITLE:=libxkbcommon X11 support
 +  URL:=https://xkbcommon.org/
 +  DEPENDS:=+libxkbcommon +libxcb
-+endef
-+
+ endef
+ 
  define Package/libxkbcommon/install
  	$(INSTALL_DIR) $(1)/usr/lib
 -	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
@@ -1605,44 +2657,805 @@ index e8c414d..38225bd 100644
 +		$(1)/usr/libexec/xkbcommon/
 +endef
 +
++define Package/libxkbcommon-dev
++  SECTION:=devel
++  CATEGORY:=Development
++  SUBMENU:=Libraries
++  TITLE:=Development files for libxkbcommon
++  DEPENDS:=+libxkbcommon +libxkbcommon-x11 +libxml2-dev
++endef
++
++define Package/libxkbcommon-dev/install
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,xkbcommon) $(1)/usr/include/
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,libxkbcommon*.so libxkbregistry.so) $(1)/usr/lib/
++	$(INSTALL_DATA) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/,xkbcommon*.pc xkbregistry.pc) $(1)/usr/lib/pkgconfig/
++endef
++
  $(eval $(call BuildPackage,libxkbcommon))
++$(eval $(call BuildPackage,libxkbcommon-dev))
 +$(eval $(call BuildPackage,libxkbcommon-x11))
+diff --git a/libs/llvm/Config.in b/libs/llvm/Config.in
+new file mode 100644
+index 0000000000000000000000000000000000000000..91ebb52267bf9e841c2fe9b7750562214617de20
+--- /dev/null
++++ b/libs/llvm/Config.in
+@@ -0,0 +1,57 @@
++menu "LLVM build options"
++	depends on TARGET_x86_64
++
++config LLVM_TARGET_X86
++	bool "X86 backend"
++	default y
++
++config LLVM_TARGET_BPF
++	bool "BPF backend"
++	default y
++
++config LLVM_TARGET_AMDGPU
++	bool "AMDGPU backend"
++	default y
++
++config LLVM_TARGET_NVPTX
++	bool "NVPTX backend"
++	default y
++
++config LLVM_ENABLE_LLD
++	bool "Build LLD"
++	default y
++
++config LLVM_ENABLE_SPIRV_TRANSLATOR
++	bool "Build the SPIR-V LLVM Translator"
++	default y
++
++config LLVM_LINK_DYLIB
++	bool "Link LLVM and Clang tools to shared LLVM and Clang libraries"
++	default y
++
++config LLVM_ENABLE_RTTI
++	bool "Enable C++ RTTI"
++	default y
++
++config LLVM_ENABLE_ZLIB
++	bool "Enable zlib support"
++	default y
++
++config LLVM_ENABLE_ZSTD
++	bool "Enable Zstandard support"
++	default y
++
++config LLVM_ENABLE_LIBXML2
++	bool "Enable Libxml2 support"
++	default y
++
++config LLVM_ENABLE_ASSERTIONS
++	bool "Enable LLVM assertions"
++	default n
++
++config LLVM_PARALLEL_LINK_JOBS
++	int "Maximum parallel LLVM link jobs"
++	range 1 16
++	default 2
++
++endmenu
+diff --git a/libs/llvm/Makefile b/libs/llvm/Makefile
+index ab21edb7e4abdbb99fa26bc9c08d3e0ebff437a4..3403564d470d465a8895b968d44fbed7a3069fc6 100644
+--- a/libs/llvm/Makefile
++++ b/libs/llvm/Makefile
+@@ -9,24 +9,38 @@ PKG_SOURCE_URL:=https://github.com/llvm/llvm-project/releases/download/llvmorg-$
+ PKG_HASH:=d3b86ab29cfb4445a6652e5c2642ccc75e04e38084dde3701d323320f35a31da
+ PKG_CPE_ID:=cpe:/a:llvm:llvm
+ 
++LLVM_MAJOR_VERSION:=$(firstword $(subst ., ,$(PKG_VERSION)))
++
+ SPIRV_LLVM_TRANSLATOR_VERSION:=23.1.3
+ SPIRV_LLVM_TRANSLATOR_FILE:=SPIRV-LLVM-Translator-$(SPIRV_LLVM_TRANSLATOR_VERSION).tar.gz
+ SPIRV_LLVM_TRANSLATOR_URL:=https://codeload.github.com/KhronosGroup/SPIRV-LLVM-Translator/tar.gz/v$(SPIRV_LLVM_TRANSLATOR_VERSION)?
+ SPIRV_LLVM_TRANSLATOR_HASH:=9ed57de3f31c575c836bef8f05ce5dfa98a8d80e64d948a02aac83c2e124f842
+ 
+-HOST_BUILD_DIR:=$(BUILD_DIR_HOST)/llvm-mesa/$(PKG_NAME)-$(PKG_VERSION).src
+-PKG_BUILD_DIR:=$(BUILD_DIR)/llvm-mesa/$(PKG_NAME)-$(PKG_VERSION).src
+-
+-CMAKE_BINARY_SUBDIR:=build
+-CMAKE_SOURCE_SUBDIR:=llvm
++PKG_MAINTAINER:=OpenWrt Developers
++PKG_LICENSE:=Apache-2.0 WITH LLVM-exception
++PKG_LICENSE_FILES:=LICENSE.TXT
+ 
+-HOST_BUILD_DEPENDS:=spirv-headers/host spirv-tools/host
+-PKG_BUILD_DEPENDS:=llvm/host spirv-headers spirv-tools
++PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION).src
+ 
+-CMAKE_INSTALL:=1
++CMAKE_SOURCE_SUBDIR:=llvm
++CMAKE_BINARY_SUBDIR:=openwrt-native-build
++
++PKG_CONFIG_DEPENDS:= \
++	CONFIG_LLVM_TARGET_X86 CONFIG_LLVM_TARGET_BPF \
++	CONFIG_LLVM_TARGET_AMDGPU CONFIG_LLVM_TARGET_NVPTX \
++	CONFIG_LLVM_ENABLE_LLD CONFIG_LLVM_ENABLE_SPIRV_TRANSLATOR \
++	CONFIG_LLVM_LINK_DYLIB CONFIG_LLVM_ENABLE_RTTI \
++	CONFIG_LLVM_ENABLE_ZLIB CONFIG_LLVM_ENABLE_ZSTD CONFIG_LLVM_ENABLE_LIBXML2 \
++	CONFIG_LLVM_ENABLE_ASSERTIONS CONFIG_LLVM_PARALLEL_LINK_JOBS
++
++NATIVE_DEV_DEPENDS:= \
++	LLVM_ENABLE_SPIRV_TRANSLATOR:spirv-headers LLVM_ENABLE_SPIRV_TRANSLATOR:spirv-tools-dev \
++	LLVM_ENABLE_ZLIB:zlib-dev LLVM_ENABLE_ZSTD:libzstd-dev LLVM_ENABLE_LIBXML2:libxml2-dev
++NATIVE_TOOL_DEPENDS:=cmake ninja pkgconf python3
++# LLVM uses a Ninja link pool for memory-intensive links.
++PKG_BUILD_FLAGS:=no-lto
+ 
+ include $(INCLUDE_DIR)/package.mk
+-include $(INCLUDE_DIR)/host-build.mk
+ include $(INCLUDE_DIR)/cmake.mk
+ 
+ define Download/spirv-llvm-translator
+@@ -35,242 +49,217 @@ define Download/spirv-llvm-translator
+   HASH:=$(SPIRV_LLVM_TRANSLATOR_HASH)
+ endef
+ 
+-ifneq ($(HOST_OS),Linux)
+-  HOST_CFLAGS := $(filter-out -I$(STAGING_DIR_HOST)/include,$(HOST_CFLAGS))
+-  HOST_CXXFLAGS := $(filter-out -I$(STAGING_DIR_HOST)/include,$(HOST_CXXFLAGS))
+-endif
+-
+-LLVM_MESA_PREFIX = llvm-mesa-$(PKG_VERSION).$(HOST_OS)-$(HOST_ARCH)
+-
+-CMAKE_HOST_INSTALL_PREFIX = $(STAGING_DIR_HOST)/$(LLVM_MESA_PREFIX)
+-
+-CMAKE_HOST_OPTIONS += \
+-	-DBUILD_SHARED_LIBS=OFF \
+-	-DCMAKE_SKIP_RPATH=OFF \
+-	-DCOMPILER_RT_BUILD_SANITIZERS=OFF \
+-	-DCOMPILER_RT_BUILD_XRAY=OFF \
+-	-DCOMPILER_RT_BUILD_LIBFUZZER=OFF \
+-	-DCOMPILER_RT_BUILD_PROFILE=OFF \
+-	-DCOMPILER_RT_BUILD_MEMPROF=OFF \
+-	-DLLVM_EXPERIMENTAL_TARGETS_TO_BUILD= \
+-	-DLLVM_TARGETS_TO_BUILD= \
+-	-DLLVM_ENABLE_PROJECTS="clang" \
+-	-DLLVM_INCLUDE_BENCHMARKS=OFF \
+-	-DLLVM_INCLUDE_DOCS=OFF \
+-	-DLLVM_INCLUDE_EXAMPLES=OFF \
+-	-DLLVM_INCLUDE_TESTS=OFF \
+-	-DLLVM_ENABLE_ASSERTIONS=OFF \
+-	-DLLVM_ENABLE_BINDINGS=OFF \
+-	-DLLVM_ENABLE_IDE=OFF \
+-	-DLLVM_ENABLE_LIBEDIT=OFF \
+-	-DLLVM_ENABLE_LIBPFM=OFF \
+-	-DLLVM_ENABLE_LIBXML2=OFF \
+-	-DLLVM_ENABLE_OCAMLDOC=OFF \
+-	-DLLVM_ENABLE_TERMINFO=OFF \
+-	-DLLVM_ENABLE_Z3_SOLVER=OFF \
+-	-DLLVM_ENABLE_ZLIB=OFF \
+-	-DLLVM_ENABLE_ZSTD=OFF \
+-	-DLLVM_PARALLEL_LINK_JOBS=1 \
+-	-DLLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR=$(STAGING_DIR_HOSTPKG) \
+-	-DLLVM_SPIRV_INCLUDE_TESTS=OFF
+-
+-LLVM_TARGET_TRIPLE:=$(subst muslgnueabi,musleabi,$(subst openwrt,unknown,$(REAL_GNU_TARGET_NAME)))
+-
+-LLVM_TARGET_ARCH:=$(ARCH)
+-LLVM_TARGETS_TO_BUILD:=
+-LLVM_EXPERIMENTAL_TARGETS_TO_BUILD:=
+-
+-ifeq ($(ARCH),i386)
+-  LLVM_TARGETS_TO_BUILD:=X86
+-else
+-ifeq ($(ARCH),i586)
+-  LLVM_TARGETS_TO_BUILD:=X86
+-else
+-ifeq ($(ARCH),i686)
+-  LLVM_TARGETS_TO_BUILD:=X86
+-else
+-TARGET_LDFLAGS += $(if $(CONFIG_HAS_ATOMIC64),,-latomic)
+-
+-ifeq ($(ARCH),x86_64)
+-  LLVM_TARGETS_TO_BUILD:=X86
+-else
+-ifeq ($(ARCH),aarch64)
+-  LLVM_TARGETS_TO_BUILD:=AArch64
+-else
+-ifneq ($(findstring arm,$(ARCH)),)
+-  LLVM_TARGETS_TO_BUILD:=ARM
+-else
+-ifeq ($(ARCH),arc)
+-  LLVM_EXPERIMENTAL_TARGETS_TO_BUILD:=ARC
+-else
+-ifneq ($(findstring loongarch,$(ARCH)),)
+-  LLVM_TARGETS_TO_BUILD:=LoongArch
+-else
+-ifneq ($(findstring mips,$(ARCH)),)
+-  LLVM_TARGETS_TO_BUILD:=Mips
+-else
+-ifneq ($(findstring powerpc,$(ARCH)),)
+-  LLVM_TARGETS_TO_BUILD:=PowerPC
+-else
+-ifneq ($(findstring riscv,$(ARCH)),)
+-  LLVM_TARGETS_TO_BUILD:=RISCV
+-else
+-  LLVM_TARGETS_TO_BUILD:=$(LLVM_TARGET_ARCH)
+-endif
+-endif
+-endif
+-endif
+-endif
+-endif
+-endif
+-endif
+-endif
+-endif
+-endif
+-
+-# always include GPU targets
+-LLVM_TARGETS_TO_BUILD+=AMDGPU
+-LLVM_TARGETS_TO_BUILD+=NVPTX
++LLVM_TARGETS:= \
++	$(if $(CONFIG_LLVM_TARGET_X86),X86) \
++	$(if $(CONFIG_LLVM_TARGET_BPF),BPF) \
++	$(if $(CONFIG_LLVM_TARGET_AMDGPU),AMDGPU) \
++	$(if $(CONFIG_LLVM_TARGET_NVPTX),NVPTX)
++LLVM_SYSTEM_LIBS:=+LLVM_ENABLE_ZLIB:zlib +LLVM_ENABLE_ZSTD:libzstd +LLVM_ENABLE_LIBXML2:libxml2
++# Keep both build modes resolvable in the same package metadata.
++LLVM_LINK_DEPS:=+LLVM_LINK_DYLIB:libllvm $(LLVM_SYSTEM_LIBS)
+ 
+ CMAKE_OPTIONS += \
+ 	-DBUILD_SHARED_LIBS=OFF \
+-	-DCMAKE_CROSSCOMPILING=True \
+-	-DCMAKE_SKIP_RPATH=OFF \
+-	-DCOMPILER_RT_BUILD_SANITIZERS=OFF \
+-	-DCOMPILER_RT_BUILD_XRAY=OFF \
+-	-DCOMPILER_RT_BUILD_LIBFUZZER=OFF \
+-	-DCOMPILER_RT_BUILD_PROFILE=OFF \
+-	-DCOMPILER_RT_BUILD_MEMPROF=OFF \
+-	-DLLVM_TARGET_ARCH=$(LLVM_TARGET_ARCH) \
+-	-DLLVM_TARGETS_TO_BUILD="$(subst $(space),;,$(LLVM_TARGETS_TO_BUILD))" \
+-	-DLLVM_EXPERIMENTAL_TARGETS_TO_BUILD="$(subst $(space),;,$(LLVM_EXPERIMENTAL_TARGETS_TO_BUILD))" \
+-	-DLLVM_DEFAULT_TARGET_TRIPLE=$(LLVM_TARGET_TRIPLE) \
+-	-DLLVM_HOST_TRIPLE=$(LLVM_TARGET_TRIPLE) \
+-	-DLLVM_NATIVE_TOOL_DIR="$(STAGING_DIR_HOST)/llvm-mesa/bin" \
+-	-DLLVM_ENABLE_PROJECTS="clang" \
++	-DLLVM_TARGETS_TO_BUILD="$(subst $(space),;,$(strip $(LLVM_TARGETS)))" \
++	-DLLVM_TARGET_ARCH=X86 \
++	-DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-openwrt-linux-gnu \
++	-DLLVM_HOST_TRIPLE=x86_64-openwrt-linux-gnu \
++	-DDEFAULT_SYSROOT="" \
++	-DLLVM_ENABLE_PROJECTS="clang$(if $(CONFIG_LLVM_ENABLE_LLD),;lld)" \
+ 	-DLLVM_INCLUDE_BENCHMARKS=OFF \
+ 	-DLLVM_INCLUDE_DOCS=OFF \
+ 	-DLLVM_INCLUDE_EXAMPLES=OFF \
+ 	-DLLVM_INCLUDE_TESTS=OFF \
+-	-DLLVM_ENABLE_ASSERTIONS=OFF \
++	-DCLANG_INCLUDE_TESTS=OFF \
++	-DLLD_INCLUDE_TESTS=OFF \
+ 	-DLLVM_ENABLE_BINDINGS=OFF \
+-	-DLLVM_ENABLE_IDE=OFF \
+ 	-DLLVM_ENABLE_LIBEDIT=OFF \
+ 	-DLLVM_ENABLE_LIBPFM=OFF \
+-	-DLLVM_ENABLE_LIBXML2=OFF \
+-	-DLLVM_ENABLE_OCAMLDOC=OFF \
+-	-DLLVM_ENABLE_RTTI=ON \
++	-DLLVM_ENABLE_CURL=OFF \
++	-DLLVM_ENABLE_HTTPLIB=OFF \
+ 	-DLLVM_ENABLE_TERMINFO=OFF \
+ 	-DLLVM_ENABLE_Z3_SOLVER=OFF \
+-	-DLLVM_ENABLE_ZLIB=OFF \
+-	-DLLVM_ENABLE_ZSTD=OFF \
+-	-DLLVM_PARALLEL_LINK_JOBS=1 \
+-	-DLLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR=$(STAGING_DIR)/usr \
+-	-DLLVM_SPIRV_INCLUDE_TESTS=OFF
++	-DLLVM_BUILD_TOOLS=ON \
++	-DLLVM_INSTALL_UTILS=OFF \
++	-DLLVM_CONFIG_INSTALL_TREE_ONLY=ON \
++	-DLLVM_PARALLEL_LINK_JOBS=$(or $(CONFIG_LLVM_PARALLEL_LINK_JOBS),2) \
++	$(call cmake_bool,CONFIG_LLVM_LINK_DYLIB,LLVM_BUILD_LLVM_DYLIB LLVM_LINK_LLVM_DYLIB CLANG_LINK_CLANG_DYLIB) \
++	$(call cmake_bool,CONFIG_LLVM_ENABLE_RTTI,LLVM_ENABLE_RTTI) \
++	$(call cmake_bool,CONFIG_LLVM_ENABLE_ASSERTIONS,LLVM_ENABLE_ASSERTIONS) \
++	-DLLVM_ENABLE_ZLIB=$(if $(CONFIG_LLVM_ENABLE_ZLIB),FORCE_ON,OFF) \
++	-DLLVM_ENABLE_ZSTD=$(if $(CONFIG_LLVM_ENABLE_ZSTD),FORCE_ON,OFF) \
++	-DLLVM_ENABLE_LIBXML2=$(if $(CONFIG_LLVM_ENABLE_LIBXML2),FORCE_ON,OFF) \
++	$(if $(CONFIG_LLVM_ENABLE_SPIRV_TRANSLATOR), \
++		-DLLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR=/usr \
++		-DLLVM_SPIRV_INCLUDE_TESTS=OFF \
++		-DLLVM_TOOL_SPIRV_LLVM_TRANSLATOR_$(SPIRV_LLVM_TRANSLATOR_VERSION)_BUILD=ON, \
++		-DLLVM_TOOL_SPIRV_LLVM_TRANSLATOR_$(SPIRV_LLVM_TRANSLATOR_VERSION)_BUILD=OFF)
++
++define Build/Patch
++	$(STAGING_DIR_HOST)/bin/libdeflate-gzip -dc $(DL_DIR)/$(SPIRV_LLVM_TRANSLATOR_FILE) | \
++		$(TAR) -C $(PKG_BUILD_DIR)/llvm/projects $(TAR_OPTIONS)
++	$(call Build/Patch/Default)
++endef
++
++define Package/llvm-library
++  SECTION:=libs
++  CATEGORY:=Libraries
++  URL:=https://llvm.org/
++  DEPENDS:=+libstdcpp
++endef
+ 
+-define Package/llvm
++define Package/llvm-program
+   SECTION:=devel
+   CATEGORY:=Development
+-  TITLE:=LLVM
++  SUBMENU:=LLVM
+   URL:=https://llvm.org/
+-  DEPENDS:=@(!powerpc64&&!powerpc||BROKEN)
+-  BUILDONLY:=1
+ endef
+ 
+-define Package/llvm/description
+-The LLVM Project is a collection of modular and reusable compiler and toolchain technologies.
++define Package/libllvm
++  $(call Package/llvm-library)
++  TITLE:=LLVM shared library
++  DEPENDS+=@LLVM_LINK_DYLIB $(LLVM_SYSTEM_LIBS)
+ endef
+ 
+ define Package/libclang
+-  SECTION:=libs
+-  CATEGORY:=Libraries
+-  TITLE:=LLVM Clang library
+-  URL:=https://llvm.org/
+-  DEPENDS:=@(!powerpc64&&!powerpc||BROKEN) $(ATOMIC64_DEPENDS) +libstdcpp
++  $(call Package/llvm-library)
++  TITLE:=Clang C API library
++  DEPENDS+=$(LLVM_LINK_DEPS)
+ endef
+ 
+ define Package/libclang-cpp
+-  SECTION:=libs
+-  CATEGORY:=Libraries
+-  TITLE:=LLVM Clang C++ library
+-  URL:=https://llvm.org/
+-  DEPENDS:=@(!powerpc64&&!powerpc||BROKEN) $(ATOMIC64_DEPENDS) +libstdcpp
++  $(call Package/llvm-library)
++  TITLE:=Clang C++ shared library
++  DEPENDS+=$(LLVM_LINK_DEPS)
+ endef
+ 
+ define Package/liblto
+-  SECTION:=libs
+-  CATEGORY:=Libraries
+-  TITLE:=LLVM LTO library
+-  URL:=https://llvm.org/
+-  DEPENDS:=@(!powerpc64&&!powerpc||BROKEN) $(ATOMIC64_DEPENDS) +libstdcpp
++  $(call Package/llvm-library)
++  TITLE:=LLVM Link Time Optimization library
++  DEPENDS+=$(LLVM_LINK_DEPS)
+ endef
+ 
+ define Package/libremarks
+-  SECTION:=libs
+-  CATEGORY:=Libraries
+-  TITLE:=LLVM diagnostic remarks library
+-  URL:=https://llvm.org/
+-  DEPENDS:=@(!powerpc64&&!powerpc||BROKEN) $(ATOMIC64_DEPENDS) +libstdcpp
++  $(call Package/llvm-library)
++  TITLE:=LLVM optimization remarks library
++  DEPENDS+=$(LLVM_LINK_DEPS)
+ endef
+ 
+-define Host/Prepare
+-	$(call Host/Prepare/Default)
+-	$(STAGING_DIR_HOST)/bin/libdeflate-gzip -dc $(DL_DIR)/$(SPIRV_LLVM_TRANSLATOR_FILE) | $(TAR) -C $(HOST_BUILD_DIR)/llvm/projects $(TAR_OPTIONS)
++define Package/libllvmspirv
++  $(call Package/llvm-library)
++  TITLE:=LLVM/SPIR-V translation library
++  DEPENDS+=@LLVM_ENABLE_SPIRV_TRANSLATOR $(LLVM_LINK_DEPS)
+ endef
+ 
+-define Host/Install
+-	rm -rf $(STAGING_DIR_HOST)/llvm-mesa*
+-	$(Host/Install/Default)
+-	for file in \
+-		clang-diff clang-fuzzer-dictionary count FileCheck lli-child-target \
+-		llvm-isel-fuzzer llvm-jitlink-executor llvm-lit llvm-locstats llvm-min-tblgen \
+-		llvm-opt-fuzzer llvm-PerfectShuffle not obj2yaml prepare_builtins split-file \
+-		UnicodeNameMappingGenerator yaml2obj yaml-bench \
+-		; do \
+-		$(INSTALL_BIN) $(HOST_BUILD_DIR)/build/bin/$$$${file} $(CMAKE_HOST_INSTALL_PREFIX)/bin ; \
+-	done
+-	ln -s $(LLVM_MESA_PREFIX) $(STAGING_DIR_HOST)/llvm-mesa
+-	STRIP_KMOD= PATCHELF= STRIP=strip $(SCRIPT_DIR)/rstrip.sh $(STAGING_DIR_HOST)/llvm-mesa
+-	echo "$(PKG_VERSION)" > $(CMAKE_HOST_INSTALL_PREFIX)/.llvm-version
+-	$(INSTALL_DIR) $(STAGING_DIR_HOSTPKG)/lib/pkgconfig
+-	$(INSTALL_DATA) $(STAGING_DIR_HOST)/llvm-mesa/lib/pkgconfig/LLVMSPIRVLib.pc $(STAGING_DIR_HOSTPKG)/lib/pkgconfig
+-	$(INSTALL_DATA) $(STAGING_DIR_HOST)/llvm-mesa/lib/libLLVMSPIRVLib.a $(STAGING_DIR_HOSTPKG)/lib
++define Package/llvm-tools
++  $(call Package/llvm-program)
++  TITLE:=LLVM command-line tools
++  DEPENDS:=+libstdcpp +liblto $(LLVM_LINK_DEPS) +LLVM_ENABLE_SPIRV_TRANSLATOR:libllvmspirv
+ endef
+ 
+-define Host/Uninstall
+-	rm -rf $(STAGING_DIR_HOST)/llvm-mesa*
+-	rm -f $(STAGING_DIR_HOSTPKG)/lib/pkgconfig/LLVMSPIRVLib.pc
++define Package/clang
++  $(call Package/llvm-program)
++  TITLE:=Clang C and C++ compiler
++  DEPENDS:=+gcc +binutils +libc-dev +libstdcpp $(LLVM_LINK_DEPS) +LLVM_LINK_DYLIB:libclang-cpp
+ endef
+ 
+-define Build/Prepare
+-	$(call Build/Prepare/Default)
+-	$(STAGING_DIR_HOST)/bin/libdeflate-gzip -dc $(DL_DIR)/$(SPIRV_LLVM_TRANSLATOR_FILE) | $(TAR) -C $(PKG_BUILD_DIR)/llvm/projects $(TAR_OPTIONS)
++define Package/lld
++  $(call Package/llvm-program)
++  TITLE:=LLVM linker
++  DEPENDS:=@LLVM_ENABLE_LLD +libstdcpp $(LLVM_LINK_DEPS)
+ endef
+ 
+-define Package/libclang/install
++define Package/llvm-dev
++  $(call Package/llvm-program)
++  TITLE:=LLVM, Clang and LLD development files
++  DEPENDS:=+clang +LLVM_ENABLE_LLD:lld +llvm-tools +libclang +libclang-cpp +liblto +libremarks \
++	+LLVM_ENABLE_SPIRV_TRANSLATOR:libllvmspirv +LLVM_ENABLE_ZLIB:zlib-dev +LLVM_ENABLE_ZSTD:libzstd-dev +LLVM_ENABLE_LIBXML2:libxml2-dev
++endef
++
++define Package/llvm-toolchain
++  $(call Package/llvm-program)
++  TITLE:=Complete LLVM development toolchain
++  DEPENDS:=+clang +LLVM_ENABLE_LLD:lld +llvm-tools +llvm-dev +libclang +liblto +libremarks \
++	+LLVM_ENABLE_SPIRV_TRANSLATOR:libllvmspirv +spirv-tools +glslang
++endef
++
++define Package/llvm-toolchain/config
++	source "$(SOURCE)/Config.in"
++endef
++
++define Package/llvm-toolchain/install
++	true
++endef
++
++define InstallVersionedLibrary
+ 	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libclang.so* $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/$(2).so.* $(1)/usr/lib/
++endef
++
++define Package/libllvm/install
++	$(call InstallVersionedLibrary,$(1),libLLVM)
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libLLVM-$(LLVM_MAJOR_VERSION).so $(1)/usr/lib/
++endef
++
++define Package/libclang/install
++	$(call InstallVersionedLibrary,$(1),libclang)
+ endef
+ 
+ define Package/libclang-cpp/install
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libclang-cpp.so* $(1)/usr/lib
++	$(call InstallVersionedLibrary,$(1),libclang-cpp)
+ endef
+ 
+ define Package/liblto/install
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libLTO.so* $(1)/usr/lib
++	$(call InstallVersionedLibrary,$(1),libLTO)
+ endef
+ 
+ define Package/libremarks/install
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libRemarks.so* $(1)/usr/lib
++	$(call InstallVersionedLibrary,$(1),libRemarks)
++endef
++
++define Package/libllvmspirv/install
++	$(call InstallVersionedLibrary,$(1),libLLVMSPIRVLib)
++endef
++
++# Keep the installed tools referenced by the LLVM and Clang CMake exports.
++define Package/llvm-tools/install
++	$(INSTALL_DIR) $(1)/usr/bin
++	$(CP) $(PKG_INSTALL_DIR)/usr/bin/llvm-* $(PKG_INSTALL_DIR)/usr/bin/clang-offload-packager $(1)/usr/bin/
++	$(RM) $(addprefix $(1)/usr/bin/,llvm-config llvm-tblgen)
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/bin/,dsymutil llc lli llubi opt reduce-chunk-list sancov sanstats verify-uselistorder) $(1)/usr/bin/
++endef
++
++define Package/clang/install
++	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/bin/clang* $(1)/usr/bin/
++	$(RM) $(addprefix $(1)/usr/bin/,clang-tblgen clang-offload-packager)
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/bin/,diagtool offload-arch amdgpu-arch nvptx-arch) $(1)/usr/bin/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/clang $(1)/usr/lib/
++endef
++
++define Package/lld/install
++	$(INSTALL_DIR) $(1)/usr/bin
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/bin/,lld ld.lld ld64.lld lld-link wasm-ld) $(1)/usr/bin/
++endef
++
++define Package/llvm-dev/install
++	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/lib
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/bin/,llvm-config llvm-tblgen clang-tblgen) $(1)/usr/bin/
++	$(CP) $(PKG_INSTALL_DIR)/usr/include $(1)/usr/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake $(PKG_INSTALL_DIR)/usr/lib/*.a $(PKG_INSTALL_DIR)/usr/lib/*.so $(1)/usr/lib/
++	$(RM) $(1)/usr/lib/libLLVM-$(LLVM_MAJOR_VERSION).so
++	$(if $(CONFIG_LLVM_ENABLE_SPIRV_TRANSLATOR),$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig $(1)/usr/lib/)
+ endef
+ 
+ $(eval $(call Download,spirv-llvm-translator))
+-$(eval $(call BuildPackage,llvm))
++$(eval $(call BuildPackage,libllvm))
+ $(eval $(call BuildPackage,libclang))
+ $(eval $(call BuildPackage,libclang-cpp))
+ $(eval $(call BuildPackage,liblto))
+ $(eval $(call BuildPackage,libremarks))
+-$(eval $(call HostBuild))
++$(eval $(call BuildPackage,libllvmspirv))
++$(eval $(call BuildPackage,llvm-tools))
++$(eval $(call BuildPackage,clang))
++$(eval $(call BuildPackage,lld))
++$(eval $(call BuildPackage,llvm-dev))
++$(eval $(call BuildPackage,llvm-toolchain))
+diff --git a/libs/llvm/patches/110-spirv-translator-shared-library.patch b/libs/llvm/patches/110-spirv-translator-shared-library.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..fff178aaea9fc8c522c8a01749ba9726cb955ab0
+--- /dev/null
++++ b/libs/llvm/patches/110-spirv-translator-shared-library.patch
+@@ -0,0 +1,11 @@
++--- a/llvm/projects/SPIRV-LLVM-Translator-23.1.3/lib/SPIRV/CMakeLists.txt
+++++ b/llvm/projects/SPIRV-LLVM-Translator-23.1.3/lib/SPIRV/CMakeLists.txt
++@@ -60,7 +60,7 @@
++   list(APPEND SPIRVLIB_LINK_COMPONENTS "SPIRVCodeGen")
++ endif()
++ 
++-add_llvm_library(LLVMSPIRVLib
+++add_llvm_library(LLVMSPIRVLib SHARED
++   ${SRC_LIST}
++   LINK_COMPONENTS
++     ${SPIRVLIB_LINK_COMPONENTS}
+diff --git a/libs/llvm/patches/120-relocatable-install-metadata.patch b/libs/llvm/patches/120-relocatable-install-metadata.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..c94772fd2befc27cbaf9c58393ec6f2a7e978ac3
+--- /dev/null
++++ b/libs/llvm/patches/120-relocatable-install-metadata.patch
+@@ -0,0 +1,49 @@
++Keep build tree paths out of the installed LLVM development interface.
++
++--- a/llvm/cmake/modules/CMakeLists.txt
+++++ b/llvm/cmake/modules/CMakeLists.txt
++@@ -148,6 +148,8 @@
++   else()
++     set(LLVM_CONFIG_DEFAULT_EXTERNAL_LIT "${LLVM_CONFIG_TOOLS_BINARY_DIR}/llvm-lit")
++   endif()
+++else()
+++  unset(LLVM_CONFIG_DEFAULT_EXTERNAL_LIT)
++ endif()
++ 
++ get_config_exports_includes(LLVM LLVM_CONFIG_INCLUDE_EXPORTS)
++--- a/llvm/tools/llvm-config/CMakeLists.txt
+++++ b/llvm/tools/llvm-config/CMakeLists.txt
++@@ -52,8 +52,14 @@
++ string(REGEX MATCH "-std=[^ ]+" LLVM_C_STD_FLAG ${CMAKE_C_FLAGS})
++ 
++ # Use configure_file to create BuildVariables.inc.
++-set(LLVM_SRC_ROOT ${LLVM_MAIN_SRC_DIR})
++-set(LLVM_OBJ_ROOT ${LLVM_BINARY_DIR})
+++option(LLVM_CONFIG_INSTALL_TREE_ONLY "Omit build tree paths from llvm-config" OFF)
+++if(LLVM_CONFIG_INSTALL_TREE_ONLY)
+++  set(LLVM_SRC_ROOT "")
+++  set(LLVM_OBJ_ROOT "")
+++else()
+++  set(LLVM_SRC_ROOT ${LLVM_MAIN_SRC_DIR})
+++  set(LLVM_OBJ_ROOT ${LLVM_BINARY_DIR})
+++endif()
++ set(LLVM_CPPFLAGS "${LLVM_DEFINITIONS}")
++ set(LLVM_CFLAGS "${LLVM_C_STD_FLAG} ${LLVM_DEFINITIONS}")
++ # The language standard potentially affects the ABI/API of LLVM, so we want
++--- a/llvm/tools/llvm-config/llvm-config.cpp
+++++ b/llvm/tools/llvm-config/llvm-config.cpp
++@@ -309,11 +309,12 @@
++ 
++   // Check to see if we are inside a development tree by comparing to possible
++   // locations (prefix style or CMake style).
++-  if (sys::fs::equivalent(CurrentExecPrefix, LLVM_OBJ_ROOT)) {
+++  if (*LLVM_OBJ_ROOT && sys::fs::equivalent(CurrentExecPrefix, LLVM_OBJ_ROOT)) {
++     IsInDevelopmentTree = true;
++     DevelopmentTreeLayout = CMakeStyle;
++     ActiveObjRoot = LLVM_OBJ_ROOT;
++-  } else if (sys::fs::equivalent(sys::path::parent_path(CurrentExecPrefix),
+++  } else if (*LLVM_OBJ_ROOT &&
+++             sys::fs::equivalent(sys::path::parent_path(CurrentExecPrefix),
++                                  LLVM_OBJ_ROOT)) {
++     IsInDevelopmentTree = true;
++     DevelopmentTreeLayout = CMakeBuildModeStyle;
 diff --git a/libs/mesa/Makefile b/libs/mesa/Makefile
-index aab1713..8e53377 100644
+index aab1713d7dd121f26b14cd93117d7eee4bcc20cf..3f7b5038b410cb06c003610cf5453d86b20887fe 100644
 --- a/libs/mesa/Makefile
 +++ b/libs/mesa/Makefile
-@@ -24,6 +24,7 @@ HOST_BUILD_DEPENDS:=$(MESA_PYTHON_BUILD_DEPENDS) spirv-tools/host MESA_USE_LLVM:
+@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=mesa
+ PKG_VERSION:=26.3.1
+-PKG_RELEASE:=2
++PKG_RELEASE:=1
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
+ PKG_SOURCE_URL:=https://archive.mesa3d.org/
+@@ -13,17 +13,39 @@ PKG_LICENSE:=BSD-3-Clause
+ 
+ PKG_INSTALL:=1
+ 
+-MESA_PYTHON_BUILD_DEPENDS:=python3/host python-mako/host python-packaging/host \
+-			   python-pycparser/host python-yaml/host
+-
+-PKG_BUILD_DEPENDS:=$(MESA_PYTHON_BUILD_DEPENDS) glslang/host libva vulkan-headers \
+-		   MESA_TARGET_LLVM:llvm MESA_USE_LLVM:mesa/host
+-
+-HOST_BUILD_DEPENDS:=$(MESA_PYTHON_BUILD_DEPENDS) spirv-tools/host MESA_USE_LLVM:llvm
++VENUS_PROTOCOL_VERSION:=1.1.3
++VENUS_PROTOCOL_SOURCE:=venus-protocol-v$(VENUS_PROTOCOL_VERSION).tar.bz2
++
++NATIVE_DEV_DEPENDS:=zlib-dev libzstd-dev libexpat-dev libdrm-dev libsensors-dev \
++	libwayland-dev wayland-protocols-dev libva-dev vulkan-headers \
++	libdisplay-info-dev systemd-dev elfutils-dev
++NATIVE_TOOL_DEPENDS:=wayland-scanner glslang python3-mako python3-yaml python3-packaging
++
++MESA_LLVM_DEV:=MESA_USE_LLVM:llvm-dev MESA_USE_LLVM:spirv-headers MESA_USE_LLVM:spirv-tools-dev
++MESA_LLVM_TOOLS:=MESA_USE_LLVM:clang MESA_USE_LLVM:spirv-tools
++NATIVE_DEV_DEPENDS/intel:=$(MESA_LLVM_DEV)
++NATIVE_DEV_DEPENDS/amd:=$(MESA_LLVM_DEV)
++NATIVE_DEV_DEPENDS/panfrost:=$(MESA_LLVM_DEV)
++NATIVE_DEV_DEPENDS/llvmpipe:=$(MESA_LLVM_DEV)
++NATIVE_DEV_DEPENDS/vulkan:=MESA_VULKAN_LLVM:llvm-dev MESA_VULKAN_LLVM:spirv-headers MESA_VULKAN_LLVM:spirv-tools-dev
++NATIVE_DEV_DEPENDS/virtualization:=$(MESA_LLVM_DEV) libglvnd-dev xorgproto libX11-dev libXext-dev \
++	libXfixes-dev libXrandr-dev libXxf86vm-dev libxcb-dev libxcb-keysyms-dev libxshmfence-dev
++NATIVE_DEV_DEPENDS/broadcom:=libarchive-dev
++NATIVE_TOOL_DEPENDS/intel:=$(MESA_LLVM_TOOLS)
++NATIVE_TOOL_DEPENDS/panfrost:=$(MESA_LLVM_TOOLS)
++NATIVE_TOOL_DEPENDS/virtualization:=$(MESA_LLVM_TOOLS)
++NATIVE_TOOL_DEPENDS/vulkan:=MESA_VULKAN_CLC:clang MESA_VULKAN_CLC:spirv-tools
++NATIVE_TOOL_DEPENDS/etnaviv:=python3-pycparser
++NATIVE_TOOL_DEPENDS/teflon-etnaviv:=python3-pycparser
+ 
  PKG_CONFIG_DEPENDS:= \
++	CONFIG_MESA_USE_LLVM CONFIG_MESA_TARGET_LLVM CONFIG_MESA_SHARED_LLVM \
++	CONFIG_MESA_VIRT_LLVMPIPE CONFIG_MESA_VIRT_AMD CONFIG_MESA_INTEL_RT \
++	CONFIG_MESA_GALLIUM_VA CONFIG_MESA_VULKAN_LLVM CONFIG_MESA_VULKAN_CLC \
++	CONFIG_BUILD_PATENTED \
  	CONFIG_PACKAGE_libmesa-amd \
  	CONFIG_PACKAGE_libmesa-intel \
 +	CONFIG_PACKAGE_libmesa-virtualization \
  	CONFIG_PACKAGE_libmesa-tegra \
  	CONFIG_PACKAGE_libmesa-etnaviv \
  	CONFIG_PACKAGE_libmesa-broadcom \
-@@ -95,7 +96,7 @@ config MESA_USE_LLVM
+@@ -46,26 +68,32 @@ PKG_CONFIG_DEPENDS:= \
+ 	CONFIG_PACKAGE_libteflon-rocket \
+ 	CONFIG_PACKAGE_libteflon-etnaviv
+ 
+-TARGET_CPPFLAGS+=-Wno-format -Wno-format-security
+-
+-MESON_USE_STAGING_PYTHON:=1
+-
+-include $(TOPDIR)/feeds/packages/lang/rust/rust-values.mk
+ include $(INCLUDE_DIR)/package.mk
+-include $(INCLUDE_DIR)/host-build.mk
+-include $(TOPDIR)/feeds/packages/lang/python/python3-host.mk
+ include $(INCLUDE_DIR)/meson.mk
+ 
+-MESON_HOST_VARS += PYTHONPATH="$(HOST_PYTHON3PATH)"
+-MESON_VARS += PYTHONPATH="$(HOST_PYTHON3PATH)"
++define Download/venus-protocol
++  FILE:=$(VENUS_PROTOCOL_SOURCE)
++  URL:=https://gitlab.freedesktop.org/virgl/venus-protocol/-/archive/v$(VENUS_PROTOCOL_VERSION)/
++  HASH:=b042228bb24d86d1319e9c0976cd56e33ca0e779dfff073c737938dd67c6a79f
++endef
++
++ifneq ($(filter virtualization,$(BUILD_VARIANT))$(CONFIG_PACKAGE_libvulkan-virtio),)
++  $(eval $(call Download,venus-protocol))
++endif
+ 
+-TARGET_LDFLAGS += -Wl,--gc-sections,--as-needed
++define Build/Prepare
++	$(call Build/Prepare/Default)
++	$(if $(filter virtio,$(MESA_VULKAN_DRIVERS)), \
++		$(INSTALL_DIR) "$(PKG_BUILD_DIR)/subprojects/venus-protocol-$(VENUS_PROTOCOL_VERSION)"; \
++		tar --strip-components=1 -xf "$(DL_DIR)/$(VENUS_PROTOCOL_SOURCE)" \
++			-C "$(PKG_BUILD_DIR)/subprojects/venus-protocol-$(VENUS_PROTOCOL_VERSION)")
++endef
+ 
+ define Package/mesa/Default
+   SECTION:=libs
+   CATEGORY:=Libraries
+   SUBMENU:=Video
+-  DEPENDS:=$(ATOMIC64_DEPENDS)
++  DEPENDS:=@TARGET_x86_64 $(ATOMIC64_DEPENDS)
+   TITLE:=Mesa3D
+   URL:=https://www.mesa3d.org
+ endef
+@@ -81,29 +109,57 @@ config HAVE_MESA
+ 	default y
+ 
+ config MESA_USE_LLVM
+-	bool "Use LLVM to build MESA"
+-	depends on aarch64||arm||i386||i686||loongarch64||mips||mipsel||mips64||mips64el||riscv64||x86_64
++	bool "Use LLVM for Mesa drivers"
++	depends on x86_64 && LLVM_ENABLE_RTTI
+ 	default y
+ 	help
+-	  Build the host LLVM used by mesa_clc and the shader precompilers
+-	  that intel, panfrost and most libvulkan-* drivers need. LLVM is
+-	  cross-built and linked into a variant only where it is used at
+-	  run time: intel (i915), llvmpipe, libvulkan-lvp and, on x86,
+-	  amd (r300 on IGPs). When disabled, no LLVM is built at all and
+-	  only the variants without any LLVM use are available.
++	  Enable LLVM-dependent Gallium and Vulkan driver variants.
+ 
  config MESA_TARGET_LLVM
  	bool
  	depends on MESA_USE_LLVM
 -	default y if PACKAGE_libmesa-intel || PACKAGE_libmesa-llvmpipe || PACKAGE_libvulkan-lvp
+-	default y if PACKAGE_libmesa-amd && (i386 || i686 || x86_64)
 +	default y if PACKAGE_libmesa-intel || PACKAGE_libmesa-virtualization || PACKAGE_libmesa-llvmpipe || PACKAGE_libvulkan-lvp
- 	default y if PACKAGE_libmesa-amd && (i386 || i686 || x86_64)
++	default y if PACKAGE_libmesa-amd || MESA_VULKAN_LLVM
++
++config MESA_VULKAN_CLC
++	bool
++	default y if PACKAGE_libvulkan-intel || PACKAGE_libvulkan-intel-hasvk || PACKAGE_libvulkan-panfrost
++
++config MESA_VULKAN_LLVM
++	bool
++	default y if MESA_VULKAN_CLC || PACKAGE_libvulkan-radeon
++
++config MESA_SHARED_LLVM
++	bool "Link Mesa against shared LLVM"
++	depends on MESA_USE_LLVM && LLVM_LINK_DYLIB
++	default y
++
++config MESA_VIRT_LLVMPIPE
++	bool "LLVMpipe and Lavapipe in the Intel/VirtIO Mesa package"
++	depends on PACKAGE_libmesa-virtualization && LLVM_TARGET_X86
++	default y
++
++config MESA_VIRT_AMD
++	bool "RadeonSI and RADV in the Intel/VirtIO Mesa package"
++	depends on PACKAGE_libmesa-virtualization && LLVM_TARGET_AMDGPU
++	default n
++
++config MESA_INTEL_RT
++	bool "Intel Vulkan ray tracing"
++	depends on TARGET_x86_64 && MESA_USE_LLVM && LLVM_ENABLE_SPIRV_TRANSLATOR
++	default y
++
++config MESA_GALLIUM_VA
++	bool "Gallium VA-API drivers"
++	depends on PACKAGE_libmesa-virtualization || PACKAGE_libmesa-amd || PACKAGE_libmesa-nouveau || PACKAGE_libmesa-virgl
++	default n
  endef
  
-@@ -115,7 +116,7 @@ endef
+ LIBMESA_PROVIDERS:=
+ 
+ define Package/libmesa/Default
+ $(call Package/mesa/Default)
+-  DEPENDS+=+libstdcpp +zlib +libdrm +libsensors +libwayland +libzstd \
++  DEPENDS+=+libstdcpp +zlib +libdrm +libsensors +libwayland +libzstd +libexpat +libudev +libelf \
+            +wayland-protocols
+   PROVIDES:=libmesa
+   CONFLICTS:=$(LIBMESA_PROVIDERS)
+@@ -111,12 +167,11 @@ $(call Package/mesa/Default)
+   TITLE+= OpenGL and friends
+ endef
+ 
+-
  define Package/libmesa-amd
  $(call Package/libmesa/Default,$(1))
    TITLE+= (AMD)
 -  DEPENDS+=accel-support +libdrm-amdgpu +libdrm-radeon +libelf \
+-	   @(MESA_USE_LLVM||!(i386||i686||x86_64))
 +  DEPENDS+=+accel-support +libdrm-amdgpu +libdrm-radeon +libelf \
- 	   @(MESA_USE_LLVM||!(i386||i686||x86_64))
++	   @MESA_USE_LLVM @LLVM_TARGET_AMDGPU +MESA_SHARED_LLVM:libllvm
    VARIANT:=amd
  endef
-@@ -140,11 +141,27 @@ endef
+ 
+@@ -140,11 +195,28 @@ endef
  
  define Package/libmesa-intel
  $(call Package/libmesa/Default,$(1))
 -  DEPENDS+=accel-support +libdrm-intel @(i386||i686||x86_64) @MESA_USE_LLVM
-+  DEPENDS+=+accel-support +libdrm-intel @(i386||i686||x86_64) @MESA_USE_LLVM
++  DEPENDS+=+accel-support +libdrm-intel @MESA_USE_LLVM @LLVM_TARGET_X86 @LLVM_ENABLE_SPIRV_TRANSLATOR +MESA_SHARED_LLVM:libllvm
    TITLE+= (Intel)
    VARIANT:=intel
  endef
@@ -1652,7 +3465,8 @@ index aab1713..8e53377 100644
 +  TITLE+= (Intel, VirtIO and software rendering)
 +  DEPENDS+=+accel-support +libdisplay-info +libdrm-intel +libexpat +libglvnd +libudev \
 +	+libX11 +libXext +libXfixes +libXrandr +libXxf86vm +libxcb +libxcb-keysyms +libxshmfence \
-+	@TARGET_x86_64 @MESA_USE_LLVM
++	@MESA_USE_LLVM @LLVM_TARGET_X86 @LLVM_ENABLE_SPIRV_TRANSLATOR @LIBGLVND_GLX \
++	+MESA_SHARED_LLVM:libllvm +MESA_VIRT_AMD:libdrm-amdgpu +MESA_VIRT_AMD:libdrm-radeon
 +  VARIANT:=virtualization
 +endef
 +
@@ -1666,8 +3480,11 @@ index aab1713..8e53377 100644
  define Package/libmesa-intel/description
  A collection of drivers for GPUs embedded in Intel's CPUs.
  
-@@ -168,7 +185,7 @@ endef
+@@ -165,10 +237,9 @@ Intel i915
+ The i915 driver supports older Intel i915 and i945 chipsets.
+ endef
  
+-
  define Package/libmesa-tegra
  $(call Package/libmesa/Default,$(1))
 -  DEPENDS+=accel-support +libdrm-tegra @(aarch64||arm)
@@ -1675,8 +3492,11 @@ index aab1713..8e53377 100644
    TITLE+= (NVIDIA Tegra)
    VARIANT:=tegra
  endef
-@@ -182,7 +199,7 @@ endef
+@@ -179,10 +250,9 @@ a reverse-engineered, community-developed driver, and is not endorsed by
+ NVIDIA.
+ endef
  
+-
  define Package/libmesa-etnaviv
  $(call Package/libmesa/Default,$(1))
 -  DEPENDS+=accel-support +libdrm-etnaviv @(aarch64||arm||mips||mips64||mipsel||mips64el||riscv64)
@@ -1684,8 +3504,11 @@ index aab1713..8e53377 100644
    TITLE+= (Vivante)
    VARIANT:=etnaviv
  endef
-@@ -196,7 +213,7 @@ endef
+@@ -193,10 +263,9 @@ It's a reverse-engineered, community-developed driver, and is not
+ endorsed by Vivante.
+ endef
  
+-
  define Package/libmesa-nouveau
  $(call Package/libmesa/Default,$(1))
 -  DEPENDS+=accel-support +libdrm-nouveau
@@ -1693,7 +3516,12 @@ index aab1713..8e53377 100644
    TITLE+= (NVIDIA)
    VARIANT:=nouveau
  endef
-@@ -213,7 +230,7 @@ define Package/libmesa-broadcom
+@@ -208,12 +277,11 @@ It's a reverse-engineered, community-developed driver, and is not
+ endorsed by NVIDIA.
+ endef
+ 
+-
+ define Package/libmesa-broadcom
  $(call Package/libmesa/Default,$(1))
    TITLE+= (Broadcom)
    VARIANT:=broadcom
@@ -1702,7 +3530,12 @@ index aab1713..8e53377 100644
  endef
  
  define Package/libmesa-broadcom/description
-@@ -235,7 +252,7 @@ define Package/libmesa-lima
+@@ -230,12 +298,11 @@ This package contains both, VC4 and V3D drivers and covers all
+ RaspberryPi boards.
+ endef
+ 
+-
+ define Package/libmesa-lima
  $(call Package/libmesa/Default,$(1))
    TITLE+= (ARM Mali Utgard)
    VARIANT:=lima
@@ -1711,7 +3544,12 @@ index aab1713..8e53377 100644
  endef
  
  define Package/libmesa-lima/description
-@@ -258,7 +275,7 @@ define Package/libmesa-panfrost
+@@ -253,12 +320,11 @@ Newer Mali chips based on the Midgard/Bifrost architectures (Mali T or G
+ series) are handled by the Panfrost driver, not Lima.
+ endef
+ 
+-
+ define Package/libmesa-panfrost
  $(call Package/libmesa/Default,$(1))
    TITLE+= (ARM Mali Midgard and later)
    VARIANT:=panfrost
@@ -1720,7 +3558,12 @@ index aab1713..8e53377 100644
  endef
  
  define Package/libmesa-panfrost/description
-@@ -283,7 +300,7 @@ define Package/libmesa-virgl
+@@ -278,12 +344,11 @@ G310, G610                      Valhall (v10)   3.1             3.1
+ Other Midgard and Bifrost chips (e.g. G71) are not yet supported.
+ endef
+ 
+-
+ define Package/libmesa-virgl
  $(call Package/libmesa/Default,$(1))
    TITLE+= (VirtIO GL)
    VARIANT:=virgl
@@ -1729,17 +3572,42 @@ index aab1713..8e53377 100644
  endef
  
  define Package/libmesa-virgl/description
-@@ -298,7 +315,7 @@ define Package/libmesa-zink
+@@ -293,12 +358,11 @@ GPU to accelerate 3D rendering. The plan is to have a guest GPU that is
+ fully independent of the host GPU.
+ endef
+ 
+-
+ define Package/libmesa-zink
  $(call Package/libmesa/Default,$(1))
    TITLE+= (Zink GL via Vulkan)
    VARIANT:=vulkan
 -  DEPENDS+=accel-support
-+  DEPENDS+=+accel-support
++  DEPENDS+=+accel-support +vulkan-loader
  endef
  
  define Package/libmesa-zink/description
-@@ -340,7 +357,7 @@ endef
+@@ -307,7 +371,6 @@ of targeting a specific GPU architecture. This can be used to get full
+ desktop OpenGL support on devices that only support Vulkan.
+ endef
  
+-
+ define Package/libmesa-softpipe
+ $(call Package/libmesa/Default,$(1))
+   TITLE+= (Softpipe)
+@@ -324,7 +387,7 @@ endef
+ define Package/libmesa-llvmpipe
+ $(call Package/libmesa/Default,$(1))
+   TITLE+= (LLVMpipe)
+-  DEPENDS+=@MESA_USE_LLVM
++  DEPENDS+=@MESA_USE_LLVM @LLVM_TARGET_X86 +MESA_SHARED_LLVM:libllvm
+   VARIANT:=llvmpipe
+ endef
+ 
+@@ -337,10 +400,9 @@ advantage of multiple CPU cores (up to 32 at this time). It's the
+ fastest software rasterizer for Mesa.
+ endef
+ 
+-
  define Package/libvulkan-broadcom
  $(call Package/mesa/Default)
 -  DEPENDS+=accel-support +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
@@ -1747,7 +3615,7 @@ index aab1713..8e53377 100644
  	   @(arm||aarch64) @HAS_FPU
    TITLE+= Broadcom Vulkan driver
    VARIANT:=vulkan
-@@ -353,7 +370,7 @@ endef
+@@ -353,7 +415,7 @@ endef
  
  define Package/libvulkan-imagination
  $(call Package/mesa/Default)
@@ -1756,34 +3624,50 @@ index aab1713..8e53377 100644
  	   +zlib @(aarch64||arm||mips||mips64||mipsel||mips64el||riscv64)
    TITLE+= Imagination PowerVR driver (EXPERIMENTAL)
    VARIANT:=vulkan
-@@ -377,7 +394,7 @@ endef
+@@ -377,8 +439,8 @@ endef
  
  define Package/libvulkan-intel
  $(call Package/mesa/Default)
 -  DEPENDS+=accel-support +libdisplay-info +libdrm-intel +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
+-	   @(i386||i686||x86_64) @MESA_USE_LLVM
 +  DEPENDS+=+accel-support +libdisplay-info +libdrm-intel +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
- 	   @(i386||i686||x86_64) @MESA_USE_LLVM
++	   @(i386||i686||x86_64) @MESA_USE_LLVM @!PACKAGE_libmesa-virtualization @LLVM_ENABLE_SPIRV_TRANSLATOR
    TITLE+= Intel Gen9+ Vulkan driver
    VARIANT:=vulkan
-@@ -390,7 +407,7 @@ endef
+ endef
+@@ -390,8 +452,8 @@ endef
  
  define Package/libvulkan-intel-hasvk
  $(call Package/mesa/Default)
 -  DEPENDS+=accel-support +libdisplay-info +libdrm-intel +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
+-	   @(i386||i686||x86_64) @MESA_USE_LLVM
 +  DEPENDS+=+accel-support +libdisplay-info +libdrm-intel +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
- 	   @(i386||i686||x86_64) @MESA_USE_LLVM
++	   @(i386||i686||x86_64) @MESA_USE_LLVM @!PACKAGE_libmesa-virtualization @LLVM_ENABLE_SPIRV_TRANSLATOR
    TITLE+= Intel Gen7/Gen8 Vulkan driver
    VARIANT:=vulkan
-@@ -416,7 +433,7 @@ endef
+ endef
+@@ -403,7 +465,7 @@ endef
+ 
+ define Package/libvulkan-lvp
+ $(call Package/mesa/Default)
+-  DEPENDS+=+libatomic +libdisplay-info +libdrm +libstdcpp +libudev +libwayland +libzstd +zlib @MESA_USE_LLVM
++  DEPENDS+=+libatomic +libdisplay-info +libdrm +libstdcpp +libudev +libwayland +libzstd +zlib @MESA_USE_LLVM @LLVM_TARGET_X86 @!MESA_VIRT_LLVMPIPE +MESA_SHARED_LLVM:libllvm
+   TITLE+= LLVM JIT CPU rendering Vulkan driver
+   VARIANT:=llvmpipe
+ endef
+@@ -416,9 +478,9 @@ endef
  define Package/libvulkan-nouveau
  $(call Package/mesa/Default)
    TITLE+= nouveau Vulkan driver for nVidia GPUs
 -  DEPENDS+=accel-support $(RUST_ARCH_DEPENDS) @MESA_USE_LLVM @BROKEN
-+  DEPENDS+=+accel-support $(RUST_ARCH_DEPENDS) @MESA_USE_LLVM @BROKEN
++  DEPENDS+=+accel-support @MESA_USE_LLVM @BROKEN
    VARIANT:=vulkan
- # needs rust-bindgen which currently can't be built
+-# needs rust-bindgen which currently can't be built
++# NVK requires the native Rust tools and a verified offline Meson crate bundle.
  endef
-@@ -432,7 +449,7 @@ endef
+ 
+ define Package/libvulkan-nouveau/description
+@@ -432,7 +494,7 @@ endef
  
  define Package/libvulkan-panfrost
  $(call Package/mesa/Default)
@@ -1792,70 +3676,363 @@ index aab1713..8e53377 100644
  	   @(arm||aarch64) @MESA_USE_LLVM
    TITLE+= ARM Mali Midgard/Bifrost/Valhall Vulkan driver
    VARIANT:=vulkan
-@@ -446,7 +463,7 @@ endef
+@@ -444,10 +506,10 @@ and Bifrost GPUs.
+ endef
+ 
  define Package/libvulkan-radeon
- $(call Package/mesa/Default)
+-$(call Package/mesa/Default)
++$(call Package/mesa/Default) @!MESA_VIRT_AMD @LLVM_TARGET_AMDGPU +MESA_SHARED_LLVM:libllvm
    TITLE+= AMD Radeon Vulkan driver
 -  DEPENDS+=accel-support +libdisplay-info +libdrm-amdgpu +libelf +libexpat +libstdcpp +libudev +libwayland \
+-	   +libzstd +zlib @MESA_USE_LLVM
 +  DEPENDS+=+accel-support +libdisplay-info +libdrm-amdgpu +libelf +libexpat +libstdcpp +libudev +libwayland \
- 	   +libzstd +zlib @MESA_USE_LLVM
++	   +libzstd +zlib @MESA_USE_LLVM @!MESA_VIRT_AMD @LLVM_TARGET_AMDGPU +MESA_SHARED_LLVM:libllvm
    VARIANT:=vulkan
  endef
-@@ -458,7 +475,7 @@ endef
+ 
+@@ -456,9 +518,9 @@ RADV is a Vulkan driver for AMD GCN/RDNA GPUs.
+ endef
+ 
  define Package/libvulkan-virtio
- $(call Package/mesa/Default)
+-$(call Package/mesa/Default)
++$(call Package/mesa/Default) @!PACKAGE_libmesa-virtualization
    TITLE+= virtio-gpu Vulkan driver (venus)
 -  DEPENDS+=accel-support +libdisplay-info +libdrm +libstdcpp +libudev +libwayland +libzstd +zlib
-+  DEPENDS+=+accel-support +libdisplay-info +libdrm +libstdcpp +libudev +libwayland +libzstd +zlib
++  DEPENDS+=+accel-support +libdisplay-info +libdrm +libstdcpp +libudev +libwayland +libzstd +zlib @!PACKAGE_libmesa-virtualization
    VARIANT:=vulkan
  endef
  
-@@ -562,17 +579,17 @@ MESON_HOST_ARGS += \
- 	-Dprecomp-compiler=disabled
- endif
+@@ -495,266 +557,74 @@ backend for VeriSilicon VIP9000-class NPUs (e.g. NXP i.MX 8M Plus,
+ i.MX 95).
+ endef
  
+-ifneq ($(CONFIG_PACKAGE_libvulkan-broadcom),)
+-  VULKAN_DRIVERS+=broadcom
+-endif
+-
+-ifneq ($(CONFIG_PACKAGE_libvulkan-imagination),)
+-  VULKAN_DRIVERS+=imagination
+-endif
+-
+-ifneq ($(CONFIG_PACKAGE_libvulkan-intel),)
+-  VULKAN_DRIVERS+=intel
+-endif
+-
+-ifneq ($(CONFIG_PACKAGE_libvulkan-intel-hasvk),)
+-  VULKAN_DRIVERS+=intel_hasvk
+-endif
+-
+-ifneq ($(CONFIG_PACKAGE_libvulkan-nouveau),)
+-  VULKAN_DRIVERS+=nouveau
+-endif
+-
+-ifneq ($(CONFIG_PACKAGE_libvulkan-panfrost),)
+-  VULKAN_DRIVERS+=panfrost
+-endif
+-
+-ifneq ($(CONFIG_PACKAGE_libvulkan-radeon),)
+-  VULKAN_DRIVERS+=amd
+-endif
+-
+-ifneq ($(CONFIG_PACKAGE_libvulkan-virtio),)
+-  VULKAN_DRIVERS+=virtio
+-endif
+-
+-MESON_HOST_ARGS += \
+-	-Dplatforms= \
+-	-Dglx=disabled \
+-	-Degl=disabled \
+-	-Dgbm=disabled \
+-	-Dgles1=disabled \
+-	-Dgles2=disabled \
+-	-Dglvnd=disabled \
+-	-Dopengl=false \
+-	-Dandroid-stub=false \
+-	-Dlibunwind=disabled \
+-	-Dvalgrind=disabled \
+-	-Dgallium-drivers= \
+-	-Dvulkan-drivers= \
+-	-Dshared-llvm=disabled \
+-	-Ddraw-use-llvm=false \
+-	-Dintel-elk=true
+-
+-ifneq ($(CONFIG_MESA_USE_LLVM),)
+-MESON_HOST_ARGS += \
+-	-Dtools=nir,imagination,panfrost \
+-	-Dllvm=enabled \
+-	-Dmesa-clc=enabled \
+-	-Dprecomp-compiler=enabled \
+-	-Dstatic-libclc=all \
+-	-Dinstall-mesa-clc=true \
+-	-Dinstall-precomp-compiler=true
+-else
+-MESON_HOST_ARGS += \
+-	-Dtools=nir \
+-	-Dllvm=disabled \
+-	-Dmesa-clc=disabled \
+-	-Dprecomp-compiler=disabled
+-endif
+-
 -MESA_LLVM_VARIANTS:=intel llvmpipe $(if $(filter i386 i686 x86_64,$(ARCH)),amd)
-+MESA_LLVM_VARIANTS:=intel virtualization llvmpipe $(if $(filter i386 i686 x86_64,$(ARCH)),amd)
- MESA_VARIANT_LLVM:=$(if $(CONFIG_MESA_USE_LLVM),$(filter $(MESA_LLVM_VARIANTS),$(BUILD_VARIANT)))
+-MESA_VARIANT_LLVM:=$(if $(CONFIG_MESA_USE_LLVM),$(filter $(MESA_LLVM_VARIANTS),$(BUILD_VARIANT)))
++MESA_VULKAN_DRIVERS/vulkan = \
++	$(if $(CONFIG_PACKAGE_libvulkan-broadcom),broadcom) \
++	$(if $(CONFIG_PACKAGE_libvulkan-imagination),imagination) \
++	$(if $(CONFIG_PACKAGE_libvulkan-intel),intel) \
++	$(if $(CONFIG_PACKAGE_libvulkan-intel-hasvk),intel_hasvk) \
++	$(if $(CONFIG_PACKAGE_libvulkan-nouveau),nouveau) \
++	$(if $(CONFIG_PACKAGE_libvulkan-panfrost),panfrost) \
++	$(if $(CONFIG_PACKAGE_libvulkan-radeon),amd) \
++	$(if $(CONFIG_PACKAGE_libvulkan-virtio),virtio)
++MESA_VULKAN_DRIVERS/virtualization = intel intel_hasvk virtio \
++	$(if $(CONFIG_MESA_VIRT_LLVMPIPE),swrast) $(if $(CONFIG_MESA_VIRT_AMD),amd)
++MESA_VULKAN_DRIVERS/llvmpipe = $(if $(CONFIG_PACKAGE_libvulkan-lvp),swrast)
++MESA_VULKAN_DRIVERS = $(strip $(MESA_VULKAN_DRIVERS/$(BUILD_VARIANT)))
++
++MESA_GALLIUM_DRIVERS/amd:=r300 r600 radeonsi
++MESA_GALLIUM_DRIVERS/intel:=crocus i915 iris
++MESA_GALLIUM_DRIVERS/virtualization = crocus i915 iris virgl softpipe \
++	$(if $(CONFIG_MESA_VIRT_LLVMPIPE),llvmpipe) $(if $(CONFIG_MESA_VIRT_AMD),radeonsi)
++MESA_GALLIUM_DRIVERS/tegra:=tegra nouveau
++MESA_GALLIUM_DRIVERS/etnaviv:=etnaviv
++MESA_GALLIUM_DRIVERS/broadcom:=vc4 v3d
++MESA_GALLIUM_DRIVERS/nouveau:=nouveau
++MESA_GALLIUM_DRIVERS/lima:=lima
++MESA_GALLIUM_DRIVERS/panfrost:=panfrost
++MESA_GALLIUM_DRIVERS/virgl:=virgl
++MESA_GALLIUM_DRIVERS/llvmpipe:=llvmpipe
++MESA_GALLIUM_DRIVERS/softpipe:=softpipe
++MESA_GALLIUM_DRIVERS/teflon-rocket:=rocket
++MESA_GALLIUM_DRIVERS/teflon-etnaviv:=etnaviv
++MESA_GALLIUM_DRIVERS/vulkan:=zink
++MESA_GALLIUM_DRIVERS = $(strip $(MESA_GALLIUM_DRIVERS/$(BUILD_VARIANT)))
++
++MESA_DESKTOP = $(filter virtualization,$(BUILD_VARIANT))
++MESA_LLVM = $(if $(CONFIG_MESA_USE_LLVM),$(filter amd intel virtualization llvmpipe panfrost,$(BUILD_VARIANT))$(if $(filter vulkan,$(BUILD_VARIANT)),$(CONFIG_MESA_VULKAN_LLVM)))
++MESA_CLC = $(filter intel virtualization panfrost,$(BUILD_VARIANT))$(if $(filter vulkan,$(BUILD_VARIANT)),$(CONFIG_MESA_VULKAN_CLC))
++MESA_VA = $(and $(CONFIG_MESA_GALLIUM_VA),$(filter amd nouveau virgl virtualization,$(BUILD_VARIANT)))
  
  MESON_ARGS += \
 -	-Dplatforms=wayland \
 -	-Dglx=disabled \
-+	-Dplatforms=$(if $(filter virtualization,$(BUILD_VARIANT)),wayland$(comma)x11,wayland) \
-+	-Dglx=$(if $(filter virtualization,$(BUILD_VARIANT)),dri,disabled) \
- 	-Degl=enabled \
- 	-Dgbm=enabled \
- 	-Dgles1=enabled \
- 	-Dgles2=enabled \
+-	-Degl=enabled \
+-	-Dgbm=enabled \
+-	-Dgles1=enabled \
+-	-Dgles2=enabled \
 -	-Dglvnd=disabled \
-+	-Dglvnd=$(if $(filter virtualization,$(BUILD_VARIANT)),en,dis)abled \
- 	-Dopengl=true \
- 	-Dandroid-stub=false \
- 	-Dlibunwind=disabled \
-@@ -595,6 +612,13 @@ MESON_ARGS += \
- 	-Dintel-rt=$(if $(CONFIG_TARGET_x86_64),en,dis)abled
- endif
+-	-Dopengl=true \
+-	-Dandroid-stub=false \
+-	-Dlibunwind=disabled \
+-	-Dvalgrind=disabled \
+-	-Dtools= \
+-	-Dllvm=$(if $(MESA_VARIANT_LLVM),en,dis)abled \
+-	-Ddraw-use-llvm=$(if $(MESA_VARIANT_LLVM),true,false) \
+-	-Dmesa-clc=$(if $(CONFIG_MESA_USE_LLVM),system,auto) \
+-	-Dprecomp-compiler=system \
++	-Dplatforms=$(if $(MESA_DESKTOP),wayland$(comma)x11,wayland) \
++	-Dglx=$(if $(MESA_DESKTOP),dri,disabled) \
++	-Degl=enabled -Dgbm=enabled -Dgles1=enabled -Dgles2=enabled -Dopengl=true \
++	-Dglvnd=$(if $(MESA_DESKTOP),enabled,disabled) \
++	-Dgallium-drivers=$(subst $(space),$(comma),$(MESA_GALLIUM_DRIVERS)) \
++	-Dvulkan-drivers=$(subst $(space),$(comma),$(MESA_VULKAN_DRIVERS)) \
++	-Dllvm=$(if $(MESA_LLVM),enabled,disabled) \
++	-Dshared-llvm=$(if $(and $(MESA_LLVM),$(CONFIG_MESA_SHARED_LLVM)),enabled,disabled) \
++	-Ddraw-use-llvm=$(if $(MESA_LLVM),true,false) \
++	-Dmesa-clc=$(if $(MESA_CLC),enabled,auto) \
++	-Dprecomp-compiler=$(if $(MESA_CLC),enabled,auto) \
++	-Dintel-rt=$(if $(and $(CONFIG_MESA_INTEL_RT),$(filter intel,$(MESA_VULKAN_DRIVERS))),enabled,disabled) \
++	-Dgallium-va=$(if $(MESA_VA),enabled,disabled) \
++	-Dvideo-codecs=$(if $(CONFIG_BUILD_PATENTED),all,all_free) \
++	-Dteflon=$(if $(filter teflon-%,$(BUILD_VARIANT)),true,false) \
++	-Dandroid-stub=false -Dlibunwind=disabled -Dvalgrind=disabled -Dtools= \
+ 	-Dlegacy-wayland=bind-wayland-display
  
-+ifeq ($(BUILD_VARIANT),virtualization)
-+MESON_ARGS += \
-+	-Dgallium-drivers=crocus,i915,iris,virgl,softpipe \
-+	-Dvulkan-drivers=intel,intel_hasvk,virtio \
-+	-Dintel-rt=enabled
-+endif
-+
- ifeq ($(BUILD_VARIANT),tegra)
- MESON_ARGS += \
- 	-Dgallium-drivers=tegra,nouveau
-@@ -659,7 +683,7 @@ MESON_ARGS += \
- else ifeq ($(BUILD_VARIANT),llvmpipe)
- MESON_ARGS += \
- 	-Dvulkan-drivers=$(if $(CONFIG_PACKAGE_libvulkan-lvp),swrast)
+-ifeq ($(BUILD_VARIANT),amd)
+-MESON_ARGS += \
+-	-Dgallium-drivers=r300,r600,radeonsi
+-endif
+-
+-ifeq ($(BUILD_VARIANT),intel)
+-MESON_ARGS += \
+-	-Dgallium-drivers=crocus,i915,iris \
+-	-Dintel-rt=$(if $(CONFIG_TARGET_x86_64),en,dis)abled
+-endif
+-
+-ifeq ($(BUILD_VARIANT),tegra)
+-MESON_ARGS += \
+-	-Dgallium-drivers=tegra,nouveau
+-endif
+-
+-ifeq ($(BUILD_VARIANT),etnaviv)
+-MESON_ARGS += \
+-	-Dgallium-drivers=etnaviv
+-endif
+-
+-ifeq ($(BUILD_VARIANT),broadcom)
+-MESON_ARGS += \
+-	-Dgallium-drivers=vc4,v3d
+-endif
+-
+-ifeq ($(BUILD_VARIANT),nouveau)
+-MESON_ARGS += \
+-	-Dgallium-drivers=nouveau
+-endif
+-
+-ifeq ($(BUILD_VARIANT),lima)
+-MESON_ARGS += \
+-	-Dgallium-drivers=lima
+-endif
+-
+-ifeq ($(BUILD_VARIANT),panfrost)
+-MESON_ARGS += \
+-	-Dgallium-drivers=panfrost
+-endif
+-
+-ifeq ($(BUILD_VARIANT),virgl)
+-MESON_ARGS += \
+-	-Dgallium-drivers=virgl
+-endif
+-
+-ifeq ($(BUILD_VARIANT),llvmpipe)
+-MESON_ARGS += \
+-	-Dgallium-drivers=llvmpipe
+-endif
+-
+-ifeq ($(BUILD_VARIANT),softpipe)
+-MESON_ARGS += \
+-	-Dgallium-drivers=softpipe
+-endif
+-
+-ifeq ($(BUILD_VARIANT),teflon-rocket)
+-MESON_ARGS += \
+-	-Dgallium-drivers=rocket \
+-	-Dteflon=true
+-endif
+-
+-ifeq ($(BUILD_VARIANT),teflon-etnaviv)
+-MESON_ARGS += \
+-	-Dgallium-drivers=etnaviv \
+-	-Dteflon=true
+-endif
+-
+-ifeq ($(BUILD_VARIANT),vulkan)
+-MESON_ARGS += \
+-	-Dgallium-drivers=zink \
+-	-Dvulkan-drivers=$(subst $(space),$(comma),$(strip $(VULKAN_DRIVERS)))
+-else ifeq ($(BUILD_VARIANT),llvmpipe)
+-MESON_ARGS += \
+-	-Dvulkan-drivers=$(if $(CONFIG_PACKAGE_libvulkan-lvp),swrast)
 -else
-+else ifneq ($(BUILD_VARIANT),virtualization)
- MESON_ARGS += \
- 	-Dvulkan-drivers=
- endif
-@@ -828,6 +852,14 @@ endef
+-MESON_ARGS += \
+-	-Dvulkan-drivers=
+-endif
+-
+-ifneq ($(CONFIG_BUILD_PATENTED),)
+-MESON_ARGS += -Dvideo-codecs=all
+-else
+-MESON_ARGS += -Dvideo-codecs=all_free
+-endif
+-
+-TARGET_CFLAGS += -I$(MESON_BUILD_DIR)/src/broadcom/
+-
+-ifneq ($(CONFIG_MESA_USE_LLVM),)
+-define Host/Configure/LLVMMesa
+-	$(INSTALL_DIR) $(HOST_BUILD_DIR)/subprojects/llvm
+-	$(LN) $(STAGING_DIR_HOST)/llvm-mesa/bin $(HOST_BUILD_DIR)/subprojects/llvm
+-	$(LN) $(STAGING_DIR_HOST)/llvm-mesa/include $(HOST_BUILD_DIR)/subprojects/llvm
+-	$(LN) $(STAGING_DIR_HOST)/llvm-mesa/lib $(HOST_BUILD_DIR)/subprojects/llvm
+-	$(CP) ./llvm-meson.build.in $(HOST_BUILD_DIR)/subprojects/llvm/meson.build
+-	LLVM_BUILDDIR=$(lastword $(wildcard $(BUILD_DIR_HOST)/llvm-mesa/llvm-project-*)) ; LLVM_VER=$$$${LLVM_BUILDDIR##*llvm-project-} ; LLVM_VER=$$$${LLVM_VER%%.src} ;\
+-	$(SED) "s%@LLVM_VERSION@%$$$${LLVM_VER}%" $(HOST_BUILD_DIR)/subprojects/llvm/meson.build
+-	LLVM_LIBS=$$$$( next_comma='' ; for lib in $(STAGING_DIR_HOST)/llvm-mesa/lib/*.a; do \
+-		lib=$$$${lib##*/lib} ; \
+-		lib=$$$${lib##*/} ; \
+-		lib=$$$${lib%%.a} ; \
+-		echo -n "$$$${next_comma}'$$$${lib}'" ; \
+-		next_comma=', ' ; \
+-	done ) ; $(SED) "s%@LLVM_LIBS@%$$$${LLVM_LIBS}%" $(HOST_BUILD_DIR)/subprojects/llvm/meson.build
+-	$(INSTALL_DATA) \
+-		$(STAGING_DIR_HOST)/llvm-mesa/lib/clang/*/include/opencl-c.h \
+-		$(STAGING_DIR_HOST)/llvm-mesa/lib/clang/*/include/opencl-c-base.h \
+-		$(HOST_BUILD_DIR)/src/compiler/clc
+-endef
+-else
+-define Host/Configure/LLVMMesa
+-endef
+-endif
+-
+-define Host/Configure
+-	$(call Host/Configure/LLVMMesa)
+-	$(call Host/Configure/Meson)
+-endef
+-
+-
+-ifneq ($(MESA_VARIANT_LLVM),)
+-define Build/Configure/LLVMMesa
+-	$(INSTALL_DIR) $(PKG_BUILD_DIR)/subprojects/llvm
+-	$(LN) $(STAGING_DIR)/usr/bin $(PKG_BUILD_DIR)/subprojects/llvm
+-	$(LN) $(STAGING_DIR)/usr/include $(PKG_BUILD_DIR)/subprojects/llvm
+-	$(LN) $(STAGING_DIR)/usr/lib $(PKG_BUILD_DIR)/subprojects/llvm
+-	$(LN) $(STAGING_DIR)/usr/share $(PKG_BUILD_DIR)/subprojects/llvm
+-	$(CP) ./llvm-meson.build.in $(PKG_BUILD_DIR)/subprojects/llvm/meson.build
+-	LLVM_BUILDDIR=$(wildcard $(BUILD_DIR)/llvm-mesa/llvm-project-*) ; LLVM_VER=$$$${LLVM_BUILDDIR##*llvm-project-} ; LLVM_VER=$$$${LLVM_VER%%.src} ;\
+-	$(SED) "s%@LLVM_VERSION@%$$$${LLVM_VER}%" $(PKG_BUILD_DIR)/subprojects/llvm/meson.build
+-	LLVM_LIBS=$$$$( next_comma='' ; for lib in $(STAGING_DIR)/usr/lib/libclang*.a $(STAGING_DIR)/usr/lib/libLLVM*.a; do \
+-		lib=$$$${lib##*/lib} ; \
+-		lib=$$$${lib##*/} ; \
+-		lib=$$$${lib%%.a} ; \
+-		echo -n "$$$${next_comma}'$$$${lib}'" ; \
+-		next_comma=', ' ; \
+-	done ) ; $(SED) "s%@LLVM_LIBS@%$$$${LLVM_LIBS}%" $(PKG_BUILD_DIR)/subprojects/llvm/meson.build
+-endef
+-else
+-define Build/Configure/LLVMMesa
+-endef
+-endif
+-
+-
+-define Build/Configure
+-	$(call Build/Configure/LLVMMesa)
+-	$(call Build/Configure/Meson)
+-endef
+-
+-define Build/InstallDev
+-	$(INSTALL_DIR) $(1)/usr/include
+-	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so* $(1)/usr/lib
+-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig
+-endef
+-
+ define Package/libmesa/install
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*GL*.so* $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgbm.so* $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgallium*.so* $(1)/usr/lib
+-	$(INSTALL_DIR) $(1)/usr/lib/gbm
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/gbm/*.so $(1)/usr/lib/gbm
+-	if [ -e "$(PKG_INSTALL_DIR)/usr/lib/dri" ]; then \
+-		$(INSTALL_DIR) $(1)/usr/lib/dri ; \
+-		$(CP) $(PKG_INSTALL_DIR)/usr/lib/dri/*.so $(1)/usr/lib/dri ; \
+-	fi
+-	$(INSTALL_DIR) $(1)/usr/share/drirc.d
+-	$(CP) $(PKG_INSTALL_DIR)/usr/share/drirc.d/* $(1)/usr/share/drirc.d
++	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/share/drirc.d
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgbm.so.* $(1)/usr/lib/
++	for lib in $(PKG_INSTALL_DIR)/usr/lib/lib*GL*.so.* $(PKG_INSTALL_DIR)/usr/lib/libglapi.so.* \
++	           $(PKG_INSTALL_DIR)/usr/lib/libgallium*.so*; do \
++		[ ! -e "$$$$lib" ] || $(CP) "$$$$lib" $(1)/usr/lib/ || exit 1; \
++	done
++	for dir in dri gbm; do \
++		[ ! -d "$(PKG_INSTALL_DIR)/usr/lib/$$$$dir" ] || \
++			$(CP) "$(PKG_INSTALL_DIR)/usr/lib/$$$$dir" $(1)/usr/lib/ || exit 1; \
++	done
++	$(CP) $(PKG_INSTALL_DIR)/usr/share/drirc.d/* $(1)/usr/share/drirc.d/
+ endef
+ 
+ define Package/libvulkan-radeon/install
+@@ -828,6 +698,14 @@ endef
  Package/libteflon-rocket/install = $(Package/libteflon/install)
  Package/libteflon-etnaviv/install = $(Package/libteflon/install)
  
@@ -1870,7 +4047,7 @@ index aab1713..8e53377 100644
  Package/libmesa-intel/install = $(Package/libmesa/install)
  Package/libmesa-amd/install = $(Package/libmesa/install)
  Package/libmesa-tegra/install = $(Package/libmesa/install)
-@@ -844,6 +876,7 @@ Package/libmesa-llvmpipe/install = $(Package/libmesa/install)
+@@ -844,6 +722,7 @@ Package/libmesa-llvmpipe/install = $(Package/libmesa/install)
  $(eval $(call BuildPackage,mesa3d))
  $(eval $(call BuildPackage,libmesa-amd))
  $(eval $(call BuildPackage,libmesa-intel))
@@ -1878,52 +4055,264 @@ index aab1713..8e53377 100644
  $(eval $(call BuildPackage,libmesa-tegra))
  $(eval $(call BuildPackage,libmesa-etnaviv))
  $(eval $(call BuildPackage,libmesa-broadcom))
-diff --git a/libs/mesa/patches/700-meson-prefer-machine-file-python.patch b/libs/mesa/patches/700-meson-prefer-machine-file-python.patch
-new file mode 100644
-index 0000000..b9eed0d
---- /dev/null
-+++ b/libs/mesa/patches/700-meson-prefer-machine-file-python.patch
-@@ -0,0 +1,21 @@
-+From: hnt510 <hnt510@gmail.com>
-+Subject: meson: prefer the machine-file python
+@@ -865,4 +744,43 @@ $(eval $(call BuildPackage,libvulkan-radeon))
+ $(eval $(call BuildPackage,libvulkan-virtio))
+ $(eval $(call BuildPackage,libteflon-rocket))
+ $(eval $(call BuildPackage,libteflon-etnaviv))
+-$(eval $(call HostBuild))
 +
-+Mesa probes versioned interpreters (python3.16, python3.15, ...) before
-+"python". When the build host ships a newer interpreter than the one the
-+build system stages, meson picks the host one while PYTHONPATH still points
-+at the staged standard library, and the code generators fail inside
-+importlib. Look up "python" first so the [binaries] entry of the native or
-+cross file wins; the version and mako checks below still apply to it.
++# Package metadata is scanned before Kconfig selects a runtime provider.
++# Resolve the development APK's variant in the recipe build.
++MESA_GL_PROVIDERS:=libmesa-amd:amd libmesa-intel:intel libmesa-virtualization:virtualization \
++	libmesa-tegra:tegra libmesa-etnaviv:etnaviv libmesa-nouveau:nouveau \
++	libmesa-broadcom:broadcom libmesa-lima:lima libmesa-panfrost:panfrost \
++	libmesa-virgl:virgl libmesa-zink:vulkan libmesa-softpipe:softpipe \
++	libmesa-llvmpipe:llvmpipe
++mesa_provider_name = $(word 1,$(subst :, ,$(1)))
++MESA_DEV_PROVIDER = $(firstword $(foreach state,y m,$(foreach p,$(MESA_GL_PROVIDERS),\
++	$(if $(filter $(state),$(CONFIG_PACKAGE_$(call mesa_provider_name,$(p)))),$(p)))))
++MESA_DEV_RUNTIME = $(or $(call mesa_provider_name,$(MESA_DEV_PROVIDER)),libmesa-softpipe)
++MESA_DEV_VARIANT = $(or $(word 2,$(subst :, ,$(MESA_DEV_PROVIDER))),softpipe)
++MESA_DEV_RUNTIME_DEPENDS = +$(MESA_DEV_RUNTIME) $(if $(filter virtualization,$(MESA_DEV_VARIANT)),+libglvnd-dev)
 +
-+--- a/meson.build
-++++ b/meson.build
-+@@ -1090,7 +1090,7 @@ endif
-+ # - On Windows, a venv has no versioned aliased to 'python'.
-+ # - On RHEL 9, python3 is 3.9, so we must use python3.12.
-+ python_version_req = '>= 3.10'
-+-python_exec_list = ['python3.16', 'python3.15', 'python3.14', 'python3.13',
-++python_exec_list = ['python', 'python3.16', 'python3.15', 'python3.14', 'python3.13',
-+                     'python3.12', 'python3.11', 'python3.10', 'python3', 'python']
-+ 
-+ foreach p : python_exec_list
++define Package/libmesa-dev
++  $(call Package/mesa/Default)
++  TITLE+= development files
++  DEPENDS+=+libdrm-dev +libwayland-dev +libexpat-dev +zlib-dev +libzstd-dev \
++	$(if $(DUMP),+libmesa +PACKAGE_libmesa-virtualization:libglvnd-dev,$(MESA_DEV_RUNTIME_DEPENDS))
++  VARIANT:=$(if $(DUMP),,$(MESA_DEV_VARIANT))
++endef
++
++define Package/libmesa-dev/install
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
++	$(CP) $(PKG_INSTALL_DIR)/usr/include/gbm*.h $(1)/usr/include/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgbm.so $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/{gbm,dri}.pc $(1)/usr/lib/pkgconfig/
++	if [ "$(BUILD_VARIANT)" != virtualization ]; then \
++		$(CP) $(PKG_INSTALL_DIR)/usr/include/{GL,EGL,GLES,GLES2,GLES3,KHR} $(1)/usr/include/ && \
++		$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*GL*.so $(1)/usr/lib/ && \
++		$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/ ; \
++	else \
++		$(INSTALL_DIR) $(1)/usr/include/{EGL,GL/internal} && \
++		$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/include/EGL/{eglext_angle,eglmesaext}.h $(1)/usr/include/EGL/ && \
++		$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/include/GL/internal/dri_interface.h $(1)/usr/include/GL/internal/ ; \
++	fi
++endef
++
++$(eval $(call BuildPackage,libmesa-dev))
+diff --git a/libs/mesa/llvm-meson.build.in b/libs/mesa/llvm-meson.build.in
+deleted file mode 100644
+index cdd4027093d4965c7225a6d53ddad43061a0388d..0000000000000000000000000000000000000000
+--- a/libs/mesa/llvm-meson.build.in
++++ /dev/null
+@@ -1,19 +0,0 @@
+-project('llvm', ['cpp'])
+-
+-cpp = meson.get_compiler('cpp')
+-
+-_deps = []
+-_search = join_paths(meson.current_source_dir(), 'lib')
+-foreach d : [@LLVM_LIBS@]
+- _deps += cpp.find_library(d, dirs : _search)
+-endforeach
+-
+-dep_llvm = declare_dependency(
+- include_directories : include_directories('include'),
+- dependencies : _deps,
+- version : '@LLVM_VERSION@',
+-)
+-
+-libdir = join_paths(meson.current_source_dir(), 'lib')
+-has_rtti = true
+-irbuilder_h = files('include/llvm/IR/IRBuilder.h')
+diff --git a/libs/mesa/patches/100-meson-allow-using-LLVM-as-embedded-project.patch b/libs/mesa/patches/100-meson-allow-using-LLVM-as-embedded-project.patch
+deleted file mode 100644
+index 58520ff5d099ef86861bb4388fc9d90ef9071f47..0000000000000000000000000000000000000000
+--- a/libs/mesa/patches/100-meson-allow-using-LLVM-as-embedded-project.patch
++++ /dev/null
+@@ -1,85 +0,0 @@
+-From 6334f0f57472410f9363f5b5d6bc6c68601f14d7 Mon Sep 17 00:00:00 2001
+-From: Daniel Golle <daniel@makrotopia.org>
+-Date: Mon, 13 Oct 2025 01:19:44 +0100
+-Subject: [PATCH 1/2] meson: allow using LLVM as embedded project
+-
+----
+- meson.build                  | 33 +++++++++++++++++++++------------
+- src/compiler/clc/meson.build |  4 ++--
+- 2 files changed, 23 insertions(+), 14 deletions(-)
+-
+---- a/meson.build
+-+++ b/meson.build
+-@@ -2007,17 +2007,29 @@ _shared_llvm = get_option('shared-llvm')
+-   .disable_auto_if(host_machine.system() == 'windows') \
+-   .allowed()
+- 
+--dep_llvm = dependency(
+--  'llvm',
+--  method : host_machine.system() == 'windows' ? 'auto' : 'config-tool',
+--  version : _llvm_version,
+--  modules : llvm_modules,
+--  optional_modules : llvm_optional_modules,
+--  required : with_llvm,
+--  static : not _shared_llvm,
+--  fallback : ['llvm', 'dep_llvm'],
+--  include_type : 'system',
+--)
+-+_llvm_subproject_dir = meson.project_source_root() / 'subprojects' / 'llvm'
+-+_has_llvm_subproject = import('fs').is_dir(_llvm_subproject_dir)
+-+if _has_llvm_subproject
+-+  llvm_proj = subproject('llvm', required : false)
+-+else
+-+  llvm_proj = disabler()
+-+endif
+-+
+-+if _has_llvm_subproject and llvm_proj.found()
+-+  dep_llvm = llvm_proj.get_variable('dep_llvm')
+-+else
+-+  dep_llvm = dependency(
+-+    'llvm',
+-+    method : host_machine.system() == 'windows' ? 'auto' : 'config-tool',
+-+    version : _llvm_version,
+-+    modules : llvm_modules,
+-+    optional_modules : llvm_optional_modules,
+-+    required : with_llvm,
+-+    static : not _shared_llvm,
+-+    fallback : ['llvm', 'dep_llvm'],
+-+    include_type : 'system',
+-+  )
+-+endif
+- if dep_llvm.found()
+-   pre_args += '-DMESA_LLVM_VERSION_STRING="@0@"'.format(dep_llvm.version())
+-   pre_args += '-DLLVM_IS_SHARED=@0@'.format(_shared_llvm.to_int())
+-@@ -2100,7 +2112,11 @@ endif
+- 
+- dep_clang = null_dep
+- if with_clc
+--  llvm_libdir = dep_llvm.get_variable(cmake : 'LLVM_LIBRARY_DIR', configtool: 'libdir')
+-+  if dep_llvm.type_name() == 'internal'
+-+    llvm_libdir = subproject('llvm').get_variable('libdir')
+-+  else
+-+    llvm_libdir = dep_llvm.get_variable(cmake : 'LLVM_LIBRARY_DIR', configtool: 'libdir')
+-+  endif
+- 
+-   dep_clang = cpp.find_library('clang-cpp', dirs : llvm_libdir, required : false)
+- 
+---- a/src/compiler/clc/meson.build
+-+++ b/src/compiler/clc/meson.build
+-@@ -24,14 +24,14 @@ if not _shared_llvm or \
+- 
+-   opencl_c_base_h = custom_target(
+-     'opencl-c-base.h',
+--    input : [files_xxd, join_paths(clang_resource_dir, 'opencl-c-base.h')],
+-+    input : [files_xxd, 'opencl-c-base.h'],
+-     output : 'opencl-c-base.h.h',
+-     command : [prog_python, '@INPUT@', '@OUTPUT@', '-n', 'opencl_c_base_source'],
+-   )
+- 
+-   opencl_c_h = custom_target(
+-     'opencl-c.h',
+--    input : [files_xxd, join_paths(clang_resource_dir, 'opencl-c.h')],
+-+    input : [files_xxd, 'opencl-c.h'],
+-     output : 'opencl-c.h.h',
+-     command : [prog_python, '@INPUT@', '@OUTPUT@', '-n', 'opencl_c_source'],
+-   )
+diff --git a/libs/mesa/patches/200-pan-clc-allow-building-on-hosts-without-libdrm.patch b/libs/mesa/patches/200-pan-clc-allow-building-on-hosts-without-libdrm.patch
+deleted file mode 100644
+index 0ca85cf2d74b987f485efc739bd2834de8eb2d44..0000000000000000000000000000000000000000
+--- a/libs/mesa/patches/200-pan-clc-allow-building-on-hosts-without-libdrm.patch
++++ /dev/null
+@@ -1,65 +0,0 @@
+-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+-From: Daniel Golle <daniel@makrotopia.org>
+-Date: Wed, 16 Jul 2025 15:56:34 +0100
+-Subject: [PATCH] pan/clc: allow building on hosts without libdrm
+-
+-When using a non-Linux host to cross-compile the panfrost driver we
+-need to make sure that the 'panfrost_compile' tool can be built without
+-requiring libdrm or using functions provided by xf86drm.h, which is the
+-case for panfrost/lib/kmod.
+-
+-Stop panfrost_compile from depending on libpanfrost, stop the
+-per-version libraries from building by default, and skip the run-time
+-tools when libdrm is absent.
+-
+-Signed-off-by: Daniel Golle <daniel@makrotopia.org>
+-Link: https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/36170
+----
+- src/panfrost/clc/meson.build | 4 ++--
+- src/panfrost/lib/meson.build | 2 ++
+- src/panfrost/meson.build     | 2 +-
+- 3 files changed, 5 insertions(+), 3 deletions(-)
+-
+---- a/src/panfrost/clc/meson.build
+-+++ b/src/panfrost/clc/meson.build
+-@@ -10,10 +10,10 @@ else
+-     'panfrost_compile',
+-     ['pan_compile.c'],
+-     link_with : [libpanfrost_compiler],
+--    include_directories : [inc_include, inc_src],
+-+    include_directories : [inc_include, inc_src, inc_panfrost],
+-     c_args : [c_msvc_compat_args, no_override_init_args, soong_compat_c_args],
+-     link_args : [ld_args_build_id],
+--    dependencies : [idep_vtn, idep_nir, idep_mesautil, libpanfrost_dep],
+-+    dependencies : [idep_vtn, idep_nir, idep_mesautil, idep_pan_packers, libpanfrost_model_dep],
+-     # If we can run host binaries directly, just build panfrost_compile for the host.
+-     # Most commonly this happens when doing a cross compile from an x86_64 build
+-     # machine to an x86 host
+---- a/src/panfrost/lib/meson.build
+-+++ b/src/panfrost/lib/meson.build
+-@@ -17,6 +17,7 @@ foreach ver : pixel_format_versions
+-     c_args : ['-DPAN_ARCH=' + ver],
+-     gnu_symbol_visibility : 'hidden',
+-     dependencies : [deps_for_libpanfrost, dep_valgrind],
+-+    build_by_default : false,
+- )
+- endforeach
+- 
+-@@ -38,6 +39,7 @@ foreach ver : ['4', '5', '6', '7', '9',
+-     c_args : ['-DPAN_ARCH=' + ver],
+-     gnu_symbol_visibility : 'hidden',
+-     dependencies : [deps_for_libpanfrost, idep_nir],
+-+    build_by_default : false,
+-   )
+- endforeach
+- 
+---- a/src/panfrost/meson.build
+-+++ b/src/panfrost/meson.build
+-@@ -88,6 +88,6 @@ if with_tools.contains('drm-shim')
+-   subdir('drm-shim')
+- endif
+- 
+--if with_tools.contains('panfrost')
+-+if with_tools.contains('panfrost') and dep_libdrm.found()
+-    subdir('tools')
+- endif
 diff --git a/libs/pango/Makefile b/libs/pango/Makefile
-index 264df16..519661a 100644
+index 264df16a593632b301bce1f342b05ac11264eb81..8a92e2efbad7e2b7fd2cbbd9cc0cba49045200ee 100644
 --- a/libs/pango/Makefile
 +++ b/libs/pango/Makefile
-@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+@@ -13,13 +13,13 @@ PKG_LICENSE:=LGPL-2.0-or-later
+ PKG_LICENSE_FILES:=COPYING
+ PKG_CPE_ID:=cpe:/a:gnome:pango
  
- PKG_NAME:=pango
- PKG_VERSION:=1.58.2
--PKG_RELEASE:=1
-+PKG_RELEASE:=2
+-PKG_BUILD_DEPENDS:=glib2/host
+ PKG_INSTALL:=1
  
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=@GNOME/$(PKG_NAME)/$(basename $(PKG_VERSION))
-@@ -28,18 +28,28 @@ define Package/libpango
+ PKG_FORTIFY_SOURCE:=0
+ 
++NATIVE_DEV_DEPENDS:=glib2-dev fribidi-dev harfbuzz-dev libcairo-dev libfreetype-dev fontconfig-dev libexpat-dev
++
+ include $(INCLUDE_DIR)/package.mk
+-include $(INCLUDE_DIR)/nls.mk
+ include $(INCLUDE_DIR)/meson.mk
+ 
+ define Package/libpango
+@@ -28,30 +28,42 @@ define Package/libpango
    SUBMENU:=Video
    TITLE:=libpango
    URL:=https://www.pango.org/
 -  DEPENDS:=+glib2 +fribidi +harfbuzz +libcairo $(ICONV_DEPENDS) $(INTL_DEPENDS)
-+  DEPENDS:=+PACKAGE_glib2-gir:glib2-gir +glib2 +fribidi +harfbuzz +libcairo $(ICONV_DEPENDS) $(INTL_DEPENDS)
++  DEPENDS:=+glib2-gir +glib2 +fribidi +harfbuzz +libcairo
  endef
  
  MESON_ARGS += \
@@ -1934,27 +4323,439 @@ index 264df16..519661a 100644
  define package/libpango/decription
  endef
  
-+PKG_CONFIG_DEPENDS += CONFIG_PACKAGE_glib2-gir
-+# Metadata scans ignore .config, so declare the GIR build deps conditionally.
-+PKG_BUILD_DEPENDS += PACKAGE_glib2-gir:gobject-introspection/host PACKAGE_glib2-gir:gobject-introspection PACKAGE_glib2-gir:glib2-gir
-+ifeq ($(CONFIG_PACKAGE_glib2-gir),y)
+-define Build/InstallDev
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
+-	$(INSTALL_DIR) $(1)/usr/include/pango-1.0/pango
+-	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/include/pango-1.0/pango/*.h $(1)/usr/include/pango-1.0/pango/
+-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+-	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
 +include $(INCLUDE_DIR)/gobject-introspection.mk
 +MESON_ARGS += -Dintrospection=enabled
-+endif
+ 
++define Package/libpango-dev
++  SECTION:=devel
++  CATEGORY:=Development
++  SUBMENU:=Libraries
++  TITLE:=Development files for libpango
++  DEPENDS:=+libpango +glib2-dev +harfbuzz-dev +fribidi-dev +libcairo-dev +libfreetype-dev +fontconfig-dev
++endef
 +
- define Build/InstallDev
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(INSTALL_DIR) $(1)/usr/share/gir-1.0 $(1)/usr/lib/girepository-1.0)
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(CP) $(PKG_INSTALL_DIR)/usr/share/gir-1.0/*.gir $(1)/usr/share/gir-1.0/)
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(CP) $(PKG_INSTALL_DIR)/usr/lib/girepository-1.0/*.typelib $(1)/usr/lib/girepository-1.0/)
- 	$(INSTALL_DIR) $(1)/usr/lib
- 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
- 	$(INSTALL_DIR) $(1)/usr/include/pango-1.0/pango
-@@ -50,6 +60,8 @@ define Build/InstallDev
++define Package/libpango-dev/install
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,pango-1.0) $(1)/usr/include/
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,libpango*.so) $(1)/usr/lib/
++	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
++	$(INSTALL_DIR) $(1)/usr/share/gir-1.0
++	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/gir-1.0/*.gir $(1)/usr/share/gir-1.0/
  endef
  
  define Package/libpango/install
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(INSTALL_DIR) $(1)/usr/lib/girepository-1.0)
-+	$(if $(CONFIG_PACKAGE_glib2-gir),$(CP) $(PKG_INSTALL_DIR)/usr/lib/girepository-1.0/*.typelib $(1)/usr/lib/girepository-1.0/)
++	$(INSTALL_DIR) $(1)/usr/lib/girepository-1.0
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/girepository-1.0/*.typelib $(1)/usr/lib/girepository-1.0/
  	$(INSTALL_DIR) $(1)/usr/lib
- 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so.* $(1)/usr/lib/
  endef
+ 
+ $(eval $(call BuildPackage,libpango))
++$(eval $(call BuildPackage,libpango-dev))
+diff --git a/libs/seatd/Makefile b/libs/seatd/Makefile
+index 0867e34d6125652f879abc307d736bfccfe76863..da62240416f16d30da3968d6d085219ddecb9feb 100644
+--- a/libs/seatd/Makefile
++++ b/libs/seatd/Makefile
+@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=seatd
+ PKG_VERSION:=0.9.3
+-PKG_RELEASE:=3
++PKG_RELEASE:=1
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL:=https://git.sr.ht/~kennylevinsen/seatd
+@@ -13,12 +13,13 @@ PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
+ PKG_LICENSE:=MIT
+ 
+ PKG_INSTALL:=1
+-PKG_BUILD_DEPENDS:=wayland/host
+ # upstream meson auto-enables -fhardened (which implies
+ # -fstack-check=specific); MIPS16 codegen does not implement that and
+ # the compile aborts. Build seatd as plain MIPS32 on those targets.
+ PKG_BUILD_FLAGS:=no-mips16
+ 
++NATIVE_DEV_DEPENDS:=systemd-dev
++
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/meson.mk
+ 
+@@ -56,13 +57,19 @@ MESON_ARGS += \
+ 	-Dman-pages=disabled \
+ 	-Ddefaultpath="/tmp/run/seatd.sock"
+ 
+-define Build/InstallDev
+-	$(INSTALL_DIR) $(1)/usr/include
+-	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
+-	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so* $(1)/usr/lib/
+-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig
++define Package/libseat-dev
++  SECTION:=devel
++  CATEGORY:=Development
++  SUBMENU:=Libraries
++  TITLE:=Development files for libseat
++  DEPENDS:=+libseat
++endef
++
++define Package/libseat-dev/install
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,libseat.h) $(1)/usr/include/
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,libseat.so) $(1)/usr/lib/
++	$(INSTALL_DATA) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/,libseat.pc) $(1)/usr/lib/pkgconfig/
+ endef
+ 
+ define Package/libseat/install
+@@ -78,4 +85,5 @@ define Package/seatd/install
+ endef
+ 
+ $(eval $(call BuildPackage,libseat))
++$(eval $(call BuildPackage,libseat-dev))
+ $(eval $(call BuildPackage,seatd))
+diff --git a/libs/spirv-headers/Makefile b/libs/spirv-headers/Makefile
+index 32f99d6e1c7160e5c46b76ebc24ca8e720591fee..519b56c6e0ca357813591c6ce1fc3c8aae81f9e0 100644
+--- a/libs/spirv-headers/Makefile
++++ b/libs/spirv-headers/Makefile
+@@ -13,22 +13,13 @@ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=LICENSE
+ 
+ PKG_BUILD_DIR:=$(BUILD_DIR)/SPIRV-Headers-vulkan-sdk-$(PKG_VERSION)
+-HOST_BUILD_DIR:=$(BUILD_DIR_HOST)/SPIRV-Headers-vulkan-sdk-$(PKG_VERSION)
+ 
+-CMAKE_BINARY_SUBDIR := build
+-#PKG_BUILD_DEPENDS:=llvm
+-#HOST_BUILD_DEPENDS:=llvm/host
+-
+-CMAKE_INSTALL:=1
++PKGARCH:=all
++NATIVE_TOOL_DEPENDS:=cmake ninja
+ 
+ include $(INCLUDE_DIR)/package.mk
+-include $(INCLUDE_DIR)/host-build.mk
+ include $(INCLUDE_DIR)/cmake.mk
+ 
+-CMAKE_HOST_OPTIONS += \
+-	-DSPIRV_HEADERS_ENABLE_TESTS=OFF \
+-	-DSPIRV_HEADERS_ENABLE_INSTALL=ON
+-
+ CMAKE_OPTIONS += \
+ 	-DSPIRV_HEADERS_ENABLE_TESTS=OFF \
+ 	-DSPIRV_HEADERS_ENABLE_INSTALL=ON
+@@ -36,18 +27,14 @@ CMAKE_OPTIONS += \
+ define Package/spirv-headers
+   SECTION:=devel
+   CATEGORY:=Development
+-  TITLE:=SPIR-V Headers
++  TITLE:=SPIR-V headers and grammar
+   URL:=https://github.com/KhronosGroup/SPIRV-Headers
+-  BUILDONLY:=1
+-endef
+-
+-define Package/spirv-headers/description
+-The LLVM Project is a collection of modular and reusable compiler and toolchain technologies.
++  PKGARCH:=all
+ endef
+ 
+ define Package/spirv-headers/install
+-true
++	$(INSTALL_DIR) $(1)/usr
++	$(CP) $(PKG_INSTALL_DIR)/usr/include $(PKG_INSTALL_DIR)/usr/share $(1)/usr/
+ endef
+ 
+ $(eval $(call BuildPackage,spirv-headers))
+-$(eval $(call HostBuild))
+diff --git a/libs/spirv-tools/Makefile b/libs/spirv-tools/Makefile
+index 8b243fc8bc754a9b43072fc5904b9e73a23888d6..eaef10e7c5bf3856edb4887a1d176dc9e13370f0 100644
+--- a/libs/spirv-tools/Makefile
++++ b/libs/spirv-tools/Makefile
+@@ -13,43 +13,56 @@ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=LICENSE
+ 
+ PKG_BUILD_DIR:=$(BUILD_DIR)/SPIRV-Tools-vulkan-sdk-$(PKG_VERSION)
+-HOST_BUILD_DIR:=$(BUILD_DIR_HOST)/SPIRV-Tools-vulkan-sdk-$(PKG_VERSION)
+ 
+-PKG_BUILD_DEPENDS:=spirv-headers
+-HOST_BUILD_DEPENDS:=spirv-headers/host
+-
+-CMAKE_BINARY_SUBDIR:=build
+-CMAKE_INSTALL:=1
++NATIVE_DEV_DEPENDS:=spirv-headers
++NATIVE_TOOL_DEPENDS:=cmake ninja python3
+ 
+ include $(INCLUDE_DIR)/package.mk
+-include $(INCLUDE_DIR)/host-build.mk
+ include $(INCLUDE_DIR)/cmake.mk
+ 
+ CMAKE_OPTIONS += \
+-	-DSPIRV-Headers_SOURCE_DIR=$(STAGING_DIR)/usr \
++	-DBUILD_SHARED_LIBS=OFF \
++	-DSPIRV-Headers_SOURCE_DIR=/usr \
+ 	-DSPIRV_SKIP_TESTS=ON \
+ 	-DSPIRV_WERROR=OFF
+ 
+-CMAKE_HOST_OPTIONS += \
+-	-DSPIRV-Headers_SOURCE_DIR=$(STAGING_DIR_HOSTPKG) \
+-	-DSPIRV_SKIP_TESTS=ON \
+-	-DSPIRV_WERROR=OFF
++define Package/libspirv-tools
++  SECTION:=libs
++  CATEGORY:=Libraries
++  TITLE:=SPIR-V shared library
++  DEPENDS:=+libstdcpp
++endef
+ 
+ define Package/spirv-tools
+   SECTION:=devel
+   CATEGORY:=Development
+-  TITLE:=SPIR-V Tools
+-  URL:=https://github.com/KhronosGroup/SPIRV-Tools
+-  BUILDONLY:=1
++  TITLE:=SPIR-V assembler, validator and tools
++  DEPENDS:=+libstdcpp
++endef
++
++define Package/spirv-tools-dev
++  SECTION:=devel
++  CATEGORY:=Development
++  TITLE:=SPIR-V Tools development files
++  DEPENDS:=+libspirv-tools +spirv-tools +spirv-headers
+ endef
+ 
+-define Package/spirv-tools/description
+-The LLVM Project is a collection of modular and reusable compiler and toolchain technologies.
++define Package/libspirv-tools/install
++	$(INSTALL_DIR) $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libSPIRV-Tools-shared.so* $(1)/usr/lib/
+ endef
+ 
+ define Package/spirv-tools/install
+-true
++	$(INSTALL_DIR) $(1)/usr/bin
++	$(CP) $(PKG_INSTALL_DIR)/usr/bin/spirv-* $(1)/usr/bin/
++endef
++
++define Package/spirv-tools-dev/install
++	$(INSTALL_DIR) $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/include $(1)/usr/
++	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,cmake pkgconfig libSPIRV-Tools*.a) $(1)/usr/lib/
+ endef
+ 
++$(eval $(call BuildPackage,libspirv-tools))
+ $(eval $(call BuildPackage,spirv-tools))
+-$(eval $(call HostBuild))
++$(eval $(call BuildPackage,spirv-tools-dev))
+diff --git a/libs/vulkan-headers/Makefile b/libs/vulkan-headers/Makefile
+index bff5481cd24b9c16cda6329188d74a5037fcfd9e..2af7f14855cd024ed5345f23364c8539933a2a80 100644
+--- a/libs/vulkan-headers/Makefile
++++ b/libs/vulkan-headers/Makefile
+@@ -24,7 +24,7 @@ define Package/vulkan-headers
+   CATEGORY:=Development
+   TITLE:=Vulkan Headers
+   URL:=https://github.com/KhronosGroup/Vulkan-Headers
+-  BUILDONLY:=1
++  PKGARCH:=all
+ endef
+ 
+ define Package/vulkan-headers/description
+@@ -32,7 +32,9 @@ Vulkan header files and API registry.
+ endef
+ 
+ define Package/vulkan-headers/install
+-true
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/share
++	$(CP) $(PKG_INSTALL_DIR)/usr/include/{vulkan,vk_video} $(1)/usr/include/
++	$(CP) $(PKG_INSTALL_DIR)/usr/share/{cmake,vulkan} $(1)/usr/share/
+ endef
+ 
+ $(eval $(call BuildPackage,vulkan-headers))
+diff --git a/libs/vulkan-loader/Makefile b/libs/vulkan-loader/Makefile
+index fac7d0a42af916df4e9c15a5f2879b2a6bd6c3e6..69b6468f7c95e6b940a2c1f76a100321aedbce2c 100644
+--- a/libs/vulkan-loader/Makefile
++++ b/libs/vulkan-loader/Makefile
+@@ -14,17 +14,20 @@ PKG_LICENSE_FILES:=LICENSE.txt
+ 
+ PKG_BUILD_DIR:=$(BUILD_DIR)/Vulkan-Loader-vulkan-sdk-$(PKG_VERSION)
+ 
+-PKG_BUILD_DEPENDS:=vulkan-headers
+ CMAKE_BINARY_SUBDIR:=build
+ CMAKE_INSTALL:=1
+ 
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/cmake.mk
+ 
++NATIVE_DEV_DEPENDS:=vulkan-headers VULKAN_LOADER_WAYLAND:libwayland-dev VULKAN_LOADER_X11:libX11-dev \
++	VULKAN_LOADER_X11:libXrandr-dev VULKAN_LOADER_XCB:libxcb-dev
++PKG_CONFIG_DEPENDS+=CONFIG_VULKAN_LOADER_WAYLAND CONFIG_VULKAN_LOADER_X11 CONFIG_VULKAN_LOADER_XCB
++
+ CMAKE_OPTIONS += \
+-	-DBUILD_WSI_XCB_SUPPORT=OFF \
+-	-DBUILD_WSI_XLIB_SUPPORT=OFF \
+-	-DBUILD_WSI_WAYLAND_SUPPORT=ON \
++	-DBUILD_WSI_XCB_SUPPORT=$(if $(CONFIG_VULKAN_LOADER_XCB),ON,OFF) \
++	-DBUILD_WSI_XLIB_SUPPORT=$(if $(CONFIG_VULKAN_LOADER_X11),ON,OFF) \
++	-DBUILD_WSI_WAYLAND_SUPPORT=$(if $(CONFIG_VULKAN_LOADER_WAYLAND),ON,OFF) \
+ 	-DBUILD_WSI_DIRECTFB_SUPPORT=OFF
+ 
+ define Package/vulkan-loader
+@@ -35,13 +38,45 @@ define Package/vulkan-loader
+   URL:=https://github.com/KhronosGroup/Vulkan-Loader
+ endef
+ 
++define Package/vulkan-loader/config
++config VULKAN_LOADER_WAYLAND
++	bool "Vulkan Wayland WSI"
++	depends on PACKAGE_vulkan-loader
++	default y
++
++config VULKAN_LOADER_X11
++	bool "Vulkan Xlib WSI"
++	depends on PACKAGE_vulkan-loader
++	default y
++
++config VULKAN_LOADER_XCB
++	bool "Vulkan XCB WSI"
++	depends on PACKAGE_vulkan-loader
++	default y
++endef
++
+ define Package/vulkan-loader/description
+ This project provides the Khronos official Vulkan Loader.
+ endef
+ 
+ define Package/vulkan-loader/install
+ 	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvulkan.so.* $(1)/usr/lib
+ endef
+ 
+ $(eval $(call BuildPackage,vulkan-loader))
++
++define Package/vulkan-loader-dev
++  $(call Package/vulkan-loader)
++  TITLE+= development files
++  ABI_VERSION:=
++  DEPENDS:=+vulkan-loader +vulkan-headers
++endef
++
++define Package/vulkan-loader-dev/install
++	$(INSTALL_DIR) $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvulkan.so $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/{cmake,pkgconfig} $(1)/usr/lib/
++endef
++
++$(eval $(call BuildPackage,vulkan-loader-dev))
+diff --git a/libs/vulkan-tools/Makefile b/libs/vulkan-tools/Makefile
+index 8483961d2a8017edf99ab5d3b188b11496093d95..78997d1189d8281f31f1ea203926e10909cbaa00 100644
+--- a/libs/vulkan-tools/Makefile
++++ b/libs/vulkan-tools/Makefile
+@@ -14,21 +14,26 @@ PKG_LICENSE_FILES:=LICENSE.txt
+ 
+ PKG_BUILD_DIR:=$(BUILD_DIR)/Vulkan-Tools-vulkan-sdk-$(PKG_VERSION)
+ 
+-PKG_BUILD_DEPENDS:=vulkan-headers
+ CMAKE_BINARY_SUBDIR:=build
+ CMAKE_INSTALL:=1
+ 
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/cmake.mk
+ 
++NATIVE_DEV_DEPENDS:=vulkan-headers vulkan-loader-dev VULKAN_LOADER_WAYLAND:libwayland-dev VULKAN_LOADER_X11:libX11-dev \
++	VULKAN_LOADER_X11:libXrandr-dev VULKAN_LOADER_XCB:libxcb-dev \
++	PACKAGE_vkcube:wayland-protocols-dev
++NATIVE_TOOL_DEPENDS:=VULKAN_LOADER_WAYLAND:wayland-scanner
++PKG_CONFIG_DEPENDS+=CONFIG_VULKAN_LOADER_WAYLAND CONFIG_VULKAN_LOADER_X11 CONFIG_VULKAN_LOADER_XCB CONFIG_PACKAGE_vkcube
++
+ CMAKE_OPTIONS += \
+ 	-DBUILD_VULKANINFO=ON \
+-	-DBUILD_CUBE=OFF \
++	-DBUILD_CUBE=$(if $(CONFIG_PACKAGE_vkcube),ON,OFF) \
+ 	-DBUILD_ICD=OFF \
+ 	-DBUILD_TESTS=OFF \
+-	-DBUILD_WSI_XCB_SUPPORT=OFF \
+-	-DBUILD_WSI_XLIB_SUPPORT=OFF \
+-	-DBUILD_WSI_WAYLAND_SUPPORT=ON \
++	-DBUILD_WSI_XCB_SUPPORT=$(if $(CONFIG_VULKAN_LOADER_XCB),ON,OFF) \
++	-DBUILD_WSI_XLIB_SUPPORT=$(if $(CONFIG_VULKAN_LOADER_X11),ON,OFF) \
++	-DBUILD_WSI_WAYLAND_SUPPORT=$(if $(CONFIG_VULKAN_LOADER_WAYLAND),ON,OFF) \
+ 	-DBUILD_WSI_DIRECTFB_SUPPORT=OFF
+ 
+ define Package/vulkaninfo
+@@ -37,7 +42,7 @@ define Package/vulkaninfo
+   SUBMENU:=Video
+   TITLE:=vulkaninfo
+   URL:=https://github.com/KhronosGroup/Vulkan-Tools
+-  DEPENDS:=+libstdcpp +vulkan-loader +libwayland
++  DEPENDS:=+libstdcpp +vulkan-loader +VULKAN_LOADER_WAYLAND:libwayland +VULKAN_LOADER_X11:libX11 +VULKAN_LOADER_XCB:libxcb
+ endef
+ 
+ define Package/vulkaninfo/description
+@@ -52,3 +57,18 @@ define Package/vulkaninfo/install
+ endef
+ 
+ $(eval $(call BuildPackage,vulkaninfo))
++
++define Package/vkcube
++  SECTION:=utils
++  CATEGORY:=Utilities
++  SUBMENU:=Video
++  TITLE:=Vulkan WSI demo
++  DEPENDS:=+libstdcpp +vulkan-loader +VULKAN_LOADER_WAYLAND:libwayland +VULKAN_LOADER_X11:libX11 +VULKAN_LOADER_XCB:libxcb
++endef
++
++define Package/vkcube/install
++	$(INSTALL_DIR) $(1)/usr/bin
++	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/vkcube $(1)/usr/bin/
++endef
++
++$(eval $(call BuildPackage,vkcube))
+diff --git a/libs/xkeyboard-config/Makefile b/libs/xkeyboard-config/Makefile
+index c0036b53ce7984cce519f5eb2cae07fdb4a799fb..8284e061d37ee5325f80d57045f6d6a8bb086c4d 100644
+--- a/libs/xkeyboard-config/Makefile
++++ b/libs/xkeyboard-config/Makefile
+@@ -15,16 +15,11 @@ PKG_LICENSE_FILES:=COPYING
+ PKG_INSTALL:=1
+ PKG_BUILD_PARALLEL:=1
+ 
+-PKG_BUILD_DEPENDS:=libxslt/host perl-xml-parser/host python3/host
+-
+-MESON_USE_STAGING_PYTHON:=1
++NATIVE_TOOL_DEPENDS:=xsltproc perl-xml-parser python3 $(if $(CONFIG_BUILD_NLS),gettext-tools)
+ 
+ include $(INCLUDE_DIR)/package.mk
+-include $(TOPDIR)/feeds/packages/lang/python/python3-host.mk
+ include $(INCLUDE_DIR)/meson.mk
+ 
+-MESON_VARS += PYTHONPATH="$(HOST_PYTHON3PATH)"
+-
+ MESON_ARGS += \
+ 	-Dnls=$(if $(CONFIG_BUILD_NLS),true,false)
+ 
+@@ -40,7 +35,13 @@ define Package/xkeyboard-config/description
+   The non-arch keyboard configuration database for X Window.
+ endef
+ 
+-define Build/InstallDev
++define Package/xkeyboard-config-dev
++  $(call Package/xkeyboard-config)
++  TITLE+= development files
++  DEPENDS:=+xkeyboard-config
++endef
++
++define Package/xkeyboard-config-dev/install
+ 	$(INSTALL_DIR) $(1)/usr/share/pkgconfig
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/share/pkgconfig/xkeyboard-config*.pc \
+ 		$(1)/usr/share/pkgconfig/
+@@ -54,3 +55,4 @@ define Package/xkeyboard-config/install
+ endef
+ 
+ $(eval $(call BuildPackage,xkeyboard-config))
++$(eval $(call BuildPackage,xkeyboard-config-dev))

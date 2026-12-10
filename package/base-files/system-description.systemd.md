@@ -1,9 +1,9 @@
 # OpenWrt Systemd Host
 
-This custom x86_64 OpenWrt build combines a router with a general-purpose Linux
-host using glibc, signed APK packages and native systemd as PID 1. OpenWrt's
-UCI, ubus and netifd manage the router stack; procd remains its service API
-while systemd supervises daemons.
+This x86_64 OpenWrt system combines a router with a general-purpose Linux
+host. Its userspace is built natively with glibc and delivered as signed
+APKs. Systemd runs as PID 1. OpenWrt's UCI, ubus and netifd manage the
+router stack, and procd provides the service API.
 
 ## Identity and discovery
 
@@ -146,10 +146,14 @@ Inspect UCI and the running kernel before assuming optional features are active:
 
 ## Packages, kernels and recovery
 
-- **APK & LAN feed**: `lan-apk-feeds` configures signed repositories at
-  `http://apk.example.invalid:8088` (not interchangeable with upstream snapshots).
-  Preview upgrades with `apk upgrade --simulate` (or `--userspace-only
-  --simulate`). Upgrades only start enabled services.
+- **APK & LAN feed**: when configured with `repositories=native`,
+  `lan-apk-feeds` generates `/etc/apk/repositories.d/lan-local.list` from
+  `/etc/lan-apk-feeds.conf`. The LAN release at
+  `http://apk.example.invalid:8088` serves the signed
+  `/current/native/packages.adb` and `/kernel-upgrades/packages.adb` indexes.
+  Use these matching native packages for upgrades. Run `apk update` and
+  review `apk upgrade --simulate` first. Managed installations require an
+  active APK cache, such as `/etc/apk/cache` pointing to `/var/cache/apk`.
 - **Transaction recovery**: started APK commits defer Ctrl-C/SIGTERM/HUP;
   `apk-transaction-guard` isolates commits from caller restarts and shutdowns.
   Interrupted commits journal in `/lib/apk/db/transaction/` and resume on next

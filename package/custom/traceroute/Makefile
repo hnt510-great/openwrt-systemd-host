@@ -24,7 +24,11 @@ endef
 define Build/Configure
 endef
 
-MAKE_FLAGS += env=yes
+NATIVE_MAKE_FLAGS += env=yes subdirs="include libsupp traceroute"
+
+define Build/Compile
+	$(call Build/Compile/Default,all)
+endef
 
 define Package/traceroute/install
 	$(INSTALL_DIR) $(1)/usr/libexec

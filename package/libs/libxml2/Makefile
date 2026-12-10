@@ -3,6 +3,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=libxml2
 PKG_VERSION:=2.15.4
 PKG_RELEASE:=1
+PKG_BUILD_DEPENDS:=cmake ninja
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=@GNOME/libxml2/$(basename $(PKG_VERSION))
@@ -11,9 +12,7 @@ PKG_HASH:=98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821
 PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=Copyright
 PKG_CPE_ID:=cpe:/a:xmlsoft:libxml2
-HOST_BUILD_DEPENDS := libiconv-full/host
 
-include $(INCLUDE_DIR)/host-build.mk
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 include $(INCLUDE_DIR)/nls.mk
@@ -23,7 +22,7 @@ define Package/libxml2
   CATEGORY:=Libraries
   TITLE:=Gnome XML library
   URL:=https://gitlab.gnome.org/GNOME/libxml2
-  DEPENDS:=+libpthread +zlib $(ICONV_DEPENDS)
+DEPENDS:=+zlib +liblzma
   ABI_VERSION:=16
 endef
 
@@ -37,7 +36,8 @@ define Package/libxml2-dev
   SUBMENU:=Libraries
   TITLE:=Development files for libxml2
   URL:=https://gitlab.gnome.org/GNOME/libxml2
-  DEPENDS:=+libxml2
+# The installed CMake exports also reference xmllint and xmlcatalog.
+DEPENDS:=+libxml2 +libxml2-utils +zlib-dev +liblzma-dev
 endef
 
 define Package/libxml2-dev/description
@@ -59,51 +59,19 @@ define Package/libxml2-utils/description
   from libxml2, a library for manipulating XML and HTML resources.
 endef
 
-CMAKE_HOST_OPTIONS += \
-	-DBUILD_SHARED_LIBS=OFF \
+NATIVE_DEV_DEPENDS:=zlib-dev liblzma-dev
+NATIVE_TOOL_DEPENDS:=cmake ninja
+
+CMAKE_OPTIONS := \
+	-DBUILD_SHARED_LIBS=ON \
+	-DLIBXML2_WITH_ZLIB=ON \
+	-DLIBXML2_WITH_LZMA=ON \
+	-DLIBXML2_WITH_ICONV=ON \
+	-DLIBXML2_WITH_THREADS=ON \
 	-DLIBXML2_WITH_ISO8859X=OFF \
 	-DLIBXML2_WITH_MODULES=OFF \
-	-DLIBXML2_WITH_PROGRAMS=ON \
-	-DLIBXML2_WITH_TESTS=OFF \
-	-DLIBXML2_WITH_ZLIB=ON
-
-CMAKE_OPTIONS += \
-	-DLIBXML2_WITH_ISO8859X=OFF \
-	-DLIBXML2_WITH_MODULES=OFF \
-	-DLIBXML2_WITH_TESTS=OFF \
-	-DLIBXML2_WITH_ZLIB=ON
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(2)/bin
-	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/xml2-config \
-		$(2)/bin/$(GNU_TARGET_NAME)-xml2-config
-	$(SED) 's,^\(prefix\|exec_prefix\)=.*,\1=$(STAGING_DIR)/usr,g' \
-		$(2)/bin/$(GNU_TARGET_NAME)-xml2-config
-	$(LN) $(GNU_TARGET_NAME)-xml2-config $(2)/bin/xml2-config
-
-	$(INSTALL_DIR) $(1)/usr/bin
-	$(CP) $(PKG_INSTALL_DIR)/usr/bin/xmlcatalog $(1)/usr/bin/
-	$(CP) $(PKG_INSTALL_DIR)/usr/bin/xmllint $(1)/usr/bin/
-
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/libxml2 $(1)/usr/include/
-
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libxml2.so* $(1)/usr/lib/
-
-	$(INSTALL_DIR) $(1)/usr/lib/cmake/libxml2
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake/libxml2/*.cmake \
-		$(1)/usr/lib/cmake/libxml2
-
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libxml-2.0.pc $(1)/usr/lib/pkgconfig/
-endef
-
-define Host/Install
-	$(call Host/Install/Default)
-	mv $(1)/bin/xml2-config $(1)/bin/$(GNU_HOST_NAME)-xml2-config
-	$(LN) $(GNU_HOST_NAME)-xml2-config $(1)/bin/xml2-config
-endef
+	-DLIBXML2_WITH_PYTHON=OFF \
+	-DLIBXML2_WITH_TESTS=OFF
 
 define Package/libxml2/install
 	$(INSTALL_DIR) $(1)/usr/lib
@@ -132,7 +100,6 @@ define Package/libxml2-utils/install
 	$(CP) $(PKG_INSTALL_DIR)/usr/bin/xmlcatalog $(1)/usr/bin/
 endef
 
-$(eval $(call HostBuild))
 $(eval $(call BuildPackage,libxml2))
 $(eval $(call BuildPackage,libxml2-dev))
 $(eval $(call BuildPackage,libxml2-utils))

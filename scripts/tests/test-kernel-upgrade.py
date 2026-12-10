@@ -717,15 +717,58 @@ class RuntimeTests(unittest.TestCase):
             self.manager.health()
 
     def test_health_selects_the_installed_ssh_supervisor(self):
-        self.manager.health()
-        self.assertIn(['/etc/init.d/sshd', 'status'], self.calls)
+        # Minimal native image without any SSH entrypoint still checks base health.
+        minimal = self.manager.health()
+        self.assertIsNone(minimal['ssh_service'])
+        self.assertNotIn(['/etc/init.d/sshd', 'status'], self.calls)
+        self.assertNotIn(['systemctl', 'is-active', 'sshd.service'], self.calls)
         self.calls.clear()
+
+        # Legacy init script SSH entrypoint.
+        init_ssh = self.root / 'etc/init.d/sshd'
+        init_ssh.parent.mkdir(parents=True, exist_ok=True)
+        init_ssh.write_text('#!/bin/sh\n')
+        init_health = self.manager.health()
+        self.assertEqual(init_health['ssh_service'], 'init')
+        self.assertIn(['/etc/init.d/sshd', 'status'], self.calls)
+        self.assertNotIn(['systemctl', 'is-active', 'sshd.service'], self.calls)
+        self.calls.clear()
+
+        # Native systemd sshd.service entrypoint takes precedence.
         unit = self.root / 'usr/lib/systemd/system/sshd.service'
-        unit.parent.mkdir(parents=True)
+        unit.parent.mkdir(parents=True, exist_ok=True)
         unit.touch()
-        self.manager.health()
+        systemd_health = self.manager.health()
+        self.assertEqual(systemd_health['ssh_service'], 'systemd')
         self.assertIn(['systemctl', 'is-active', 'sshd.service'], self.calls)
         self.assertNotIn(['/etc/init.d/sshd', 'status'], self.calls)
+
+    def test_health_baseline_enforces_required_ssh_and_legacy_compat(self):
+        unit = self.root / 'usr/lib/systemd/system/sshd.service'
+        unit.parent.mkdir(parents=True, exist_ok=True)
+        unit.touch()
+        baseline_with_ssh = self.manager.health()
+        self.assertEqual(baseline_with_ssh['ssh_service'], 'systemd')
+
+        # Failing sshd.service when present makes health fail.
+        original = self.manager.command
+        def failed_sshd(*args):
+            if args == ('systemctl', 'is-active', 'sshd.service'):
+                raise K.KernelError('sshd.service inactive')
+            return original(*args)
+        with patch.object(self.manager, 'command', side_effect=failed_sshd):
+            with self.assertRaisesRegex(K.KernelError, 'sshd.service inactive'):
+                self.manager.health()
+
+        # Missing SSH when baseline required SSH must fail matches_baseline.
+        unit.unlink()
+        without_ssh = self.manager.health()
+        self.assertIsNone(without_ssh['ssh_service'])
+        self.assertFalse(K.KernelManager.matches_baseline(without_ssh, baseline_with_ssh))
+
+        # Legacy baseline lacking ssh_service keeps compatible matching behavior.
+        legacy_baseline = {k: v for k, v in baseline_with_ssh.items() if k != 'ssh_service'}
+        self.assertTrue(K.KernelManager.matches_baseline(without_ssh, legacy_baseline))
 
     def test_initramfs_archive_roundtrips_with_standard_cpio(self):
         archive_root = self.root / 'archive'; archive_root.mkdir()

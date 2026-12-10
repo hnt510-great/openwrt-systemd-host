@@ -352,7 +352,9 @@ def main(manifest, payload):
                 disk_size = int(next(d['size'] for d in disks if d['path'] == a['disk']))
             elif current == 'components':
                 components(a, catalog)
-                plan_preview = apply.preflight_components(a['components'], catalog, payload)
+                plan_preview = apply.preflight_components(
+                    a['components'], catalog, payload, verify_packages=False,
+                )
                 min_overlay = plan_preview['min_overlay_mib'] if plan_preview else core.MIN_OVERLAY_MIB
             elif current == 'partitioning':
                 partitioning(a, disk_size, manifest['squashfs_size'], min_overlay=min_overlay)
@@ -368,7 +370,7 @@ def main(manifest, payload):
                 desktops = ['gnome'] if catalog is None else core.selected_desktops(a.get('components'))
                 accounts(a, desktops=desktops)
             elif current == 'summary':
-                validated = apply.install(a, manifest, payload, dry_run=True)
+                validated = apply.install(a, manifest, payload, dry_run=True, verify_dry_run=False)
                 show_summary(a, validated['layout'], validated['disk'], validated.get('components'))
                 if not yes('ALL DATA ON ' + a['disk'] + ' WILL BE ERASED. Install?', False):
                     continue

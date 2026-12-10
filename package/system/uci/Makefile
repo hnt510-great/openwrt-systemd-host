@@ -51,39 +51,47 @@ define Package/libuci-lua
   TITLE:=Lua plugin for UCI
 endef
 
-TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include
-TARGET_LDFLAGS += -L$(STAGING_DIR)/usr/lib
+NATIVE_DEV_DEPENDS:=libubox-dev PACKAGE_libuci-lua:liblua-dev
 
-CMAKE_OPTIONS += \
-	-DLUAPATH=/usr/lib/lua \
+CMAKE_OPTIONS := \
+	-DBUILD_LUA=$(if $(CONFIG_PACKAGE_libuci-lua),ON,OFF) \
+	-DLUAPATH=/usr/lib/lua -DLUA_CFLAGS=-I/usr/include \
 	-DABIVERSION=$(PKG_ABI_VERSION) \
 	$(if $(DEBUG),-DUCI_DEBUG=ON)
 
+define Package/libuci-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=C library for UCI (development files)
+  DEPENDS:=+libuci +libubox-dev
+endef
+
+define Package/libuci-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/*.h $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libuci.so $(1)/usr/lib/
+	if [ -f "$(CMAKE_BINARY_DIR)/libucimap.a" ]; then $(CP) $(CMAKE_BINARY_DIR)/libucimap.a $(1)/usr/lib/; fi
+endef
+
 define Package/libuci/install
 	$(INSTALL_DIR) $(1)/lib
-	$(CP) $(PKG_BUILD_DIR)/libuci.so.* $(1)/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libuci.so.* $(1)/lib/
 endef
 
 define Package/libuci-lua/install
 	$(INSTALL_DIR) $(1)/usr/lib/lua
-	$(CP) $(PKG_BUILD_DIR)/lua/uci.so $(1)/usr/lib/lua/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lua/uci.so $(1)/usr/lib/lua/
 endef
 
 define Package/uci/install
 	$(INSTALL_DIR) $(1)/etc/uci-defaults
 	$(INSTALL_DIR) $(1)/sbin
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/uci $(1)/sbin/
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/uci $(1)/sbin/
 	$(CP) ./files/* $(1)/
-endef
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) $(PKG_BUILD_DIR)/uci{,_config,_blob,map}.h $(1)/usr/include
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_BUILD_DIR)/libuci.so* $(1)/usr/lib
-	$(CP) $(PKG_BUILD_DIR)/libucimap.a $(1)/usr/lib
 endef
 
 $(eval $(call BuildPackage,libuci))
 $(eval $(call BuildPackage,libuci-lua))
 $(eval $(call BuildPackage,uci))
+$(eval $(call BuildPackage,libuci-dev))

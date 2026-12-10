@@ -9,12 +9,18 @@ PKG_HASH:=a929998a8767de7dfa36d6da4751cdbeef34ed630714f2f4a767b351f2442e01
 
 XORG_DEPENDS:=
 
-include $(INCLUDE_DIR)/host-build.mk
 include ../xorg-meson.mk
 
-# mutter runs the cvt tool at build time to generate its default mode table.
-# libxcvt is always shared, so point cvt at the staged library.
-HOST_LDFLAGS += -Wl,-rpath,$(STAGING_DIR_HOSTPKG)/lib
+define Package/libxcvt-tools
+  $(call Package/libxcvt)
+  TITLE:=VESA CVT modeline generator
+  DEPENDS:=+libxcvt
+endef
 
-$(eval $(call HostBuild))
-$(eval $(call BuildPackage,$(PKG_NAME)))
+define Package/libxcvt-tools/install
+	$(INSTALL_DIR) $(1)/usr/bin
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/cvt $(1)/usr/bin/
+endef
+
+$(call BuildPackageXorgClient)
+$(eval $(call BuildPackage,libxcvt-tools))

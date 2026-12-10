@@ -243,8 +243,7 @@ Use a GGUF whose chat template carries the fixed Qwen3.5 tool-call template (for
 
 ## Disable / rollback
 
-Since `router-audit` `1.0.0-r6`, `daed` `2.1.1-r10`, and `dnsmasq` `2.93-r15`,
-background collection and producer hooks are **opt-in and disabled by default**
+In the native build, background collection and producer hooks are **opt-in and disabled by default**
 (`router-audit.main.enabled='0'`). To turn off both collection and producer
 export cleanly:
 

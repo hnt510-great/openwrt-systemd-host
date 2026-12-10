@@ -10,14 +10,12 @@ PKG_HASH:=5413fa6bb540d4042080ec468a723f01e3d21b312935c604127a2af1b375520e
 PKG_LICENSE:=LGPL-3.0-only GPL-2.0-only GPL-3.0-only
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=qt6base qt6quick qt6positioning qt6shadertools
+NATIVE_DEV_DEPENDS:=qt6quick-dev qt6positioning-dev qt6shadertools-dev
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
-CMAKE_OPTIONS += \
-	-DQT_HOST_PATH="$(STAGING_DIR_HOSTPKG)" \
-	-DQT_QMAKE_TARGET_MKSPEC="linux-openwrt-g++"
+CMAKE_OPTIONS += -DQT_GENERATE_SBOM=OFF
 
 ifneq ($(CONFIG_USE_SSTRIP),)
   STRIP:=$(TARGET_CROSS)strip $(call qstrip,$(CONFIG_STRIP_ARGS))
@@ -40,9 +38,19 @@ define Package/qt6location
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC +qt6base-core +qt6base-gui +qt6base-network +qt6quick +qt6quick-shapes +qt6positioning +libstdcpp
 endef
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/
-	$(CP) $(PKG_INSTALL_DIR)/usr $(1)/
+define Package/qt6location-dev
+  $(call Package/qt6location)
+  TITLE+= development files
+  DEPENDS:=+qt6location +qt6positioning-dev
+endef
+
+define Package/qt6location-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/qt6 $(1)/usr/lib/cmake $(1)/usr/lib/pkgconfig $(1)/usr/lib/qt6/metatypes
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/qt6/. $(1)/usr/include/qt6/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6Location*.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake/Qt6Location* $(1)/usr/lib/cmake/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/Qt6Location*.pc $(1)/usr/lib/pkgconfig/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/qt6/metatypes/qt6location*_metatypes.json $(1)/usr/lib/qt6/metatypes/
 endef
 
 define Package/qt6location/install
@@ -55,3 +63,4 @@ define Package/qt6location/install
 endef
 
 $(eval $(call BuildPackage,qt6location))
+$(eval $(call BuildPackage,qt6location-dev))

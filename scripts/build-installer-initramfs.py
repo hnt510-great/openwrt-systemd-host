@@ -13,9 +13,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def load(name, path):
+def load_helper(name, path):
     loader = importlib.machinery.SourceFileLoader(name, str(path))
-    spec = importlib.util.spec_from_loader(loader.name, loader)
+    spec = importlib.util.spec_from_loader(name, loader)
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
     return module
@@ -25,8 +25,8 @@ def load(name, path):
 _bytecode = sys.dont_write_bytecode
 try:
     sys.dont_write_bytecode = True
-    elf = load('installer_elf', ROOT / 'scripts/elf-abi.py')
-    cpio = load('installer_cpio', ROOT / 'package/custom/openwrt-kernel-upgrade/files/kernelctl')
+    elf = load_helper('installer_elf', ROOT / 'scripts/elf-abi.py')
+    cpio = load_helper('installer_cpio', ROOT / 'package/custom/openwrt-kernel-upgrade/files/kernelctl')
 finally:
     sys.dont_write_bytecode = _bytecode
 

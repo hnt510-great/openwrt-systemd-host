@@ -155,7 +155,7 @@ def bundle(args):
             tree = Path(temp) / 'headers'
             shutil.copytree(headers, tree, symlinks=True)
             built.append(package(args.apk, args.fakeroot, args.key, tree, output,
-                                 'linux-headers-' + release, version, [],
+                                 'linux-headers-' + release, version, ['libc'],
                                  'Linux kernel headers for ' + release,
                                  'openwrt:kernel-headers=' + release))
         meta = Path(temp) / 'meta'
@@ -163,7 +163,7 @@ def bundle(args):
         built.append(package(args.apk, args.fakeroot, args.key, meta, output,
                              'linux-image-openwrt', version,
                              ['linux-image-' + release + '=' + version, 'openwrt-kernel-upgrade',
-                              'openwrt-kernel-policy>=3.0.5-r17'],
+                              'openwrt-kernel-policy-api=1'],
                              'Latest OpenWrt kernel', 'openwrt:kernel-meta'))
     for path in built:
         print('kernel-bundle: ' + path.name)

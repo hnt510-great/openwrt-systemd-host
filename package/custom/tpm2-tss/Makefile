@@ -21,13 +21,22 @@ define Package/tpm2-tss
   DEPENDS:=+libopenssl +libjson-c +libuuid +libusb-1.0
 endef
 
-CONFIGURE_ARGS += --disable-doxygen-doc --disable-static --disable-fapi --disable-policy --disable-tcti-spi-helper --disable-tcti-i2c-helper --disable-tcti-pcap --with-udevrulesdir=/usr/lib/udev/rules.d --with-sysusersdir=/usr/lib/sysusers.d --with-tmpfilesdir=/usr/lib/tmpfiles.d
+NATIVE_DEV_DEPENDS:=libopenssl-dev libjson-c-dev util-linux-dev libusb-1.0-dev
+NATIVE_CONFIGURE_ARGS += --disable-doxygen-doc --disable-static --disable-fapi --disable-policy --disable-tcti-spi-helper --disable-tcti-i2c-helper --disable-tcti-pcap --with-udevrulesdir=/usr/lib/udev/rules.d --with-sysusersdir=/usr/lib/sysusers.d --with-tmpfilesdir=/usr/lib/tmpfiles.d
 
-define Build/InstallDev
+define Package/tpm2-tss-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=tpm2-tss development files
+  DEPENDS:=+tpm2-tss +libopenssl-dev +libjson-c-dev +util-linux-dev +libusb-1.0-dev
+endef
+
+define Package/tpm2-tss-dev/install
 	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
 endef
 
 define Package/tpm2-tss/install
@@ -37,3 +46,4 @@ define Package/tpm2-tss/install
 endef
 
 $(eval $(call BuildPackage,tpm2-tss))
+$(eval $(call BuildPackage,tpm2-tss-dev))

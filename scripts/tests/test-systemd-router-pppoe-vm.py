@@ -417,21 +417,48 @@ config interface 'probe'
         assert '198.51.100.1' in dns_out
         assert client.run('curl -4 --noproxy "*" -fsS --max-time 20 http://pppoe.test:8080/' + token) == token
 
-        # Disconnect on AC side and verify Router redials PPPoE and restores LAN NAT
-        old_pid = router.run('pgrep -f "pppd.*pppoe" | head -n 1')
-        ac.run('killall -TERM pppd')
-        router.run(
-            f"for n in $(seq 1 45); do "
-            f"new_pid=$(pgrep -f 'pppd.*pppoe' | head -n 1 || true); "
-            f"if [ -n \"$new_pid\" ] && [ \"$new_pid\" != {shlex.quote(old_pid)} ] && "
-            f"ubus call network.interface.wan status | grep -q '\"up\": true' && "
-            f"ip -4 route show default | grep -q 'pppoe-wan'; then echo \"$new_pid\"; exit 0; fi; "
-            f"sleep 2; done; exit 1",
-            timeout=110,
+        # Verify real /usr/sbin/pppd runs unprivileged in ujail as uid 454 (ppp)
+        find_pppd_cmd = (
+            "for p in $(pgrep -x pppd); do "
+            "if [ \"$(readlink -f /proc/$p/exe 2>/dev/null)\" = '/usr/sbin/pppd' ]; then "
+            "uid=$(awk '/^Uid:/ {print $2}' /proc/$p/status); "
+            "ppid=$(awk '/^PPid:/ {print $2}' /proc/$p/status); "
+            "pexe=$(readlink -f /proc/$ppid/exe 2>/dev/null || true); "
+            "printf '%s %s %s\\n' \"$p\" \"$uid\" \"$pexe\"; exit 0; fi; "
+            "done; exit 1"
         )
+        old_pid, pppd_uid_before, parent_exe_before = router.run(find_pppd_cmd).split()
+        assert pppd_uid_before == '454', f'Expected pppd uid 454, got {pppd_uid_before}'
+        assert parent_exe_before == '/usr/sbin/ujail', f'Expected ujail parent, got {parent_exe_before}'
+
+        # Disconnect on AC side and verify Router redials PPPoE and restores LAN NAT
+        ac.run('killall -TERM pppd')
+        new_pid, pppd_uid_after, parent_exe_after = router.run(
+            f"for n in $(seq 1 45); do "
+            f"for p in $(pgrep -x pppd 2>/dev/null); do "
+            f"if [ \"$p\" != {shlex.quote(old_pid)} ] && "
+            f"[ \"$(readlink -f /proc/$p/exe 2>/dev/null)\" = '/usr/sbin/pppd' ] && "
+            f"ubus call network.interface.wan status | grep -q '\"up\": true' && "
+            f"ip -4 route show default | grep -q 'pppoe-wan'; then "
+            f"uid=$(awk '/^Uid:/ {{print $2}}' /proc/$p/status); "
+            f"ppid=$(awk '/^PPid:/ {{print $2}}' /proc/$p/status); "
+            f"pexe=$(readlink -f /proc/$ppid/exe 2>/dev/null || true); "
+            f"printf '%s %s %s\\n' \"$p\" \"$uid\" \"$pexe\"; exit 0; fi; "
+            f"done; sleep 2; done; exit 1",
+            timeout=110,
+        ).split()
+        assert pppd_uid_after == '454', f'Expected redialed pppd uid 454, got {pppd_uid_after}'
+        assert parent_exe_after == '/usr/sbin/ujail', f'Expected ujail parent after redial, got {parent_exe_after}'
         assert client.run('curl -4 --noproxy "*" -fsS --max-time 20 http://pppoe.test:8080/' + token) == token
         router.run('nft list chain inet fw4 srcnat_wan | grep -q masquerade')
-        return {'status': 'passed', 'pppoe_redial': True, 'lan_nat_after_redial': True}
+        return {
+            'status': 'passed',
+            'pppoe_redial': True,
+            'lan_nat_after_redial': True,
+            'pppd_uid_before': int(pppd_uid_before),
+            'pppd_uid_after': int(pppd_uid_after),
+            'pppd_parent_exe': parent_exe_after,
+        }
     except BaseException:
         for guest in guests:
             try:

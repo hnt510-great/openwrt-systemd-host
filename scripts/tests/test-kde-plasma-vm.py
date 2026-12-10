@@ -66,7 +66,7 @@ def hash_password(password):
 class DesktopGuest(iso_vm.Guest):
     """QEMU guest with virgl EGL-headless GPU (no conflicting -vga std)."""
 
-    def __init__(self, name, work, runtime, disk, password, netargs, extra):
+    def __init__(self, name, work, runtime, disk, password, netargs, extra, virgl=True):
         self.name, self.work = name, work
         self.socket = self.process = None
         self.output = (work / (name + '.qemu.log')).open('ab')
@@ -77,7 +77,7 @@ class DesktopGuest(iso_vm.Guest):
         render_node = '/dev/dri/renderD128'
         gpu_args = (
             ['-display', f'egl-headless,rendernode={render_node}', '-device', 'virtio-vga-gl']
-            if Path(render_node).exists()
+            if virgl and Path(render_node).exists()
             else ['-display', 'none', '-device', 'virtio-vga']
         )
         args = [
@@ -198,11 +198,14 @@ def wait_desktop_ready(guest, expected_session, timeout=180):
 def run_as_alice(guest, cmd, timeout=60):
     wrapped = (
         'uid=$(id -u alice); '
-        'wd=$(XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus '
-        'su -s /bin/sh alice -c "systemctl --user show-environment" 2>/dev/null | sed -n "s/^WAYLAND_DISPLAY=//p" | head -n1); '
+        'session_env=$(XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus '
+        'su -s /bin/sh alice -c "systemctl --user show-environment" 2>/dev/null || :); '
+        'wd=$(printf "%s\\n" "$session_env" | sed -n "s/^WAYLAND_DISPLAY=//p"); '
+        'desktop=$(printf "%s\\n" "$session_env" | sed -n "s/^XDG_CURRENT_DESKTOP=//p"); '
         '[ -n "$wd" ] || wd=wayland-0; '
         'XDG_RUNTIME_DIR=/run/user/$uid '
         'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus '
+        'XDG_CURRENT_DESKTOP="$desktop" '
         'WAYLAND_DISPLAY="$wd" '
         f'su -s /bin/sh alice -c {shlex.quote(cmd)}'
     )
@@ -242,11 +245,22 @@ def luci_login(https_port, password):
     return res['result'][1]['ubus_rpc_session']
 
 
-def test_freerdp_client(work, rdp_port, password, expected_clipboard):
+def test_freerdp_client(work, rdp_port, password, expected_clipboard, input_text=None):
     log_path = work / 'xfreerdp3.log'
     clip_path = work / 'xfreerdp3-clipboard.txt'
     shot_path = work / 'xfreerdp3-xvfb.png'
     ver = subprocess.check_output(['xfreerdp3', '--version'], text=True).strip()
+    input_probe = 'xdotool key Return 2>/dev/null || true'
+    if input_text is not None:
+        input_probe = f'''
+window=$(xdotool search --onlyvisible --name '^OpenWrt KRdp$' | head -n1)
+if [ -n "$window" ]; then
+    xdotool windowfocus "$window"
+    xdotool type --clearmodifiers {shlex.quote(input_text)}
+    xdotool key Return
+    ffmpeg -loglevel error -y -f x11grab -i "$DISPLAY" -frames:v 1 {shlex.quote(str(shot_path))}
+fi
+'''
 
     # Run xfreerdp3 inside Xvfb, wait for connection + audio + clipboard, grab clipboard & screenshot
     script = f"""
@@ -254,11 +268,11 @@ set -u
 export WLOG_LEVEL=DEBUG
 xfreerdp3 /v:127.0.0.1:{rdp_port} /u:alice /p:{shlex.quote(password)} \
     /cert:ignore +clipboard /sound:sys:fake /size:1024x768 \
-    /network:lan > {shlex.quote(str(log_path))} 2>&1 &
+    /network:lan '/t:OpenWrt KRdp' > {shlex.quote(str(log_path))} 2>&1 &
 RDP_PID=$!
 sleep 12
 xclip -o -selection clipboard > {shlex.quote(str(clip_path))} 2>/dev/null || true
-xdotool key Return 2>/dev/null || true
+{input_probe}
 sleep 3
 kill $RDP_PID 2>/dev/null || true
 wait $RDP_PID 2>/dev/null || true
@@ -290,6 +304,7 @@ wait $RDP_PID 2>/dev/null || true
         'clipboard_received': clip_text,
         'clipboard_match': (expected_clipboard in clip_text),
         'log_path': str(log_path),
+        'screenshot': str(shot_path) if input_text is not None and shot_path.is_file() else None,
     }
 
 

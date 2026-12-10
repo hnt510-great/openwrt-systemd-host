@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openwrt-desktop
-PKG_RELEASE:=46
+PKG_RELEASE:=1
 PKG_CONFIG_DEPENDS:=CONFIG_OPENWRT_SYSTEMD
 PKG_LICENSE:=MIT
 
@@ -11,9 +11,10 @@ define Package/openwrt-desktop-base
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=Shared native-systemd desktop launcher and control
+  VERSION:=2
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC @OPENWRT_SYSTEMD +input-support +video-support +accel-support \
 	+systemd-udev +kmod +glibc-locale-utf8 +libpam +kmod-input-evdev \
-	+openssl-util +shadow-usermod +shadow-useradd +shadow-passwd +shadow-su \
+	+openssl-util +shadow \
 	+tar +rtkit +python3
 endef
 
@@ -33,7 +34,7 @@ define Package/openwrt-desktop-keyring
   CATEGORY:=Utilities
   TITLE:=Shared Secret Service keyring bootstrap helpers for desktops
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC @OPENWRT_SYSTEMD +openwrt-desktop-base \
-	+gnome-keyring +python3-gobject +glib2-utils
+	+gnome-keyring +python3-gobject +glib2-utils +gdbus
 endef
 
 define Package/openwrt-desktop-keyring/description
@@ -109,10 +110,12 @@ define Package/openwrt-desktop-base/install
 	$(INSTALL_DATA) ./files/openwrt-desktop.pam $(1)/etc/pam.d/openwrt-desktop
 	$(INSTALL_BIN) ./files/desktop-setup $(1)/usr/sbin/desktop-setup
 	$(INSTALL_BIN) ./files/desktop-ctl $(1)/usr/sbin/desktop-ctl
-	$(INSTALL_BIN) ./files/desktop-user-setup ./files/desktop-user-stop $(1)/usr/libexec/
+	$(INSTALL_BIN) ./files/desktop-user-setup ./files/desktop-user-stop ./files/desktop-user-stop-as $(1)/usr/libexec/
 	$(INSTALL_BIN) ./files/desktop-session ./files/desktop-session-services $(1)/usr/libexec/
 	$(INSTALL_DATA) ./files/desktop-common.sh $(1)/usr/libexec/desktop-common.sh
 	$(INSTALL_DIR) $(1)/usr/lib/systemd/system $(1)/usr/lib/systemd/user $(1)/etc/systemd/system/multi-user.target.wants $(1)/usr/lib/udev/rules.d
+	$(INSTALL_DIR) $(1)/usr/lib/systemd/system/openwrt-desktop.service.d
+	$(INSTALL_DATA) ./files/openwrt-desktop-stop.conf $(1)/usr/lib/systemd/system/openwrt-desktop.service.d/20-stop-session.conf
 	$(INSTALL_DATA) ./files/openwrt-desktop-coldplug.service $(1)/usr/lib/systemd/system/
 	$(INSTALL_DATA) ./files/openwrt-desktop-drm.path $(1)/usr/lib/systemd/system/
 	$(INSTALL_DATA) ./files/openwrt-desktop-drm.service $(1)/usr/lib/systemd/system/

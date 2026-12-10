@@ -15,15 +15,22 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=@KERNEL/linux/utils/net/iproute2
 PKG_HASH:=5c1789d290bba048a6135ed1ab81b0402dd0fb528d1f1421765c42b1fc3d6289
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=iptables
+PKG_BUILD_DEPENDS:=PACKAGE_tc-full:iptables
 PKG_LICENSE:=GPL-2.0
 PKG_CPE_ID:=cpe:/a:iproute2_project:iproute2
 
 PKG_BUILD_FLAGS:=gc-sections lto
 
-include $(INCLUDE_DIR)/kernel.mk
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/nls.mk
+
+NATIVE_DEV_DEPENDS:= \
+	libnl-tiny-dev \
+	PACKAGE_devlink:libmnl-dev \
+	PACKAGE_rdma:libmnl-dev \
+	PACKAGE_dcb:libmnl-dev
+NATIVE_DEV_DEPENDS/ipfull:=libbpf-dev elfutils-dev
+NATIVE_DEV_DEPENDS/tcbpf:=libbpf-dev elfutils-dev
+NATIVE_DEV_DEPENDS/tcfull:=libbpf-dev elfutils-dev
 
 define Package/iproute2/Default
   SECTION:=net
@@ -49,7 +56,7 @@ $(call Package/iproute2/Default)
   VARIANT:=ipfull
   PROVIDES:=ip
   ALTERNATIVES:=300:/sbin/ip:/usr/libexec/ip-full
-  DEPENDS:=+libnl-tiny +libbpf +(PACKAGE_devlink||PACKAGE_rdma||PACKAGE_dcb):libmnl
+  DEPENDS:=+libnl-tiny +libbpf +libelf +(PACKAGE_devlink||PACKAGE_rdma||PACKAGE_dcb):libmnl
 endef
 
 define Package/tc-tiny
@@ -95,7 +102,7 @@ endef
 define Package/ss
 $(call Package/iproute2/Default)
   TITLE:=Socket statistics utility
-  DEPENDS:=+libnl-tiny +(PACKAGE_devlink||PACKAGE_rdma||PACKAGE_dcb):libmnl +libbpf +kmod-netlink-diag
+  DEPENDS:=+libnl-tiny +(PACKAGE_devlink||PACKAGE_rdma||PACKAGE_dcb):libmnl +libbpf
 endef
 
 define Package/nstat
@@ -171,21 +178,23 @@ ifdef CONFIG_PACKAGE_dcb
   HAVE_MNL:=y
 endif
 
-TARGET_LDFLAGS += -Wl,--as-needed
-TARGET_CPPFLAGS += -I$(STAGING_DIR)/usr/include/libnl-tiny
+NATIVE_EXTRA_LDFLAGS += -Wl,--as-needed
+NATIVE_EXTRA_CPPFLAGS += -I/usr/include/libnl-tiny
 
-CONFIGURE_VARS += \
+NATIVE_EXTRA_ENV := \
 	HAVE_ELF=$(HAVE_ELF) \
 	HAVE_MNL=$(HAVE_MNL) \
 	HAVE_CAP=$(HAVE_CAP) \
 	HAVE_TIRPC=n
 
-CONFIGURE_ARGS += \
-	--include_dir="$(TOOLCHAIN_ROOT_DIR)/usr/include" \
+NATIVE_CONFIGURE_ARGS := \
+	--prefix=/usr \
+	--libdir=/usr/lib \
+	--include_dir=/usr/include \
 	--libbpf_force=$(LIBBPF_FORCE) \
 	--color=auto
 
-MAKE_FLAGS += \
+NATIVE_MAKE_FLAGS := \
 	SHARED_LIBS=$(SHARED_LIBS) \
 	IP_CONFIG_TINY=$(IP_CONFIG_TINY) \
 	BUILD_VARIANT=$(BUILD_VARIANT) \
@@ -195,22 +204,8 @@ MAKE_FLAGS += \
 	TC_CONFIG_XT_OLD=$(TC_CONFIG_XT_OLD) \
 	TC_CONFIG_XT_OLD_H=$(TC_CONFIG_XT_OLD_H) \
 	TC_CONFIG_IPSET=$(TC_CONFIG_IPSET) \
-	FPIC="$(FPIC)" \
+	FPIC=-fPIC \
 	$(if $(findstring c,$(OPENWRT_VERBOSE)),V=1,V='')
-
-define Build/Compile
-	+$(MAKE_VARS) $(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) $(MAKE_FLAGS)
-endef
-
-ifeq ($(BUILD_VARIANT),$(firstword $(ALL_VARIANTS)))
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include/iproute2
-	$(CP) $(PKG_BUILD_DIR)/include/bpf_elf.h $(1)/usr/include/iproute2
-	$(CP) $(PKG_BUILD_DIR)/include/{libgenl,libnetlink}.h $(1)/usr/include/
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_BUILD_DIR)/lib/libnetlink.a $(1)/usr/lib/
-endef
-endif
 
 define Package/ip-tiny/install
 	$(INSTALL_DIR) $(1)/usr/libexec

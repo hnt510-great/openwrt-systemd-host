@@ -1,0 +1,398 @@
+meson: build intel_gpu_top without graphics test dependencies
+
+The monitor links the static perf, device scan and DRM helpers.
+Keep the graphical test and utility targets behind the full build
+so the standalone monitor can build without Cairo or Pixman.
+
+Upstream-Status: Pending
+--- a/lib/meson.build
++++ b/lib/meson.build
+@@ -277,123 +277,125 @@ lib_version = vcs_tag(input : 'version.h
+ 		      fallback : 'NO-GIT',
+ 		      command : vcs_command )
+ 
+-iga64_assembly_sources = [ 'gpgpu_shader.c', 'gpgpu_fill.c', '../tests/intel/xe_prefetch_fault.c']
+-libiga64_asms = static_library('iga64_asms',
+-	iga64_assembly_sources,
+-	include_directories: inc,
+-	dependencies : lib_deps,
+-	c_args : [
+-	    '-DIGT_DATADIR="@0@"'.format(join_paths(prefix, datadir)),
+-	    '-DIGT_SRCDIR="@0@"'.format(srcdir),
+-	    '-DIGT_LOG_DOMAIN="gpu_codes"',
+-	    '-ffat-lto-objects' ]
+-)
+-
+-iga64_codes_targets = []
+-foreach f: iga64_assembly_sources
+-	name = f.underscorify() + '.gen.iga64_codes.c'
+-	iga64_codes_targets += custom_target(name,
+-		input: [ f + '.gen.iga64_codes.c', libiga64_asms.extract_objects(f) ],
+-		output: name,
+-		depend_files: [ 'iga64_macros.h', generate_iga64_codes.path() ],
+-		command: [ 'env', 'IGT_SRCDIR=@SOURCE_ROOT@', generate_iga64_codes, '-o', '@OUTPUT@', '-i', '@INPUT0@', '@INPUT1@' ],
+-		console: true,
+-	)
+-endforeach
+-
+-# genxml pack-header generation
+-genxml_gen_deps = files(
+-    'intel/genxml/gen_pack_header.py',
+-    'intel/genxml/gen_decode_header.py',
+-    'intel/genxml/intel_genxml.py',
+-    'intel/genxml/util.py',
+-    'intel/genxml/gen40.xml',
+-    'intel/genxml/gen45.xml',
+-    'intel/genxml/gen50.xml',
+-    'intel/genxml/gen60.xml',
+-    'intel/genxml/gen70.xml',
+-    'intel/genxml/gen75.xml',
+-    'intel/genxml/gen80.xml',
+-    'intel/genxml/gen90.xml',
+-    'intel/genxml/gen110.xml',
+-    'intel/genxml/gen120.xml',
+-    'intel/genxml/gen125.xml',
+-    'intel/genxml/xe2.xml',
+-    'intel/genxml/xe3.xml',
+-    'intel/genxml/xe3p.xml',
+-)
+-
+-# Ordered list of all gens, oldest first.  Pack headers use earlier
+-# gens as baselines to omit unchanged inherited layouts.  Decode headers
+-# stay complete for each gen because decode does not fall back to older
+-# tables.
+-genxml_gens = ['gen90', 'gen110', 'gen120', 'gen125', 'xe2', 'xe3', 'xe3p']
+-
+-genxml_pack_headers = []
+-genxml_decode_headers = []
+-genxml_prev_gens = []
+-foreach gen : genxml_gens
+-    cmd = [python3, '@INPUT@', '--engines=render,blitter,compute']
+-    decode_cmd = [python3, '@INPUT@', '--engines=render,blitter,compute']
+-    foreach baseline : genxml_prev_gens
+-        cmd += ['--baseline',
+-                meson.current_source_dir() / 'intel' / 'genxml' / baseline + '.xml']
+-    endforeach
+-    genxml_prev_gens += gen
+-    genxml_pack_headers += custom_target(gen + '_pack.h',
+-        input : ['intel/genxml/gen_pack_header.py', 'intel/genxml/' + gen + '.xml'],
+-        output : gen + '_pack.h',
+-        command : cmd,
+-        capture : true,
+-        depend_files : genxml_gen_deps,
+-    )
+-    genxml_decode_headers += custom_target(gen + '_decode.h',
+-        input : ['intel/genxml/gen_decode_header.py', 'intel/genxml/' + gen + '.xml'],
+-        output : gen + '_decode.h',
+-        command : decode_cmd,
+-        capture : true,
+-        depend_files : genxml_gen_deps,
+-    )
+-endforeach
+-
+-genxml_dep = declare_dependency(
+-    sources : genxml_pack_headers + genxml_decode_headers,
+-    include_directories : include_directories('.'),
+-)
+-
+-lib_intermediates = []
+-foreach f: lib_sources
+-    name = f.underscorify()
+-    lib = static_library('igt-' + name,
+-	[ f, lib_version ],
+-	include_directories: inc,
+-	dependencies : lib_deps + [genxml_dep],
+-	c_args : [
+-	    '-DIGT_DATADIR="@0@"'.format(join_paths(prefix, datadir)),
+-	    '-DIGT_SRCDIR="@0@"'.format(srcdir),
+-	    '-DIGT_LOG_DOMAIN="@0@"'.format(f.split('.')[0]),
+-	])
+-
+-    lib_intermediates += lib
+-endforeach
+-
+-lib_intermediates += static_library('iga64_gpu_codes', iga64_codes_targets)
+-
+-run_target('rebuild_iga64',
+-    command : [ 'bash', '-c', 'ninja -t clean lib/libiga64_asms.a && FORCE_IGA64_REBUILD=1 ninja lib/libiga64_gpu_codes.a' ])
+-
+-lib_igt_build = shared_library('igt',
+-    ['dummy.c'],
+-    link_whole: lib_intermediates,
+-    dependencies: lib_deps,
+-    install : true,
+-    soversion : '0',
+-)
++if not gpu_top_only
++  iga64_assembly_sources = [ 'gpgpu_shader.c', 'gpgpu_fill.c', '../tests/intel/xe_prefetch_fault.c']
++  libiga64_asms = static_library('iga64_asms',
++  	iga64_assembly_sources,
++  	include_directories: inc,
++  	dependencies : lib_deps,
++  	c_args : [
++  	    '-DIGT_DATADIR="@0@"'.format(join_paths(prefix, datadir)),
++  	    '-DIGT_SRCDIR="@0@"'.format(srcdir),
++  	    '-DIGT_LOG_DOMAIN="gpu_codes"',
++  	    '-ffat-lto-objects' ]
++  )
++
++  iga64_codes_targets = []
++  foreach f: iga64_assembly_sources
++  	name = f.underscorify() + '.gen.iga64_codes.c'
++  	iga64_codes_targets += custom_target(name,
++  		input: [ f + '.gen.iga64_codes.c', libiga64_asms.extract_objects(f) ],
++  		output: name,
++  		depend_files: [ 'iga64_macros.h', generate_iga64_codes.path() ],
++  		command: [ 'env', 'IGT_SRCDIR=@SOURCE_ROOT@', generate_iga64_codes, '-o', '@OUTPUT@', '-i', '@INPUT0@', '@INPUT1@' ],
++  		console: true,
++  	)
++  endforeach
++
++  # genxml pack-header generation
++  genxml_gen_deps = files(
++      'intel/genxml/gen_pack_header.py',
++      'intel/genxml/gen_decode_header.py',
++      'intel/genxml/intel_genxml.py',
++      'intel/genxml/util.py',
++      'intel/genxml/gen40.xml',
++      'intel/genxml/gen45.xml',
++      'intel/genxml/gen50.xml',
++      'intel/genxml/gen60.xml',
++      'intel/genxml/gen70.xml',
++      'intel/genxml/gen75.xml',
++      'intel/genxml/gen80.xml',
++      'intel/genxml/gen90.xml',
++      'intel/genxml/gen110.xml',
++      'intel/genxml/gen120.xml',
++      'intel/genxml/gen125.xml',
++      'intel/genxml/xe2.xml',
++      'intel/genxml/xe3.xml',
++      'intel/genxml/xe3p.xml',
++  )
++
++  # Ordered list of all gens, oldest first.  Pack headers use earlier
++  # gens as baselines to omit unchanged inherited layouts.  Decode headers
++  # stay complete for each gen because decode does not fall back to older
++  # tables.
++  genxml_gens = ['gen90', 'gen110', 'gen120', 'gen125', 'xe2', 'xe3', 'xe3p']
++
++  genxml_pack_headers = []
++  genxml_decode_headers = []
++  genxml_prev_gens = []
++  foreach gen : genxml_gens
++      cmd = [python3, '@INPUT@', '--engines=render,blitter,compute']
++      decode_cmd = [python3, '@INPUT@', '--engines=render,blitter,compute']
++      foreach baseline : genxml_prev_gens
++          cmd += ['--baseline',
++                  meson.current_source_dir() / 'intel' / 'genxml' / baseline + '.xml']
++      endforeach
++      genxml_prev_gens += gen
++      genxml_pack_headers += custom_target(gen + '_pack.h',
++          input : ['intel/genxml/gen_pack_header.py', 'intel/genxml/' + gen + '.xml'],
++          output : gen + '_pack.h',
++          command : cmd,
++          capture : true,
++          depend_files : genxml_gen_deps,
++      )
++      genxml_decode_headers += custom_target(gen + '_decode.h',
++          input : ['intel/genxml/gen_decode_header.py', 'intel/genxml/' + gen + '.xml'],
++          output : gen + '_decode.h',
++          command : decode_cmd,
++          capture : true,
++          depend_files : genxml_gen_deps,
++      )
++  endforeach
++
++  genxml_dep = declare_dependency(
++      sources : genxml_pack_headers + genxml_decode_headers,
++      include_directories : include_directories('.'),
++  )
++
++  lib_intermediates = []
++  foreach f: lib_sources
++      name = f.underscorify()
++      lib = static_library('igt-' + name,
++  	[ f, lib_version ],
++  	include_directories: inc,
++  	dependencies : lib_deps + [genxml_dep],
++  	c_args : [
++  	    '-DIGT_DATADIR="@0@"'.format(join_paths(prefix, datadir)),
++  	    '-DIGT_SRCDIR="@0@"'.format(srcdir),
++  	    '-DIGT_LOG_DOMAIN="@0@"'.format(f.split('.')[0]),
++  	])
++
++      lib_intermediates += lib
++  endforeach
++
++  lib_intermediates += static_library('iga64_gpu_codes', iga64_codes_targets)
++
++  run_target('rebuild_iga64',
++      command : [ 'bash', '-c', 'ninja -t clean lib/libiga64_asms.a && FORCE_IGA64_REBUILD=1 ninja lib/libiga64_gpu_codes.a' ])
++
++  lib_igt_build = shared_library('igt',
++      ['dummy.c'],
++      link_whole: lib_intermediates,
++      dependencies: lib_deps,
++      install : true,
++      soversion : '0',
++  )
+ 
+-lib_igt = declare_dependency(link_with : lib_igt_build,
+-			    include_directories : inc)
++  lib_igt = declare_dependency(link_with : lib_igt_build,
++  			    include_directories : inc)
+ 
+-igt_deps = [ lib_igt ] + lib_deps
++  igt_deps = [ lib_igt ] + lib_deps
++endif
+ 
+ lin_igt_chipset_build = static_library('igt_chipset',
+                                        ['intel_chipset.c',
+@@ -464,6 +466,10 @@ lib_igt_drm_fdinfo_build = static_librar
+ lib_igt_drm_fdinfo = declare_dependency(link_with : lib_igt_drm_fdinfo_build,
+ 				  include_directories : inc)
+ 
++if gpu_top_only
++	subdir_done()
++endif
++
+ lib_igt_profiling_build = static_library('igt_profiling',
+ 	['igt_profiling.c'],
+ 	include_directories : inc)
+--- a/meson.build
++++ b/meson.build
+@@ -86,6 +86,7 @@ foreach cc_arg : cc_args
+   endif
+ endforeach
+ 
++gpu_top_only = get_option('gpu_top_only')
+ build_chamelium = get_option('chamelium')
+ build_docs = get_option('docs')
+ build_tests = not get_option('tests').disabled()
+@@ -140,7 +141,6 @@ endif
+ build_info += 'With libunwind: @0@'.format(libunwind.found())
+ 
+ libdw = dependency('libdw', required : true)
+-pixman = dependency('pixman-1', required : true)
+ 
+ valgrind = dependency('valgrind', required : get_option('valgrind'))
+ if valgrind.found()
+@@ -148,7 +148,13 @@ if valgrind.found()
+ endif
+ build_info += 'Valgrind annotations: @0@'.format(valgrind.found())
+ 
+-cairo = dependency('cairo', version : '>1.12.0', required : true)
++if gpu_top_only
++	cairo = null_dep
++	pixman = null_dep
++else
++	cairo = dependency('cairo', version : '>1.12.0')
++	pixman = dependency('pixman-1')
++endif
+ libpci = dependency('libpci', required : true)
+ libudev = dependency('libudev', required : true)
+ glib = dependency('glib-2.0', required : true)
+@@ -411,23 +417,27 @@ build_sphinx = get_option('sphinx')
+ subdir('scripts')
+ 
+ subdir('lib')
+-if build_tests
+-	subdir('tests')
++if gpu_top_only
++	subdir('tools')
+ else
+-	xe_test_config = ''
+-endif
+-build_info += 'Build tests: @0@'.format(build_tests)
++	if build_tests
++		subdir('tests')
++	else
++		xe_test_config = ''
++	endif
++	build_info += 'Build tests: @0@'.format(build_tests)
+ 
+-subdir('benchmarks')
+-subdir('tools')
+-subdir('runner')
+-if libdrm_intel.found()
+-	subdir('assembler')
+-endif
+-subdir('overlay')
+-subdir('man')
+-subdir('docs')
+-subdir('data')
++	subdir('benchmarks')
++	subdir('tools')
++	subdir('runner')
++	if libdrm_intel.found()
++		subdir('assembler')
++	endif
++	subdir('overlay')
++	subdir('man')
++	subdir('docs')
++	subdir('data')
++endif
+ 
+ message('Build options')
+ message('=============')
+@@ -435,12 +445,14 @@ foreach str : build_info
+ 	message(str)
+ endforeach
+ 
+-if cairo.version().version_compare('<1.17.2')
+-	if pixman.version().version_compare('<0.36.0')
+-		warning('Pixman < 0.36.0 found, cannot test HDR formats')
++if not gpu_top_only
++	if cairo.version().version_compare('<1.17.2')
++		if pixman.version().version_compare('<0.36.0')
++			warning('Pixman < 0.36.0 found, cannot test HDR formats')
++		endif
++		warning('Cairo < 1.17.2 found, cannot test HDR formats')
++	elif pixman.version().version_compare('<0.36.0')
++		# Cairo 1.17.2 requires 0.36.0 to compile, but somehow it went missing?
++		error('Cairo with floating point support found, but pixman version too old')
+ 	endif
+-	warning('Cairo < 1.17.2 found, cannot test HDR formats')
+-elif pixman.version().version_compare('<0.36.0')
+-	# Cairo 1.17.2 requires 0.36.0 to compile, but somehow it went missing?
+-	error('Cairo with floating point support found, but pixman version too old')
+ endif
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -77,3 +77,7 @@ option('version_hash',
+ option('srcdir',
+        type : 'string',
+        description : 'Override the source code path embedded inside target binaries (optional)')
++
++option('gpu_top_only',
++       type : 'boolean', value : false,
++       description : 'Build intel_gpu_top and its helper libraries only')
+--- a/tools/meson.build
++++ b/tools/meson.build
+@@ -1,3 +1,13 @@
++executable('intel_gpu_top', 'intel_gpu_top.c',
++	   install : true,
++	   install_rpath : bindir_rpathdir,
++	   dependencies : [lib_igt_perf,lib_igt_device_scan,lib_igt_drm_clients,lib_igt_drm_fdinfo,
++	                   lib_igt_drm_stub, lib_igt_tools_stub, math])
++
++if gpu_top_only
++	subdir_done()
++endif
++
+ tools_progs_noisnt = [
+ 	'cnl_compute_wrpll',
+ 	'hsw_compute_wrpll',
+@@ -177,12 +187,6 @@ executable('lsgpu', 'lsgpu.c',
+ 	   install_rpath : bindir_rpathdir,
+ 	   install : true)
+ 
+-executable('intel_gpu_top', 'intel_gpu_top.c',
+-	   install : true,
+-	   install_rpath : bindir_rpathdir,
+-	   dependencies : [lib_igt_perf,lib_igt_device_scan,lib_igt_drm_clients,lib_igt_drm_fdinfo,
+-	                   lib_igt_drm_stub, lib_igt_tools_stub, math])
+-
+ executable('igt_hdmi_compliance', 'igt_hdmi_compliance.c',
+ 	   dependencies : [tool_deps],
+ 	   install_rpath : bindir_rpathdir,

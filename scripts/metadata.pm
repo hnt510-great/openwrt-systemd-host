@@ -219,6 +219,8 @@ sub parse_package_metadata($) {
 				packages => [],
 				buildtypes => [],
 				builddepends => [],
+				native_dev_depends => [],
+				native_tool_depends => [],
 			};
 			$srcpackage{$3} = $src;
 			$override = "";
@@ -249,7 +251,11 @@ sub parse_package_metadata($) {
 		/^Build-Depends\/(\w+): \s*(.+)\s*$/ and $src->{"builddepends/$1"} = [ split /\s+/, $2 ];
 		/^Build-Types:\s*(.+)\s*$/ and $src->{buildtypes} = [ split /\s+/, $1 ];
 		/^Parallel-Variants:/ and $src->{parallel_variants} = 1;
+		/^Source-Native-Dev-Depends:\s*(.+)\s*$/ and $src->{native_dev_depends} = [ split /\s+/, $1 ];
+		/^Source-Native-Tool-Depends:\s*(.+)\s*$/ and $src->{native_tool_depends} = [ split /\s+/, $1 ];
 		next unless $pkg;
+		/^Native-Dev-Depends:\s*(.+)\s*$/ and $pkg->{native_dev_depends} = [ split /\s+/, $1 ];
+		/^Native-Tool-Depends:\s*(.+)\s*$/ and $pkg->{native_tool_depends} = [ split /\s+/, $1 ];
 		/^Version: \s*(.+)\s*$/ and $pkg->{version} = $1;
 		/^Title: \s*(.+)\s*$/ and $pkg->{title} = $1;
 		/^Menu: \s*(.+)\s*$/ and $pkg->{menu} = $1;
@@ -266,6 +272,8 @@ sub parse_package_metadata($) {
 			my @vpkg = split /\s+/, $1;
 			foreach (@vpkg) {
 				s/^@//;
+				# Make and Kconfig resolve the name; apk checks the version.
+				s/=.*$//;
 			}
 			@{$pkg->{provides}} = ($pkg->{name}, @vpkg);
 			foreach my $vpkg (@vpkg) {

@@ -11,8 +11,11 @@ PKG_LICENSE:=LGPL-2.1-or-later
 KF6_TITLE:=Icon Themes
 KF6_DEPENDS:=+qt6base-widgets +qt6base-dbus +qt6quick +qt6svg +kf6-karchive +kf6-ki18n \
 	+kf6-kwidgetsaddons +kf6-kcolorscheme +kf6-breeze-icons
-PKG_BUILD_DEPENDS:=kf6-breeze-icons
 KF6_CMAKE_OPTIONS:=-DKICONTHEMES_USE_QTQUICK=ON -DUSE_BreezeIcons=ON -DUSE_DBUS=ON
+
+NATIVE_DEV_DEPENDS:=kf6-breeze-icons-dev kf6-karchive-dev kf6-kcolorscheme-dev kf6-kconfig-dev kf6-ki18n-dev \
+	kf6-kwidgetsaddons-dev qt6quick-dev qt6svg-dev \
+	kf6-kguiaddons-dev
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

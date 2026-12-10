@@ -13,8 +13,8 @@ It keeps UCI, LuCI, netifd, and the procd service API while building on
 ## Key features
 
 - **Base system & supervision**: glibc, GCC 15.3.0, signed APK packages (ELF/ucode ABI enforcement and interrupted-commit recovery via `apk-resume`), merged `/usr`; **systemd as the sole normal PID 1** (`procd --systemd=units` transient units, `systemctl openwrt@NAME.service` CLI bridge, native `nas.slice` / `auxiliary.slice` supervision, and a native OpenWrt `failsafe=true` GRUB console)
-- **Composable profiles**: standalone pure-router config (`configs/x86-64-systemd-router.config`), full desktop config (`configs/x86-64-systemd-desktop.config`), and stackable fragments for GNOME core, Podman, Distrobox, headless virtualization, Konsole, Qt6 dev, daed, and the installer ISO
-- **Desktop & media**: GNOME 51 on local VT7 with RDP and Sunshine/Moonlight sharing the same Wayland session; TPM2-sealed keyring credentials (`systemd-creds`, falling back to plaintext), RealtimeKit (`rtkit`) low-latency scheduling, Fcitx5 CJK input, PipeWire audio, Firefox ESR, Google Chrome, and optional KF6/Konsole terminal stack
+- **Native userspace build & profiles**: built with the self-hosted x86_64 native userspace pipeline (M1–M10 complete), providing standalone pure-router (`configs/x86-64-native-router.config`), router + native dev toolchain (`configs/x86-64-native-router-dev.config`), and full dual-desktop + virtualization + offline installer ISO (`configs/x86-64-native-desktop.config`) profiles alongside stackable fragments
+- **Desktop & media**: switchable GNOME 51 and KDE Plasma 6.8.4 Wayland desktops on local VT7 with RDP (`gnome-remote-desktop` / `krdp`) and Sunshine/Moonlight sharing the same session; TPM2-sealed keyring credentials (`systemd-creds`, falling back to plaintext), RealtimeKit (`rtkit`) low-latency scheduling, Fcitx5 CJK input, PipeWire audio, Firefox ESR, Google Chrome, and KF6/Konsole terminal stack
 - **Apps, containers & development**: Flatpak (both per-user and D-Bus/polkit-authorized system-wide installation, plus Xwayland cookie forwarding), AppImage, rootless Podman/Quadlet, Distrobox, and native development packages (`native-libs-dev`, `kernel-dev-headers`, Qt6 dev)
 - **Virtualization**: QEMU/KVM, libvirt, virt-manager, SPICE/VirGL, OVMF (UEFI/Secure Boot), `swtpm` (TPM 2.0 for Windows 11), `virtiofsd`, PCI/USB passthrough, and per-guest nftables network filters
 - **Routing & operations**: full cone NAT, dnsmasq nftset netlink fast path, LAN discovery `notrack`, unprivileged `pppd` (`ujail`), HTTPS `ttyd`, `irqbalance` per-netdev CPU pools; Passwall by default with optional daed (eBPF, disabled by default); built-in `uci-history` (Git-versioned config with timed auto-rollback), `needrestart`, and opt-in `router-audit` (disabled by default)
@@ -35,40 +35,27 @@ cd openwrt-systemd-host
 ./scripts/feeds install -a
 ```
 
-On a fresh checkout, start from either baseline configuration:
+On a fresh checkout, build directly from the top-level `Makefile` with `NATIVE_CONFIG` selecting one of the three native profiles (or copy a profile to `.config` and run `make defconfig && make -j16 V=s`):
 
 ```sh
-# Full desktop + virtualization + containers + installer ISO
-cp configs/x86-64-systemd-desktop.config .config
-# Or standalone pure router (minimal native-systemd router baseline)
-# cp configs/x86-64-systemd-router.config .config
-
-make defconfig
-make download
-python3 scripts/build-and-publish.py build-only -j12 V=s
+# Full dual desktop (GNOME 51 + KDE Plasma 6.8.4) + virtualization + containers + dev tools + installer ISO
+make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
+# Pure router + native development toolchain
+# make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-router-dev.config
+# Standalone pure router
+# make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-router.config
 ```
 
-`build-only` reserves a kernel generation number and packages outputs without
-publishing or deploying anything. In an existing workspace, keep your own
-`.config` and merge `configs/<feature>.config` fragments with `scripts/kconfig.pl`
-(such as `gnome-desktop-core.config`, `podman.config`, `distrobox.config`,
-`virt-headless.config`, `konsole.config`, `qt6-dev.config`, `daed.config`, or
-`installer-iso.config`):
-
-```sh
-./scripts/kconfig.pl + .config configs/installer-iso.config > .config.new
-mv .config.new .config
-make defconfig
-```
-
-To build a single package:
+To build a single recipe or rebuild producers by APK name:
 
 ```sh
 make package/custom/openwrt-desktop/compile V=s
+make rebuild-targets NATIVE_REBUILD_PACKAGES='openwrt-desktop'
 ```
 
-Outputs go to `bin/systemd/`. See [local build](docs/local-build.md) and
-[router decoupling plan](docs/systemd-router-decoupling-plan.md).
+For coordinated release preflight and publication, use `python3 scripts/build-and-publish.py build-only -j16 V=s` and `./scripts/publish-changed-feeds.sh`. When merging optional fragments (such as `configs/daed.config` or `configs/desktop-setup.config`), copy the baseline to a writable config file and merge with `scripts/kconfig.pl`.
+
+Outputs go to `bin/systemd/`. See [local build](docs/local-build.md), [M1–M10 milestone plan](docs/native-userspace-build-redo-plan.md), and [router decoupling plan](docs/systemd-router-decoupling-plan.md).
 
 ## Install
 

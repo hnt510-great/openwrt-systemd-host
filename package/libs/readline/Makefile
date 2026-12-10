@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=readline
 PKG_VERSION:=8.3
-PKG_RELEASE:=1
+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=@GNU/readline
@@ -23,9 +23,6 @@ PKG_BUILD_PARALLEL:=1
 PKG_INSTALL:=1
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
-
-HOST_BUILD_DEPENDS:=ncurses/host
 
 define Package/libreadline
   SECTION:=libs
@@ -36,6 +33,23 @@ define Package/libreadline
   ABI_VERSION:=8
 endef
 
+define Package/libreadline-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Development files for the readline library
+  DEPENDS:=+libreadline +libncurses-dev
+  EXTRA_DEPENDS:=libreadline8 (=$(PKG_VERSION)-r$(PKG_RELEASE))
+  URL:=https://tiswww.case.edu/php/chet/readline/rltop.html
+endef
+
+NATIVE_DEV_DEPENDS:=libncurses-dev
+NATIVE_CONFIGURE_ARGS += \
+	--with-curses \
+	--disable-install-examples \
+	--enable-shared \
+	--disable-static
+
 define Package/libreadline/description
 	The Readline library provides a set of functions for use by applications
 	that allow users to edit command lines as they are typed in. Both Emacs
@@ -45,11 +59,7 @@ define Package/libreadline/description
 	history expansion on previous commands.
 endef
 
-HOST_CONFIGURE_ARGS += --disable-shared --with-pic
 CONFIGURE_ARGS += --with-curses --disable-install-examples
-
-HOST_CONFIGURE_VARS += \
-	bash_cv_termcap_lib=libncurses
 
 CONFIGURE_VARS += \
 	bash_cv_wcwidth_broken=no \
@@ -59,21 +69,17 @@ CONFIGURE_VARS += \
 TARGET_CFLAGS += $(FPIC)
 TARGET_LDFLAGS += $(FPIC)
 
-HOST_CFLAGS += $(HOST_FPIC)
-HOST_LDFLAGS += $(HOST_FPIC)
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/readline $(1)/usr/include/
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib{history,readline}.{a,so*} $(1)/usr/lib/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/readline.pc $(1)/usr/lib/pkgconfig/
-endef
-
 define Package/libreadline/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib{history,readline}.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib{history,readline}.so.* $(1)/usr/lib/
 endef
 
-$(eval $(call HostBuild))
+define Package/libreadline-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/readline $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib{history,readline}.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
+endef
+
 $(eval $(call BuildPackage,libreadline))
+$(eval $(call BuildPackage,libreadline-dev))

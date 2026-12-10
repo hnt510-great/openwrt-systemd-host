@@ -12,6 +12,8 @@ KF6_TITLE:=Core Addons
 KF6_DEPENDS:=+qt6base-core +qt6base-dbus +qt6base-network +qt6quick-qml +libudev
 KF6_CMAKE_OPTIONS:=-DKCOREADDONS_USE_QML=ON -DUSE_DBUS=ON -DENABLE_INOTIFY=ON
 
+NATIVE_DEV_DEPENDS:=qt6quick-dev systemd-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

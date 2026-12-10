@@ -34,12 +34,30 @@ def run(*args, input=None, env=None):
     return result.stdout.strip()
 
 
-def sha256_file(path):
+def sha256_file(path, on_read=None):
     h = hashlib.sha256()
     with open(path, 'rb') as source:
         for chunk in iter(lambda: source.read(4 * core.MIB), b''):
             h.update(chunk)
+            if on_read is not None:
+                on_read(len(chunk))
     return h.hexdigest()
+
+
+def verification_progress(progress, start, end, label, total):
+    progress(start, label)
+    checked = 0
+    last_percent = 0
+
+    def on_read(size):
+        nonlocal checked, last_percent
+        checked += size
+        percent = min(100, 100 * checked // max(1, total))
+        if percent != last_percent:
+            progress(start + (end - start) * percent // 100, f'{label} ({percent}%)')
+            last_percent = percent
+
+    return on_read
 
 
 def parse_apk_simulate(output, base_installed_bytes=0):
@@ -156,7 +174,8 @@ def load_components_catalog(manifest, payload_dir):
     return catalog
 
 
-def preflight_components(selected, catalog, payload_dir, base_root=Path('/rom'), apk_bin='apk'):
+def preflight_components(selected, catalog, payload_dir, base_root=Path('/rom'), apk_bin='apk',
+                         *, verify_packages=True, progress=None):
     chosen = core.validate_components(selected, catalog)
     if not catalog:
         return None
@@ -203,17 +222,24 @@ def preflight_components(selected, catalog, payload_dir, base_root=Path('/rom'),
             raise ValueError('Offline APK simulation returned no packages for selected components')
         repo_sizes = query_repo_installed_sizes(sim_root, keys_dir, repo_index, apk_bin=apk_bin)
     compressed_total = 0
+    archives = []
     for name, version in solved:
         filename = f'{name}-{version}.apk'
         meta = repo_files.get(filename)
         if not meta:
             raise ValueError(f'Solved package {filename} is missing from component catalog')
         apk_path = repo_dir / filename
-        if not apk_path.exists():
+        if not apk_path.is_file():
             raise ValueError(f'Solved package {filename} is missing from offline repository')
-        if sha256_file(apk_path) != meta['sha256']:
-            raise ValueError(f'Corrupt package in offline repository: {filename}')
+        archives.append((apk_path, meta['sha256']))
         compressed_total += int(meta.get('size', 0))
+    if verify_packages:
+        on_read = verification_progress(
+            progress, 0, 25, 'Verifying offline packages', compressed_total
+        ) if progress is not None else None
+        for apk_path, expected in archives:
+            if sha256_file(apk_path, on_read) != expected:
+                raise ValueError(f'Corrupt package in offline repository: {apk_path.name}')
     if all((name, version) in repo_sizes for name, version in solved):
         installed_bytes = sum(repo_sizes[(name, version)] for name, version in solved)
     elif sim_delta_bytes > 0:
@@ -278,7 +304,7 @@ def discover():
     return rom, media, core.disks(data, [media])
 
 
-def prepare(a, manifest, payload_dir=None):
+def prepare(a, manifest, payload_dir=None, *, verify_packages=True, progress=None):
     if 'openwrt.installer=1' not in Path('/proc/cmdline').read_text().split():
         raise ValueError('Installation requires the live installer boot entry')
     rom, media, candidates = discover()
@@ -288,7 +314,11 @@ def prepare(a, manifest, payload_dir=None):
     catalog = load_components_catalog(manifest, payload_dir)
     users = [l.split(':')[0] for l in Path('/etc/passwd').read_text().splitlines()]
     a = core.validate_answers(a, users, catalog=catalog)
-    component_plan = preflight_components(a.get('components'), catalog, payload_dir) if catalog is not None else None
+    component_plan = None
+    if catalog is not None:
+        component_plan = preflight_components(
+            a.get('components'), catalog, payload_dir, verify_packages=verify_packages, progress=progress,
+        )
     min_overlay = component_plan['min_overlay_mib'] if component_plan else core.MIN_OVERLAY_MIB
     plan = core.layout(a['partitions'], int(disk['size']), manifest['squashfs_size'], min_overlay=min_overlay)
     # Generate every configurable string before the first destructive operation.
@@ -297,7 +327,7 @@ def prepare(a, manifest, payload_dir=None):
     return a, plan, rom, media, component_plan
 
 
-def digest(device, size):
+def digest(device, size, on_read=None):
     h = hashlib.sha256()
     with open(device, 'rb', buffering=0) as source:
         while size:
@@ -305,6 +335,8 @@ def digest(device, size):
             if not chunk:
                 raise ValueError('Short squashfs read')
             h.update(chunk); size -= len(chunk)
+            if on_read is not None:
+                on_read(len(chunk))
     return h.hexdigest()
 
 
@@ -316,8 +348,14 @@ def write_private(path, text):
     os.chmod(path, 0o600)
 
 
-def install(a, manifest, payload_dir, progress=lambda n, text: None, dry_run=False):
-    prepared = prepare(a, manifest, payload_dir)
+def install(a, manifest, payload_dir, progress=lambda n, text: None, dry_run=False, *,
+            verify_dry_run=True):
+    if not dry_run:
+        progress(0, 'Preparing installation')
+    prepared = prepare(
+        a, manifest, payload_dir, verify_packages=not dry_run or verify_dry_run,
+        progress=None if dry_run else progress,
+    )
     if len(prepared) == 4:
         a, plan, source, media = prepared
         component_plan = None
@@ -331,7 +369,9 @@ def install(a, manifest, payload_dir, progress=lambda n, text: None, dry_run=Fal
             result['components'] = component_plan
         return result
     disk = a['disk']
-    if digest(source, manifest['squashfs_size']) != manifest['squashfs_sha256']:
+    source_size = manifest['squashfs_size']
+    on_read = verification_progress(progress, 25, 35, 'Verifying system image', source_size)
+    if digest(source, source_size, on_read) != manifest['squashfs_sha256']:
         raise ValueError('Installer payload checksum mismatch')
     mounted = []
     def mount(device, name, *options):
@@ -339,7 +379,7 @@ def install(a, manifest, payload_dir, progress=lambda n, text: None, dry_run=Fal
         run('mount', *options, device, str(dest)); mounted.append(dest)
         return dest
     try:
-        progress(5, 'Partitioning target disk')
+        progress(35, 'Partitioning target disk')
         # Children first, without touching the USB or any other disk.
         devices = json.loads(run('lsblk', '-J', '-o', 'PATH,MOUNTPOINTS', disk))['blockdevices']
         def unmount(nodes):
@@ -359,12 +399,13 @@ def install(a, manifest, payload_dir, progress=lambda n, text: None, dry_run=Fal
                 if time.monotonic() > deadline:
                     raise RuntimeError('Partition device did not appear')
                 time.sleep(.2)
-        progress(15, 'Copying and verifying system image')
+        progress(40, 'Copying system image')
         run('dd', 'if=' + source, 'of=' + core.partition(disk, 2), 'bs=4M',
             'iflag=count_bytes', 'count=' + str(manifest['squashfs_size']), 'conv=fsync')
-        if digest(core.partition(disk, 2), manifest['squashfs_size']) != manifest['squashfs_sha256']:
+        on_read = verification_progress(progress, 42, 50, 'Verifying copied system image', source_size)
+        if digest(core.partition(disk, 2), source_size, on_read) != manifest['squashfs_sha256']:
             raise RuntimeError('Target squashfs checksum mismatch')
-        progress(40, 'Installing UEFI and BIOS boot loaders')
+        progress(50, 'Installing UEFI and BIOS boot loaders')
         serial = secrets.token_hex(4)
         run('mkfs.fat', '-F', '32', '-n', 'kernel', '-i', serial, core.partition(disk, 1))
         esp = mount(core.partition(disk, 1), 'esp')
@@ -374,7 +415,7 @@ def install(a, manifest, payload_dir, progress=lambda n, text: None, dry_run=Fal
                                         plan['partitions'][1]['uuid'], serial[:4].upper() + '-' + serial[4:].upper()))
         device_map = BASE / 'device.map'; device_map.write_text('(hd0) ' + disk + '\n')
         run('grub-bios-setup', '-m', str(device_map), '-d', str(esp / 'boot/grub'), '-r', 'hd0,gpt1', disk)
-        progress(55, 'Formatting overlay and data partitions')
+        progress(60, 'Formatting overlay and data partitions')
         for p in plan['partitions'][2:]:
             fs = p['fs']; dev = core.partition(disk, p['number'])
             if fs != 'unformatted':
@@ -384,7 +425,7 @@ def install(a, manifest, payload_dir, progress=lambda n, text: None, dry_run=Fal
         rom = mount(core.partition(disk, 2), 'rom', '-t', 'squashfs', '-o', 'ro')
         target = mount('overlay', 'target', '-t', 'overlay', '-o', f'lowerdir={rom},upperdir={ov}/upper,workdir={ov}/work')
         if component_plan and component_plan.get('top_packages'):
-            progress(65, 'Installing selected components')
+            progress(70, 'Installing selected components')
             install_components(target, component_plan, payload_dir, base_root=rom)
         progress(80, 'Writing network, firewall and accounts')
         config = target / 'etc/config'

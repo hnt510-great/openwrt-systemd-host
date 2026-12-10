@@ -856,6 +856,10 @@ def publish_locked(tree, data, apk, dry_run, progress=None, artifacts=None, expe
             kernel = KERNEL.publish(channel, destination, apk, TREE / 'private-key.pem', TREE,
                                     stage_only=True, generation_record=generation_record)
             prepared.append(kernel)
+            with tempfile.TemporaryDirectory(prefix='publish-solver-keys-') as key_dir:
+                keys = Path(key_dir)
+                shutil.copyfile(TREE / 'public-key.pem', keys / 'public-key.pem')
+                LAN.validate_snapshot_installability(apk, keys, lan['snapshot'], kernel['snapshot'])
             def preflight_progress(percent, phase):
                 progress(55 + percent * 0.25, phase)
             # Reuse the readiness scan, and leave the single post-simulation
@@ -1335,8 +1339,12 @@ def main():
 
 if __name__ == '__main__':
     try:
-        main()
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        if '--legacy' in sys.argv[1:]:
+            sys.argv.remove('--legacy')
+            main()
+        else:
+            load('native_release', 'native-release.py').main()
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         print('Build/publication failed: ' + str(error), file=sys.stderr)
         if isinstance(error, subprocess.CalledProcessError) and error.stderr:
             print(error.stderr.decode(errors='replace') if isinstance(error.stderr, bytes)

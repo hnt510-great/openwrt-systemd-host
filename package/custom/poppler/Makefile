@@ -10,7 +10,9 @@ PKG_LICENSE:=GPL-2.0-or-later
 PKG_LICENSE_FILES:=COPYING
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=glib2/host
+
+NATIVE_DEV_DEPENDS:=glib2-dev libcairo-dev libfreetype-dev fontconfig-dev libjpeg-turbo-dev libpng-dev libtiff-dev liblcms2-dev harfbuzz-dev zlib-dev
+NATIVE_TOOL_DEPENDS:=glib2-utils
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
@@ -50,18 +52,33 @@ CMAKE_OPTIONS += \
 	-DENABLE_HARFBUZZ=ON \
 	-DRUN_GPERF_IF_PRESENT=OFF
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+define Package/poppler-dev
+  $(call Package/poppler)
+  TITLE+= development files
+  DEPENDS:=+poppler +glib2-dev +libcairo-dev +libfreetype-dev +zlib-dev \
+	+fontconfig-dev +libjpeg-turbo-dev +liblcms2-dev +libpng-dev +libtiff-dev +harfbuzz-dev
+endef
+
+define Package/poppler-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
 	[ ! -d $(PKG_INSTALL_DIR)/usr/include ] || $(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
-	[ ! -d $(PKG_INSTALL_DIR)/usr/lib ] || $(CP) $(PKG_INSTALL_DIR)/usr/lib/libpoppler*.so* $(1)/usr/lib/
-	[ ! -d $(PKG_INSTALL_DIR)/usr/lib/pkgconfig ] || $(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/poppler*.pc $(1)/usr/lib/pkgconfig/
-	$(SED) 's,^libdir=/usr/lib,libdir=$$$${prefix}/lib,; s,^includedir=/usr/include,includedir=$$$${prefix}/include,' $(1)/usr/lib/pkgconfig/poppler*.pc
+	for dir in lib/pkgconfig lib/cmake share/gir-1.0; do \
+		[ ! -d $(PKG_INSTALL_DIR)/usr/$$$$dir ] || { \
+			$(INSTALL_DIR) $(1)/usr/$$$$dir && \
+			$(CP) $(PKG_INSTALL_DIR)/usr/$$$$dir/. $(1)/usr/$$$$dir/; \
+		}; \
+	done
+	for lib in $(PKG_INSTALL_DIR)/usr/lib/*.so; do \
+		[ ! -L "$$$$lib" ] || $(CP) "$$$$lib" $(1)/usr/lib/; \
+	done
 endef
 
 define Package/poppler/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/bin/pdf* $(1)/usr/bin/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libpoppler*.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libpoppler*.so.* $(1)/usr/lib/
 endef
 
 $(eval $(call BuildPackage,poppler))
+
+$(eval $(call BuildPackage,poppler-dev))

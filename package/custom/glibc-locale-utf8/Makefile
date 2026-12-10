@@ -64,5 +64,3 @@ define Package/glibc-locale-utf8/install
 	# glibc normalizes the codeset, but preserves language/territory case.
 	$(LN) en_US.utf8 $(1)/usr/lib/locale/en_us.utf8
 endef
-
-$(eval $(call BuildPackage,glibc-locale-utf8))

@@ -99,10 +99,9 @@ start_service() {
 	set -- systemd-run --quiet --collect --unit=openwrt-desktop.service \
 		--uid="$user" --property=PAMName=openwrt-desktop --property=Type=exec \
 		--property=Restart=on-failure --property=RestartSec=5s \
-		--property="ExecStopPost=-/usr/libexec/desktop-user-stop $session" \
 		--property=StandardOutput=journal --property=StandardError=journal \
 		--property=Requires='systemd-logind.service openwrt-desktop-coldplug.service' \
-		--property=After='systemd-logind.service openwrt-desktop-coldplug.service' \
+		--property="After=systemd-logind.service openwrt-desktop-coldplug.service user@$DESKTOP_USER_UID.service" \
 		--setenv=HOME="$DESKTOP_USER_HOME" --setenv=USER="$user" --setenv=LOGNAME="$user" \
 		--setenv=SHELL="$DESKTOP_USER_SHELL" --setenv=XDG_SESSION_TYPE=wayland --setenv=XDG_SESSION_CLASS=user \
 		--setenv=OPENWRT_DESKTOP_SESSION="$session" \
@@ -150,7 +149,7 @@ stop_service() {
 		session="$(desktop_resolve_session '' 2>/dev/null || :)"
 	fi
 	if [ -n "$user" ] && [ -n "$session" ] && desktop_validate_session_id "$session" 2>/dev/null; then
-		su -s /bin/sh -c "/usr/libexec/desktop-user-stop '$session'" "$user" 1000>&- 2>/dev/null || :
+		/usr/libexec/desktop-user-stop-as "$user" "$session" 1000>&- 2>/dev/null || :
 	fi
 	systemctl stop openwrt-desktop.service 1000>&- 2>/dev/null || :
 	for session in $(loginctl list-sessions --no-legend --no-pager 1000>&- | awk '{print $1}'); do

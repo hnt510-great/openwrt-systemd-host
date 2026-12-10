@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sunshine
 PKG_VERSION:=2026.914.233613
-PKG_RELEASE:=20
+PKG_RELEASE:=1
 PKG_SOURCE:=sunshine-source-63d35f702ee9.tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/LizardByte/Sunshine/tar.gz/63d35f702ee9e362e43263742981836ec0710384?
 PKG_HASH:=2564df7ee9c1ac1d617e30b406ec0ed7d358cbba485cfb013956bdab528dae5f
@@ -12,7 +12,16 @@ PKG_LICENSE:=GPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=node/host python-jinja2/host nlohmannjson wayland/host wayland-protocols
+NATIVE_DEV_DEPENDS:=libopenssl-dev libcurl-dev libminiupnpc-dev libopus-dev libpulse-dev \
+	libffmpeg-dev libdrm-dev libmesa-dev libglvnd-dev libva-dev libevdev-dev libcap-dev \
+	glib2-dev boost-dev libpipewire-dev libwayland-dev wayland-protocols-dev libacl-dev \
+	nlohmannjson-dev systemd-dev libx264-dev
+NATIVE_TOOL_DEPENDS:=node-bin python3 python3-jinja2 wayland-scanner
+# Let GCC use the build jobserver for the FFmpeg archive's LTO objects.
+NATIVE_EXTRA_LDFLAGS:=-Wl,--exclude-libs,ALL -flto=auto
+NATIVE_EXTRA_ENV:=BUILD_VERSION=$(PKG_VERSION) BRANCH=openwrt \
+	npm_config_cache=/work/src/.npm-cache npm_config_offline=true \
+	npm_config_audit=false npm_config_fund=false
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
@@ -24,9 +33,9 @@ define Package/sunshine
   TITLE:=Sunshine Moonlight desktop streaming host
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC @OPENWRT_SYSTEMD +openwrt-desktop-audio \
 	+libstdcpp +libopenssl +libcurl +libminiupnpc +libopus +libpulse +libffmpeg \
-	+libdrm +libmesa +libva +libevdev +libcap +libcap-bin +glib2-gio \
+	+libdrm +libmesa +libva +libevdev +libcap +libcap-bin +glib2 \
 	+boost-filesystem +boost-log +boost-program_options +boost-locale +libpipewire +libwayland \
-	+kmod-input-uinput +acl +shadow-groupadd
+	+kmod-input-uinput +acl +shadow +libx264 +libudev-systemd
 endef
 
 define Package/sunshine/conffiles
@@ -40,22 +49,17 @@ CMAKE_OPTIONS += -DBUILD_DOCS=OFF -DBUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF \
 	-DSUNSHINE_SYSTEM_WAYLAND_PROTOCOLS=ON \
 	-DSUNSHINE_ENABLE_KWIN=OFF -DSUNSHINE_ENABLE_PORTAL=ON \
 	-DLIBVIRTUALHID_ENABLE_XTEST=OFF -DLIBVIRTUALHID_BUILD_TOOLS=OFF \
-	-DSUNSHINE_ASSETS_DIR=/usr/share/sunshine -DFFMPEG_CBS_ARCHIVE=$(PKG_BUILD_DIR)/libcbs.a \
-	-DGLAD_SKIP_PIP_INSTALL=ON -DNPM=$(STAGING_DIR_HOSTPKG)/bin/npm -DPython_EXECUTABLE=$(STAGING_DIR_HOSTPKG)/bin/python3
+	-DSUNSHINE_ASSETS_DIR=/usr/share/sunshine -DFFMPEG_CBS_ARCHIVE=/work/src/libcbs.a \
+	-DGLAD_SKIP_PIP_INSTALL=ON -DNPM=/usr/bin/npm -DPython_EXECUTABLE=/usr/bin/python3
 CMAKE_BINARY_SUBDIR:=openwrt-build
 CMAKE_SOURCE_SUBDIR:=.
-
-# npm ci uses the release lockfile and verifies every dependency's integrity.
-CMAKE_OPTIONS += -DCMAKE_EXE_LINKER_FLAGS="$(TARGET_LDFLAGS) -Wl,--exclude-libs,ALL -Wl,-rpath-link,$(STAGING_DIR)/usr/lib -Wl,-rpath-link,$(STAGING_DIR)/usr/lib/pulseaudio"
-export BUILD_VERSION:=$(PKG_VERSION)
-export BRANCH:=openwrt
-export npm_config_cache:=$(DL_DIR)/sunshine-npm-cache
-export npm_config_audit:=false
-export npm_config_fund:=false
 
 # Submodules are separately hashed downloads, not live git checkouts.
 define Build/Prepare
 	$(call Build/Prepare/Default)
+	# npm ci verifies the cached tarballs against the pinned release lockfile.
+	$(INSTALL_DIR) $(PKG_BUILD_DIR)/.npm-cache
+	$(CP) $(DL_DIR)/sunshine-npm-cache/_cacache $(PKG_BUILD_DIR)/.npm-cache/
 	$(INSTALL_DIR) $(PKG_BUILD_DIR)/third-party/wlr-protocols
 	$(TAR) -xf $(DL_DIR)/sunshine-wlr-protocols-bf4fc79abc35.tar.gz -C $(PKG_BUILD_DIR)/third-party/wlr-protocols --strip-components=1
 	$(INSTALL_DIR) $(PKG_BUILD_DIR)/third-party/build-deps
@@ -112,8 +116,7 @@ endef
 
 define Build/Configure
 	# gcc-ranlib indexes slim LTO objects using the matching target compiler plugin.
-	$(CP) $(STAGING_DIR)/usr/lib/libavcodec.a $(PKG_BUILD_DIR)/libcbs.a
-	$(TARGET_CROSS)gcc-ranlib $(PKG_BUILD_DIR)/libcbs.a
+	$(NATIVE_PKG_RUN) --script 'cp /usr/lib/libavcodec.a /work/src/libcbs.a && gcc-ranlib /work/src/libcbs.a'
 	$(call Build/Configure/Default)
 endef
 

@@ -139,6 +139,33 @@ define Host/Uninstall/Meson
 	+$(NINJA_HOST) -C $(MESON_HOST_BUILD_DIR) uninstall || true
 endef
 
+ifeq ($(NATIVE_BUILD),1)
+MESON_BUILD_SUBDIR ?= openwrt-build
+MESON_BUILD_DIR := $(PKG_BUILD_DIR)/$(MESON_BUILD_SUBDIR)
+
+define Build/Configure/Meson
+	$(NATIVE_PKG_RUN) $(if $(__inc_rust_values),$(RUST_NATIVE_ENV)) $(if $(MESON_VARS),--env-list '$(subst ','\'',$(MESON_VARS))') -- \
+		/usr/bin/meson setup \
+		--prefix=/usr \
+		--libdir=lib \
+		--buildtype=$(if $(CONFIG_DEBUG),debug,plain) \
+		--wrap-mode=nodownload \
+		$(MESON_ARGS) \
+		/work/src/$(MESON_BUILD_SUBDIR) \
+		/work/src
+endef
+
+define Build/Compile/Meson
+	+$(NATIVE_PKG_RUN) $(if $(__inc_rust_values),$(RUST_NATIVE_ENV)) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") \
+		$(if $(MESON_VARS),--env-list '$(subst ','\'',$(MESON_VARS))') -- \
+		/usr/bin/ninja -C /work/src/$(MESON_BUILD_SUBDIR) $(NATIVE_NINJA_JOB_ARG) $(if $(findstring s,$(OPENWRT_VERBOSE)),-v) $(1)
+endef
+
+define Build/Install/Meson
+	+$(NATIVE_PKG_RUN) $(if $(__inc_rust_values),$(RUST_NATIVE_ENV)) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") --env DESTDIR=/work/destdir -- \
+		/usr/bin/ninja -C /work/src/$(MESON_BUILD_SUBDIR) $(NATIVE_NINJA_JOB_ARG) install
+endef
+else
 define Build/Configure/Meson
 	$(call Meson/CreateNativeFile,$(PKG_BUILD_DIR)/openwrt-native.txt)
 	$(call Meson/CreateCrossFile,$(PKG_BUILD_DIR)/openwrt-cross.txt)
@@ -161,6 +188,7 @@ endef
 define Build/Install/Meson
 	+DESTDIR="$(PKG_INSTALL_DIR)" $(NINJA_TARGET) -C $(MESON_BUILD_DIR) install
 endef
+endif
 
 Host/Configure=$(call Host/Configure/Meson)
 Host/Compile=$(call Host/Compile/Meson)

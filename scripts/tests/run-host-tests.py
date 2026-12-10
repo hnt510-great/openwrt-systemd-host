@@ -37,6 +37,13 @@ HOST_SUITES = {
         'test-lan-apk-nginx.py',
         'test-lan-apk-publisher.py',
         'test-mainline-kernel-updates.py',
+        'test-native-image.py',
+        'test-native-m2.py',
+        'test-native-m3-pipeline.py',
+        'test-native-pkg.py',
+        'test-native-release.py',
+        'test-native-run.py',
+        'test-native-seed.py',
         'test-package-metadata-kconfig.py',
         'test-parallel-build-staging.py',
         'test-scheduled-maintenance.py',
@@ -132,11 +139,14 @@ NON_HOST_TESTS = {
         'test-installer-components-vm.py',
         'test-installer-iso-vm.py',
         'test-kde-plasma-vm.py',
+        'test-native-plasma-vm.py',
         'test-systemd-router-pppoe-vm.py',
         'test-uci-history-vm.py',
     ],
     'target': [
         'test-libvirt-secondary-drivers.py',
+        'test-native-rust-guest.sh',
+        'test-qt6-native-guest.sh',
     ],
 }
 

@@ -1,9 +1,8 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=systemd-openwrt-services
-PKG_RELEASE:=11
+PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-only
-PKG_BUILD_DEPENDS:=libubus libubox systemd json-c
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -24,10 +23,11 @@ define Build/Prepare
 	$(CP) ./src/* $(PKG_BUILD_DIR)/
 endef
 
+NATIVE_DEV_DEPENDS:=libubus-dev libubox-dev libjson-c-dev systemd-dev
+
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -Wall -Wextra -Werror \
-		-o $(PKG_BUILD_DIR)/openwrt-service-bridge $(PKG_BUILD_DIR)/service-bridge.c \
-		$(TARGET_LDFLAGS) -lubus -lubox -lblobmsg_json -ljson-c -lsystemd
+	$(NATIVE_PKG_RUN) --script \
+		'gcc $$$${CPPFLAGS-} $$$${CFLAGS-} -Wall -Wextra -Werror -o /work/src/openwrt-service-bridge /work/src/service-bridge.c $$$${LDFLAGS-} -lubus -lubox -lblobmsg_json -ljson-c -lsystemd'
 endef
 
 define Package/systemd-openwrt-services/install

@@ -8,7 +8,9 @@ PKG_SOURCE_URL:=https://download.fcitx-im.org/fcitx5/fcitx5-gtk/
 PKG_HASH:=30624b941effec61e45c6f3e7012ae819c9f8809e34ee8bc39eba9d237bf6b11
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_INSTALL:=1
-PKG_BUILD_DEPENDS:=extra-cmake-modules
+NATIVE_DEV_DEPENDS:=extra-cmake-modules-dev fcitx5-dev libgtk3-dev gtk4-dev \
+	libgraphene-dev libxkbcommon-dev libX11-dev
+NATIVE_TOOL_DEPENDS:=gettext-tools
 include $(INCLUDE_DIR)/package.mk
 
 include $(INCLUDE_DIR)/cmake.mk
@@ -19,7 +21,7 @@ define Package/fcitx5-gtk
   TITLE:=Fcitx5 GTK3 and GTK4 input modules
   DEPENDS:=+fcitx5 +libgtk3 +gtk4 +libxkbcommon +libX11
 endef
-CMAKE_OPTIONS += -DCMAKE_INSTALL_LIBDIR=lib -DECM_DIR=$(STAGING_DIR)/usr/share/ECM/cmake \
+CMAKE_OPTIONS += -DCMAKE_INSTALL_LIBDIR=lib \
 	-DENABLE_GTK2_IM_MODULE=OFF -DENABLE_GTK3_IM_MODULE=ON \
 	-DENABLE_GTK4_IM_MODULE=ON -DENABLE_GIR=OFF -DBUILD_ONLY_PLUGIN=ON
 

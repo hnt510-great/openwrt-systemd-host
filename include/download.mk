@@ -180,6 +180,7 @@ endef
 # PKG_VENDOR_FILE   upstream source filename
 # PKG_VENDOR_URL    upstream source URL, the directory VENDOR_FILE is in
 # PKG_VENDOR_SUBDIR subdirectory of the source containing Cargo.toml, optional
+# PKG_VENDOR_MANIFEST_PATCH patch to Cargo.toml and Cargo.lock, optional
 #
 # The top directory of the vendor tarball is the one PKG_BUILD_DIR unpacks to.
 #
@@ -193,12 +194,14 @@ define vendor_generate
 		$(SCRIPT_DIR)/download.pl "$(DL_DIR)" "$(VENDOR_FILE)" "$(VENDOR_HASH)" "" \
 			$(foreach url,$(VENDOR_URL),"$(url)") && \
 		RUST_CARGO_URL="$(RUST_CARGO_URL)" RUST_CARGO_HASH="$(RUST_CARGO_HASH)" \
+			$(if $(filter 1,$(NATIVE_BUILD)),VENDOR_HOST_TOOLS="$(NATIVE_HOST_DIR)/bin") \
 			$(SCRIPT_DIR)/gen-cargo-vendor-tarball.sh $(3) \
 			--cached-source "$(DL_DIR)/$(VENDOR_FILE)" \
 			--output "$$$$dl_output/$(FILE)" \
 			--hash "$(HASH)" \
 			$(if $(VENDOR_TOPDIR),--top-dir "$(VENDOR_TOPDIR)") \
 			$(if $(VENDOR_SUBDIR),--subdir "$(VENDOR_SUBDIR)") \
+			$(if $(VENDOR_MANIFEST_PATCH),--manifest-patch "$(VENDOR_MANIFEST_PATCH)") \
 			--quiet \
 	) \
 	$(if $(filter check,$(1)), \
@@ -213,7 +216,7 @@ endef
 # PKG_VENDOR_FILE defaults to $(PKG_NAME)-$(PKG_VERSION).crate
 # PKG_VENDOR_URL  defaults to the crates.io download URL
 define DownloadMethod/cargo-vendor-crate
-	$(call vendor_generate,$(1),$(2),crate "$(PKG_NAME)" "$(PKG_VERSION)")
+	$(call vendor_generate,$(1),$(2),crate "$(PKG_NAME)" "$(or $(PKG_VENDOR_CRATE_VERSION),$(PKG_VERSION))")
 endef
 
 # DownloadMethod/cargo-vendor-github: vendor tarball of a GitHub tag archive.
@@ -431,7 +434,7 @@ define Download/default
   $(if $(PKG_HASH),HASH:=$(PKG_HASH))
   $(if $(PKG_VENDOR_HASH),VENDOR_HASH:=$(PKG_VENDOR_HASH))
   $(if $(PKG_VENDOR_FILE),VENDOR_FILE:=$(PKG_VENDOR_FILE), \
-    $(if $(filter cargo-vendor-crate,$(PKG_SOURCE_PROTO)),VENDOR_FILE:=$(PKG_NAME)-$(PKG_VERSION).crate, \
+    $(if $(filter cargo-vendor-crate,$(PKG_SOURCE_PROTO)),VENDOR_FILE:=$(PKG_NAME)-$(or $(PKG_VENDOR_CRATE_VERSION),$(PKG_VERSION)).crate, \
     $(if $(filter cargo-vendor-github,$(PKG_SOURCE_PROTO)),VENDOR_FILE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz)))
   $(if $(PKG_VENDOR_URL),VENDOR_URL:=$(PKG_VENDOR_URL), \
     $(if $(filter cargo-vendor-crate,$(PKG_SOURCE_PROTO)), \
@@ -439,6 +442,7 @@ define Download/default
     $(if $(filter cargo-vendor-github,$(PKG_SOURCE_PROTO)), \
       VENDOR_URL:=https://codeload.github.com/$(PKG_VENDOR_REPO)/tar.gz/$(PKG_VENDOR_TAG)?)))
   $(if $(PKG_VENDOR_SUBDIR),VENDOR_SUBDIR:=$(PKG_VENDOR_SUBDIR))
+  VENDOR_MANIFEST_PATCH:=$(PKG_VENDOR_MANIFEST_PATCH)
   $(if $(PKG_VENDOR_REPO),VENDOR_REPO:=$(PKG_VENDOR_REPO))
   $(if $(PKG_VENDOR_TAG),VENDOR_TAG:=$(PKG_VENDOR_TAG))
   $(if $(PKG_VENDOR_WRAPS),VENDOR_WRAPS:=$(PKG_VENDOR_WRAPS))

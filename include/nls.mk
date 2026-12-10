@@ -21,7 +21,12 @@ endif
 
 PKG_CONFIG_DEPENDS += CONFIG_BUILD_NLS
 
+# Native x86/64 uses glibc's iconv and gettext APIs.
+ifneq ($(NATIVE_BUILD),1)
 ICONV_DEPENDS:=+BUILD_NLS:libiconv-full
+INTL_DEPENDS:=+BUILD_NLS:libintl-full
+endif
+
 ifeq ($(CONFIG_BUILD_NLS),y)
 	ICONV_CFLAGS:=-I$(ICONV_PREFIX)/include
 	ICONV_CPPFLAGS:=-I$(ICONV_PREFIX)/include
@@ -32,7 +37,6 @@ else
 	ICONV_LDFLAGS:=
 endif
 
-INTL_DEPENDS:=+BUILD_NLS:libintl-full
 ifeq ($(CONFIG_BUILD_NLS),y)
 	INTL_CFLAGS:=-I$(INTL_PREFIX)/include
 	INTL_CPPFLAGS:=-I$(INTL_PREFIX)/include

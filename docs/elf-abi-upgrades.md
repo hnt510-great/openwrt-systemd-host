@@ -35,12 +35,11 @@ payload. Building the provider APK alone does not place its libraries in the
 target root. This ordering applies regardless of package declaration order and
 also holds during parallel builds.
 
-Toolchain runtime packages explicitly pass the current toolchain sysroot as an
-ELF bootstrap context. This lets libgcc resolve glibc and its loader before libc
-has been staged in a fresh target root. Only referenced runtime files are read;
-missing libraries and architecture mismatches still fail, and SONAME dependencies
-are still emitted. Ordinary packages use only the target staging context, and
-publication still validates the complete selected package set independently.
+Native packaging reads the M2 toolchain root as an ELF bootstrap context
+and uses signed development dependencies in the build sandbox.
+The default workspace stores package metadata under
+`build_dir/native/staging_dir/pkginfo/`. The native release audit uses the
+resulting signed packages.
 
 The publisher independently extracts and scans every newest candidate, including
 retained incremental packages. Missing/stale inventories, absent dependencies,
@@ -60,7 +59,12 @@ Receipts bind the scanner, loader policy, migration ledger, router state and
 prepared signed snapshots. The complete transaction is simulated with
 `--no-preupgrade`, avoiding the early self-upgrade solver's simulated state.
 
-## One-time metadata migration
+## Legacy one-time metadata migration
+
+The following migration and deployment record concerns the old per-feed
+release path. The native branch uses `configs/native-apk-releases.mk` and
+the unified signed repository. [Native allocation](apk-rebuild-release.md#native-release-allocation)
+
 
 `configs/apk-elf-rebuilds.mk` records exact input package versions and their new
 releases. It changes effective APK versions and matching exact dependencies,

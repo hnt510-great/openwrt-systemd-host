@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+uid=$1
+[ "$uid" -ge 1000 ] || exit 0
+[ -S "/run/user/$uid/bus" ] || exit 0
+user=$(getent passwd "$uid" | cut -d: -f1)
+[ -n "$user" ] || exit 0
+
+status=0
+for unit in podman-quadlets.target podman-restart.service; do
+	if systemctl --user --machine="$user@.host" is-active --quiet "$unit"; then
+		systemctl --user --machine="$user@.host" stop "$unit" || status=1
+	fi
+done
+exit "$status"

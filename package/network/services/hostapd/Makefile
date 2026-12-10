@@ -5,13 +5,13 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=hostapd
-PKG_RELEASE:=12
+PKG_RELEASE:=1
 
 PKG_SOURCE_URL:=https://w1.fi/hostap.git
 PKG_SOURCE_PROTO:=git
-PKG_SOURCE_DATE:=2026-08-07
-PKG_SOURCE_VERSION:=831364bf02710ad09c2f27d3efa92abeeb5634c0
-PKG_MIRROR_HASH:=d1b9ca0e6aaaba928fc5d5b02c0084083e745a38ae1214d0e2dc5d1ea6d50393
+PKG_SOURCE_DATE:=2026-12-03
+PKG_SOURCE_VERSION:=96e58eab7e597c0e4ba5cc5a931df9b4b20057e6
+PKG_MIRROR_HASH:=887ce6f40aa1a23ccbd1ff06c80c09d8ec549f96355158319e6f4ab028020fc7
 
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 PKG_LICENSE:=BSD-3-Clause
@@ -77,7 +77,8 @@ endif
 
 include $(INCLUDE_DIR)/package.mk
 
-TARGET_LDFLAGS_C:=$(TARGET_LDFLAGS)
+NATIVE_DEV_DEPENDS:=libnl-tiny-dev libubox-dev libubus-dev libucode-dev libudebug-dev
+NATIVE_DEV_DEPENDS += $(if $(filter openssl,$(SSL_VARIANT)),libopenssl-dev)
 
 STAMP_CONFIGURED:=$(STAMP_CONFIGURED)_$(CONFIG_WPA_MSG_MIN_PRIORITY)
 
@@ -100,7 +101,7 @@ CORE_DEPENDS = +ucode +libucode \
 	+ucode-mod-fs +ucode-mod-nl80211 +ucode-mod-rtnl +ucode-mod-ubus +ucode-mod-uloop \
 	+libubus +libblobmsg-json \
 	+libudebug
-OPENSSL_DEPENDS = +PACKAGE_$(1):libopenssl +PACKAGE_$(1):libopenssl-legacy
+OPENSSL_DEPENDS = +PACKAGE_$(1):libopenssl
 
 DRIVER_MAKEOPTS= \
 	CONFIG_ACS=y CONFIG_DRIVER_NL80211=y \
@@ -115,7 +116,7 @@ DRIVER_MAKEOPTS= \
 
 ifeq ($(SSL_VARIANT),openssl)
   DRIVER_MAKEOPTS += CONFIG_TLS=openssl CONFIG_SAE=y
-  TARGET_LDFLAGS += -lcrypto -lssl
+  HOSTAPD_TLS_LIBS := -lcrypto -lssl
 
   ifeq ($(LOCAL_VARIANT),basic)
     DRIVER_MAKEOPTS += CONFIG_OWE=y
@@ -130,7 +131,7 @@ endif
 
 ifeq ($(SSL_VARIANT),wolfssl)
   DRIVER_MAKEOPTS += CONFIG_TLS=wolfssl CONFIG_SAE=y
-  TARGET_LDFLAGS += -lwolfssl
+  HOSTAPD_TLS_LIBS := -lwolfssl
 
   ifeq ($(LOCAL_VARIANT),basic)
     DRIVER_MAKEOPTS += CONFIG_OWE=y
@@ -145,7 +146,7 @@ endif
 
 ifeq ($(SSL_VARIANT),mbedtls)
   DRIVER_MAKEOPTS += CONFIG_TLS=mbedtls CONFIG_SAE=y
-  TARGET_LDFLAGS += -lmbedcrypto -lmbedx509 -lmbedtls
+  HOSTAPD_TLS_LIBS := -lmbedcrypto -lmbedx509 -lmbedtls
 
   ifeq ($(LOCAL_VARIANT),basic)
     DRIVER_MAKEOPTS += CONFIG_OWE=y
@@ -508,6 +509,8 @@ define Package/hostapd-common
   SECTION:=net
   CATEGORY:=Network
   SUBMENU:=WirelessAPD
+  # Keep the common scripts on the same producer as the base native image.
+  VARIANT:=supplicant-full-internal
 endef
 
 define Package/hostapd-utils
@@ -589,6 +592,7 @@ endif
 
 define Build/Configure
 	$(Build/Configure/rebuild)
+	$(CP) ./files/multicall.c $(PKG_BUILD_DIR)/
 	$(if $(wildcard ./files/hostapd-$(CONFIG_VARIANT).config), \
 		$(CP) ./files/hostapd-$(CONFIG_VARIANT).config $(PKG_BUILD_DIR)/hostapd/.config \
 	)
@@ -597,56 +601,39 @@ define Build/Configure
 	)
 endef
 
-TARGET_CPPFLAGS := \
-	-I$(STAGING_DIR)/usr/include/libnl-tiny \
-	-I$(PKG_BUILD_DIR)/src/crypto \
-	$(TARGET_CPPFLAGS) \
+NATIVE_EXTRA_CPPFLAGS += \
+	-I/usr/include/libnl-tiny \
+	-I/work/src/src/crypto \
 	-DCONFIG_LIBNL20 \
 	-D_GNU_SOURCE \
 	$(if $(CONFIG_WPA_MSG_MIN_PRIORITY),-DCONFIG_MSG_MIN_PRIORITY=$(CONFIG_WPA_MSG_MIN_PRIORITY))
 
-TARGET_LDFLAGS += -lubox -lubus -lblobmsg_json -lucode -lm -lnl-tiny -ludebug
+HOSTAPD_LIBS := $(HOSTAPD_TLS_LIBS) -lubox -lubus -lblobmsg_json -lucode -lm -lnl-tiny -ludebug
 
 ifdef CONFIG_WPA_ENABLE_WEP
     DRIVER_MAKEOPTS += CONFIG_WEP=y
 endif
 
 define Build/RunMake
-	CFLAGS="$(TARGET_CPPFLAGS) $(TARGET_CFLAGS)" \
-	$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR)/$(1) \
-		$(TARGET_CONFIGURE_OPTS) \
-		$(DRIVER_MAKEOPTS) \
-		LIBS="$(TARGET_LDFLAGS)" \
-		LIBS_c="$(TARGET_LDFLAGS_C)" \
-		AR="$(TARGET_CROSS)gcc-ar" \
-		BCHECK= \
-		$(if $(findstring s,$(OPENWRT_VERBOSE)),V=1) \
-		$(2)
+	$(NATIVE_PKG_RUN) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") \
+		--script 'CFLAGS="$$$${CPPFLAGS-} $$$${CFLAGS-}" make $(NATIVE_MAKE_JOB_ARG) -C /work/src/$(1) \
+		$(DRIVER_MAKEOPTS) LIBS="$(HOSTAPD_LIBS)" LIBS_c="$$$${LDFLAGS-}" \
+		CC=gcc AR=gcc-ar BCHECK= $(2)'
 endef
 
 define Build/Compile/wpad
-	echo ` \
-		$(call Build/RunMake,hostapd,-s MULTICALL=1 dump_cflags); \
-		$(call Build/RunMake,wpa_supplicant,-s MULTICALL=1 dump_cflags) | \
-		sed -e 's,-n ,,g' -e 's^$(TARGET_CFLAGS)^^' \
-	` > $(PKG_BUILD_DIR)/.cflags
-	sed -i 's/"/\\"/g' $(PKG_BUILD_DIR)/.cflags
+	+$(call Build/RunMake,hostapd,-s MULTICALL=1 dump_cflags) > $(PKG_BUILD_DIR)/.cflags
+	+$(call Build/RunMake,wpa_supplicant,-s MULTICALL=1 dump_cflags) >> $(PKG_BUILD_DIR)/.cflags
+	sed -i -e 's/-n //g' -e 's/"/\\"/g' $(PKG_BUILD_DIR)/.cflags
 	+$(call Build/RunMake,hostapd, \
-		CFLAGS="$$$$(cat $(PKG_BUILD_DIR)/.cflags)" \
-		MULTICALL=1 \
-		hostapd_cli hostapd_multi.a \
-	)
+		CFLAGS="$$$$(tr "\n" " " < /work/src/.cflags)" \
+		MULTICALL=1 hostapd_cli hostapd_multi.a)
 	+$(call Build/RunMake,wpa_supplicant, \
-		CFLAGS="$$$$(cat $(PKG_BUILD_DIR)/.cflags)" \
-		MULTICALL=1 \
-		wpa_cli wpa_supplicant_multi.a \
-	)
-	+export MAKEFLAGS="$(MAKE_JOBSERVER)"; $(TARGET_CC) -o $(PKG_BUILD_DIR)/wpad \
-		$(TARGET_CFLAGS) \
-		./files/multicall.c \
-		$(PKG_BUILD_DIR)/hostapd/hostapd_multi.a \
-		$(PKG_BUILD_DIR)/wpa_supplicant/wpa_supplicant_multi.a \
-		$(TARGET_LDFLAGS)
+		CFLAGS="$$$$(tr "\n" " " < /work/src/.cflags)" \
+		MULTICALL=1 wpa_cli wpa_supplicant_multi.a)
+	$(NATIVE_PKG_RUN) --script 'gcc $$$${CPPFLAGS-} $$$${CFLAGS-} -o wpad multicall.c \
+		hostapd/hostapd_multi.a wpa_supplicant/wpa_supplicant_multi.a \
+		$$$${LDFLAGS-} $(HOSTAPD_LIBS)'
 endef
 
 define Build/Compile/hostapd
@@ -689,6 +676,12 @@ define Build/Compile
 	$(Build/Compile/$(LOCAL_TYPE))
 	$(Build/Compile/$(BUILD_VARIANT))
 endef
+
+ifeq ($(BUILD_VARIANT),supplicant-full-internal)
+  ifeq ($(strip $(CONFIG_PACKAGE_wpa-supplicant) $(CONFIG_PACKAGE_wpa-cli) $(CONFIG_PACKAGE_eapol-test)),)
+    Build/Compile :=
+  endif
+endif
 
 define Install/hostapd/full
 	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/config $(1)/etc/radius

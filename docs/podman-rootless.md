@@ -127,11 +127,11 @@ overlay `mountopt` manually. Restart an active per-user `podman.service`
 to reload storage options for API requests. Running containers keep their
 existing mounts and need no restart.
 
-Podman (since `5.8.4-r7`; current `6.1.2-r5`) also sets `xino=off` on its
+The native Podman build also sets `xino=off` on its
 temporary rootless capability probes (`020-rootless-overlay-probe-xino.patch`),
 including the compatibility and volatile probes that do not use the configured
-mount options. The feed patch is preserved in
-`patches/feeds/0019-packages-podman-overlay-xino.patch`.
+mount options. The current patch is
+`feeds/packages/utils/podman/patches/020-rootless-overlay-probe-xino.patch`.
 
 Existing Quadlets explicitly using `Network=slirp4netns` must change to
 `Network=pasta`; changing the default alone does not change their network.
@@ -171,14 +171,9 @@ make package/custom/openwrt-podman-rootless/compile V=s
 make -j4 V=s
 ```
 
-The rootless changes are captured in
-`patches/feeds/0007-packages-podman-rootless.patch`; feed base and commit
-are recorded in `configs/podman-rootless-feeds.json`. The native
-systemd/conmon/compose changes are in
-`patches/feeds/0013-packages-podman-systemd.patch`, recorded in
-`configs/podman-systemd-feeds.json`. Pasta defaults and the upgrade guard are
-in `patches/feeds/0018-packages-podman-native-network.patch`, based on the feed
-revision in `configs/podman-native-feeds.json`; passt itself is a local package.
+Rootless support, native systemd integration, Pasta defaults, and the upgrade
+guard are maintained in `feeds/packages/utils/podman/`. Set up that feed using
+the [native build guide](local-build.md#feed-来源). Passt itself is a local package.
 Outputs for native systemd are under `bin/systemd`; install matching signed
 glibc APKs from the LAN feed when updating without a router reboot, or replace
 full firmware via installation media or offline disk imaging.

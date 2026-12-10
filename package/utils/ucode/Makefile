@@ -8,30 +8,34 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=ucode
-PKG_RELEASE:=4
+PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=https://github.com/ucode-lang/ucode.git
 PKG_SOURCE_DATE:=2026-10-28
 PKG_SOURCE_VERSION:=dfc64d41fd720163ac21d9feb9cb224d1a80fd75
 PKG_MIRROR_HASH:=149deff35eca0d0aad2ff308023355def8453e71338cba3033483a13de63733f
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 PKG_LICENSE:=ISC
 
 PKG_ABI_VERSION:=20261009
-PKG_BUILD_DEPENDS:=libmd
-HOST_BUILD_DEPENDS:=libjson-c/host
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
 include $(INCLUDE_DIR)/cmake.mk
+
+NATIVE_DEV_DEPENDS:= \
+	libjson-c-dev \
+	libmd-dev \
+	libubox-dev \
+	PACKAGE_ucode-mod-ubus:libubus-dev \
+	PACKAGE_ucode-mod-uci:libuci-dev \
+	PACKAGE_ucode-mod-zlib:zlib-dev \
+	PACKAGE_ucode-mod-ffi:libffi-dev \
+	PACKAGE_ucode-mod-nl80211:libnl-tiny-dev \
+	PACKAGE_ucode-mod-rtnl:libnl-tiny-dev
 
 CMAKE_OPTIONS += \
 	-DSOVERSION=$(PKG_ABI_VERSION)
-
-CMAKE_HOST_OPTIONS += \
-	-DCMAKE_SKIP_RPATH=FALSE \
-	-DCMAKE_INSTALL_RPATH="${STAGING_DIR_HOSTPKG}/lib"
 
 ifeq ($(HOST_OS),Darwin)
   CMAKE_HOST_OPTIONS += \
@@ -40,25 +44,6 @@ else
   CMAKE_HOST_OPTIONS += \
 	-DUSE_RPATH="${STAGING_DIR_HOSTPKG}/lib"
 endif
-
-CMAKE_HOST_OPTIONS += \
-	-DFS_SUPPORT=ON \
-	-DMATH_SUPPORT=ON \
-	-DNL80211_SUPPORT=OFF \
-	-DRESOLV_SUPPORT=OFF \
-	-DRTNL_SUPPORT=OFF \
-	-DSTRUCT_SUPPORT=ON \
-	-DUBUS_SUPPORT=OFF \
-	-DUCI_SUPPORT=OFF \
-	-DULOOP_SUPPORT=OFF \
-	-DDEBUG_SUPPORT=ON \
-	-DLOG_SUPPORT=OFF \
-	-DZLIB_SUPPORT=ON \
-	-DDIGEST_SUPPORT=OFF \
-	-DFFI_SUPPORT=OFF \
-	-DNETADDR_SUPPORT=OFF \
-	-DSERIAL_SUPPORT=OFF
-
 
 define Package/ucode/default
   SUBMENU:=ucode
@@ -78,7 +63,6 @@ define Package/ucode/description
  script language and Jinja-inspired templating.
 endef
 
-
 define Package/libucode
   $(Package/ucode/default)
   SUBMENU:=
@@ -91,6 +75,21 @@ endef
 
 define Package/libucode/description
  The libucode package provides the shared runtime library for the ucode interpreter.
+endef
+
+define Package/libucode-dev
+  $(Package/ucode/default)
+  SUBMENU:=Libraries
+  SECTION:=devel
+  CATEGORY:=Development
+  TITLE+= (development files)
+  DEPENDS:=+libucode +libjson-c-dev
+endef
+
+define Package/libucode-dev/install
+	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/include/ucode
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/ucode/*.h $(1)/usr/include/ucode/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libucode.so $(1)/usr/lib/
 endef
 
 # 1: name
@@ -118,14 +117,6 @@ define UcodeModule
  endef
 endef
 
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/include/ucode
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/ucode/*.h $(1)/usr/include/ucode/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libucode.so* $(1)/usr/lib/
-endef
-
-
 define Package/ucode/install
 	$(INSTALL_DIR) $(1)/usr/bin
 	$(CP) $(PKG_INSTALL_DIR)/usr/bin/u* $(1)/usr/bin/
@@ -135,7 +126,6 @@ define Package/libucode/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libucode.so.* $(1)/usr/lib/
 endef
-
 
 $(eval $(call UcodeModule, \
 	debug, DEBUG_SUPPORT, +libubox +libucode, \
@@ -198,7 +188,7 @@ $(eval $(call UcodeModule, \
 	The uloop module allows ucode scripts to interact with OpenWrt uloop event loop implementation.))
 
 $(eval $(call UcodeModule, \
-	digest, DIGEST_SUPPORT, , \
+	digest, DIGEST_SUPPORT, +libmd, \
 	The digest module allows ucode scripts to use libmd digests.))
 
 $(eval $(call UcodeModule, \
@@ -215,4 +205,4 @@ $(eval $(call BuildPackage,ucode))
 $(foreach mod,$(UCODE_MODULES), \
 	$(eval $(call BuildPackage,$(mod))))
 
-$(eval $(call HostBuild))
+$(eval $(call BuildPackage,libucode-dev))

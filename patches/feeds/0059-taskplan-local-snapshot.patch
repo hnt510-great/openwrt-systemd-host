@@ -1,17 +1,19 @@
 diff --git a/ddns-go/Makefile b/ddns-go/Makefile
-index 173aa1e..fd6a8bb 100644
+index 173aa1e2cf497f905d0b09be9e1c02d56ff43cef..103a01c99b0915632fac91ae02a48952a65a06d2 100644
 --- a/ddns-go/Makefile
 +++ b/ddns-go/Makefile
-@@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
+@@ -17,17 +17,17 @@ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=LICENSE
+ PKG_MAINTAINER:=sirpdboy <herboy2008@gmail.com>
  
- PKG_NAME:=ddns-go
- PKG_VERSION:=6.17.1
--PKG_RELEASE:=1
-+PKG_RELEASE:=6
+-PKG_BUILD_DEPENDS:=golang/host
+ PKG_BUILD_PARALLEL:=1
+ PKG_BUILD_FLAGS:=no-mips16
  
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
- PKG_SOURCE_URL:=https://codeload.github.com/jeessy2/ddns-go/tar.gz/v$(PKG_VERSION)?
-@@ -28,6 +28,8 @@ GO_PKG_LDFLAGS:=$(GO_PKG_LDFLAGS_X)
+ GO_PKG:=github.com/jeessy2/ddns-go/v6
+ GO_PKG_LDFLAGS_X:=main.Version=$(PKG_VERSION)
+-GO_PKG_LDFLAGS:=$(GO_PKG_LDFLAGS_X)
+ 
  include $(INCLUDE_DIR)/package.mk
  include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
  
@@ -20,7 +22,7 @@ index 173aa1e..fd6a8bb 100644
  define Package/ddns-go
    SECTION:=net
    CATEGORY:=Network
-@@ -51,10 +53,28 @@ endef
+@@ -51,10 +51,28 @@ endef
  define Package/ddns-go/install
  	$(call GoPackage/Package/Install/Bin,$(1))
  	
@@ -54,7 +56,7 @@ index 173aa1e..fd6a8bb 100644
  $(eval $(call GoBinPackage,ddns-go))
 diff --git a/ddns-go/files/ddns-go-config.path b/ddns-go/files/ddns-go-config.path
 new file mode 100644
-index 0000000..251aa66
+index 0000000000000000000000000000000000000000..251aa66b555cdac17afcc1967abf9c66b76b6467
 --- /dev/null
 +++ b/ddns-go/files/ddns-go-config.path
 @@ -0,0 +1,9 @@
@@ -69,7 +71,7 @@ index 0000000..251aa66
 +WantedBy=multi-user.target
 diff --git a/ddns-go/files/ddns-go-config.sh b/ddns-go/files/ddns-go-config.sh
 new file mode 100644
-index 0000000..4eeedb7
+index 0000000000000000000000000000000000000000..4eeedb79beff519ee508583959619fe7cdf0246b
 --- /dev/null
 +++ b/ddns-go/files/ddns-go-config.sh
 @@ -0,0 +1,63 @@
@@ -138,7 +140,7 @@ index 0000000..4eeedb7
 +}
 diff --git a/ddns-go/files/ddns-go-native.init b/ddns-go/files/ddns-go-native.init
 new file mode 100644
-index 0000000..7df377b
+index 0000000000000000000000000000000000000000..7df377bf485c7086efb72652ea1c5bd840c825e8
 --- /dev/null
 +++ b/ddns-go/files/ddns-go-native.init
 @@ -0,0 +1,13 @@
@@ -157,7 +159,7 @@ index 0000000..7df377b
 +exec /usr/libexec/ddns-go-systemd "$@"
 diff --git a/ddns-go/files/ddns-go-package b/ddns-go/files/ddns-go-package
 new file mode 100644
-index 0000000..fd03750
+index 0000000000000000000000000000000000000000..fd03750866fe4f1268aab04c9ade798d5842d1c9
 --- /dev/null
 +++ b/ddns-go/files/ddns-go-package
 @@ -0,0 +1,43 @@
@@ -206,7 +208,7 @@ index 0000000..fd03750
 +esac
 diff --git a/ddns-go/files/ddns-go-reconfigure.service b/ddns-go/files/ddns-go-reconfigure.service
 new file mode 100644
-index 0000000..b665f61
+index 0000000000000000000000000000000000000000..b665f616802572e0ea7d89371813bc54db15be88
 --- /dev/null
 +++ b/ddns-go/files/ddns-go-reconfigure.service
 @@ -0,0 +1,10 @@
@@ -222,7 +224,7 @@ index 0000000..b665f61
 +ExecStart=/usr/libexec/ddns-go-systemd reconcile
 diff --git a/ddns-go/files/ddns-go-systemd b/ddns-go/files/ddns-go-systemd
 new file mode 100644
-index 0000000..031dac7
+index 0000000000000000000000000000000000000000..031dac77d2414d92010da00dd01d2e2f4d88cd6b
 --- /dev/null
 +++ b/ddns-go/files/ddns-go-systemd
 @@ -0,0 +1,70 @@
@@ -297,7 +299,7 @@ index 0000000..031dac7
 +	;;
 +esac
 diff --git a/ddns-go/files/ddns-go.init b/ddns-go/files/ddns-go.init
-index c478656..04c32ac 100644
+index c478656e3d9871e6f757a592cc6f31db1cf4fced..04c32ac7a699b2b7c4735128d2be1f4ccacc9460 100644
 --- a/ddns-go/files/ddns-go.init
 +++ b/ddns-go/files/ddns-go.init
 @@ -1,6 +1,6 @@
@@ -422,7 +424,7 @@ index c478656..04c32ac 100644
 +}
 diff --git a/ddns-go/files/ddns-go.service b/ddns-go/files/ddns-go.service
 new file mode 100644
-index 0000000..889b981
+index 0000000000000000000000000000000000000000..889b9811f78fe61ac23524ed1cbeabade4a2d039
 --- /dev/null
 +++ b/ddns-go/files/ddns-go.service
 @@ -0,0 +1,25 @@
@@ -451,3 +453,16 @@ index 0000000..889b981
 +[Install]
 +WantedBy=multi-user.target
 +Also=ddns-go-config.path
+diff --git a/luci-app-ddns-go/Makefile b/luci-app-ddns-go/Makefile
+index 3051dd8303ddbd900fee508ece5e190fcc5f3cc8..f41ff1330d1f6bfd0d798dfb044474b3d81415af 100644
+--- a/luci-app-ddns-go/Makefile
++++ b/luci-app-ddns-go/Makefile
+@@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=luci-app-ddns-go
+ PKG_VERSION:=1.6.8
+-PKG_RELEASE:=20260323
++PKG_RELEASE:=1
+ 
+ PKG_MAINTAINER:=sirpdboy  <herboy2008@gmail.com>
+ PKG_CONFIG_DEPENDS:=

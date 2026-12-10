@@ -8,6 +8,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=udebug
+PKG_RELEASE:=1
 CMAKE_INSTALL:=1
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=$(PROJECT_GIT)/project/udebug.git
@@ -21,6 +22,25 @@ PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
+
+NATIVE_DEV_DEPENDS:=libubox-dev libubus-dev libucode-dev
+
+define Package/libudebug-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=udebug client library (development files)
+  DEPENDS:=+libudebug +libubox-dev +libubus-dev
+endef
+
+define Package/libudebug-dev/install
+	$(INSTALL_DIR) $(1)/usr/include
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
+	if ls $(PKG_INSTALL_DIR)/usr/lib/libudebug.so.* >/dev/null 2>&1; then \
+		$(INSTALL_DIR) $(1)/usr/lib; \
+		$(CP) $(PKG_INSTALL_DIR)/usr/lib/libudebug.so $(1)/usr/lib/; \
+	fi
+endef
 
 define Package/libudebug
   SECTION:=libs
@@ -56,7 +76,11 @@ endef
 
 define Package/libudebug/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib
+	if ls $(PKG_INSTALL_DIR)/usr/lib/libudebug.so.* >/dev/null 2>&1; then \
+		$(CP) $(PKG_INSTALL_DIR)/usr/lib/libudebug.so.* $(1)/usr/lib/; \
+	else \
+		$(CP) $(PKG_INSTALL_DIR)/usr/lib/libudebug.so $(1)/usr/lib/; \
+	fi
 endef
 
 define Package/ucode-mod-udebug/install
@@ -80,3 +104,4 @@ $(eval $(call BuildPackage,libudebug))
 $(eval $(call BuildPackage,udebugd))
 $(eval $(call BuildPackage,ucode-mod-udebug))
 $(eval $(call BuildPackage,udebug-cli))
+$(eval $(call BuildPackage,libudebug-dev))

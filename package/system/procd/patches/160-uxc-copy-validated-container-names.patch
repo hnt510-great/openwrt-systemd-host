@@ -1,0 +1,58 @@
+uxc: copy validated container names by length
+
+Check that the named attribute fits in the remaining message and that
+the name includes a terminator before parsing the container. Copy the
+recorded bytes, including the terminator, into the allocated buffer.
+This also lets the native toolchain build with fortify and -Werror.
+
+diff --git a/uxc.c b/uxc.c
+--- a/uxc.c
++++ b/uxc.c
+@@ -1046,12 +1046,15 @@
+ };
+ 
+ static struct runtime_state *
+-runtime_alloc(const char *container_name)
+-{
++runtime_alloc(const struct blob_attr *container)
++{
++	const struct blobmsg_hdr *hdr = blob_data(container);
++	size_t name_len = blobmsg_namelen(hdr) + 1;
+ 	struct runtime_state *s;
+ 	char *new_name;
+-	s = calloc_a(sizeof(*s), &new_name, strlen(container_name) + 1);
+-	strcpy(new_name, container_name);
++
++	s = calloc_a(sizeof(*s), &new_name, name_len);
++	memcpy(new_name, hdr->name, name_len);
+ 	s->container_name = new_name;
+ 	s->avl.key = s->container_name;
+ 	return s;
+@@ -1144,7 +1147,7 @@
+ static void list_cb(struct ubus_request *req, int type, struct blob_attr *msg)
+ {
+ 	struct blob_attr *cur, *curi, *tl[__LIST_MAX], *ti[__INSTANCE_MAX], *tj[__JAIL_MAX];
+-	const char *container_name, *instance_name, *jail_name;
++	const char *instance_name, *jail_name;
+ 	struct runtime_state *rs;
+ 	uint64_t incarnation;
+ 	int pid, exitcode;
+@@ -1152,7 +1155,8 @@
+ 	bool running;
+ 
+ 	blobmsg_for_each_attr(cur, msg, rem) {
+-		container_name = blobmsg_name(cur);
++		if (!blobmsg_check_attr_len(cur, true, rem))
++			continue;
+ 		blobmsg_parse(list_policy, __LIST_MAX, tl, blobmsg_data(cur), blobmsg_len(cur));
+ 		if (!tl[LIST_INSTANCES])
+ 			continue;
+@@ -1190,7 +1194,7 @@
+ 			else
+ 				incarnation = 0;
+ 
+-			rs = runtime_alloc(container_name);
++			rs = runtime_alloc(cur);
+ 			rs->instance_name = strdup(instance_name);
+ 			rs->jail_name = strdup(jail_name);
+ 			rs->runtime_pid = pid;

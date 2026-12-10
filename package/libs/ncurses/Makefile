@@ -12,7 +12,7 @@ PKG_CPE_ID:=cpe:/a:gnu:ncurses
 PKG_VERSION_MAJOR:=6.6
 PKG_SNAPSHOT_DATE:=20260801
 PKG_VERSION:=$(PKG_VERSION_MAJOR)$(if $(PKG_SNAPSHOT_DATE),.$(PKG_SNAPSHOT_DATE),)
-PKG_RELEASE:=4
+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/ThomasDickey/ncurses-snapshots.git
@@ -25,11 +25,9 @@ PKG_LICENSE_FILES:=README
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
 
-PKG_BUILD_DEPENDS:=ncurses/host
 PKG_CONFIG_DEPENDS:=CONFIG_PACKAGE_ncurses-utils
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
 
 define Package/terminfo
   SECTION:=libs
@@ -52,7 +50,8 @@ define Package/libncurses-dev
   SECTION:=devel
   CATEGORY:=Development
   SUBMENU:=Libraries
-  DEPENDS:=zlib
+DEPENDS:=+libncurses
+EXTRA_DEPENDS:=libncurses6 (=$(PKG_VERSION)-r$(PKG_RELEASE))
   TITLE:=Development files for the ncurses library
 endef
 
@@ -97,23 +96,6 @@ CONFIGURE_ARGS += \
 CONFIGURE_VARS += \
 	cf_try_fPIC=no
 
-HOST_CFLAGS += $(HOST_FPIC)
-
-HOST_CONFIGURE_ARGS += \
-	--enable-pc-files \
-	--without-cxx \
-	--without-cxx-binding \
-	--without-ada \
-	--without-debug \
-	--without-manpages \
-	--without-profile \
-	--without-tests \
-	--without-curses-h \
-	--with-terminfo-dirs=$(STAGING_DIR_HOST)/share/terminfo \
-	--with-default-terminfo-dir=$(STAGING_DIR_HOST)/share/terminfo \
-	--with-pkg-config-libdir=$(STAGING_DIR_HOST)/lib/pkgconfig
-
-
 ifeq ($(HOST_OS),FreeBSD)
 	CONFIGURE_ARGS +=
 		--with-terminfo=/usr/share/terminfo.db 
@@ -127,11 +109,37 @@ MAKE_FLAGS += \
 	PKG_CONFIG_LIBDIR=/usr/lib/pkgconfig \
 	libs
 
+NATIVE_EXTRA_CFLAGS := -std=gnu17
+NATIVE_CONFIGURE_ARGS += \
+	--enable-echo \
+	--enable-const \
+	--enable-widec \
+	--enable-overwrite \
+	--enable-pc-files \
+	--with-shared \
+	--without-normal \
+	--without-cxx-binding \
+	--disable-rpath \
+	--without-ada \
+	--without-debug \
+	--without-manpages \
+	--without-profile \
+	--without-tests \
+	--with-progs \
+	--disable-big-core \
+	--disable-home-terminfo \
+	--with-terminfo-dirs=/usr/share/terminfo \
+	--with-default-terminfo-dir=/usr/share/terminfo \
+	--with-pkg-config-libdir=/usr/lib/pkgconfig \
+	--with-build-cppflags=-D_GNU_SOURCE
+
 define Build/Compile
-	$(call Build/Compile/Default)
-ifneq ($(CONFIG_PACKAGE_ncurses-utils),)
-	$(MAKE_VARS) $(MAKE) -C $(PKG_BUILD_DIR)/progs clear tput tset
-endif
+	$(call Build/Compile/Default,PKG_CONFIG_LIBDIR=/usr/lib/pkgconfig libs)
+	$(call Build/Compile/Default,PKG_CONFIG_LIBDIR=/usr/lib/pkgconfig -C progs tic clear tput tset)
+endef
+
+define Build/Install
+	$(NATIVE_PKG_RUN) --script 'PATH="/work/build/progs:/usr/bin:/bin" LD_LIBRARY_PATH="/work/build/lib" /usr/bin/make DESTDIR=/work/destdir PKG_CONFIG_LIBDIR=/usr/lib/pkgconfig install.libs install.data'
 endef
 
 define Package/ncurses-utils/install
@@ -140,13 +148,6 @@ define Package/ncurses-utils/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/progs/tset $(1)/usr/libexec/reset-ncurses
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/progs/tset $(1)/usr/bin/tset
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/progs/tput $(1)/usr/bin/tput
-endef
-
-define Build/Install/Default
-	$(MAKE_VARS) \
-	$(MAKE) -C $(PKG_BUILD_DIR)/$(MAKE_PATH) \
-		$(MAKE_INSTALL_FLAGS) \
-		$(1) install.libs install.data;
 endef
 
 define Package/terminfo/install
@@ -197,45 +198,24 @@ endef
 define Package/libncurses-dev/install
 	$(INSTALL_DIR) $(1)/usr/bin
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/* $(1)/usr/bin/
+ifneq ($(TOOLCHAIN_DIR),)
 	$(SED) 's,-[IL]$(TOOLCHAIN_DIR)/usr/lib,,g;s,-[IL]$(TOOLCHAIN_DIR)/lib,,g' $(1)/usr/bin/ncursesw6-config
+endif
 	$(INSTALL_DIR) $(1)/usr/include
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/*.h $(1)/usr/include/
 	$(LN) . $(1)/usr/include/ncursesw
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.a $(1)/usr/lib/
 	for lib in ncurses panel menu form; do \
 		$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib$$$${lib}w.so $(1)/usr/lib/; \
 		$(LN) lib$$$${lib}w.so $(1)/usr/lib/lib$$$${lib}.so; \
 	done
 	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
+ifneq ($(TOOLCHAIN_DIR),)
 	$(SED) 's,-[IL]$(TOOLCHAIN_DIR)/usr/lib,,g;s,-[IL]$(TOOLCHAIN_DIR)/lib,,g' $(1)/usr/lib/pkgconfig/*.pc
+endif
 endef
 
-define Build/InstallDev
-	$(CP) $(PKG_INSTALL_DIR)/* $(1)
-	for lib in ncurses panel menu form; do \
-		for so in $(1)/usr/lib/lib$$$${lib}w.so*; do \
-			ln -s $$$${so##*/} $$$${so%w.so*}.so$$$${so##*w.so}; \
-		done; \
-	done
-	ln -s . $(1)/usr/include/ncursesw
-	$(TARGET_CROSS)ar rc $(1)/usr/lib/libtinfo.a
-	$(INSTALL_DIR) $(2)/bin
-	$(CP) $(PKG_INSTALL_DIR)/usr/bin/ncursesw6-config $(2)/bin/
-	$(SED) 's,^\(prefix\|exec_prefix\)=.*,\1=$(STAGING_DIR)/usr,g' -e 's/$$$$INCS //g' \
-		$(2)/bin/ncursesw6-config
-	ln -sf $(STAGING_DIR)/host/bin/ncursesw6-config $(1)/usr/bin/ncursesw6-config
-	$(SED) 's,$(TOOLCHAIN_DIR),$(STAGING_DIR),g' \
-		$(1)/usr/lib/pkgconfig/ncursesw.pc
-endef
-
-define Host/Compile
-	$(MAKE) -C $(HOST_BUILD_DIR) libs
-	$(MAKE) -C $(HOST_BUILD_DIR)/progs tic
-endef
-
-$(eval $(call HostBuild))
 $(eval $(call BuildPackage,terminfo))
 $(eval $(call BuildPackage,ncurses-utils))
 $(eval $(call BuildPackage,libncurses))

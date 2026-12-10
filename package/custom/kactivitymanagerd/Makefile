@@ -12,7 +12,12 @@ CMAKE_BINARY_SUBDIR:=build
 KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=KActivityManagerD
 KF6_DEPENDS:=+qt6base-core +qt6base-dbus +qt6base-widgets +qt6base-sql +qt6base-plugin-sqldrivers-sqlite +kf6-kdbusaddons +kf6-ki18n +kf6-kcrash +kf6-kio +kf6-kconfig +kf6-kcoreaddons +kf6-kglobalaccel +kf6-kservice +kf6-kwindowsystem +kf6-kxmlgui
-PKG_BUILD_DEPENDS:=boost
+
+NATIVE_DEV_DEPENDS:=boost-dev kf6-kconfig-dev kf6-kcoreaddons-dev kf6-kcrash-dev kf6-kdbusaddons-dev \
+	kf6-kglobalaccel-dev kf6-ki18n-dev kf6-kio-dev kf6-kservice-dev kf6-kwindowsystem-dev kf6-kxmlgui-dev \
+	kf6-karchive-dev kf6-kbookmarks-dev kf6-kcodecs-dev kf6-kcolorscheme-dev kf6-kcompletion-dev \
+	kf6-kconfigwidgets-dev kf6-kguiaddons-dev kf6-kiconthemes-dev kf6-kitemviews-dev \
+	kf6-kjobwidgets-dev kf6-kwidgetsaddons-dev kf6-solid-dev
 
 include $(INCLUDE_DIR)/kf6-package.mk
 
