@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=systemd
 PKG_VERSION:=262
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/systemd/systemd/tar.gz/refs/tags/v$(PKG_VERSION)?
 PKG_HASH:=6aa77506c0644aa67f940a48e3d3a7368601f787e4f249139516d353f107bcab
@@ -158,7 +158,7 @@ MESON_ARGS += \
 	-Dstoragetm=false -Dimportd=disabled \
 	-Dnspawn=$(if $(CONFIG_PACKAGE_systemd-nspawn),enabled,disabled) -Dvmspawn=disabled \
 	-Dfirstboot=false -Dhibernate=false -Dbacklight=false -Drfkill=false \
-	-Dvconsole=false -Dxdg-autostart=false -Dbinfmt=false -Dquotacheck=false \
+	-Dvconsole=false -Dxdg-autostart=true -Dbinfmt=false -Dquotacheck=false \
 	-Dbootloader=disabled -Dukify=disabled -Defi=false -Dtpm=false -Dtpm2=enabled \
 	-Dkernel-install=false -Dbpf-framework=$(if $(CONFIG_SYSTEMD_BPF),enabled,disabled) \
 	-Dvmlinux-h=disabled -Danalyze=true -Dpcre2=enabled \
@@ -245,7 +245,8 @@ define Package/systemd/install
 	rm -f $(1)/usr/lib/systemd/systemd-udevd
 	find $(1)/usr/lib/systemd/system -name 'systemd-udev*' -delete
 	rm -f $(1)/usr/lib/systemd/system-generators/systemd-{getty,fstab,gpt-auto,ssh}-generator
-	$(RM) $(1)/usr/lib/systemd/systemd-sysroot-fstab-check
+	$(RM) $(1)/usr/lib/systemd/systemd-sysroot-fstab-check \
+		$(1)/usr/lib/systemd/system/initrd-parse-etc.service
 	# Optional components own their executables, activation and configuration.
 	rm -f $(1)/usr/bin/{hostnamectl,machinectl,systemd-nspawn,coredumpctl,oomctl}
 	rm -f $(1)/usr/lib/systemd/{systemd-hostnamed,systemd-machined,systemd-coredump,systemd-oomd}

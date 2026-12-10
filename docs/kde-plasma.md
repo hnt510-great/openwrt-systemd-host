@@ -18,9 +18,14 @@ This tree supports **KDE Plasma 6.8.4 (Wayland)** alongside GNOME 51 on x86_64/g
   - `kscreenlocker` ships `/etc/pam.d/kde` (`pam_unix.so`, without `pam_rootok`).
   - `krdp` 6.8.4 includes `001-add-rdpsnd-pipewire-playback.patch` (implementing an independent FreeRDP 3 RDPSND audio playback channel that captures PipeWire default sink monitor audio at `48kHz stereo S16 PCM` through a preallocated queue and streams it to RDP clients) and `002-publish-local-clipboard-on-session-start.patch`.
 - **OpenWrt Desktop Integration**:
-  - `openwrt-desktop-plasma-core`: session plugin `/usr/libexec/openwrt-desktop/sessions.d/plasma`, `/usr/libexec/desktop-plasma-settings` (forces `startkderc` `systemdBoot=force` for native `plasma-workspace-wayland.target` user-unit boot, disables idle suspend, initializes Fcitx5), `/usr/libexec/desktop-plasma-remotes`, `openwrt-plasma-remotes.service`, and `/etc/xdg/xdg-desktop-portal/kde-portals.conf` (routes `org.freedesktop.impl.portal.Secret` to `gnome-keyring`).
+  - `openwrt-desktop-plasma-core`: session plugin `/usr/libexec/openwrt-desktop/sessions.d/plasma`, `/usr/libexec/desktop-plasma-settings` (disables idle suspend and initializes Fcitx5), `/usr/libexec/desktop-plasma-remotes`, `openwrt-plasma-remotes.service`, and `/etc/xdg/xdg-desktop-portal/kde-portals.conf` (routes `org.freedesktop.impl.portal.Secret` to `gnome-keyring`).
   - `openwrt-desktop-plasma`: daily metapackage pulling `openwrt-desktop-plasma-core`, `systemsettings`, `kscreen`, `dolphin`, `konsole`, `openwrt-desktop-audio`, `plasma-pa`, and `openwrt-desktop-ime-plasma` (KWin launches Fcitx5 natively via `/usr/share/applications/org.fcitx.Fcitx5.desktop` and `kwinrc` `[Wayland] InputMethod` + `VirtualKeyboardEnabled=true`).
   - `openwrt-desktop-plasma-rdp`: KRdp integration with `/usr/libexec/desktop-plasma-rdp-configure` (reads password from stdin into Secret Service under QtKeychain `KRDP` schema and writes `krdpserverrc`) and `/usr/libexec/desktop-krdp-wrapper` drop-in (`app-org.kde.krdpserver.service.d/openwrt.conf`) enforcing LAN IPv4 binding and active-session gating.
+
+Plasma starts `xdg-desktop-autostart.target` through the user systemd manager.
+The generator turns matching XDG autostart entries into services, including
+entries under `~/.config/autostart/`. GCR's GTK prompter supplies interactive
+Secret Service dialogs requested by GNOME Keyring in the Plasma session.
 
 ## Configuration Fragments
 

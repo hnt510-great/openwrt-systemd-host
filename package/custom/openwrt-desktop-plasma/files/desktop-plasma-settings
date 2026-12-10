@@ -8,12 +8,6 @@ mkdir -p "$config_home" "$data_home"
 init_only=0
 [ "${1:-}" != --init-only ] || init_only=1
 
-# 0. Force Plasma systemd user-unit boot (OpenWrt does not ship
-#    xdg-desktop-autostart.target, which startplasma checks when systemdBoot=true).
-if command -v kwriteconfig6 >/dev/null 2>&1; then
-	kwriteconfig6 --file startkderc --group General --key systemdBoot force || :
-fi
-
 # 1. Disable idle suspend so the router is never suspended when the desktop is idle.
 if [ ! -f "$config_home/powerdevilrc" ] && command -v kwriteconfig6 >/dev/null 2>&1; then
 	kwriteconfig6 --file powerdevilrc --group AC --group SuspendAndShutdown --key AutoSuspendAction 0 || :
