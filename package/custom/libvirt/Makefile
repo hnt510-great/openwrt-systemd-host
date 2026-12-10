@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libvirt
 PKG_VERSION:=12.9.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.libvirt.org/
 PKG_HASH:=dcf579d8a949f4cbf56820529d48f200382a48ea12855ffded7c16a189353cd7
@@ -131,6 +131,7 @@ define Package/libvirt-daemon/install
 		$(LN) /usr/lib/systemd/system/$$$$daemon.socket $(1)/etc/systemd/system/multi-user.target.wants/; \
 	done
 	$(INSTALL_DATA) ./files/*.service $(1)/usr/lib/systemd/system/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/systemd/system/virt-guest-shutdown.target $(1)/usr/lib/systemd/system/
 	$(INSTALL_DATA) ./files/var-lib-libvirt.mount $(1)/usr/lib/systemd/system/$(LIBVIRT_STATE_UNIT)
 	$(SED) 's,^Where=.*,Where=$(LIBVIRT_STATE_PATH),' $(1)/usr/lib/systemd/system/$(LIBVIRT_STATE_UNIT)
 	$(INSTALL_DIR) $(1)/usr/lib/systemd/system/virtqemud.service.d
@@ -159,6 +160,12 @@ endef
 define Package/libvirt-daemon/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
+if [ -d /run/systemd/system ]; then
+	systemctl daemon-reload || exit 1
+	if systemctl is-active --quiet libvirt-openwrt-guests.service; then
+		systemctl start virt-guest-shutdown.target || exit 1
+	fi
+fi
 if [ -e /etc/hotplug.d/drm/zz-libvirt-render ]; then
 	logger -t libvirt-daemon "Notice: locally modified /etc/hotplug.d/drm/zz-libvirt-render retained; DRM render permissions are now managed by /usr/lib/udev/rules.d/65-libvirt-devices.rules"
 fi

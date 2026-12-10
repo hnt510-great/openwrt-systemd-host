@@ -198,13 +198,21 @@ so `Network=pasta:-i,br-lan` containers start after `br-lan` exists. See
 PPPoE or establish that DNS is usable by default. Applications that need WAN at
 startup should retry, or select the upstream interface in that service's drop-in.
 
-Before stopping a user manager, the rootless package stops that user's Quadlet
-target and then `podman-restart.service`, whose stop command handles remaining
-containers and preserves their restart policies. Both steps finish before
-systemd begins stopping the runtime scopes. User Podman services and Quadlets
-stop before the D-Bus service and socket, and `podman-pause-*.scope` units stop
-after the bus. Package upgrades reload the running managers so the ordering
-also applies to existing scopes and generated services.
+`podman-rootless-stop@UID.service` runs as the container owner. When the
+manager stops, this system service submits a single stop transaction directly
+to the running user manager. Quadlets stop first, then `podman-restart.service`
+stops the remaining containers and preserves their restart policies.
+During host shutdown GNOME skips its logout-time user bus restart so Podman
+can still release cgroups. Package upgrades arm the service for active users.
+
+The system service stops before the OpenWrt network services, the libvirt
+guest shutdown helper, and `podman-rootless-storage.target`. Mount units below
+`/mnt` are ordered before this target at startup, including shares mounted
+after login. At host shutdown they stay mounted until container cleanup has
+finished. For a custom late mount elsewhere, add
+`Before=podman-rootless-storage.target` to the system mount unit. A share
+served by a local VM also needs `After=libvirt-openwrt-guests.service` so
+systemd unmounts it while its server is still running.
 
 ## Rootful API (opt-in)
 

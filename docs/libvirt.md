@@ -58,10 +58,12 @@ It also expects node devices, the default network filters and UEFI/vTPM
 domain capabilities to be reported.
 
 The host uses the existing OpenWrt shutdown
-sequence; a native helper first requests ACPI shutdown for guests and waits
-up to 60 seconds. The helper wants and is ordered after virtqemud, so a daemon
-restart does not stop the helper and shut down guests. Shut guests down explicitly before maintenance if they
-cannot handle ACPI shutdown.
+sequence. The native helper requests ACPI shutdown and polls the list of
+running guests for up to 60 seconds. Libvirt orders each QEMU machine scope
+before `virt-guest-shutdown.target`. The helper requires that target and
+starts after it, so on shutdown the scopes stay alive while the helper waits.
+A virtqemud restart leaves the helper and running domains active. Shut guests
+down explicitly before maintenance if they cannot handle ACPI shutdown.
 
 The secret service uses a 32-byte key generated on first boot under
 /srv/libvirt/state/secrets, mode 0600, and passes it through systemd's

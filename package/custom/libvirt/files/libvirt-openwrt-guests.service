@@ -2,6 +2,8 @@
 Description=Graceful shutdown of OpenWrt libvirt guests
 # Keep daemon maintenance from invoking the host-shutdown helper.
 Wants=virtqemud.service
+Requires=virt-guest-shutdown.target
+After=virt-guest-shutdown.target
 After=virtqemud.service virtstoraged.service virtsecretd.service
 
 [Service]

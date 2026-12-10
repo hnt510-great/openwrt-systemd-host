@@ -55,7 +55,15 @@ home=$(getent passwd "$user" | cut -d: -f6)
 [ "$(loginctl show-user "$user" -p Linger --value)" = yes ] ||
 	fail "linger is not enabled for $user"
 [ -S "/run/user/$uid/bus" ] || fail "user bus is missing for $user"
-pass 'linger and user bus'
+guard="podman-rootless-stop@$uid.service"
+systemctl is-active --quiet "$guard" || fail "inactive $guard"
+for dependency in "user@$uid.service" podman-rootless-storage.target; do
+	systemctl show "$guard" -p After --value | tr ' ' '\n' | grep -Fxq "$dependency" ||
+		fail "$guard lacks ordering against $dependency"
+done
+[ "$(systemctl show "$guard" -p User --value)" = "$uid" ] ||
+	fail "$guard must contact the user manager as its owner"
+pass 'linger, user bus and system shutdown ordering'
 
 run_user() {
 	su -s /bin/sh "$user" -c \

@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openwrt-podman-rootless
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
@@ -32,6 +32,11 @@ ifeq ($(CONFIG_OPENWRT_SYSTEMD),y)
 	$(INSTALL_DATA) ./files/user-podman-prepare.conf $(1)/usr/lib/systemd/system/user@.service.d/20-podman-prepare.conf
 	$(INSTALL_BIN) ./files/podman-rootless-stop $(1)/usr/libexec/
 	$(INSTALL_DATA) ./files/user-podman-stop.conf $(1)/usr/lib/systemd/system/user@.service.d/30-podman-stop.conf
+	$(INSTALL_DATA) ./files/podman-rootless-stop@.service ./files/podman-rootless-storage.target $(1)/usr/lib/systemd/system/
+	$(INSTALL_DIR) $(1)/usr/lib/systemd/system/mnt-.mount.d
+	$(INSTALL_DATA) ./files/podman-storage-order.conf $(1)/usr/lib/systemd/system/mnt-.mount.d/30-podman-storage.conf
+	$(INSTALL_DIR) $(1)/usr/lib/systemd/user/gnome-session-restart-dbus.service.d
+	$(INSTALL_DATA) ./files/gnome-session-restart-dbus.conf $(1)/usr/lib/systemd/user/gnome-session-restart-dbus.service.d/30-podman-shutdown.conf
 	$(INSTALL_DIR) $(1)/usr/lib/systemd/user/podman-pause-.scope.d
 	$(INSTALL_DATA) ./files/podman-pause.conf $(1)/usr/lib/systemd/user/podman-pause-.scope.d/20-dbus-order.conf
 	$(INSTALL_DATA) ./files/podman-quadlets.target $(1)/usr/lib/systemd/user/
@@ -56,10 +61,11 @@ systemctl daemon-reload || :
 loginctl list-users --no-legend --no-pager 2>/dev/null | while read -r uid user rest; do
 	[ "$$uid" -ge 1000 ] 2>/dev/null || continue
 	[ -S "/run/user/$$uid/bus" ] || continue
+	systemctl start "podman-rootless-stop@$$uid.service" || exit 1
 	if systemctl --user --machine="$$user@.host" daemon-reload; then
 		systemctl --user --machine="$$user@.host" start podman-quadlets.target || :
 	fi
-done
+done || exit 1
 exit 0
 endef
 
