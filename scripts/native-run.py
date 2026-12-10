@@ -390,6 +390,7 @@ def build_bwrap_ro_cmd(
     uid: int | None = None,
     gid: int | None = None,
     jobserver_fifo: Path | None = None,
+    private_pid: bool = False,
 ) -> list[str]:
     chdir_norm = _validate_sandbox_work_path(chdir_sandbox, allow_work_root=True)
     cmd = ['bwrap', '--unshare-user']
@@ -398,6 +399,8 @@ def build_bwrap_ro_cmd(
     if gid is not None:
         cmd.extend(['--gid', str(gid)])
     cmd.append('--unshare-net')
+    if private_pid:
+        cmd.append('--unshare-pid')
     if overlay_upper is not None:
         cmd.extend([
             '--overlay-src', str(seed_root.resolve()),
@@ -509,6 +512,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--prefix-map-pkg', default=None)
     parser.add_argument('--uid', type=int, default=None)
     parser.add_argument('--gid', type=int, default=None)
+    parser.add_argument('--private-pid', action='store_true')
     parser.add_argument('--jobserver-fifo', type=Path, default=None)
     parser.add_argument('--ro-bind-src', action='append', default=[])
     parser.add_argument('--bind-rw', action='append', default=[])
@@ -746,7 +750,7 @@ def main(argv: list[str] | None = None) -> int:
                         chdir_sandbox=chdir_norm,
                         uid=eff_uid,
                         gid=eff_gid,
-                        jobserver_fifo=jobserver_fifo,
+                        jobserver_fifo=jobserver_fifo, private_pid=args.private_pid,
                     )
                     res = subprocess.run(bwrap_cmd)
                     return res.returncode
@@ -766,7 +770,7 @@ def main(argv: list[str] | None = None) -> int:
                         chdir_sandbox=chdir_norm,
                         uid=eff_uid,
                         gid=eff_gid,
-                        jobserver_fifo=jobserver_fifo,
+                        jobserver_fifo=jobserver_fifo, private_pid=args.private_pid,
                     )
                     res = subprocess.run(bwrap_cmd)
                     return res.returncode

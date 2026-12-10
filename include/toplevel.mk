@@ -250,7 +250,7 @@ else
 endif
 
 CHECKOUT_LOCK_EXTRA:=$(if $(call qstrip,$(CONFIG_BINARY_FOLDER)),--extra-dir "$(call qstrip,$(CONFIG_BINARY_FOLDER))")
-CHECKOUT_LOCK=python3 "$(TOPDIR)/scripts/checkout-lock.py" --tree "$(TOPDIR)" $(CHECKOUT_LOCK_EXTRA)
+CHECKOUT_LOCK=python3 "$(TOPDIR)/scripts/checkout-lock.py" --tree "$(or $(NATIVE_KERNEL_CHECKOUT),$(TOPDIR))" $(CHECKOUT_LOCK_EXTRA)
 run_checkout_locked=$(CHECKOUT_LOCK) --sh '$(subst ','\'',$(1))'
 
 download: .config FORCE $(if $(wildcard $(STAGING_DIR_HOST)/bin/flock),,tools/flock/compile) $(if $(wildcard $(STAGING_DIR_HOST)/bin/zstd),,tools/zstd/compile)
@@ -474,17 +474,13 @@ native-root-refresh: FORCE
 		$(if $(filter 1,$(NATIVE_LOCK_NONBLOCKING)),--nonblocking) \
 		$(foreach p,$(NATIVE_REFRESH_PKGS),--add-pkg "$(p)")
 
-kernel-tree: FORCE
+.PHONY: kernel-tools
+kernel-tools: KERNEL_PREP_TARGET=native-prep-kernel-tools
+kernel-tree kernel-tools: FORCE
 ifeq ($(NATIVE_DRY_RUN),1)
-	@echo "native: kernel-tree"
+	@echo "native: $@"
 else
-	+@$(CHECKOUT_LOCK) -- /bin/sh -ec '\
-		$(NATIVE_PREP_ENV) "$$0" -r -s NATIVE_PREP_MODE=1 $(NATIVE_PREP_VARS) native-effective-config; \
-		exec python3 "$(TOPDIR)/scripts/native-kernel-track.py" \
-			--repo "$(TOPDIR)" --output-dir "$(NATIVE_KERNEL_DIR)" \
-			--config "$(NATIVE_WORK_DIR)/tmp/.effective.config" \
-			--packageinfo "$(NATIVE_WORK_DIR)/tmp/.packageinfo" --sync-repo "$(NATIVE_REPO_DIR)" \
-			-j "$(NATIVE_EFFECTIVE_JOBS)"' "$(MAKE)"
+	+@$(CHECKOUT_LOCK) -- env $(NATIVE_PREP_ENV) $(MAKE) -r -s NATIVE_PREP_MODE=1 $(NATIVE_PREP_VARS) $(or $(KERNEL_PREP_TARGET),native-prep-kernel)
 endif
 
 images: FORCE
@@ -544,7 +540,7 @@ else
 endif
 
 NATIVE_EXPLICIT_TOPLEVEL := help defconfig menuconfig oldconfig nconfig config config-clean \
-	prepare-mk prepare-tmpinfo native-host native-root-refresh kernel-tree images native-shell \
+	prepare-mk prepare-tmpinfo kernel-tools native-host native-root-refresh kernel-tree images native-shell \
 	package/symlinks package/symlinks-install package/symlinks-clean \
 	clean dirclean distclean
 

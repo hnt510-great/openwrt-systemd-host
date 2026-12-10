@@ -158,7 +158,13 @@ BASELINE = r'''
 import fcntl,hashlib,json,os,pathlib
 def h(b): return hashlib.sha256(b).hexdigest()
 root=pathlib.Path('/')
-with open('/lib/apk/db/lock','rb') as lock:
+lock_path='/lib/apk/db/lock'
+try:
+ lock=open(lock_path,'rb')
+except FileNotFoundError:
+ # APK creates this file on its first write transaction.
+ lock=open(lock_path,'ab')
+with lock:
  fcntl.flock(lock,fcntl.LOCK_SH)
  paths={'world':'/etc/apk/world','installed':'/lib/apk/db/installed',
         'protected':'/etc/openwrt-kernel/protected','state':'/etc/openwrt-kernel/state.json'}

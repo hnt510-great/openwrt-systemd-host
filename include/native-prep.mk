@@ -262,7 +262,8 @@ native-effective-config: native-prep-kconfig
 	if ! cmp -s "$$out" "$$tmp"; then mv "$$tmp" "$$out"; fi
 
 native-prep-world: NATIVE_WORLD_PREP=1
-native-prep native-prep-world: native-effective-config
+.PHONY: native-prep-kernel native-prep-bootstrap
+native-prep-bootstrap: native-effective-config
 	@if [ "$(NATIVE_WORLD_PREP):$(NATIVE_ALLOW_M2_EXPERIMENTAL)" = "1:1" ]; then \
 		echo "ERROR: M2 experiments require an isolated single-package target" >&2; exit 1; \
 	fi
@@ -275,11 +276,20 @@ native-prep native-prep-world: native-effective-config
 			--jobs "$(or $(NATIVE_JOBS),$(shell nproc))" \
 			$(if $(NATIVE_SEED_DIR),--seed-dir "$(NATIVE_SEED_DIR)"); \
 	fi
-	$(if $(NATIVE_WORLD_PREP),@python3 "$(TOPDIR)/scripts/native-kernel-track.py" \
+
+.PHONY: native-prep-kernel-tools
+native-prep-kernel-tools: KERNEL_TOOLS_OPTION=--prepare-tools-only
+native-prep-kernel native-prep-kernel-tools: native-prep-bootstrap
+	@python3 "$(TOPDIR)/scripts/native-kernel-track.py" \
 		--repo "$(TOPDIR)" --output-dir "$(NATIVE_KERNEL_DIR)" \
 		--config "$(NATIVE_TMP_DIR)/.effective.config" --packageinfo "$(NATIVE_TMP_DIR)/.packageinfo" \
-		--sync-repo "$(NATIVE_REPO_DIR)" \
-		$(if $(NATIVE_JOBS),-j "$(NATIVE_JOBS)"))
+		$(KERNEL_TOOLS_OPTION) --sync-repo "$(NATIVE_REPO_DIR)" --root-dir "$(NATIVE_ROOT_DIR)" \
+		--root-manifest "$(NATIVE_ROOT_MANIFEST)" --m2-dir "$(NATIVE_M2_DIR)" \
+		$(if $(NATIVE_JOBS),-j "$(NATIVE_JOBS)")
+
+native-prep-world: native-prep-kernel
+native-prep: native-prep-bootstrap
+native-prep native-prep-world:
 	@set -- prepare-workspace --repo "$(TOPDIR)" --m2-dir "$(NATIVE_M2_DIR)" \
 		--root-dir "$(NATIVE_ROOT_DIR)" --root-manifest "$(NATIVE_ROOT_MANIFEST)" \
 		--repo-dir "$(NATIVE_REPO_DIR)" --work-dir "$(NATIVE_WORK_DIR)"; \

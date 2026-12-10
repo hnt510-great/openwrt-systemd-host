@@ -23,6 +23,44 @@ SPEC.loader.exec_module(native_image)
 
 
 class NativeImageTest(unittest.TestCase):
+    def test_kbuild_provider_is_unique_and_soname_is_exact(self):
+        entries = [{'name': 'libelf1', 'provides': ['so:libelf.so.1=0']}]
+        provider = native_image.kbuild_helpers.provider
+        self.assertEqual(provider(entries, 'libelf.so.1')['name'], 'libelf1')
+        with self.assertRaisesRegex(ValueError, 'libelf.so.10'):
+            provider(entries, 'libelf.so.10')
+        with self.assertRaisesRegex(ValueError, 'Expected one signed provider'):
+            provider(entries * 2, 'libelf.so.1')
+
+    def test_audit_kbuild_helper_rejects_incompatible_elf(self):
+        metadata = ('Machine: Advanced Micro Devices X86-64\n'
+                    f'Requesting program interpreter: {native_image.KBUILD_LOADER}]\n'
+                    '(NEEDED) Shared library: [libc.so.6]\n'
+                    'Version needs section\nFile: libc.so.6\nName: GLIBC_2.2.5\n')
+        cases = [
+            (metadata.replace(native_image.KBUILD_LOADER, '/usr/local/ld.so'), 'Incompatible Kbuild ELF'),
+            (metadata + '(RPATH) Library rpath: [/tmp/lib]\n', 'Incompatible Kbuild ELF'),
+            (metadata.replace('GLIBC_2.2.5', 'GLIBC_99'), 'unsupported libc.so.6 version GLIBC_99'),
+            (metadata.replace('libc.so.6', 'libelf.so.1'), 'signed provider for libelf.so.1'),
+            (metadata.replace('libc.so.6', 'libunknown.so'), 'unapproved library libunknown.so'),
+        ]
+        for output, error in cases:
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as directory:
+                dest = Path(directory)
+                def run(cmd, **_):
+                    if cmd[1] == 'extract' and cmd[-1].name == 'headers.apk':
+                        helper = dest / 'headers/usr/src/linux-headers-test/scripts/basic/fixdep'
+                        helper.parent.mkdir(parents=True)
+                        helper.write_bytes(b'payload')
+                    if cmd[1] == '-VW':
+                        return 'Version definition section\nName: GLIBC_2.2.5\n'
+                    return output
+                with mock.patch.object(native_image, 'run', side_effect=run), mock.patch.object(
+                    native_image, 'inspect_elf_header', return_value=(True, 3)
+                ), self.assertRaisesRegex(RuntimeError, error):
+                    native_image.audit_kbuild_helpers(Path('apk'), Path('keys'), Path('headers.apk'),
+                                                      Path('libc.apk'), dest, 'test')
+
     def test_prepare_rootfs_removes_post_installs_from_short_tar_records(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)

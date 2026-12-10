@@ -137,6 +137,8 @@ class NativeReleaseTests(unittest.TestCase):
     def test_generation_stays_or_advances_using_track_fingerprint(self):
         paths = argparse.Namespace(config=self.root / 'config', kernel=self.root / 'kernel.json',
                                    work=self.root / 'work')
+        (paths.work / 'kernel-tools').mkdir(parents=True)
+        (paths.work / 'kernel-tools/kbuild-inputs.json').write_text('{}')
         paths.config.write_text('CONFIG_OPENWRT_KERNEL_SEQUENCE=92\n')
         active = self.public / 'active'
         active.mkdir(parents=True)
@@ -144,10 +146,44 @@ class NativeReleaseTests(unittest.TestCase):
         RELEASE.write_json(active / 'kernel-manifest.json', manifest)
         RELEASE.write_json(paths.kernel, manifest)
         with patch.object(RELEASE.TRACK, 'select_packages', return_value={}), patch.object(
-                RELEASE.TRACK, 'compute_kernel_build_inputs_sha256', side_effect=['current', 'changed']):
+                RELEASE.TRACK, 'compute_kernel_build_inputs_sha256', side_effect=['current', 'changed', 'current']):
             self.assertIn('SEQUENCE=92', RELEASE.plan_kernel(self.root, self.data, paths, self.root).read_text())
             self.assertIn('SEQUENCE=93', RELEASE.plan_kernel(self.root, self.data, paths, self.root).read_text())
+            RELEASE.write_json(active / 'kernel-manifest.json', {'sequence': 92})
+            self.assertIn('SEQUENCE=93', RELEASE.plan_kernel(self.root, self.data, paths, self.root).read_text())
         self.assertIn('SEQUENCE=92', paths.config.read_text())
+
+    def test_generation_depends_on_actual_flags_and_tools(self):
+        paths = argparse.Namespace(config=self.root / 'config', kernel=self.root / 'kernel.json',
+                                   work=self.root / 'work')
+        config = ('CONFIG_TARGET_BOARD="x86"\nCONFIG_TARGET_SUBTARGET="64"\n'
+                  'CONFIG_OPENWRT_KERNEL_SEQUENCE=94\nCONFIG_KERNEL_CFLAGS=""\n')
+        paths.config.write_text(config)
+        tools_path = paths.work / 'kernel-tools/kbuild-inputs.json'
+        tools_path.parent.mkdir(parents=True)
+        tools = {'packages': {n: {'sha256': 'original'} for n in ('gcc', 'pahole', 'xz')}}
+        RELEASE.write_json(tools_path, tools)
+        target = self.root / 'target/linux/x86/64'
+        target.mkdir(parents=True)
+        (target / 'target.mk').write_text('KERNEL_PATCHVER:=7.3\n')
+        fingerprint = RELEASE.TRACK.compute_kernel_build_inputs_sha256(self.root, paths.config, {}, tools)
+        active = self.public / 'active'
+        active.mkdir(parents=True)
+        RELEASE.write_json(active / 'kernel-manifest.json', {'sequence': 94, 'kernel_inputs_sha256': fingerprint})
+        def planned():
+            return RELEASE.plan_kernel(self.root, self.data, paths, self.root).read_text()
+        with patch.object(RELEASE.TRACK, 'select_packages', return_value={}):
+            self.assertIn('SEQUENCE=94', planned())
+            paths.config.write_text(config + 'CONFIG_PACKAGE_editor=y\n')
+            self.assertIn('SEQUENCE=94', planned())
+            paths.config.write_text(config.replace('CFLAGS=""', 'CFLAGS="-O3"'))
+            self.assertIn('SEQUENCE=95', planned())
+            paths.config.write_text(config)
+            for tool in tools['packages']:
+                tools['packages'][tool]['sha256'] = 'replacement'
+                RELEASE.write_json(tools_path, tools)
+                self.assertIn('SEQUENCE=95', planned())
+                tools['packages'][tool]['sha256'] = 'original'
 
     def test_allocation_uses_built_revision_for_luci_translation(self):
         self.native.repo = self.root / 'repo'

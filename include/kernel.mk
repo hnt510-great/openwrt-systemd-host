@@ -113,14 +113,23 @@ else
   LINUX_KARCH := $(ARCH)
 endif
 
-KERNEL_MAKE = $(MAKE) $(KERNEL_MAKEOPTS)
+KERNEL_REMAP_FLAGS = $(call iremap,$(BUILD_DIR),$(notdir $(BUILD_DIR))) $(IREMAP_STAGING_DIR) $(IREMAP_TOOLCHAIN_DIR)
+KERNEL_MAKE_CMD = $(MAKE)
+ifeq ($(NATIVE_KERNEL_TRACK),1)
+  KERNEL_REMAP_FLAGS = -ffile-prefix-map=/work/linux=linux -ffile-prefix-map=/work/module=module
+  KERNEL_MAKE_CMD = python3 "$(SCRIPT_DIR)/native-kbuild.py" --repo "$(NATIVE_KERNEL_CHECKOUT)" \
+	--linux "$(LINUX_DIR)" $(if $(PKG_BUILD_DIR),--module "$(PKG_BUILD_DIR)") \
+	--root "$(KBUILD_NATIVE_ROOT)" --manifest "$(KBUILD_NATIVE_MANIFEST)" \
+	--overlay "$(KBUILD_NATIVE_OVERLAY)" --config "$(TOPDIR)/.config" --jobs "$(KBUILD_NATIVE_JOBS)" --
+endif
+KERNEL_MAKE = $(KERNEL_MAKE_CMD) $(KERNEL_MAKEOPTS)
 
 PKG_SYMVERS_PROVIDERS = $(sort $(foreach d,$(call _dep_closure,$(foreach p,$(BUILD_PACKAGES),$(Package/$(p)/depends)) $(PKG_BUILD_DEPENDS),),$(d) $(notdir $(Package/$(d)/subdir))))
 PKG_SYMVERS_FILES = $(sort $(foreach p,$(PKG_SYMVERS_PROVIDERS),$(wildcard $(PKG_SYMVERS_DIR)/$(p).symvers $(PKG_SYMVERS_DIR)/$(p).*.symvers)))
 
 KERNEL_MAKE_FLAGS = \
-	KCFLAGS="$(call iremap,$(BUILD_DIR),$(notdir $(BUILD_DIR))) $(IREMAP_STAGING_DIR) $(IREMAP_TOOLCHAIN_DIR) $(filter-out -fno-plt,$(call qstrip,$(CONFIG_EXTRA_OPTIMIZATION))) $(call qstrip,$(CONFIG_KERNEL_CFLAGS))" \
-	KAFLAGS="$(call iremap,$(BUILD_DIR),$(notdir $(BUILD_DIR))) $(IREMAP_STAGING_DIR) $(IREMAP_TOOLCHAIN_DIR)" \
+	KCFLAGS="$(KERNEL_REMAP_FLAGS) $(filter-out -fno-plt,$(call qstrip,$(CONFIG_EXTRA_OPTIMIZATION))) $(call qstrip,$(CONFIG_KERNEL_CFLAGS))" \
+	KAFLAGS="$(KERNEL_REMAP_FLAGS)" \
 	HOSTCFLAGS="$(HOST_CFLAGS) -Wall -Wmissing-prototypes -Wstrict-prototypes" \
 	CROSS_COMPILE="$(KERNEL_CROSS)" \
 	ARCH="$(LINUX_KARCH)" \

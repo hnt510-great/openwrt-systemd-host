@@ -56,13 +56,11 @@ REQUIRED_GRUB_ASSETS = (
 INSTALLER_GRUB_ASSETS = ('boot_hybrid.img', 'installer-eltorito.img', 'installer-bootx64.efi')
 
 VALID_TRACKS = ('m2', 'kernel', 'userspace')
-KBUILD_HELPERS = frozenset({
-    'scripts/asn1_compiler', 'scripts/basic/fixdep', 'scripts/kallsyms',
-    'scripts/kconfig/conf', 'scripts/mod/mk_elfconfig', 'scripts/mod/modpost',
-    'scripts/sorttable', 'scripts/tracepoint-update', 'scripts/unifdef',
-    'tools/objtool/fixdep', 'tools/objtool/libsubcmd/fixdep', 'tools/objtool/objtool',
-})
-KBUILD_LOADER = '/lib64/ld-linux-x86-64.so.2'
+sys.path.insert(0, str(SCRIPTS_DIR))
+import kbuild_helpers
+
+KBUILD_HELPERS = kbuild_helpers.HELPERS
+KBUILD_LOADER = kbuild_helpers.LOADER
 
 
 def sha256_file(path: Path) -> str:
@@ -304,7 +302,7 @@ def is_track1_allowed_package(pkg_name: str, km_packages: dict) -> bool:
 
 def audit_kbuild_helpers(
     host_apk: Path, pub_keys_dir: Path, headers_apk: Path, libc_apk: Path,
-    dest: Path, kernel_release: str,
+    dest: Path, kernel_release: str, entries=(),
 ) -> int:
     headers = dest / 'headers'
     libc = dest / 'libc'
@@ -317,6 +315,7 @@ def audit_kbuild_helpers(
         definitions = versions.partition('Version definition section')[2].partition('Version needs section')[0]
         libraries[name] = set(re.findall(r'\bName: (\S+)', definitions)) - {'GLIBC_PRIVATE'}
 
+    extracted = set()
     prefix = f'usr/src/linux-headers-{kernel_release}/'
     helpers = set()
     for path in sorted(headers.rglob('*')):
@@ -331,6 +330,25 @@ def audit_kbuild_helpers(
         metadata = run(['readelf', '-hldVW', path], capture=True)
         interpreter = re.findall(r'Requesting program interpreter: ([^\]]+)', metadata)
         needed = set(re.findall(r'\(NEEDED\).*?\[(.*?)\]', metadata))
+        for name in sorted(needed - libraries.keys()):
+            if name not in kbuild_helpers.LIBRARIES:
+                raise RuntimeError(f'{rel} requires unapproved library {name}')
+            try:
+                entry = kbuild_helpers.provider(entries, name)
+            except ValueError as error:
+                raise RuntimeError(f'{rel}: {error}') from error
+            directory = dest / entry['name']
+            if directory not in extracted:
+                directory.mkdir()
+                run([host_apk, 'extract', '--keys-dir', pub_keys_dir, '--destination', directory,
+                     entry['path']], capture=True)
+                extracted.add(directory)
+            library_path = (directory / 'usr/lib' / name).resolve(strict=True)
+            if not library_path.is_relative_to(directory):
+                raise RuntimeError(f'{rel}: {name} resolves outside its signed provider')
+            versions = run(['readelf', '-VW', library_path], capture=True)
+            definitions = versions.partition('Version definition section')[2].partition('Version needs section')[0]
+            libraries[name] = set(re.findall(r'\bName: (\S+)', definitions))
         if (interpreter != [KBUILD_LOADER] or not needed <= libraries.keys()
                 or not re.search(r'Machine:\s+Advanced Micro Devices X86-64', metadata)
                 or re.search(r'\((?:RPATH|RUNPATH)\)', metadata)):
@@ -358,7 +376,7 @@ def audit_track1_payloads(
     track1_apks: list[Path],
     kernel_release: str,
     headers_apk: Path | None = None,
-    libc_apk: Path | None = None,
+    libc_apk: Path | None = None, entries=(),
 ) -> dict[str, int]:
     """Audit kernel, bare-metal GRUB and prepared Kbuild ELF payloads."""
     counts = {'kmod_ko_elf': 0, 'grub_mod_elf': 0}
@@ -395,7 +413,7 @@ def audit_track1_payloads(
             if libc_apk is None:
                 raise RuntimeError('Kbuild helper audit requires the signed target libc APK')
             counts['kbuild_helper_elf'] = audit_kbuild_helpers(
-                host_apk, pub_keys_dir, headers_apk, libc_apk, Path(td), kernel_release,
+                host_apk, pub_keys_dir, headers_apk, libc_apk, Path(td), kernel_release, entries,
             )
     return counts
 
@@ -652,7 +670,7 @@ def load_and_verify_unified_repo(
     verify_apks(host_apk, pub_keys_dir, [e['path'] for e in entries])
     t1_audit = audit_track1_payloads(
         host_apk, pub_keys_dir, track1_apks, kernel_manifest['kernel_release'],
-        headers_apk, libc_apk,
+        headers_apk, libc_apk, entries,
     )
 
     return {
@@ -1181,8 +1199,8 @@ def build_image(
             raise FileNotFoundError('xorriso is required for CONFIG_INSTALLER_ISO_IMAGES=y')
         host_tools['xorriso'] = xorriso
     km = load_and_verify_kernel_manifest(kernel_manifest_path, public_key, installer_enabled=installer_enabled)
-    if installer_enabled and config.get('CONFIG_OPENWRT_KERNEL_SEQUENCE') != str(km['sequence']):
-        raise RuntimeError('Installer configuration and Track 1 kernel sequence differ (run "make kernel-tree")')
+    if kernel_upgrade_enabled and config.get('CONFIG_OPENWRT_KERNEL_SEQUENCE') != str(km['sequence']):
+        raise RuntimeError('Image configuration and Track 1 kernel sequence differ (run "make kernel-tree")')
     kernel_release = km['kernel_release']
     expected_kernel_ver = km['kernel_version']
     grub_image_dir = Path(km['grub_image_dir']).resolve()

@@ -82,6 +82,7 @@ KERNEL_TARGET_CONFIG_KEYS = (
     'CONFIG_TARGET_KERNEL_PARTSIZE',
     'CONFIG_TARGET_ROOTFS_PARTSIZE',
     'CONFIG_TARGET_OPTIMIZATION',
+    'CONFIG_EXTRA_OPTIMIZATION',
     'CONFIG_TARGET_ROOTFS_INITRAMFS',
     'CONFIG_STRIP_KERNEL_EXPORTS',
     'CONFIG_EXTERNAL_KERNEL_TREE',
@@ -91,6 +92,8 @@ KERNEL_TARGET_CONFIG_KEYS = (
 )
 
 TRACK1_BUILD_INPUTS = (
+    'scripts/native-kbuild.py', 'scripts/kbuild_helpers.py', 'scripts/native-run.py',
+    'scripts/native_flags.py', 'scripts/elf-abi.py',
     'include/kernel-version.mk',
     'include/kernel.mk',
     'include/kernel-build.mk',
@@ -119,7 +122,7 @@ def sha256_file(path: Path) -> str:
 
 
 def compute_kernel_build_inputs_sha256(
-    repo: Path, config_path: Path, selection: dict | None = None,
+    repo: Path, config_path: Path, selection: dict | None = None, tools: dict | None = None,
 ) -> str:
     """Compute a deterministic digest of Track 1 kernel/kmod/GRUB build input files."""
     repo = repo.resolve()
@@ -141,8 +144,14 @@ def compute_kernel_build_inputs_sha256(
     for directory in (target, target / subtarget):
         roots += [directory / name for name in (f'config-{patchver}', 'config-default', 'modules.mk', 'modules')]
     paths = {path for root in roots for path in kernel_inputs.files_under(root)}
-    return kernel_inputs.digest({path.relative_to(repo).as_posix(): kernel_inputs.file_record(path)
-                                 for path in paths})
+    options = extract_kernel_config_signature(config_path)
+    options.pop('CONFIG_OPENWRT_KERNEL_SEQUENCE', None)
+    return kernel_inputs.digest({
+        'files': {path.relative_to(repo).as_posix(): kernel_inputs.file_record(path) for path in paths},
+        'config': options,
+        'packages': selection or {},
+        'tools': tools,
+    })
 
 
 def extract_kernel_config_signature(config_path: Path) -> dict:
@@ -153,7 +162,9 @@ def extract_kernel_config_signature(config_path: Path) -> dict:
         if key in KERNEL_TARGET_CONFIG_KEYS or key.startswith((
             'CONFIG_KERNEL_', 'CONFIG_LINUX_', 'CONFIG_TARGET_INITRAMFS_',
             'CONFIG_PACKAGE_CFG80211_', 'CONFIG_PACKAGE_MAC80211_',
-            'CONFIG_PACKAGE_IWLWIFI_', 'CONFIG_PACKAGE_RTLWIFI_',
+            'CONFIG_PACKAGE_IWLWIFI_', 'CONFIG_PACKAGE_RTLWIFI_', 'CONFIG_PACKAGE_RTW',
+            'CONFIG_PACKAGE_ATH_', 'CONFIG_PACKAGE_B43_', 'CONFIG_PACKAGE_BRCM80211_',
+            'CONFIG_PACKAGE_RT2X00_', 'CONFIG_ATH', 'CONFIG_B43_', 'CONFIG_BRCMFMAC_',
         ))
     )
 
@@ -262,17 +273,21 @@ def run_logged(cmd: list[str], cwd: Path, log_path: Path, env: dict[str, str]) -
     with log_path.open('wb') as lf:
         lf.write(f'+ {" ".join(cmd)}\n'.encode('utf-8'))
         lf.flush()
+        lock = native_root.checkout_lock
+        fd = lock.inherited_lock_matches(lock.checkout_lock_path(env.get("NATIVE_KERNEL_CHECKOUT", cwd)))
         proc = subprocess.Popen(
             cmd,
+            pass_fds=(fd,) if fd is not None else (),
             cwd=cwd,
             env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
         )
         assert proc.stdout is not None
-        for line in proc.stdout:
-            lf.write(line)
-            sys.stdout.buffer.write(line)
+        with proc.stdout:
+            for line in proc.stdout:
+                lf.write(line)
+                sys.stdout.buffer.write(line)
         sys.stdout.buffer.flush()
         rc = proc.wait()
     if rc != 0:
@@ -323,6 +338,13 @@ def ensure_kernel_topdir(
         cfg_path.write_text(config_text)
 
 
+def require_btf(path: Path) -> None:
+    sections = subprocess.check_output(['readelf', '-SW', path], text=True)
+    match = re.search(r'\] \.BTF\s+PROGBITS\s+\w+\s+\w+\s+(\w+)', sections)
+    if not match or not int(match[1], 16):
+        raise RuntimeError(f'Missing or empty .BTF section: {path}')
+
+
 def verify_kernel_builtins(linux_config_path: Path) -> None:
     lines = set(linux_config_path.read_text(errors='replace').splitlines())
     missing = [opt for opt in REQUIRED_BUILTIN_KERNEL_OPTIONS if opt not in lines]
@@ -342,6 +364,7 @@ def collect_and_verify_track1(
     build_index: bool,
     build_inputs_sha256: str | None = None,
     kernel_config_signature: dict | None = None,
+    tools: dict | None = None,
 ) -> dict:
     """Collect Track 1 APKs, sign index, verify signatures & bzImage==vmlinuz, emit manifest."""
     if build_index and not build_inputs_sha256:
@@ -487,6 +510,17 @@ def collect_and_verify_track1(
         modules = Path(td) / 'usr/lib/modules' / kernel_release
         if image['modules'] <= 0 or image['modules'] != sum(1 for _ in modules.rglob('*.ko')):
             raise RuntimeError('Kernel bundle module count does not match its payload')
+        build_tools = tools if build_index else saved.get('kbuild_tools')
+        if build_tools:
+            linux_config = (kernel_dir / 'config').read_text().splitlines()
+            if ('CONFIG_CC_IS_GCC=y' not in linux_config or
+                    f'CONFIG_CC_VERSION_TEXT="{build_tools["compiler"]}"' not in linux_config):
+                raise RuntimeError('Packaged Linux compiler differs from the audited GCC')
+            if 'CONFIG_DEBUG_INFO_BTF_MODULES=y' in linux_config and 'kmod-button-hotplug' in selection:
+                button, = modules.rglob('button-hotplug.ko')
+                require_btf(button)
+                if b'vermagic=' + kernel_release.encode() + b' ' not in button.read_bytes():
+                    raise RuntimeError(f'Incorrect vermagic in {button}')
         vmlinuz = kernel_dir / 'vmlinuz'
         if not vmlinuz.is_file():
             raise RuntimeError(f'linux-image APK {linux_image_apk.name} missing {vmlinuz.relative_to(td)}')
@@ -501,6 +535,8 @@ def collect_and_verify_track1(
     if not linux_cfg_matches:
         raise RuntimeError('Missing built Linux .config under kernel-tree')
     verify_kernel_builtins(linux_cfg_matches[0])
+    if build_tools and 'CONFIG_DEBUG_INFO_BTF=y' in linux_config:
+        require_btf(linux_cfg_matches[0].parent / 'vmlinux')
 
     # Verify GRUB2 image assets.
     grub_img_matches = sorted(topdir.glob('staging_dir/target-*/image/grub2'))
@@ -538,10 +574,13 @@ def collect_and_verify_track1(
     if build_index:
         manifest['kernel_config_signature'] = kernel_config_signature
         manifest['kernel_inputs_sha256'] = build_inputs_sha256
+        manifest['kbuild_tools'] = tools
         manifest['created_at'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         native_root._write_text_atomic(manifest_path, json.dumps(manifest, indent=2, sort_keys=True) + '\n')
     else:
         saved.pop('created_at', None)
+        if 'kbuild_tools' in saved:
+            manifest['kbuild_tools'] = saved['kbuild_tools']
         if 'kernel_config_signature' in saved:
             manifest['kernel_config_signature'] = saved['kernel_config_signature']
         if 'kernel_inputs_sha256' in saved:
@@ -627,6 +666,7 @@ def check_kernel_reuse(
     pub_key: Path,
     host_apk: Path,
     selection: dict | None = None,
+    tools: dict | None = None,
 ) -> tuple[bool, str, dict | None]:
     """Determine if existing Track 1 assets in topdir can be reused directly for config_path."""
     manifest_path = topdir / MANIFEST_NAME
@@ -640,6 +680,13 @@ def check_kernel_reuse(
         return False, f'unreadable kernel manifest: {exc}', None
 
     wanted_sig = extract_kernel_config_signature(config_path)
+    if tools is not None:
+        sequence = int(wanted_sig['CONFIG_OPENWRT_KERNEL_SEQUENCE'])
+        releases = list(topdir.glob('build_dir/target-*/linux-x86_64/linux-*/include/config/kernel.release'))
+        if (saved.get('sequence') != sequence or len(releases) != 1 or
+                releases[0].read_text().strip() != saved.get('kernel_release') or
+                not saved['kernel_release'].endswith(f'-{sequence}-openwrt')):
+            return False, 'kernel sequence or prepared release differs from manifest', None
     existing_sig = saved.get('kernel_config_signature', extract_kernel_config_signature(kt_cfg))
     if wanted_sig != existing_sig:
         diffs = sorted(key for key in wanted_sig.keys() | existing_sig.keys()
@@ -654,7 +701,7 @@ def check_kernel_reuse(
 
     if not saved.get('kernel_inputs_sha256'):
         return False, 'existing Track 1 assets lack recorded build inputs', None
-    cur_inputs = compute_kernel_build_inputs_sha256(repo, config_path, selection)
+    cur_inputs = compute_kernel_build_inputs_sha256(repo, config_path, selection, tools)
     if saved['kernel_inputs_sha256'] != cur_inputs:
         return False, 'kernel build inputs changed since manifest was created', None
     if not saved.get('grub_image_sha256'):
@@ -697,15 +744,109 @@ def sync_track1_to_unified_repo(
     )
 
 
+def kbuild_tool_record(work, root_manifest, tools):
+    sources = json.loads((work / 'overlay/tool-sources.json').read_text())
+    base = json.loads(root_manifest.read_text())['installed_apks']
+    overlay = sources['overlay_packages']
+    db = work / 'overlay/upper/usr/lib/apk/db/installed'
+    packages = {}
+    providers = {}
+    for record in db.read_text().split('\n\n'):
+        fields = dict(line.split(':', 1) for line in record.splitlines()
+                      if line.startswith(('P:', 'D:', 'p:', 'V:', 'C:')))
+        if 'P' not in fields:
+            continue
+        name = fields['P']
+        packages[name] = fields
+        for alias in fields.get('p', '').split():
+            providers.setdefault(alias.partition('=')[0], []).append(name)
+    pending = set(tools) | set('gcc ar binutils objdump make bash bc bison flex gawk coreutils findutils '
+                               'diffutils grep sed xz perl python3 pkgconf libc-dev openssl-util'.split())
+    selected = {}
+    while pending:
+        name = pending.pop()
+        if name in selected:
+            continue
+        fields = packages[name]
+        apk = overlay.get(name) or base[name]
+        if fields['V'] != apk['version']:
+            raise RuntimeError(f'Kbuild tool version differs from installed APK: {name}')
+        selected[name] = {key: apk[key] for key in ('version', 'filename', 'sha256')}
+        selected[name]['identity'] = fields['C']
+        for dep in fields.get('D', '').split():
+            if dep.startswith('!'):
+                continue
+            dep = re.split('[<>=~]', dep)[0]
+            owners = [dep] if dep in packages else providers.get(dep, [])
+            if len(owners) != 1:
+                raise RuntimeError(f'Unresolved installed Kbuild dependency {name}: {dep} ({owners})')
+            pending.add(owners[0])
+    return {'packages': selected, 'compiler_inputs_sha256': sha256_file(work / 'tmp/.compiler-inputs')}
+
+
+def prepare_kernel_tools(repo, config, packageinfo, work, m2, root, manifest, apk_repo, jobs):
+    tools = ['rsync', 'cpio', 'kmod', 'elfutils-dev']
+    if 'CONFIG_KERNEL_DEBUG_INFO_BTF=y' in config.read_text().splitlines():
+        tools.append('pahole')
+    native_root.prepare_workspace(repo, m2, root, manifest, apk_repo, work)
+    tmp = work / 'tmp'
+    tmp.mkdir(exist_ok=True)
+    shutil.copyfile(packageinfo, tmp / '.packageinfo')
+    bootstrap = _load_module('native_bootstrap', 'native-bootstrap.py')
+    bootstrap.write_compiler_inputs(work, m2)
+    original = config.read_text().splitlines()
+    tool_keys = {f'CONFIG_PACKAGE_{name}' for name in tools}
+    lines = [line for line in original if line.split('=', 1)[0] not in tool_keys
+             and line.removeprefix('# ').removesuffix(' is not set') not in tool_keys]
+    batch = tmp / 'kernel-tools.config'
+    native_root._write_text_atomic(batch, '\n'.join(lines + [key + '=y' for key in sorted(tool_keys)]) + '\n')
+    metadata = str(repo / 'scripts/package-metadata.pl')
+    for filename, options in (
+        ('.packagedeps', ['--selective', '--config', str(batch), '--root-manifest', str(manifest),
+                          '--repo-metadata', str(work / '.repo-metadata.json'), 'mk']),
+        ('.packageauxvars', ['pkgaux']),
+    ):
+        result = subprocess.check_output([metadata, *options, str(packageinfo)], cwd=repo, text=True)
+        native_root._write_text_atomic(tmp / filename, result)
+    sources = native_root._lookup_packageinfo_sources(packageinfo)
+    targets = sorted({sources[name].split(':')[0] + '/compile' for name in tools})
+    env = native_seed._clean_make_env()
+    env.update(OPENWRT_BUILD='1', NATIVE_BUILD='1')
+    run_logged(['make', '-r', f'-j{jobs}', f'NATIVE_CONFIG={batch}', f'NATIVE_WORK_DIR={work}',
+                f'NATIVE_ROOT_DIR={root}', f'NATIVE_ROOT_MANIFEST={manifest}', f'NATIVE_M2_DIR={m2}',
+                f'NATIVE_JOBS={jobs}', f'NATIVE_REPO_DIR={apk_repo}', *targets], repo, work / 'tools.log', env)
+    inputs = work / 'tool-inputs.json'
+    lock = apk_repo / '.repo-index.flock'
+    native_root.write_overlay_tool_inputs(repo, root, apk_repo, lock, inputs, tools)
+    native_root.overlay_install_unified(repo, root, manifest, work, apk_repo,
+                                        work / 'staging_dir/pkginfo', lock, [], tools, tool_inputs=inputs)
+    record = kbuild_tool_record(work, manifest, tools)
+    lock_api = native_root.checkout_lock
+    fd = lock_api.inherited_lock_matches(lock_api.checkout_lock_path(repo))
+    command = [sys.executable, str(repo / 'scripts/native-run.py'), '--repo', str(repo),
+               '--root-dir', str(root), '--root-manifest', str(manifest), '--config', str(config),
+               '--overlay-upper', str(work / 'overlay/upper'), '--', 'sh', '-ec',
+               'gcc --version && gcc -dumpmachine']
+    identity = subprocess.check_output(command, text=True, pass_fds=(fd,) if fd is not None else ()).splitlines()
+    record.update(compiler=identity[0], target=identity[-1])
+    native_root._write_text_atomic(work / 'kbuild-inputs.json', json.dumps(record, sort_keys=True) + '\n')
+    return record
+
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repo', type=Path, default=SCRIPTS_DIR.parent)
     parser.add_argument('--output-dir', type=Path, default=None)
     parser.add_argument('--config', '--router-config', dest='config', type=Path, default=None)
+    parser.add_argument('--m2-dir', type=Path)
+    parser.add_argument('--root-dir', type=Path)
+    parser.add_argument('--root-manifest', type=Path)
     parser.add_argument('--packageinfo', type=Path)
     parser.add_argument('--migrate-from', type=Path, default=None)
     parser.add_argument('--sync-repo', type=Path, default=None)
     parser.add_argument('-j', '--jobs', type=int, default=os.cpu_count() or 8)
+    parser.add_argument('--prepare-tools-only', action='store_true')
     parser.add_argument('--reset', action='store_true')
     parser.add_argument('--verify-only', action='store_true')
     args = parser.parse_args(argv)
@@ -751,8 +892,20 @@ def main(argv: list[str] | None = None) -> int:
         if name not in wanted:
             raise RuntimeError(f'Missing Track 1 bootloader selection: {name}')
 
+    root = (args.root_dir or repo / 'build_dir/native-root').resolve()
+    root_manifest = (args.root_manifest or repo / 'build_dir/native-root.manifest.json').resolve()
+    work = outer_packageinfo.resolve().parent.parent / 'kernel-tools'
+    apk_repo = (args.sync_repo or repo / native_root.DEFAULT_UNIFIED_REPO_REL).resolve()
+    m2_dir = (args.m2_dir or Path(os.environ.get('NATIVE_M2_DIR', repo / 'build_dir/native-m2'))).resolve()
+    os.environ['NATIVE_M2_DIR'] = str(m2_dir)
+    tools = prepare_kernel_tools(repo, cfg_path, outer_packageinfo, work, m2_dir,
+                                 root, root_manifest, apk_repo, args.jobs)
+
+    if args.prepare_tools_only:
+        return 0
+
     if not args.reset:
-        reusable, reason, existing_manifest = check_kernel_reuse(repo, topdir, cfg_path, priv_key, pub_key, host_apk, wanted)
+        reusable, reason, existing_manifest = check_kernel_reuse(repo, topdir, cfg_path, priv_key, pub_key, host_apk, wanted, tools)
         if reusable and existing_manifest is not None:
             if args.sync_repo is not None:
                 sync_track1_to_unified_repo(repo, existing_manifest, args.sync_repo.resolve(), priv_key, pub_key)
@@ -764,14 +917,19 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         print(f'Track 1 incremental build required: {reason}')
 
-    build_inputs_sha256 = compute_kernel_build_inputs_sha256(repo, cfg_path, wanted)
+    build_inputs_sha256 = compute_kernel_build_inputs_sha256(repo, cfg_path, wanted, tools)
     config_signature = extract_kernel_config_signature(cfg_path)
     cfg_text = build_kernel_config_text(cfg_path)
     ensure_kernel_topdir(repo, topdir, cfg_text, reset=args.reset, force_write_config=True)
     env = clean_host_env()
+    env['NATIVE_KERNEL_CHECKOUT'] = str(repo)
     logs_dir = topdir / 'logs'
     common_make_vars = [
         'NATIVE_KERNEL_TRACK=1',
+        f'NATIVE_KERNEL_CHECKOUT={repo}', f'KBUILD_NATIVE_ROOT={root}',
+        f'KBUILD_NATIVE_MANIFEST={root_manifest}', f'KBUILD_NATIVE_OVERLAY={work}/overlay/upper',
+        f'KBUILD_NATIVE_JOBS={args.jobs}', f'KBUILD_NATIVE_REPO={apk_repo}',
+        f'KBUILD_INPUT_KEY={build_inputs_sha256}-{config_signature["CONFIG_OPENWRT_KERNEL_SEQUENCE"]}',
         f'BUILD_KEY_APK_SEC={priv_key}',
         f'BUILD_KEY_APK_PUB={pub_key}',
         'USE_PREBUILT_HOST_APK=1',
@@ -872,11 +1030,11 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     # 5. Collect, sign index, verify signatures & bzImage==vmlinuz, emit kernel-manifest.json
-    if build_inputs_sha256 != compute_kernel_build_inputs_sha256(repo, cfg_path, wanted):
+    if build_inputs_sha256 != compute_kernel_build_inputs_sha256(repo, cfg_path, wanted, tools):
         raise RuntimeError('Track 1 source inputs changed during the build')
     manifest = collect_and_verify_track1(
         repo, topdir, priv_key, pub_key, host_apk, build_index=True,
-        build_inputs_sha256=build_inputs_sha256, kernel_config_signature=config_signature,
+        build_inputs_sha256=build_inputs_sha256, kernel_config_signature=config_signature, tools=tools,
     )
     if args.sync_repo is not None:
         sync_track1_to_unified_repo(repo, manifest, args.sync_repo.resolve(), priv_key, pub_key)

@@ -132,6 +132,17 @@ sub eval_config_expr($$) {
 	return $parse_or->();
 }
 
+sub package_abi_names() {
+	my %abimap;
+	my @abipkgs = grep { !/^kmod-/ and defined $package{$_}->{abi_version} } keys %package;
+	foreach my $name (@abipkgs) {
+		my $pkg = $package{$name};
+		my $abipkg = $name . ($name =~ /\d$/ ? "-" : "") . $pkg->{abi_version};
+		$abimap{$abipkg} = $name;
+	}
+	return %abimap;
+}
+
 sub resolve_native_dep_pkg($$) {
 	my ($name, $active) = @_;
 	return $package{$name} if defined $package{$name};
@@ -674,6 +685,7 @@ sub gen_package_mk_selective() {
 	my %cfg = load_dotconfig($config_file);
 	my %kernel_pkgs = load_kernel_manifest_pkgs($kernel_manifest_file);
 	my %root_pkgs = load_root_manifest_pkgs($root_manifest_file);
+	my %abi_names = package_abi_names();
 	my %repo_depends = load_repo_apk_depends($repo_metadata_file);
 	my $have_kernel_manifest = (defined $kernel_manifest_file && $kernel_manifest_file ne '' && -f $kernel_manifest_file) ? 1 : 0;
 
@@ -695,7 +707,7 @@ sub gen_package_mk_selective() {
 					if ($kernel_pkgs{$dep}) {
 						push @stack, $dep;
 					} else {
-						my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
+						my $dp = resolve_native_dep_pkg($abi_names{$dep} // $dep, \%active_pkg);
 						die "Track 1 APK '$cur' requires '$dep' with no native recipe\n" unless defined $dp;
 						$runtime{$dp->{name}} = $dp;
 					}
@@ -1373,13 +1385,7 @@ sub gen_image_cyclonedxsbom() {
 		category  => "operating-system",
 	};
 
-	my %abimap;
-	my @abipkgs = grep { !/^kmod-/ and defined $package{$_}->{abi_version} } keys %package;
-	foreach my $name (@abipkgs) {
-		my $pkg = $package{$name};
-		my $abipkg = $name . ($name =~ /\d$/ ? "-" : "") . $pkg->{abi_version};
-		$abimap{$abipkg} = $name;
-	}
+	my %abimap = package_abi_names();
 
 	foreach my $name (sort {uc($a) cmp uc($b)} keys %image_packages) {
 		my $pkg = $package{$name};

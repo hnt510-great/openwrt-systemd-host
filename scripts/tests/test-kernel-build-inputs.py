@@ -2,6 +2,8 @@
 """Resolve the effective kernel series before evaluating package Kconfig."""
 import importlib.util
 import json
+import os
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -173,6 +175,40 @@ class NarrowedFingerprintTests(unittest.TestCase):
         with config.open('a') as stream:
             stream.write('CONFIG_PACKAGE_MAC80211_MESH=y\n')
         self.assertNotEqual(signature, TRACK.extract_kernel_config_signature(config))
+
+    def test_track1_child_inherits_outer_checkout_lock(self):
+        lock = TRACK.native_root.checkout_lock
+        inner = self.root / 'kernel-tree'
+        inner.mkdir()
+        with lock.acquire_checkout_lock(self.root) as (fd, identity, _):
+            env = {lock.ENV_FD: str(fd), lock.ENV_ID: identity}
+            with mock.patch.dict(os.environ, env):
+                TRACK.run_logged([
+                    sys.executable, str(TREE / 'scripts/checkout-lock.py'), '--tree', str(self.root),
+                    '--nonblocking', '--', 'true',
+                ], inner, inner / 'child.log', {**os.environ, 'NATIVE_KERNEL_CHECKOUT': str(self.root)})
+
+    def test_track1_generation_inputs(self):
+        config = self.root / '.config'
+        original = config.read_text()
+        selection = {'kmod-wifi': {'source_path': 'kernel/wifi', 'variant': 'regular'}}
+        tools = {'packages': {'xz': {'sha256': 'original'}}}
+
+        def fingerprint():
+            return TRACK.compute_kernel_build_inputs_sha256(self.root, config, selection, tools)
+
+        initial = fingerprint()
+        config.write_text(original.replace('SEQUENCE=85', 'SEQUENCE=86') + 'CONFIG_PACKAGE_editor=y\n')
+        self.assertEqual(initial, fingerprint())
+        for option in ('CONFIG_KERNEL_CFLAGS', 'CONFIG_EXTRA_OPTIMIZATION'):
+            config.write_text(original + option + '="-O3"\n')
+            self.assertNotEqual(initial, fingerprint())
+        config.write_text(original)
+        selection['kmod-wifi']['variant'] = 'small'
+        self.assertNotEqual(initial, fingerprint())
+        selection['kmod-wifi']['variant'] = 'regular'
+        tools['packages']['xz']['sha256'] = 'replacement'
+        self.assertNotEqual(initial, fingerprint())
 
     def test_env_kernel_config_change_advances_fingerprint(self):
         before = K.fingerprint(self.root, self.config)

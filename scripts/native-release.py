@@ -58,8 +58,10 @@ def layout(tree, make_args=()):
         apk=path('NATIVE_HOST_DIR', host / 'staging_dir/host') / 'bin/apk',
         keys=host / 'keys',
         work=path('NATIVE_WORK_DIR', 'build_dir/native'),
+        m2=path('NATIVE_M2_DIR', 'build_dir/native-m2'),
         kernel=path('NATIVE_KERNEL_MANIFEST', kernel / 'kernel-manifest.json'),
         config=path('NATIVE_CONFIG', '.config'),
+        root_manifest=path('NATIVE_ROOT_MANIFEST', 'build_dir/native-root.manifest.json'),
         images=images,
         image_manifest=path('NATIVE_IMAGE_MANIFEST',
                             images / 'openwrt-x86-64-generic-squashfs-combined-efi.manifest.json'),
@@ -433,12 +435,12 @@ def rollback(data, paths, release):
         return {'status': 'rolled-back', 'active': 'releases/' + release}
 
 
-def plan_kernel(tree, data, paths, temporary):
+def plan_kernel(tree, data, paths, temporary, *, config_path=None):
     public = data['destination'] / 'public'
     published = public / 'active/kernel-manifest.json'
     existing = read_json(paths.kernel) if paths.kernel.is_file() else {}
     active = read_json(published) if published.is_file() else {}
-    config = paths.config.read_text()
+    config = (config_path or paths.config).read_text()
     match = re.search(r'^CONFIG_OPENWRT_KERNEL_SEQUENCE=(\d+)$', config, re.MULTILINE)
     if not match:
         raise ValueError('Native rolling builds require CONFIG_OPENWRT_KERNEL_SEQUENCE')
@@ -450,13 +452,14 @@ def plan_kernel(tree, data, paths, temporary):
 
     set_sequence(intended)
     wanted = TRACK.select_packages(tree, result, paths.work / 'tmp/.packageinfo')
-    fingerprint = TRACK.compute_kernel_build_inputs_sha256(tree, result, wanted)
+    tools = read_json(paths.work / "kernel-tools/kbuild-inputs.json")
+    fingerprint = TRACK.compute_kernel_build_inputs_sha256(tree, result, wanted, tools)
     history = {record['sequence']: record for path in (public / 'releases').glob('*/kernel-manifest.json')
                for record in [read_json(path)]}
     if active:
         history[active['sequence']] = active
     matching = history.get(intended)
-    if not matching or matching['kernel_inputs_sha256'] != fingerprint:
+    if not matching or matching.get('kernel_inputs_sha256') != fingerprint:
         planned = max(intended, existing.get('sequence', 0), max(history, default=0) + 1)
         if planned > 999999:
             raise ValueError('No kernel generation remains available')
@@ -551,11 +554,47 @@ def main(argv=None):
         for label, path in (('local', paths.kernel), ('published', published)):
             manifest = read_json(path) if path.is_file() else None
             result[label] = {key: manifest.get(key) for key in fields} if manifest else None
-        if (paths.work / 'tmp/.packageinfo').is_file():
+        tool_dir = paths.work / 'kernel-tools'
+        tmpinfo = paths.work / 'tmp'
+        evidence = tool_dir / 'kbuild-inputs.json'
+        sources = tool_dir / 'overlay/tool-sources.json'
+        compiler_inputs = tool_dir / 'tmp/.compiler-inputs'
+        compiler_generation = compiler_inputs.with_suffix('.generation')
+        m2_manifest = paths.m2 / 'm2-manifest.json'
+        required = [m2_manifest, compiler_inputs, compiler_generation, paths.config, tmpinfo / '.packageinfo', tmpinfo / '.config-package.in',
+                    tmpinfo / '.config-target.in', tmpinfo / '.config-feeds.in', tree / 'scripts/config/conf',
+                    evidence, sources, paths.root_manifest, paths.repo / IMAGE.PRODUCERS_LEDGER_NAME]
+        missing = [str(path) for path in required if not path.is_file()]
+        if not missing:
+            overlay = read_json(sources)['overlay_packages']
+            providers = read_json(paths.repo / IMAGE.PRODUCERS_LEDGER_NAME)['packages']
+            root = read_json(paths.root_manifest)
+            m2 = read_json(m2_manifest)
+            tools = read_json(evidence)
+            if (root['m2_generation_id'] != m2['generation_id'] or
+                    compiler_generation.read_text() != m2['root_tree_sha256'] or
+                    LAN.sha256(compiler_inputs) != tools['compiler_inputs_sha256']):
+                missing.append('Current M2 compiler inputs for the selected native root')
+            base = root['installed_apks']
+            recorded = tools['packages']
+            for name, entry in recorded.items():
+                current = (providers if name in overlay else base).get(name, {})
+                if current.get('sha256') != entry['sha256']:
+                    missing.append(f'Current Kbuild tool evidence for {name}')
+        if not missing:
             with tempfile.TemporaryDirectory(prefix='native-kernel-plan-') as temporary:
-                config = plan_kernel(tree, data, paths, Path(temporary))
-                result['planned_sequence'] = int(re.search(
-                    r'^CONFIG_OPENWRT_KERNEL_SEQUENCE=(\d+)$', config.read_text(), re.MULTILINE)[1])
+                effective = Path(temporary) / 'effective.config'
+                subprocess.run([tree / 'scripts/config/conf', '-s', '--fatalrecursive',
+                                '--defconfig=' + str(paths.config), tree / 'Config.in'], cwd=tree,
+                               env={**os.environ, 'KCONFIG_CONFIG': str(effective),
+                                    'OPENWRT_KCONFIG_TMP_DIR': str(tmpinfo)}, check=True)
+                if ('CONFIG_KERNEL_DEBUG_INFO_BTF=y' in effective.read_text().splitlines()) != ('pahole' in recorded):
+                    missing.append('Tool selection for the requested BTF configuration')
+                else:
+                    config = plan_kernel(tree, data, paths, Path(temporary), config_path=effective)
+                    result['planned_sequence'] = int(re.search(
+                        r'^CONFIG_OPENWRT_KERNEL_SEQUENCE=(\d+)$', config.read_text(), re.MULTILINE)[1])
+        result['missing_inputs'] = missing
         print(json.dumps(result, indent=2))
         return
     legacy = load('build-and-publish.py')
@@ -575,8 +614,8 @@ def main(argv=None):
             if (args.rolling or args.vm_artifacts) and targets:
                 parser.error('Rolling and VM artifact builds require the default package selection')
             if not targets or targets == ['world']:
-                make([*make_args, 'prepare-tmpinfo'])
-                config = plan_kernel(tree, data, paths, temporary)
+                make([*(arg for arg in make_args if arg != 'world'), 'kernel-tools'])
+                config = plan_kernel(tree, data, paths, temporary, config_path=paths.work / 'tmp/.effective.config')
                 make_args = [*make_args, f'NATIVE_CONFIG={config}']
             if args.rolling or args.vm_artifacts:
                 inventory = temporary / 'make-inventory'
@@ -614,7 +653,10 @@ def main(argv=None):
                 for entry in allocation:
                     if producers[entry['name']]['version'] != entry['after']:
                         raise ValueError(f"Native rebuild did not produce {entry['name']}-{entry['after']}")
-                make([*rebuild_options, 'rolling-packages'])
+                make([*rebuild_options, 'kernel-tools'])
+                config = plan_kernel(tree, data, paths, temporary, config_path=paths.work / 'tmp/.effective.config')
+                make_args = [*rebuild_options, f'NATIVE_CONFIG={config}']
+                make([*make_args, 'rolling-packages'])
         print(json.dumps(result, indent=2))
 
 

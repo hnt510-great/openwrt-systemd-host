@@ -26,13 +26,7 @@ spec = importlib.util.spec_from_file_location('network_vm', ROOT / 'scripts/test
 network = importlib.util.module_from_spec(spec); spec.loader.exec_module(network)
 
 
-def ovmf_files():
-    for directory in (Path('/usr/share/OVMF'), Path('/usr/share/edk2/ovmf')):
-        for suffix in ('_4M', ''):
-            code, variables = (directory / f'OVMF_{name}{suffix}.fd' for name in ('CODE', 'VARS'))
-            if code.is_file() and variables.is_file():
-                return code, variables
-    raise FileNotFoundError('OVMF CODE and VARS raw firmware files are required')
+ovmf_files = network.ovmf_files
 
 
 def unsquashfs_tool():

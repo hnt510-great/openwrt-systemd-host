@@ -15,7 +15,7 @@ include $(INCLUDE_DIR)/package.mk
 ifeq ($(DUMP),)
   KERNEL_DEV_BUILD_ID:=$(shell cat $(LINUX_DIR)/.vermagic \
 	$(LINUX_DIR)/Module.symvers 2>/dev/null | $(MKHASH) md5)
-  STAMP_BUILT:=$(STAMP_BUILT)_$(KERNEL_DEV_BUILD_ID)
+  STAMP_BUILT:=$(STAMP_BUILT)_$(KERNEL_DEV_BUILD_ID)$(if $(KBUILD_INPUT_KEY),_$(KBUILD_INPUT_KEY))
 endif
 
 # Keep this aligned with the prepared kernel tree exported by target/sdk.

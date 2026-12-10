@@ -21,6 +21,10 @@ import re
 import shutil
 import subprocess
 import tempfile
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import kbuild_helpers
 
 RELEASE = re.compile(r'[0-9][A-Za-z0-9._+-]{1,62}')
 ORIGIN = 'kernel-packages'
@@ -154,8 +158,16 @@ def bundle(args):
                 raise ValueError('Kernel headers were not staged for ' + release)
             tree = Path(temp) / 'headers'
             shutil.copytree(headers, tree, symlinks=True)
+            needed = kbuild_helpers.needed_libraries(tree / 'usr/src' / ('linux-headers-' + release))
+            dependencies = {'so:' + name for name in needed}
+            if needed and args.repo_dir is not None:
+                index = args.repo_dir / 'packages.adb'
+                subprocess.run([args.apk, 'verify', '--keys-dir', args.keys_dir, index], check=True)
+                entries = json.loads(subprocess.check_output(
+                    [args.apk, 'adbdump', '--format', 'json', index]))['packages']
+                dependencies = {kbuild_helpers.provider(entries, name)['name'] for name in needed}
             built.append(package(args.apk, args.fakeroot, args.key, tree, output,
-                                 'linux-headers-' + release, version, ['libc'],
+                                 'linux-headers-' + release, version, sorted(dependencies),
                                  'Linux kernel headers for ' + release,
                                  'openwrt:kernel-headers=' + release))
         meta = Path(temp) / 'meta'
@@ -177,6 +189,8 @@ if __name__ == '__main__':
     parser.add_argument('--release', required=True)
     parser.add_argument('--version', required=True)
     parser.add_argument('--sequence', type=int, required=True)
+    parser.add_argument('--repo-dir', type=Path)
+    parser.add_argument('--keys-dir', type=Path)
     parser.add_argument('--key', type=Path)
     try:
         bundle(parser.parse_args())
