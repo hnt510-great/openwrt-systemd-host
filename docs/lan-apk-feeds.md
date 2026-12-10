@@ -73,6 +73,14 @@ DNS and source change, nginx recorded HTTP 200 for the router's
 at generation 92. The succeeding release is the baseline-upgrade test
 candidate.
 
+### Native GCC kernel publication on 2026-12-10
+
+Batch `native-f1uy0gne` advanced the feed from generation 94 to 95. The
+physical router passed the upgrade simulation while running generation 93
+and subsequently booted `7.3.8-95-openwrt`. The release coordinator verified
+both signed indexes before promotion, and their HTTP-served copies matched
+the published hashes. [Build and physical boot record](native-kernel-build-plan.md#第-95-代正式发布与实机启动2026-12-10)
+
 ## Legacy per-feed layout
 
 The remaining examples describe the legacy per-feed layout and its historical

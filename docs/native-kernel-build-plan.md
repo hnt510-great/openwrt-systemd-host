@@ -102,3 +102,9 @@ router 使用独立的工作区、空统一仓、单独的 Track 1 目录以及�
 - 在含实际 xz r2 的基础根副本中仅加入与 Kbuild 无关的签名 swig 包，根从 121 个包变为 122 个。工具输入记录逐字节相同，make kernel-tree 实际复用了第 2 代的 303 个签名 APK。router-dev 的 rolling-packages 也通过同一准备入口复用了已验签的第 1 代，并完成滚动构建清单。
 - desktop daed 专项在本轮 EFI 镜像的 KVM 客体上运行，28 项全部通过，覆盖内核 BTF、TCX 挂载、直连和代理流量、清理、重启恢复。回执为本机 `build_dir/native-kernel-validation/desktop/offline/vm-daed/validation.json`。
 - router 独立 make images 通过；用户态使用空仓 router-dev 构建所得的签名包副本，并导入 router 本轮签名 Track 1。镜像安装 225 个包，release 为 `7.3.8-1-openwrt`，镜像 SHA-256 为 `ff71d3e6b47b9454ac15eba3df504d73d6d1707b9a8f3334be655cd201386e08`。镜像、有效配置的实际摘要均与 manifest 一致。
+
+## 第 95 代正式发布与实机启动（2026-12-10）
+
+沿用 desktop 全量配置执行 `./scripts/build-and-publish.sh --rolling -j16`，正式仓从第 94 代升至第 95 代。批次 `native-f1uy0gne` 首次发布 `7.3.8-95-openwrt`，编译器为 M2 GCC 15.3.0，Track 1 共 303 个签名 APK，其中 277 个为 kmod。发布 manifest 中的 bzImage SHA-256 为 `abf455fab8f26ffe1fbc91c5c50bb3aa7be1de45e4a88ff0f54eae17f8fcca8f`。实机升级模拟和发布前基线复核均通过；发布后经 HTTP 取回的用户态、内核索引摘要均与发布文件一致。
+
+实机于 18:43（UTC+8）从第 93 代启动到第 95 代。`uname -r` 返回 `7.3.8-95-openwrt`，`kernelctl check` 通过，WAN 已上线。旧内核关机时，Windows SMB 共享先于 Frigate 卸载，用户级 systemd 在两分钟后超时强杀剩余进程。提交 `c21f900a52` 修复了关机顺序。KVM 已验证容器停止、CIFS 卸载、最后关闭存储虚机的顺序；实机已在线安装修复包，修复后的物理关机顺序待下次重启核验。[存储关机验证记录](podman-systemd-validation.md#vm-backed-storage-and-rootless-shutdown-on-2026-12-10)
