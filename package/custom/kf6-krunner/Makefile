@@ -11,6 +11,9 @@ PKG_LICENSE:=LGPL-2.1-or-later
 KF6_TITLE:=KRunner
 KF6_DEPENDS:=+qt6base-core +qt6base-gui +qt6base-dbus +kf6-kconfig +kf6-kcoreaddons +kf6-ki18n +kf6-kitemmodels +kf6-kwindowsystem
 
+NATIVE_DEV_DEPENDS:=kf6-kconfig-dev kf6-kcoreaddons-dev kf6-ki18n-dev kf6-kitemmodels-dev \
+	kf6-kwindowsystem-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

@@ -20,6 +20,7 @@ PKG_LICENSE:=GPL-2.0
 PKG_CPE_ID:=cpe:/a:kernel:iw
 
 PKG_BUILD_FLAGS:=gc-sections lto
+NATIVE_DEV_DEPENDS:=libnl-tiny-dev
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -50,24 +51,16 @@ define Build/Configure
 	chmod +x $(PKG_BUILD_DIR)/version.sh
 endef
 
-TARGET_CPPFLAGS:= \
-	-I$(STAGING_DIR)/usr/include/libnl-tiny \
-	$(TARGET_CPPFLAGS) \
-	-DCONFIG_LIBNL20 \
-	-D_GNU_SOURCE
+IW_CPPFLAGS := -DCONFIG_LIBNL20 -D_GNU_SOURCE
 
 ifeq ($(BUILD_VARIANT),full)
-  TARGET_CPPFLAGS += -DIW_FULL
-  MAKE_FLAGS += IW_FULL=1
+  IW_CPPFLAGS += -DIW_FULL
+  IW_MAKE_FLAGS := IW_FULL=1
 endif
 
-MAKE_FLAGS += \
-	CFLAGS="$(TARGET_CPPFLAGS) $(TARGET_CFLAGS)" \
-	LDFLAGS="$(TARGET_LDFLAGS)" \
-	NL1FOUND="" NL2FOUND=Y \
-	NLLIBNAME="libnl-tiny" \
-	LIBS="-lm -lnl-tiny" \
-	V=1
+NATIVE_EXTRA_ENV += LIBS=-lm
+NATIVE_MAKE_FLAGS += $(IW_MAKE_FLAGS) NLLIBNAME=libnl-tiny NL1FOUND= NL2FOUND= \
+	EXTRA_CFLAGS="$(IW_CPPFLAGS)" V=1
 
 define Package/iw/install
 	$(INSTALL_DIR) $(1)/usr/sbin

@@ -50,6 +50,24 @@ define Package/libustream-mbedtls
   DEFAULT_VARIANT:=1
 endef
 
+NATIVE_DEV_DEPENDS/openssl:=libubox-dev libopenssl-dev
+NATIVE_DEV_DEPENDS/mbedtls:=libubox-dev libmbedtls-dev
+NATIVE_DEV_DEPENDS/wolfssl:=libubox-dev libwolfssl-dev
+
+define Package/libustream-openssl-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=ustream SSL Library (openssl development files)
+  DEPENDS:=+libustream-openssl +libubox-dev +libopenssl-dev
+  VARIANT:=openssl
+endef
+
+define Package/libustream-openssl-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/libubox
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/include/libubox/ustream-ssl.h $(1)/usr/include/libubox/
+endef
+
 ifeq ($(BUILD_VARIANT),wolfssl)
   TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include/wolfssl
   CMAKE_OPTIONS += -DWOLFSSL=on
@@ -70,3 +88,4 @@ Package/libustream-mbedtls/install = $(Package/libustream/default/install)
 $(eval $(call BuildPackage,libustream-mbedtls))
 $(eval $(call BuildPackage,libustream-wolfssl))
 $(eval $(call BuildPackage,libustream-openssl))
+$(eval $(call BuildPackage,libustream-openssl-dev))

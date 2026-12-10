@@ -8,6 +8,12 @@ export IS_TTY=$(if $(MAKE_TERMOUT),1,0)
 
 include $(TOPDIR)/include/verbose.mk
 
+ifeq ($(NATIVE_KERNEL_TRACK),1)
+  ifeq ($(NATIVE_BUILD),1)
+    $(error NATIVE_BUILD=1 cannot be combined with NATIVE_KERNEL_TRACK=1)
+  endif
+endif
+
 ifeq ($(SDK),1)
   include $(TOPDIR)/include/version.mk
 else ifeq ($(filter-out 0,$(MAKELEVEL))$(origin REVISION)$(origin SOURCE_DATE_EPOCH),$(MAKELEVEL)environmentenvironment)
@@ -65,12 +71,14 @@ export STAGING_DIR_HOST:=$(if $(STAGING_DIR),$(abspath $(STAGING_DIR)/../host),$
 
 unexport TAR_OPTIONS
 
+SCAN_COOKIE?=$(shell echo $$$$)
+export SCAN_COOKIE
+
+ifeq ($(NATIVE_KERNEL_TRACK),1)
+
 ifeq ($(FORCE),)
   .config scripts/config/conf scripts/config/mconf: $(STAGING_DIR_HOST)/.prereq-build
 endif
-
-SCAN_COOKIE?=$(shell echo $$$$)
-export SCAN_COOKIE
 
 SUBMAKE:=umask 022; $(SUBMAKE)
 
@@ -323,12 +331,270 @@ package/symlinks-clean:
 help:
 	cat README.md
 
+native-host: FORCE
+	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-host.py" \
+		--repo "$(TOPDIR)" \
+		$(if $(NATIVE_HOST_OUTPUT_DIR),--output-dir "$(NATIVE_HOST_OUTPUT_DIR)") \
+		$(if $(NATIVE_SEED_DIR),--seed-dir "$(NATIVE_SEED_DIR)") \
+		$(if $(NATIVE_M2_DIR),--m2-dir "$(NATIVE_M2_DIR)") \
+		$(if $(NATIVE_KEY_DIR),--key-dir "$(NATIVE_KEY_DIR)") \
+		$(if $(filter 1,$(NATIVE_HOST_BOOTSTRAP)),--bootstrap-from-source,--from-seed) \
+		$(if $(filter 1,$(NATIVE_GENERATE_NEW_KEYS)),--generate-new-keys) \
+		$(if $(NATIVE_JOBS),--jobs "$(NATIVE_JOBS)") \
+		$(if $(findstring s,$(OPENWRT_VERBOSE)),--verbose)
+
+native-seed: FORCE
+	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-seed.py" \
+		--repo "$(TOPDIR)" \
+		$(if $(NATIVE_SEED_DIR),--output-dir "$(NATIVE_SEED_DIR)") \
+		$(if $(NATIVE_JOBS),--jobs "$(NATIVE_JOBS)") \
+		$(if $(findstring s,$(OPENWRT_VERBOSE)),--verbose)
+
+native-m2: FORCE
+	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-m2.py" \
+		--repo "$(TOPDIR)" \
+		$(if $(NATIVE_SEED_DIR),--seed-dir "$(NATIVE_SEED_DIR)") \
+		$(if $(NATIVE_M2_DIR),--output-dir "$(NATIVE_M2_DIR)") \
+		$(if $(NATIVE_JOBS),--jobs "$(NATIVE_JOBS)") \
+		$(if $(NATIVE_M2_PHASE),--phase "$(NATIVE_M2_PHASE)")
+
+native-m3-refresh: FORCE
+	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-root.py" refresh-m3 \
+		--repo "$(TOPDIR)" \
+		$(if $(NATIVE_M2_DIR),--m2-dir "$(NATIVE_M2_DIR)") \
+		$(if $(NATIVE_M3_DIR),--output-dir "$(NATIVE_M3_DIR)") \
+		$(foreach p,$(NATIVE_REFRESH_PKGS),--add-pkg "$(p)") \
+		$(foreach d,$(NATIVE_REFRESH_REPOS),--stage-packages-dir "$(d)")
+
+native-shell: FORCE
+	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-run.py" \
+		--repo "$(TOPDIR)" \
+		--interactive \
+		$(if $(NATIVE_SHELL_STAGE),--stage "$(NATIVE_SHELL_STAGE)",$(if $(wildcard $(or $(NATIVE_SEED_DIR),$(TOPDIR)/build_dir/native-m3)/m3-manifest.json),--stage m3,--stage m3-wave1)) \
+		$(if $(NATIVE_SEED_DIR),--seed-dir "$(NATIVE_SEED_DIR)") \
+		$(if $(NATIVE_WORK_DIR),--work "$(NATIVE_WORK_DIR)") \
+		$(foreach p,$(NATIVE_OVERLAY_PKGS),--overlay-pkg "$(p)") \
+		-- /usr/bin/bash
+
 distclean:
-	@$(call run_checkout_locked,rm -rf bin build_dir .ccache .sccache .config* dl feeds key-build* logs package/feeds target/linux/feeds staging_dir tmp && $(SUBMAKE) -C scripts/config clean)
+	@$(call run_checkout_locked,[ ! -d build_dir/native-seed ] || chmod -R u+rwX build_dir/native-seed 2>/dev/null || true; [ ! -d build_dir/native-m2 ] || { chmod -R u+rwX build_dir/native-m2 2>/dev/null || true; rm -rf build_dir/native-m2 2>/dev/null || unshare --user --map-root-user rm -rf build_dir/native-m2; }; rm -rf bin build_dir .ccache .sccache .config* dl feeds key-build* logs package/feeds target/linux/feeds staging_dir tmp && $(SUBMAKE) -C scripts/config clean)
 
 ifeq ($(findstring v,$(DEBUG)),)
   .SILENT: symlinkclean clean dirclean distclean config-clean download help tmpinfo-clean .config scripts/config/mconf scripts/config/conf menuconfig $(STAGING_DIR_HOST)/.prereq-build tmp/.prereq-package prepare-tmpinfo
 endif
-.PHONY: help FORCE
+.PHONY: help FORCE native-host native-seed native-m2 native-m3-refresh native-shell
 .NOTPARALLEL:
+
+else # Native unified userspace toplevel orchestration
+
+NATIVE_WORK_DIR ?= $(TOPDIR)/build_dir/native
+NATIVE_ROOT_DIR ?= $(TOPDIR)/build_dir/native-root
+NATIVE_ROOT_MANIFEST ?= $(TOPDIR)/build_dir/native-root.manifest.json
+NATIVE_HOST_ROOT ?= $(TOPDIR)/build_dir/native-host
+export STAGING_DIR_HOST := $(NATIVE_HOST_ROOT)/staging_dir/host
+NATIVE_M2_DIR ?= $(TOPDIR)/build_dir/native-m2
+NATIVE_KERNEL_DIR ?= $(TOPDIR)/build_dir/kernel-tree
+NATIVE_KERNEL_MANIFEST ?= $(NATIVE_KERNEL_DIR)/kernel-manifest.json
+NATIVE_REPO_DIR ?= $(TOPDIR)/bin/systemd/packages/x86_64
+NATIVE_IMAGES_DIR ?= $(TOPDIR)/bin/systemd/targets/x86/64-glibc
+export NATIVE_HOST_ROOT NATIVE_M2_DIR
+
+NATIVE_MAKE_J := $(patsubst -j%,%,$(filter -j%,$(MAKEFLAGS)))
+NATIVE_EFFECTIVE_JOBS := $(or $(NATIVE_JOBS),$(filter-out -j,$(NATIVE_MAKE_J)),$(shell nproc))
+NATIVE_PREP_ENV := MAKEFLAGS= OPENWRT_VERBOSE="$(OPENWRT_VERBOSE)"
+NATIVE_PREP_VARS := \
+	NATIVE_WORK_DIR="$(NATIVE_WORK_DIR)" \
+	NATIVE_ROOT_DIR="$(NATIVE_ROOT_DIR)" \
+	NATIVE_ROOT_MANIFEST="$(NATIVE_ROOT_MANIFEST)" \
+	NATIVE_HOST_ROOT="$(NATIVE_HOST_ROOT)" \
+	NATIVE_M2_DIR="$(NATIVE_M2_DIR)" \
+	NATIVE_KERNEL_DIR="$(NATIVE_KERNEL_DIR)" \
+	NATIVE_KERNEL_MANIFEST="$(NATIVE_KERNEL_MANIFEST)" \
+	NATIVE_REPO_DIR="$(NATIVE_REPO_DIR)" \
+	NATIVE_IMAGES_DIR="$(NATIVE_IMAGES_DIR)" \
+	NATIVE_JOBS="$(NATIVE_EFFECTIVE_JOBS)" \
+	$(if $(NATIVE_CONFIG),NATIVE_CONFIG="$(NATIVE_CONFIG)") \
+	$(if $(NATIVE_SEED_DIR),NATIVE_SEED_DIR="$(NATIVE_SEED_DIR)") \
+	$(if $(NATIVE_ALLOW_M2_EXPERIMENTAL),NATIVE_ALLOW_M2_EXPERIMENTAL="$(NATIVE_ALLOW_M2_EXPERIMENTAL)")
+
+CHECKOUT_LOCK := python3 "$(TOPDIR)/scripts/checkout-lock.py" --tree "$(TOPDIR)" \
+	$(if $(filter 1,$(NATIVE_LOCK_NONBLOCKING)),--nonblocking)
+
+.PHONY: FORCE help defconfig menuconfig oldconfig nconfig config config-clean \
+	prepare-mk \
+	native-host native-root-refresh kernel-tree images native-shell \
+	package/symlinks package/symlinks-install package/symlinks-clean \
+	clean dirclean distclean
+FORCE: ;
+
+help:
+	@echo "Native OpenWrt x86_64 build targets:"
+	@echo "  make defconfig | menuconfig | oldconfig | nconfig"
+	@echo "  make -j16 [world]"
+	@echo "  make package/<path>/{compile,clean,prepare,refresh}"
+	@echo "  make native-host | native-root-refresh | kernel-tree | images | native-shell"
+	@echo "  Add V=s to show recipe commands and dependency diagnostics."
+
+NATIVE_DRY_RUN := $(if $(filter-out -%,$(firstword $(MAKEFLAGS))),$(if $(findstring n,$(firstword $(MAKEFLAGS))),1))
+
+defconfig menuconfig oldconfig nconfig config: FORCE
+ifeq ($(NATIVE_DRY_RUN),1)
+	@echo "native: $@"
+else
+	@+$(CHECKOUT_LOCK) -- \
+		/bin/sh -ec 'umask 022; $(NATIVE_PREP_ENV) exec "$$0" -r -s -f "$(TOPDIR)/Makefile" NATIVE_PREP_MODE=1 $(NATIVE_PREP_VARS) "native-$@"' "$(MAKE)"
+endif
+
+config-clean: FORCE
+ifeq ($(NATIVE_DRY_RUN),1)
+	@echo "native: config-clean"
+else
+	@$(_SINGLE)$(NO_TRACE_MAKE) -C scripts/config clean
+endif
+
+native-host: FORCE
+	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-host.py" \
+		--repo "$(TOPDIR)" \
+		--output-dir "$(or $(NATIVE_HOST_OUTPUT_DIR),$(NATIVE_HOST_ROOT))" \
+		$(if $(NATIVE_M2_DIR),--m2-dir "$(NATIVE_M2_DIR)") \
+		$(if $(NATIVE_KEY_DIR),--key-dir "$(NATIVE_KEY_DIR)") \
+		--bootstrap-from-source \
+		$(if $(filter 1,$(NATIVE_GENERATE_NEW_KEYS)),--generate-new-keys) \
+		$(if $(NATIVE_JOBS),--jobs "$(NATIVE_JOBS)") \
+		$(if $(findstring s,$(OPENWRT_VERBOSE)),--verbose)
+
+native-root-refresh: FORCE
+	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-root.py" refresh-root \
+		--repo "$(TOPDIR)" \
+		--m2-dir "$(NATIVE_M2_DIR)" \
+		--root-dir "$(NATIVE_ROOT_DIR)" \
+		--root-manifest "$(NATIVE_ROOT_MANIFEST)" \
+		--repo-dir "$(NATIVE_REPO_DIR)" \
+		$(if $(filter 1,$(NATIVE_ROOT_FORCE)),--force) \
+		$(if $(filter 1,$(NATIVE_LOCK_NONBLOCKING)),--nonblocking) \
+		$(foreach p,$(NATIVE_REFRESH_PKGS),--add-pkg "$(p)")
+
+kernel-tree: FORCE
+ifeq ($(NATIVE_DRY_RUN),1)
+	@echo "native: kernel-tree"
+else
+	+@$(CHECKOUT_LOCK) -- /bin/sh -ec '\
+		$(NATIVE_PREP_ENV) "$$0" -r -s NATIVE_PREP_MODE=1 $(NATIVE_PREP_VARS) native-effective-config; \
+		exec python3 "$(TOPDIR)/scripts/native-kernel-track.py" \
+			--repo "$(TOPDIR)" --output-dir "$(NATIVE_KERNEL_DIR)" \
+			--config "$(NATIVE_WORK_DIR)/tmp/.effective.config" \
+			--packageinfo "$(NATIVE_WORK_DIR)/tmp/.packageinfo" --sync-repo "$(NATIVE_REPO_DIR)" \
+			-j "$(NATIVE_EFFECTIVE_JOBS)"' "$(MAKE)"
+endif
+
+images: FORCE
+	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-image.py" build \
+		--repo "$(TOPDIR)" \
+		--config "$(if $(NATIVE_CONFIG),$(NATIVE_CONFIG),$(TOPDIR)/.config)" \
+		--repo-dir "$(NATIVE_REPO_DIR)" \
+		--work-dir "$(NATIVE_WORK_DIR)" \
+		--kernel-manifest "$(NATIVE_KERNEL_MANIFEST)" \
+		$(if $(wildcard $(NATIVE_ROOT_MANIFEST)),--root-manifest "$(NATIVE_ROOT_MANIFEST)") \
+		$(if $(wildcard $(NATIVE_M2_DIR)/m2-manifest.json),--m2-manifest "$(NATIVE_M2_DIR)/m2-manifest.json") \
+		--host-dir "$(NATIVE_HOST_ROOT)/staging_dir/host" \
+		--keys-dir "$(NATIVE_HOST_ROOT)/keys" \
+		--output-dir "$(NATIVE_IMAGES_DIR)" \
+		$(if $(NATIVE_IMAGE_OUTPUT),--output "$(NATIVE_IMAGE_OUTPUT)") \
+		$(if $(NATIVE_IMAGE_MANIFEST),--manifest "$(NATIVE_IMAGE_MANIFEST)")
+
+native-shell: FORCE
+	@python3 "$(TOPDIR)/scripts/native-run.py" \
+		--repo "$(TOPDIR)" \
+		--stage native --root-dir "$(NATIVE_ROOT_DIR)" --root-manifest "$(NATIVE_ROOT_MANIFEST)" \
+		--repo-dir "$(NATIVE_REPO_DIR)" \
+		--interactive \
+		$(if $(NATIVE_WORK_DIR_SHELL),--work "$(NATIVE_WORK_DIR_SHELL)") \
+		$(foreach p,$(NATIVE_OVERLAY_PKGS),--overlay-pkg "$(p)") \
+		-- /usr/bin/bash
+
+package/symlinks:
+	./scripts/feeds update -a
+	./scripts/feeds install -a
+
+package/symlinks-install:
+	./scripts/feeds update -i
+	./scripts/feeds install -a
+
+package/symlinks-clean:
+	./scripts/feeds uninstall -a
+
+# scripts/feeds scans recipe metadata before the native host tools exist.
+prepare-mk: ;
+
+clean: FORCE
+	@$(CHECKOUT_LOCK) -- /bin/sh -ec 'rm -rf "$(NATIVE_WORK_DIR)" "$(NATIVE_IMAGES_DIR)"'
+
+dirclean: clean
+ifeq ($(NATIVE_DRY_RUN),1)
+	@echo "native: dirclean"
+else
+	@$(_SINGLE)$(NO_TRACE_MAKE) -C scripts/config clean
+endif
+
+distclean: FORCE
+ifeq ($(NATIVE_DRY_RUN),1)
+	@echo "native: distclean"
+else
+	@$(CHECKOUT_LOCK) -- /bin/sh -ec 'rm -rf "$(NATIVE_WORK_DIR)" "$(NATIVE_IMAGES_DIR)" "$(NATIVE_REPO_DIR)" "$(NATIVE_ROOT_DIR)" "$(NATIVE_ROOT_MANIFEST)" && $(MAKE) -C "$(TOPDIR)/scripts/config" clean'
+endif
+
+NATIVE_EXPLICIT_TOPLEVEL := help defconfig menuconfig oldconfig nconfig config config-clean \
+	prepare-mk prepare-tmpinfo native-host native-root-refresh kernel-tree images native-shell \
+	package/symlinks package/symlinks-install package/symlinks-clean \
+	clean dirclean distclean
+
+.PHONY: prepare-tmpinfo
+prepare-tmpinfo: FORCE
+ifeq ($(NATIVE_DRY_RUN),1)
+	@echo "native: $@"
+else
+	+@$(CHECKOUT_LOCK) -- $(MAKE) -r -s OPENWRT_BUILD=1 NATIVE_PREP_MODE=1 \
+		$(NATIVE_PREP_VARS) native-prep-kconfig
+endif
+
+NATIVE_GOALS := $(if $(MAKECMDGOALS),$(filter-out $(NATIVE_EXPLICIT_TOPLEVEL),$(MAKECMDGOALS)),world)
+NATIVE_COMPILE_GOALS := $(filter world rolling-packages rebuild-targets %/compile,$(NATIVE_GOALS))
+NATIVE_FIRST_GOAL := $(firstword $(NATIVE_GOALS))
+NATIVE_REST_GOALS := $(wordlist 2,$(words $(NATIVE_GOALS)),$(NATIVE_GOALS))
+NATIVE_PREP_TARGET := $(if $(filter world rolling-packages,$(NATIVE_COMPILE_GOALS)),native-prep-world,$(if $(NATIVE_COMPILE_GOALS),native-prep))
+
+ifneq ($(NATIVE_FIRST_GOAL),)
+$(NATIVE_FIRST_GOAL): FORCE
+ifeq ($(NATIVE_DRY_RUN),1)
+	@echo "native: $(NATIVE_PREP_TARGET) $(NATIVE_GOALS)"
+else ifeq ($(filter-out package/%/clean,$(NATIVE_GOALS)),)
+ifeq ($(wildcard $(NATIVE_WORK_DIR)),)
+	@:
+else
+	@+$(CHECKOUT_LOCK) -- $(MAKE) -r --no-print-directory $(NATIVE_GOALS)
+endif
+else
+	@+$(CHECKOUT_LOCK) -- \
+		/bin/sh -ec ' \
+			umask 022; \
+			if [ -n "$(NATIVE_PREP_TARGET)" ]; then \
+				printf "Preparing native build for %s\n" "$(NATIVE_GOALS)"; \
+				$(NATIVE_PREP_ENV) "$$0" -r -s -f "$(TOPDIR)/Makefile" NATIVE_PREP_MODE=1 $(NATIVE_PREP_VARS) "$(NATIVE_PREP_TARGET)"; \
+				set -- NATIVE_CONFIG="$(NATIVE_WORK_DIR)/tmp/.effective.config"; \
+			elif [ ! -f "$(NATIVE_WORK_DIR)/tmp/.packagedeps" ]; then \
+				$(NATIVE_PREP_ENV) "$$0" -r -s -f "$(TOPDIR)/Makefile" NATIVE_PREP_MODE=1 $(NATIVE_PREP_VARS) native-prep-maintenance; \
+			fi; \
+			exec "$$0" -r --no-print-directory -f "$(TOPDIR)/Makefile" "$$@" $(NATIVE_GOALS) \
+		' "$(MAKE)"
+endif
+
+$(NATIVE_REST_GOALS): $(NATIVE_FIRST_GOAL)
+	@:
+
+.PHONY: $(NATIVE_GOALS)
+endif
+
+.NOTPARALLEL:
+
+endif # NATIVE_KERNEL_TRACK
 

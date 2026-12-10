@@ -1,15 +1,17 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cups-runtime
-PKG_VERSION:=2.4.20
-PKG_RELEASE:=3
+PKG_VERSION:=2.4.21
+PKG_RELEASE:=1
 PKG_SOURCE:=cups-$(PKG_VERSION)-source.tar.gz
 PKG_SOURCE_URL:=https://github.com/OpenPrinting/cups/releases/download/v$(PKG_VERSION)/
-PKG_HASH:=ab4d9cd7f3e58060091d2b24972223d6401675f11c49b65abf4f6ef31dea22ff
+PKG_HASH:=7ec48cf2a818266a31f8c38cb4c986c689f7776605de83b352a55e7281bea70f
 PKG_BUILD_DIR:=$(BUILD_DIR)/cups-$(PKG_VERSION)
 PKG_BUILD_PARALLEL:=1
 PKG_LICENSE:=Apache-2.0
 PKG_LICENSE_FILES:=LICENSE
+
+NATIVE_DEV_DEPENDS:=zlib-dev libopenssl-dev libcrypt-compat-dev
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -28,15 +30,14 @@ define Package/libcups-runtime/description
   are installed. The existing feed's build-only libcups is independent.
 endef
 
-CONFIGURE_ARGS += \
+NATIVE_CONFIGURE_ARGS += \
 	--with-components=core --with-tls=openssl \
 	--disable-acl --disable-dbus --with-dnssd=no --disable-gssapi \
 	--disable-libusb --disable-pam --disable-slp \
 	--without-perl --without-python --without-php
 
 define Build/Compile
-	+$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR)/cups \
-		$(TARGET_CONFIGURE_OPTS) libcups.so.2
+	$(call Build/Compile/Default,-C cups libcups.so.2)
 endef
 
 define Package/libcups-runtime/install

@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openwrt-podman-rootless
-PKG_RELEASE:=5
+PKG_RELEASE:=2
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
@@ -10,8 +10,8 @@ define Package/openwrt-podman-rootless
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=OpenWrt rootless Podman account setup
-  DEPENDS:=+podman +shadow-usermod +shadow-groupadd +fuse-overlayfs \
-	+OPENWRT_SYSTEMD:shadow-su +OPENWRT_SYSTEMD:acl +OPENWRT_SYSTEMD:flock
+  DEPENDS:=+podman +shadow +fuse-overlayfs +fuse3-utils +@FUSE3_UTILS_SETUID \
+	+OPENWRT_SYSTEMD:acl +OPENWRT_SYSTEMD:flock
 endef
 
 define Build/Compile
@@ -30,7 +30,37 @@ ifeq ($(CONFIG_OPENWRT_SYSTEMD),y)
 	$(INSTALL_DIR) $(1)/usr/lib/systemd/system/user@.service.d
 	$(INSTALL_DATA) ./files/podman-rootless-prepare.service $(1)/usr/lib/systemd/system/
 	$(INSTALL_DATA) ./files/user-podman-prepare.conf $(1)/usr/lib/systemd/system/user@.service.d/20-podman-prepare.conf
+	$(INSTALL_BIN) ./files/podman-rootless-stop $(1)/usr/libexec/
+	$(INSTALL_DATA) ./files/user-podman-stop.conf $(1)/usr/lib/systemd/system/user@.service.d/30-podman-stop.conf
+	$(INSTALL_DIR) $(1)/usr/lib/systemd/user/podman-pause-.scope.d
+	$(INSTALL_DATA) ./files/podman-pause.conf $(1)/usr/lib/systemd/user/podman-pause-.scope.d/20-dbus-order.conf
+	$(INSTALL_DATA) ./files/podman-quadlets.target $(1)/usr/lib/systemd/user/
+	for unit in podman.service podman-restart.service podman-kube@.service; do \
+		$(INSTALL_DIR) $(1)/usr/lib/systemd/user/$$$$unit.d; \
+		$(INSTALL_DATA) ./files/podman-user-dbus.conf $(1)/usr/lib/systemd/user/$$$$unit.d/20-dbus-order.conf; \
+	done
+	for type in container pod kube; do \
+		$(INSTALL_DIR) $(1)/usr/share/containers/systemd/users/$$$$type.d; \
+		$(INSTALL_DATA) ./files/podman-quadlet.conf $(1)/usr/share/containers/systemd/users/$$$$type.d/20-openwrt-shutdown.conf; \
+	done
+	$(INSTALL_DIR) $(1)/usr/share/containers/systemd/users/network.d
+	$(INSTALL_DATA) ./files/podman-user-dbus.conf $(1)/usr/share/containers/systemd/users/network.d/20-dbus-order.conf
 endif
+endef
+
+define Package/openwrt-podman-rootless/postinst
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] && exit 0
+[ -d /run/systemd/system ] || exit 0
+systemctl daemon-reload || :
+loginctl list-users --no-legend --no-pager 2>/dev/null | while read -r uid user rest; do
+	[ "$$uid" -ge 1000 ] 2>/dev/null || continue
+	[ -S "/run/user/$$uid/bus" ] || continue
+	if systemctl --user --machine="$$user@.host" daemon-reload; then
+		systemctl --user --machine="$$user@.host" start podman-quadlets.target || :
+	fi
+done
+exit 0
 endef
 
 $(eval $(call BuildPackage,openwrt-podman-rootless))

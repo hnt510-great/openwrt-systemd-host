@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=qt6speech
 PKG_VERSION:=6.11.3
-PKG_RELEASE:=2
+PKG_RELEASE:=1
 PKG_SOURCE:=qtspeech-everywhere-src-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.11/$(PKG_VERSION)/submodules/
 PKG_BUILD_DIR:=$(BUILD_DIR)/qtspeech-everywhere-src-$(PKG_VERSION)
@@ -15,7 +15,7 @@ PKG_LICENSE_FILES:= \
 	LICENSES/GPL-3.0-only.txt
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=qt6base qt6multimedia flite
+NATIVE_DEV_DEPENDS:=qt6multimedia-dev libflite-dev
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
@@ -23,8 +23,7 @@ include $(INCLUDE_DIR)/cmake.mk
 # The flite plugin renders audio through Qt Multimedia, so the two modules
 # must be built together. speech-dispatcher is not packaged.
 CMAKE_OPTIONS += \
-	-DQT_HOST_PATH="$(STAGING_DIR_HOSTPKG)" \
-	-DQT_QMAKE_TARGET_MKSPEC="linux-openwrt-g++" \
+	-DQT_GENERATE_SBOM=OFF \
 	-DFEATURE_flite=ON \
 	-DFEATURE_speechd=OFF \
 	-DCMAKE_DISABLE_FIND_PACKAGE_SpeechDispatcher=ON \

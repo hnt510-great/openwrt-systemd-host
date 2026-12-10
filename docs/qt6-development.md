@@ -8,8 +8,8 @@ or build tools.
 ## Install
 
 ```sh
-apk add qt6base-dev qt6quick-dev qt6svg-dev qt6charts-dev qt6multimedia-dev \
-    qt6speech-dev qt6waylandclient-dev qt6quick-tools qt6tools \
+apk add make ninja pkgconf qt6base-dev qt6quick-dev qt6svg-dev qt6charts-dev \
+    qt6multimedia-dev qt6speech-dev qt6waylandclient-dev qt6tools-dev \
     qt6translations qt6base-plugin-platforms-offscreen \
     qt6base-plugin-platforms-minimal qt6base-plugin-imageformats-jpeg \
     qt6base-plugin-imageformats-gif
@@ -17,12 +17,12 @@ apk add qt6base-dev qt6quick-dev qt6svg-dev qt6charts-dev qt6multimedia-dev \
 
 `qt6quick-dev` pulls `qt6quick-tools` and `qt6base-dev`; the other module
 development packages pull `qt6base-dev` as well. Since Qt 6.11.3,
-`qt6waylandclient-dev` is built by `qt6base` and depends on `wayland-scanner`
-and `wayland-protocols`; `qt6tools` also provides runtime `libQt6UiTools.so.*`
-alongside the Linguist CLI tools. `qt6base-dev` depends on `native-libs-dev`,
-which supplies the common graphics and system headers that Qt applications and
-Qt itself need: Xlib/XCB, OpenGL/GLES2/EGL, GBM, libdrm, ALSA, xkbcommon,
-Wayland client/server, HarfBuzz, FreeType and Fontconfig.
+`qt6waylandclient-dev` is built by `qt6base` and pulls in the Wayland library
+headers, scanner and protocols. `qt6tools-dev` provides the CMake exports for Linguist
+and UiTools. Its runtime dependency `qt6tools` includes the Linguist CLI and
+`libQt6UiTools.so.*`. `qt6base-dev` depends on `native-libs-dev` for common
+system and C/C++ development interfaces and declares the development libraries
+required by Qt Base's CMake exports.
 
 The opt-in `configs/qt6-dev.config` fragment selects all of these packages
 (including `wayland-scanner`) and also enables the Qt SQL and OpenGL ES build
@@ -41,19 +41,15 @@ make defconfig
 | `/usr/include/qt6` | Qt Core, Gui, Widgets, Network, DBus, Xml, PrintSupport, Concurrent, Test, Sql and OpenGL headers; Qml, Quick, Quick Controls, Labs, Svg, Charts, Multimedia, TextToSpeech and Wayland client headers |
 | `/usr/lib/cmake/Qt6*` | Qt CMake packages for the installed modules, including `Qt6QmlTools` |
 | `/usr/lib/pkgconfig/Qt6*.pc` | pkg-config metadata |
-| `/usr/lib/qt6/mkspecs` | qmake specs, including `linux-openwrt-g++` |
+| `/usr/lib/qt6/mkspecs` | qmake specs, including the native `linux-g++` spec |
 | `/usr/lib/qt6/libexec` | `moc`, `uic`, `rcc`, `qtwaylandscanner`, `qmlcachegen`, `qmltyperegistrar`, `qmlimportscanner`, `qmljsrootgen` and `qmlaotstats` |
 | `/usr/lib/qt6/metatypes` | Qt module metatypes JSON used by CMake and the meta-object tools |
 | `/usr/bin` | `moc`, `uic`, `rcc`, `qmake6`, `qmake`, `qtpaths6`, `qt-cmake` |
 | `/usr/bin` | `qml`, `qmlscene`, `qmltestrunner`, `qmleasing`, `qmllint`, `qmlformat`, `qmldom`, `qmltc`, `qmlplugindump`, `qmlprofiler`, `qmltime` |
 | `/usr/bin` | `lupdate`, `lrelease`, `lconvert` |
 
-The tools are built for x86_64 and use the target Qt libraries already
-installed under `/usr/lib`. `moc`, `uic`, `rcc`, `qmllint`, `qmlformat`,
-`qmldom`, `qmltc`, `qmlplugindump`, `qmlprofiler`, `qmltime`, `lupdate` and
-`lrelease` are host-built binaries; this is the same mechanism `qt6base-dev`
-already uses for `moc`. `qml`, `qmlscene`, `qmltestrunner` and `qmleasing` are
-target builds from Qt Declarative.
+The Qt command-line tools come from the same native package builds as their
+libraries. They resolve the installed Qt libraries under `/usr/lib`.
 
 ## C++
 
@@ -85,8 +81,7 @@ qmake6 myapp.pro
 make
 ```
 
-`qmake6` uses the `linux-openwrt-g++` target spec and the installed host
-tools.
+`qmake6` uses the native `linux-g++` spec and the installed Qt tools.
 
 ## QML
 

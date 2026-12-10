@@ -1,9 +1,10 @@
 # Desktop kernel support
 
-The x86-64 native-systemd desktop image includes the selections in
-`configs/desktop-kernel.config`. They are also merged into the existing
-`configs/x86-64-systemd-desktop.config` and build `.config`; existing package
-and router settings are retained.
+The native desktop profile at `configs/x86-64-native-desktop.config`
+selects the desktop kernel features. Track 1 assembles the kernel, module
+packages and firmware before importing the signed assets into the unified
+repository. Use `configs/desktop-kernel.config` when composing another
+profile. [Native build layout](local-build.md)
 
 The additions cover vhost network and virtual-socket acceleration, VFIO PCI,
 HDA analog/HDMI and USB audio, HID multitouch and userspace input, USB
@@ -53,7 +54,7 @@ conditional `+PACKAGE_kmod-tap:kmod-tap` dependency when `CONFIG_TAP` is built
 for `kmod-macvtap`.
 
 In Linux 7.3 (`target/linux/x86/64/config-7.3` plus `configs/desktop-kernel.config`
-and `configs/x86-64-systemd-router.config`), the x86-64 baseline also enables:
+and `configs/x86-64-native-router.config`), the x86-64 baseline also enables:
 
 - **Security and hardening**: `CONFIG_SECURITY=y`, `CONFIG_SECURITYFS=y`,
   `CONFIG_SECURITY_LANDLOCK=y`, `CONFIG_SECURITY_YAMA=y` (default

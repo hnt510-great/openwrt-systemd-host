@@ -11,7 +11,9 @@ PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
 KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=libkscreen
 KF6_DEPENDS:=+qt6base-core +qt6base-gui +qt6base-dbus +qt6waylandclient +libwayland
-PKG_BUILD_DEPENDS:=wayland wayland-protocols plasma-wayland-protocols
+
+NATIVE_DEV_DEPENDS:=libwayland-dev plasma-wayland-protocols-dev qt6waylandclient-dev wayland-protocols-dev
+NATIVE_TOOL_DEPENDS:=wayland-scanner
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

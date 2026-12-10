@@ -147,7 +147,7 @@ def check_catalog_availability(available, base_cfg, components):
             details.append(f"component '{cid}' ({len(pkgs)}): {', '.join(pkgs)}")
         raise RuntimeError(
             'Installer ISO requires the complete desktop-profile base and component package set '
-            '(configs/x86-64-systemd-desktop.config with CONFIG_SIGNED_PACKAGES=y), '
+            '(configs/x86-64-native-desktop.config with CONFIG_SIGNED_PACKAGES=y), '
             'but packages are missing from the build repository:\n  - ' + '\n  - '.join(details)
         )
 
@@ -188,6 +188,20 @@ def resolve_packages_for_selection(selected, components):
     return pkgs
 
 
+def remaining_profile_component(image_packages, base_installed, needed, components):
+    missing = sorted(image_packages.keys() - base_installed.keys() - dict(needed).keys())
+    if not missing:
+        return None
+    return {
+        'id': 'full-profile',
+        'label': 'Remaining build-profile packages',
+        'description': 'Install the remaining packages selected for the disk image.',
+        'depends': [c['id'] for c in components],
+        'default': False,
+        'packages': missing,
+    }
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config', required=True, type=Path)
@@ -204,6 +218,8 @@ def main():
     p.add_argument('--libc-version', required=True)
     p.add_argument('--kernel-version', required=True)
     p.add_argument('--package-install-list', type=Path)
+    p.add_argument('--image-root', type=Path)
+    p.add_argument('--additional-apks', nargs='*', default=[], metavar='NAME=VERSION')
     p.add_argument('--base-root-out', required=True, type=Path)
     p.add_argument('--components-out', required=True, type=Path)
     a = p.parse_args()
@@ -236,20 +252,22 @@ def main():
     available = query_available_packages(a.apk, a.keys_dir, repo_index, a.arch)
     check_catalog_availability(available, base_cfg, components)
 
+    install_specs = {}
+    if a.package_install_list and a.package_install_list.exists():
+        install_specs = {spec.split('=', 1)[0]: spec for spec in a.package_install_list.read_text().split()}
+
     pinned = {
         'base-files': f'base-files={a.base_files_version}',
         'libc': f'libc={a.libc_version}',
         'kernel': f'kernel={a.kernel_version}',
     }
-    if a.package_install_list and a.package_install_list.exists():
-        for token in a.package_install_list.read_text().split():
-            if token.startswith('linux-image-openwrt='):
-                pinned['linux-image-openwrt'] = token
-                break
+    if install_specs.get('linux-image-openwrt', '').startswith('linux-image-openwrt='):
+        pinned['linux-image-openwrt'] = install_specs['linux-image-openwrt']
 
     base_pkgs = []
     seen = set()
-    for pkg in base_cfg['packages']:
+    configured_base = [pkg for pkg in base_cfg.get('configured_packages', []) if pkg in install_specs]
+    for pkg in base_cfg['packages'] + configured_base:
         spec = pinned.get(pkg, pkg)
         if spec not in seen:
             seen.add(spec)
@@ -259,9 +277,8 @@ def main():
             seen.add(spec)
             base_pkgs.append(spec)
 
-    if base_cfg.get('include_configured_kmods') and a.package_install_list and a.package_install_list.exists():
-        for token in a.package_install_list.read_text().split():
-            name = token.split('=', 1)[0]
+    if base_cfg.get('include_configured_kmods'):
+        for name in install_specs:
             if name.startswith('kmod-') and name not in seen:
                 seen.add(name)
                 base_pkgs.append(name)
@@ -276,7 +293,7 @@ def main():
     add_cmd += [
         a.apk, '--root', a.base_root_out, '--keys-dir', a.keys_dir.resolve(),
         '--no-logfile', '--preserve-env', 'add', '--no-cache', '--initdb',
-        '--no-scripts', '--arch', a.arch, '--repositories-file', '/dev/null',
+        '--no-network', '--no-scripts', '--arch', a.arch, '--repositories-file', '/dev/null',
         '--repository', f'file://{repo_index.resolve()}',
     ]
     add_cmd += base_pkgs
@@ -345,9 +362,30 @@ def main():
         union_pkgs = all_component_packages(components)
         needed = simulate_add(a.apk, sim_root, a.keys_dir, repo_index, union_pkgs)
 
+        if a.image_root:
+            image_packages = read_installed_db(a.image_root)
+        elif install_specs:
+            image_packages = base_installed | dict(
+                simulate_add(a.apk, sim_root, a.keys_dir, repo_index, list(install_specs.values()))
+            )
+        else:
+            image_packages = {}
+        remaining = remaining_profile_component(image_packages, base_installed, needed, components)
+        if remaining:
+            components.append(remaining)
+            union_pkgs += remaining['packages']
+            needed = simulate_add(a.apk, sim_root, a.keys_dir, repo_index, union_pkgs)
+
+        additional = []
+        for spec in a.additional_apks:
+            name, sep, version = spec.partition('=')
+            if not sep or not name or not version or '/' in spec:
+                raise ValueError(f'Invalid additional APK spec: {spec}')
+            additional.append((name, version))
+
         # Copy exact APKs into offline repo and record checksums.
         repo_files = {}
-        for name, version in needed:
+        for name, version in dict.fromkeys(needed + additional):
             filename = f'{name}-{version}.apk'
             src = a.package_dir / filename
             if not src.exists():
@@ -375,6 +413,11 @@ def main():
         verified_union = simulate_add(a.apk, sim_root, base_keys_dir, offline_index, union_pkgs)
         if not verified_union:
             raise RuntimeError('Offline repository simulation returned no packages for full component set')
+        offline_packages = base_installed | dict(verified_union)
+        absent = [f'{name}={version}' for name, version in sorted(image_packages.items())
+                  if offline_packages.get(name) != version]
+        if absent:
+            raise RuntimeError('Full installer profile differs from the disk image: ' + ', '.join(absent))
 
         # Sanity-check key combinations against forbidden_when_unselected.
         comp_by_id = {c['id']: c for c in components}
@@ -409,6 +452,7 @@ def main():
         'base_package_count': len(base_installed),
         'base_packages_sha256': base_digest,
         'repo_index_sha256': sha256_file(offline_index),
+        'additional_apks': [f'{name}={version}' for name, version in additional],
         'components': [
             {
                 'id': c['id'],

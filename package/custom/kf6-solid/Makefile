@@ -13,6 +13,8 @@ KF6_DEPENDS:=+qt6base-core +qt6base-gui +qt6base-xml +qt6base-dbus +libudev \
 	+libmount
 KF6_CMAKE_OPTIONS:=-DUSE_DBUS=ON
 
+NATIVE_DEV_DEPENDS:=systemd-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

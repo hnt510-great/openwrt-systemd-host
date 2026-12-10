@@ -35,13 +35,20 @@ define Package/libpopt
   ABI_VERSION:=0
 endef
 
-CONFIGURE_ARGS += --enable-shared --enable-static
+NATIVE_CONFIGURE_ARGS += --enable-shared --enable-static
 
-define Build/InstallDev
+define Package/libpopt-dev
+  $(call Package/libpopt)
+  TITLE+= development files
+  ABI_VERSION:=
+  DEPENDS:=+libpopt
+endef
+
+define Package/libpopt-dev/install
 	$(INSTALL_DIR) $(1)/usr/include
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/popt.h $(1)/usr/include/
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libpopt.{a,so*} $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libpopt.so $(1)/usr/lib/
 	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/popt.pc $(1)/usr/lib/pkgconfig/
 endef
@@ -53,3 +60,5 @@ endef
 
 $(eval $(call BuildPackage,libpopt))
 
+
+$(eval $(call BuildPackage,libpopt-dev))

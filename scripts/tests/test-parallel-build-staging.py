@@ -209,23 +209,28 @@ class ParallelBuildStagingTests(unittest.TestCase):
         build_shared_lib(cc, prov_pkg / 'usr/lib/priv-a/libdup.so', 'libdup.so')
         sonames = self.tmp / 'prov.sonames'
         pstamp = self.tmp / 'prov.private'
+        sibling_stamp = self.tmp / 'prov.sibling-abi'
         subprocess.run([
             sys.executable, str(SCRIPTS / 'elf-abi.py'),
             '--root', str(prov_pkg), '--package', 'prov-a', '--version', '1-r1',
             '--depends-output', str(self.tmp / 'p.d'), '--provides-output', str(self.tmp / 'p.p'),
             '--stamp', str(sonames), '--private-stamp', str(pstamp),
+            '--sibling-stamp', str(sibling_stamp),
         ], check=True)
         sonames_v1 = sonames.read_text()
         pstamp_v1 = pstamp.read_text()
+        self.assertEqual(json.loads(sibling_stamp.read_text())['version'], '1-r1')
         subprocess.run([
             sys.executable, str(SCRIPTS / 'elf-abi.py'),
             '--root', str(prov_pkg), '--package', 'prov-a', '--version', '1-r2',
             '--depends-output', str(self.tmp / 'p.d'), '--provides-output', str(self.tmp / 'p.p'),
             '--stamp', str(sonames), '--private-stamp', str(pstamp),
+            '--sibling-stamp', str(sibling_stamp),
         ], check=True)
         self.assertEqual(sonames.read_text(), sonames_v1)
         self.assertNotEqual(pstamp.read_text(), pstamp_v1)
         self.assertEqual(pstamp.read_text().strip(), 'prov-a=1-r2')
+        self.assertEqual(json.loads(sibling_stamp.read_text())['version'], '1-r2')
 
     # --- Supplemental #4: Arbitrary-depth dependency closure with diamonds and cycles ---
     def test_find_library_dependency_names_deep_diamond_and_cycle(self):
@@ -485,6 +490,113 @@ class ParallelBuildStagingTests(unittest.TestCase):
         conn.close()
         self.assertEqual(rows, ['usr/bin/only-a', 'usr/bin/shared-tool'])
 
+    def test_native_sibling_staging_orders_checks_but_only_contract_changes_repackage(self):
+        source = (ROOT / 'include/package-pack.mk').read_text()
+        rules = source[source.index('define AddDependency'):source.index('# Format dependencies')]
+        makefile = self.tmp / 'Makefile'
+        makefile.write_text(
+            '.DEFAULT_GOAL := all\nNATIVE_DAILY_USERSPACE := 1\nCONFIG_USE_APK := y\n'
+            'PKG_BUILD_DIR := build\nPKG_INFO_DIR := info\nSTAGING_DIR_ROOT := root\n'
+            'PACK_TARGET_app := app.apk\nPACK_TARGET_library := library.apk\n'
+            + rules + '\n$(eval $(call AddDependency,app,library))\n'
+            'all: app.apk build/.pkgdir/app.installed\n'
+            'app.apk build/.pkgdir/app.installed:\n'
+            '\t@test -f root/stamp/.library_installed\n'
+            '\t@mkdir -p $(@D)\n\t@echo "$@" >> events\n\t@touch $@\n'
+            'library.apk build/.pkgdir/library.sibling-abi:\n'
+            '\t@mkdir -p $(@D)\n\t@touch $@\n'
+            'info/library.provides: library.apk\n'
+            '\t@mkdir -p $(@D)\n\t@test -f $@ || touch $@\n'
+            'root/stamp/.library_installed:\n\t@mkdir -p $(@D)\n\t@touch $@\n'
+        )
+
+        def run():
+            subprocess.run(['make', '-s', '-j4'], cwd=self.tmp, check=True, capture_output=True)
+
+        run()
+        events = self.tmp / 'events'
+        self.assertCountEqual(events.read_text().splitlines(), ['app.apk', 'build/.pkgdir/app.installed'])
+        original = events.read_text()
+        (self.tmp / 'library.apk').touch()
+        (self.tmp / 'root/stamp/.library_installed').touch()
+        run()
+        self.assertEqual(events.read_text(), original)
+
+        (self.tmp / 'build/.pkgdir/library.sibling-abi').write_text('library=1-r2\n')
+        run()
+        self.assertCountEqual(events.read_text().splitlines(), ['app.apk', 'build/.pkgdir/app.installed'] * 2)
+
+    def test_native_pack_key_ignores_unrelated_selection_and_tracks_install_commands(self):
+        source = (ROOT / 'include/package-pack.mk').read_text()
+        key = source[source.index('$(_define) Package/$(1)/PACK_KEY'):
+                     source.index('    $$(PACK_TARGET_$(1)) : export CONTROL')]
+        installed_rule = next(line.strip() for line in source.splitlines()
+                              if line.strip().startswith('$(PKG_BUILD_DIR)/.pkgdir/$(1).installed:'))
+        rules = key.replace('$(_define)', 'define').replace('$(_endef)', 'endef')
+        (self.tmp / 'Makefile').write_text(
+            '.DEFAULT_GOAL := all\nNATIVE_DAILY_USERSPACE := 1\nCONFIG_USE_APK := y\n'
+            'PKG_BUILD_DIR := build\nTMP_DIR := tmp\nDOTCONFIG := .config\n'
+            f'TOPDIR := {ROOT}\nINCLUDE_DIR := {ROOT / "include"}\nSCRIPT_DIR := {SCRIPTS}\n'
+            'include $(DOTCONFIG)\n'
+            'define Package/app/install\n'
+            '\tprintf "%s\\n" "$(CONFIG_APP_VALUE)" > $(1)/value\n'
+            'endef\n'
+            'define Rules\n' + rules + '\n' + installed_rule + '\n'
+            '\t@echo install >> events\n\t@touch $$@\n'
+            'endef\n$(eval $(call Rules,app))\n'
+            'all: build/.pkgdir/app.installed\n.PHONY: FORCE\nFORCE:\n'
+        )
+        config = self.tmp / '.config'
+        (self.tmp / 'build/.pkgdir').mkdir(parents=True)
+        (self.tmp / 'build/.pkgdir/app.sibling-abi').touch()
+
+        def run(package, value):
+            config.write_text(f'CONFIG_UNRELATED={package}\nCONFIG_APP_VALUE={value}\n')
+            subprocess.run(['make', '-s'], cwd=self.tmp, check=True, capture_output=True)
+            return (self.tmp / 'events').read_text().splitlines()
+
+        self.assertEqual(run('y', 'before'), ['install'])
+        self.assertEqual(run('m', 'before'), ['install'])
+        self.assertEqual(run('m', 'after'), ['install', 'install'])
+
+    def test_native_cmake_autorebuild_ignores_only_known_bookkeeping_outputs(self):
+        source = (ROOT / 'include/package.mk').read_text()
+        start = source.index('    define Build/Autoclean\n')
+        autoclean = source[start:source.index('    endef\n', start) + len('    endef\n')]
+        build = self.tmp / 'build'
+        binary = build / 'native-cmake'
+        binary.mkdir(parents=True)
+        stamp = build / '.built'
+        stamp.touch()
+        os.utime(stamp, (100, 100))
+        for name in ('.ninja_log', 'install_manifest.txt'):
+            output = binary / name
+            output.write_text('generated\n')
+            os.utime(output, (200, 200))
+
+        (self.tmp / 'Makefile').write_text(
+            f'TOPDIR := {ROOT}\nPKG_BUILD_DIR := {build}\n'
+            'NATIVE_BUILD := 1\nPKG_PREPARE_CONTENT_HASH := 1\n'
+            'CMAKE_BINARY_SUBDIR := native-cmake\nSTAMP_BUILT := $(PKG_BUILD_DIR)/.built\n'
+            'include $(TOPDIR)/include/depends.mk $(TOPDIR)/include/cmake.mk\n'
+            + autoclean + '$(eval $(Build/Autoclean))\n'
+            'compile: $(STAMP_BUILT)\n$(STAMP_BUILT):\n\t@echo compile\n\t@touch $@\n'
+        )
+
+        def run():
+            return subprocess.run(['make', '-rRs', 'compile'], cwd=self.tmp, check=True,
+                                  capture_output=True, text=True).stdout
+
+        self.assertEqual(run(), '')
+        self.assertEqual(stamp.stat().st_mtime, 100)
+        for source_file in (build / '.ninja_log', build / 'install_manifest.txt', binary / 'local-input.cmake'):
+            with self.subTest(source_file=source_file):
+                os.utime(stamp, (100, 100))
+                source_file.write_text('source input\n')
+                os.utime(source_file, (200, 200))
+                self.assertEqual(run(), 'compile\n')
+                os.utime(source_file, (50, 50))
+
     def test_config_packages_stamp_ignores_kernel_sequence_but_rebuilds_preinit_timeout(self):
         # Verify base-files declares CONFIG_TARGET_PREINIT_TIMEOUT in PKG_CONFIG_DEPENDS.
         base_mk = (ROOT / 'package/base-files/Makefile').read_text()
@@ -510,6 +622,7 @@ class ParallelBuildStagingTests(unittest.TestCase):
         mk = (
             f'TOPDIR := {self.tmp}\n'
             f'TMP_DIR := {self.tmp}/tmp\n'
+            f'DOTCONFIG := {cfg}\n'
             + rule_block + '\n'
             '$(TMP_DIR)/pkg.installed: $(TMP_DIR)/.config-packages\n'
             '\t@echo REBUILT >> $(TMP_DIR)/events\n'

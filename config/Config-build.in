@@ -18,6 +18,15 @@ config EXPERIMENTAL
 
 menu "Global build settings"
 
+	config NATIVE_SEED_BUILD
+		bool "Stage-0 native userspace seed build"
+		depends on TARGET_x86_64 && USE_GLIBC && USE_APK
+		default n
+		help
+		  Keep merged-/usr packaging semantics enabled under OPENWRT_SYSTEMD
+		  while omitting router/systemd image packages from the stage-0
+		  temporary bootstrap seed configuration.
+
 	config OPENWRT_SYSTEMD
 		def_bool y
 		depends on TARGET_x86_64 && USE_GLIBC && USE_APK
@@ -28,19 +37,19 @@ menu "Global build settings"
 		select KERNEL_CGROUP_SCHED
 		select KERNEL_FHANDLE
 		select KERNEL_SECCOMP
-		select BUSYBOX_CONFIG_SULOGIN if BUSYBOX_CUSTOM
-		select BUSYBOX_DEFAULT_SULOGIN if !BUSYBOX_CUSTOM
-		select BUSYBOX_CONFIG_PAM if BUSYBOX_CUSTOM
-		select BUSYBOX_DEFAULT_PAM if !BUSYBOX_CUSTOM
-		select BUSYBOX_CONFIG_LOGIN_SESSION_AS_CHILD if BUSYBOX_CUSTOM
-		select BUSYBOX_DEFAULT_LOGIN_SESSION_AS_CHILD if !BUSYBOX_CUSTOM
-		select BUSYBOX_CONFIG_CHVT if BUSYBOX_CUSTOM
-		select BUSYBOX_DEFAULT_CHVT if !BUSYBOX_CUSTOM
-		select BUSYBOX_CONFIG_SHA256SUM if BUSYBOX_CUSTOM
-		select BUSYBOX_DEFAULT_SHA256SUM if !BUSYBOX_CUSTOM
-		select BUSYBOX_CONFIG_FEATURE_MD5_SHA1_SUM_CHECK if BUSYBOX_CUSTOM
-		select BUSYBOX_DEFAULT_FEATURE_MD5_SHA1_SUM_CHECK if !BUSYBOX_CUSTOM
-		select PACKAGE_systemd-openwrt
+		select BUSYBOX_CONFIG_SULOGIN if BUSYBOX_CUSTOM && PACKAGE_busybox
+		select BUSYBOX_DEFAULT_SULOGIN if !BUSYBOX_CUSTOM && PACKAGE_busybox
+		select BUSYBOX_CONFIG_PAM if BUSYBOX_CUSTOM && PACKAGE_busybox
+		select BUSYBOX_DEFAULT_PAM if !BUSYBOX_CUSTOM && PACKAGE_busybox
+		select BUSYBOX_CONFIG_LOGIN_SESSION_AS_CHILD if BUSYBOX_CUSTOM && PACKAGE_busybox
+		select BUSYBOX_DEFAULT_LOGIN_SESSION_AS_CHILD if !BUSYBOX_CUSTOM && PACKAGE_busybox
+		select BUSYBOX_CONFIG_CHVT if BUSYBOX_CUSTOM && PACKAGE_busybox
+		select BUSYBOX_DEFAULT_CHVT if !BUSYBOX_CUSTOM && PACKAGE_busybox
+		select BUSYBOX_CONFIG_SHA256SUM if BUSYBOX_CUSTOM && PACKAGE_busybox
+		select BUSYBOX_DEFAULT_SHA256SUM if !BUSYBOX_CUSTOM && PACKAGE_busybox
+		select BUSYBOX_CONFIG_FEATURE_MD5_SHA1_SUM_CHECK if BUSYBOX_CUSTOM && PACKAGE_busybox
+		select BUSYBOX_DEFAULT_FEATURE_MD5_SHA1_SUM_CHECK if !BUSYBOX_CUSTOM && PACKAGE_busybox
+		select PACKAGE_systemd-openwrt if !NATIVE_SEED_BUILD
 		help
 		  Boot systemd after OpenWrt preinit, retaining procd router services
 		  and native OpenWrt preinit failsafe. Packages use merged /usr

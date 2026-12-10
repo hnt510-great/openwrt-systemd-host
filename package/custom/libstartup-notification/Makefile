@@ -12,6 +12,8 @@ PKG_INSTALL:=1
 PKG_FIXUP:=autoreconf
 PKG_BUILD_PARALLEL:=1
 
+NATIVE_DEV_DEPENDS:=libX11-dev libxcb-dev libxcb-util-dev libXext-dev
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/libstartup-notification
@@ -21,15 +23,28 @@ define Package/libstartup-notification
   DEPENDS:=+libX11 +libxcb +libxcb-util +libXext
 endef
 
-CONFIGURE_VARS += lf_cv_sane_realloc=yes
+NATIVE_EXTRA_ENV:=lf_cv_sane_realloc=yes
 
-CONFIGURE_ARGS += --disable-static
+NATIVE_CONFIGURE_ARGS += --disable-static
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
+define Package/libstartup-notification-dev
+  $(call Package/libstartup-notification)
+  TITLE+= development files
+  DEPENDS:=+libstartup-notification +libX11-dev +libxcb-dev
+endef
+
+define Package/libstartup-notification-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
+	[ ! -d $(PKG_INSTALL_DIR)/usr/include ] || $(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
+	for dir in lib/pkgconfig lib/cmake share/gir-1.0; do \
+		[ ! -d $(PKG_INSTALL_DIR)/usr/$$$$dir ] || { \
+			$(INSTALL_DIR) $(1)/usr/$$$$dir && \
+			$(CP) $(PKG_INSTALL_DIR)/usr/$$$$dir/. $(1)/usr/$$$$dir/; \
+		}; \
+	done
+	for lib in $(PKG_INSTALL_DIR)/usr/lib/*.so; do \
+		[ ! -L "$$$$lib" ] || $(CP) "$$$$lib" $(1)/usr/lib/; \
+	done
 endef
 
 define Package/libstartup-notification/install
@@ -39,3 +54,5 @@ define Package/libstartup-notification/install
 endef
 
 $(eval $(call BuildPackage,libstartup-notification))
+
+$(eval $(call BuildPackage,libstartup-notification-dev))

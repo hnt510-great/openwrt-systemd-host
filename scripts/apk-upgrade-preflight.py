@@ -207,7 +207,7 @@ with tempfile.TemporaryDirectory(prefix='apk-release-check-') as folder:
   for source in sources:
    if not source.is_file(): continue
    for line in source.read_text().splitlines():
-    if not any(t.startswith((origin+'/abi/',origin+'/kernel-upgrades/')) for t in line.split()): lines.append(line)
+    if not any(t.startswith((origin+'/abi/',origin+'/current/',origin+'/kernel-upgrades/')) for t in line.split()): lines.append(line)
   config=root/'repositories.list'; config.write_text('\n'.join(lines)+'\n')
   command+=['--repositories-file',str(config)]
  update=subprocess.run(command+['update'],capture_output=True,text=True)
@@ -252,14 +252,25 @@ def remote(target, code, request=None, *, timeout=REMOTE_TIMEOUT):
     return json.loads(result.stdout)
 
 
-def capture(target):
+def apk_identity(digest_hex):
+    """Return the APK database's Q1 identity for an index or plan digest."""
+    digest_bytes = bytes.fromhex(digest_hex)
+    if len(digest_bytes) < 20:
+        raise ValueError('Invalid APK identity digest')
+    return 'Q1' + base64.b64encode(digest_bytes[:20]).decode()
+
+
+def capture(target, managed_apks=None):
     code = BASELINE.replace(' print(json.dumps(result))', ' # Combined baseline is emitted below.') + '\n' + ELF_BASELINE.replace('__ELF_SOURCE__', repr(
         (TREE / 'scripts/elf-abi.py').read_text())).replace('__ELF_POLICY__', repr(ELF.POLICY))
-    return remote(target, code, timeout=CAPTURE_TIMEOUT)
+    request = {'managed_apks': sorted(managed_apks) if managed_apks is not None else None}
+    return remote(target, code, request, timeout=CAPTURE_TIMEOUT)
 
 
 ELF_BASELINE = r'''
-import stat
+import stat,sys
+entries=json.load(sys.stdin)['managed_apks']
+managed={tuple(entry) for entry in entries} if entries is not None else None
 namespace={'__name__':'remote_elf_inspection','__file__':'/nonexistent/scripts/elf-abi.py'}
 exec(__ELF_SOURCE__,namespace)
 namespace['POLICY']=__ELF_POLICY__
@@ -271,15 +282,14 @@ os_open=os.open; os_read=os.read; os_close=os.close
 open_flags=os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_NONBLOCK',0)
 elf_records={}; identities=[]
 for record in result['installed'].split('\n\n'):
- name=None; version=None; folder=''; paths=[]; dependencies=[]; provides=[]
+ fields=dict(line.split(':',1) for line in record.partition('\nF:')[0].splitlines()
+             if line.startswith(('P:', 'V:', 'C:', 'D:', 'p:')))
+ name,version=fields.get('P'),fields.get('V')
+ if not name or (managed is not None and (name,version,fields.get('C')) not in managed): continue
+ folder=''; paths=[]
  for line in record.splitlines():
-  if line.startswith('P:'): name=line[2:]
-  elif line.startswith('V:'): version=line[2:]
-  elif line.startswith('D:'): dependencies=line[2:].split()
-  elif line.startswith('p:'): provides=line[2:].split()
-  elif line.startswith('F:'): folder=line[2:]
+  if line.startswith('F:'): folder=line[2:]
   elif line.startswith('R:'): paths.append('/'+folder+'/'+line[2:])
- if not name: continue
  inventory={'schema':1,'package':name,'version':version,'files':{},'links':{}}
  for path in paths:
   try:
@@ -307,7 +317,8 @@ for record in result['installed'].split('\n\n'):
      identities.append((canonical,ident_after))
   except FileNotFoundError:
    continue
- elf_records[name]={'name':name,'version':version,'depends':dependencies,'provides':provides,'elf':inventory}
+ elf_records[name]={'name':name,'version':version,'depends':fields.get('D','').split(),
+                    'provides':fields.get('p','').split(),'elf':inventory}
 if pathlib.Path('/lib/apk/db/installed').read_bytes()!=data['installed']:
  raise SystemExit('APK database changed during ELF baseline scan')
 result['elf']=elf_records
@@ -329,7 +340,7 @@ def snapshot_hashes(snapshot):
         return dict(zip((str(p.relative_to(root)) for p in paths), workers.map(digest, paths)))
 
 
-def validate_elf_transition(baseline, userspace_manifest, simulation):
+def validate_elf_transition(baseline, userspace_manifest, simulation, managed_apks=None):
     audit = userspace_manifest.get('elf_abi')
     if not audit:
         if baseline.get('elf'):
@@ -343,12 +354,21 @@ def validate_elf_transition(baseline, userspace_manifest, simulation):
         if version is None:
             records.pop(name, None)
             continue
+        if managed_apks is not None:
+            digest_hex = change.get('package_digest')
+            if not digest_hex:
+                raise ValueError(f'Upgrade preflight: missing APK identity for {name}-{version}')
+            identity = apk_identity(digest_hex)
+            if (name, version, identity) not in managed_apks:
+                records.pop(name, None)
+                continue
         info = audit['package_info'].get(name)
         inventory = audit['inventories'].get(name)
         alternative = audit.get('alternatives', {}).get(name, {}).get(version)
         if alternative:
             info, inventory = alternative, alternative['elf']
-        if info and info['version'] == version:
+        if info and info['version'] == version and (
+                managed_apks is None or apk_identity(info['hashes']) == identity):
             records[name] = {**info, 'elf': inventory or {'files': {}, 'links': {}, 'schema': 1}}
         elif name in records and records[name]['elf']['files']:
             raise ValueError(f'Upgrade preflight: {name}-{version} lacks an exact audited ELF inventory')
@@ -418,21 +438,14 @@ def validate_reused_generation(baseline, simulation, reused_generation):
         return 'router-on-different-generation'
     if 'plan' not in simulation:
         raise ValueError('Upgrade preflight: reused-generation assertion requires an APK transaction plan')
-    prefix = f'1000.{target_seq}.'
     touched = []
     for change in simulation['plan'].get('changes', []):
         name = change.get('name', '')
         before = change.get('before')
         after = change.get('after')
-        if name in ('linux-image-openwrt', 'kernel-dev-headers') or name.startswith(('linux-image-', 'linux-headers-')):
+        if name in ('kernel', 'linux-image-openwrt', 'kernel-dev-headers') or name.startswith(
+                ('linux-image-', 'linux-headers-', 'kmod-')):
             touched.append(f'{name} ({before} -> {after})')
-        elif name.startswith('kmod-'):
-            if before == after:
-                touched.append(f'{name} (reinstall {before})')
-            elif after is not None and not str(after).startswith(prefix):
-                touched.append(f'{name} (generation change {before} -> {after})')
-            elif before is not None and after is not None and str(before).startswith(prefix):
-                touched.append(f'{name} (same-generation change {before} -> {after})')
     if touched:
         raise ValueError(
             f'Upgrade preflight: reused generation {target_release} must not modify kernel payloads '
@@ -442,7 +455,8 @@ def validate_reused_generation(baseline, simulation, reused_generation):
 
 
 def preflight(destination, origin, userspace, kernel, *, progress=None, expected_baseline=None,
-              baseline=None, recheck=True, reused_generation=None):
+              baseline=None, recheck=True, reused_generation=None, native_policy=None,
+              managed_apks=None):
     """Bind simulation to snapshot hashes; authorize() rechecks before promotion.
 
     baseline: a complete capture() taken earlier in this publication (see
@@ -451,7 +465,7 @@ def preflight(destination, origin, userspace, kernel, *, progress=None, expected
     itself compares receipt['baseline'] with a fresh capture() before moving
     any pointer may pass it; that later check covers this window too.
     """
-    selected_policy = policy(destination)
+    selected_policy = policy(destination) or native_policy
     if progress:
         progress(0, 'Record snapshot hashes')
     stages = {'userspace': prepared_record(userspace), 'kernel': prepared_record(kernel)}
@@ -468,6 +482,8 @@ def preflight(destination, origin, userspace, kernel, *, progress=None, expected
     if userspace.get('reused_published_apks'):
         receipt['reused_published_apks'] = userspace['reused_published_apks']
     if selected_policy:
+        if native_policy:
+            receipt['native_releases_sha256'] = digest(TREE / 'configs/native-apk-releases.mk')
         target = selected_policy['ssh_target']
         if baseline is not None:
             if 'elf' not in baseline or 'elf' not in baseline.get('hashes', {}):
@@ -476,7 +492,7 @@ def preflight(destination, origin, userspace, kernel, *, progress=None, expected
         else:
             if progress:
                 progress(10, 'Read router baseline')
-            before = capture(target)
+            before = capture(target, managed_apks) if managed_apks is not None else capture(target)
         # Readiness captures the APK/configuration baseline only. The full
         # capture adds an ELF fingerprint, which remains mandatory for all
         # subsequent same_baseline() checks and the promotion receipt.
@@ -511,17 +527,20 @@ def preflight(destination, origin, userspace, kernel, *, progress=None, expected
         for root in roots:
             for index in sorted(root.rglob('packages.adb')):
                 relative = index.relative_to(Path(destination) / 'public').as_posix()
-                indexes.append({'url': origin.rstrip('/') + '/' + relative,
+                fetch_origin = selected_policy.get('fetch_origin', origin)
+                indexes.append({'url': fetch_origin.rstrip('/') + '/' + relative,
                                 'sha256': digest(index)})
         if progress:
             progress(30, 'Simulate router upgrade')
         simulation = remote(target, SIMULATE, {'indexes': indexes, **migration,
+                                               **({'replace_managed': True, 'origin': origin} if native_policy else {}),
                                                **({'userspace_only': True} if migration_step else {})})
         receipt['simulation'] = simulation
         if simulation['returncode']:
             raise ValueError('Router rejects prepared release: ' + solver_error(simulation['stderr']))
         if not legacy_router or abi == before['abi']:
-            receipt['elf_transition'] = validate_elf_transition(before, userspace_manifest, simulation)
+            receipt['elf_transition'] = validate_elf_transition(
+                before, userspace_manifest, simulation, managed_apks)
             if reused_generation:
                 receipt['reused_generation'] = reused_generation
                 receipt['reused_generation_check'] = validate_reused_generation(
@@ -540,7 +559,8 @@ def preflight(destination, origin, userspace, kernel, *, progress=None, expected
             if target_simulation['returncode']:
                 raise ValueError('Router rejects target ABI userspace view: ' +
                                  solver_error(target_simulation['stderr']))
-            receipt['elf_transition'] = validate_elf_transition(before, userspace_manifest, target_simulation)
+            receipt['elf_transition'] = validate_elf_transition(
+                before, userspace_manifest, target_simulation, managed_apks)
             if reused_generation:
                 receipt['reused_generation'] = reused_generation
                 receipt['reused_generation_check'] = validate_reused_generation(
@@ -548,7 +568,8 @@ def preflight(destination, origin, userspace, kernel, *, progress=None, expected
         if recheck:
             if progress:
                 progress(80, 'Recheck router baseline')
-            if not same_baseline(before, capture(target)):
+            after = capture(target, managed_apks) if managed_apks is not None else capture(target)
+            if not same_baseline(before, after):
                 raise ValueError('Router baseline changed during upgrade validation')
         receipt['baseline'] = {k: v for k, v in before.items() if k not in ('world', 'installed', 'elf')}
     # The coordinator calls authorize() for BOTH views before any pointer can
@@ -575,7 +596,9 @@ def authorize(destination, result, receipt, kind):
             ('elf_type_abi_sha256' in receipt and
              receipt['elf_type_abi_sha256'] != digest(TREE / 'scripts/elf-type-abi.py')) or
             ('cold_verify_sha256' in receipt and
-             receipt['cold_verify_sha256'] != digest(TREE / 'scripts/rebuild-cold-verify.py'))):
+             receipt['cold_verify_sha256'] != digest(TREE / 'scripts/rebuild-cold-verify.py')) or
+            ('native_releases_sha256' in receipt and
+             receipt['native_releases_sha256'] != digest(TREE / 'configs/native-apk-releases.mk'))):
         raise ValueError('Upgrade policy changed after validation')
     check_prepared(result, receipt['stages'][kind])
 

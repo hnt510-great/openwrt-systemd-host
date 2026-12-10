@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """Resolve the effective kernel series before evaluating package Kconfig."""
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 TREE = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('kernel_inputs', TREE / 'scripts/kernel-build-inputs.py')
 K = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(K)
+TRACK_SPEC = importlib.util.spec_from_file_location('native_kernel_track', TREE / 'scripts/native-kernel-track.py')
+TRACK = importlib.util.module_from_spec(TRACK_SPEC)
+TRACK_SPEC.loader.exec_module(TRACK)
 
 
 class KernelSelection(unittest.TestCase):
@@ -124,6 +129,50 @@ class NarrowedFingerprintTests(unittest.TestCase):
         self.assertFalse(K.same_inputs(after, after_flags))
         _, flag_changes = K.diff_inputs(after, after_flags)
         self.assertTrue(any(c.startswith('build_env: arguments') for c in flag_changes))
+
+    def test_track1_requires_matching_recorded_inputs(self):
+        config = self.root / '.config'
+        build_dir = self.root / 'kernel-tree'
+        build_dir.mkdir()
+        (build_dir / '.config').write_bytes(config.read_bytes())
+        manifest = build_dir / TRACK.MANIFEST_NAME
+        manifest.write_text('{}')
+        check_args = (self.root, build_dir, config, None, None, None)
+        with mock.patch.object(TRACK, 'collect_and_verify_track1', return_value={}):
+            self.assertFalse(TRACK.check_kernel_reuse(*check_args)[0])
+            before = TRACK.compute_kernel_build_inputs_sha256(self.root, config)
+            manifest.write_text(json.dumps({'kernel_inputs_sha256': before, 'grub_image_sha256': {'boot.img': 'abc'}}))
+            self.assertTrue(TRACK.check_kernel_reuse(*check_args)[0])
+            (self.root / 'target/linux/generic/pending-6.18/001-inactive.patch').write_text('changed\n')
+            self.assertTrue(TRACK.check_kernel_reuse(*check_args)[0])
+            (self.root / 'target/linux/generic/pending-7.3/001-active.patch').write_text('changed\n')
+            reusable, reason, _ = TRACK.check_kernel_reuse(*check_args)
+            self.assertFalse(reusable)
+            self.assertIn('kernel build inputs changed', reason)
+
+    def test_track1_fingerprints_selected_producers(self):
+        config = self.root / '.config'
+        selection = {
+            'kmod-mac80211': {'source_path': 'kernel/mac80211', 'variant': ''},
+            'wireless-regdb': {'source_path': 'firmware/wireless-regdb', 'variant': ''},
+        }
+        patch = self.root / 'package/kernel/mac80211/patches/001-wireless.patch'
+        recipe = self.root / 'package/firmware/wireless-regdb/Makefile'
+        for path in (patch, recipe):
+            path.parent.mkdir(parents=True)
+            path.write_text('original\n')
+        initial = TRACK.compute_kernel_build_inputs_sha256(self.root, config, selection)
+        for path in (patch, recipe):
+            path.write_text('update\n')
+            self.assertNotEqual(initial, TRACK.compute_kernel_build_inputs_sha256(self.root, config, selection))
+            path.write_text('original\n')
+        signature = TRACK.extract_kernel_config_signature(config)
+        with config.open('a') as stream:
+            stream.write('CONFIG_PACKAGE_dbus-utils=y\n')
+        self.assertEqual(signature, TRACK.extract_kernel_config_signature(config))
+        with config.open('a') as stream:
+            stream.write('CONFIG_PACKAGE_MAC80211_MESH=y\n')
+        self.assertNotEqual(signature, TRACK.extract_kernel_config_signature(config))
 
     def test_env_kernel_config_change_advances_fingerprint(self):
         before = K.fingerprint(self.root, self.config)

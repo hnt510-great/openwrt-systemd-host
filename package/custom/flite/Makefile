@@ -14,7 +14,7 @@ include $(INCLUDE_DIR)/package.mk
 
 # The Qt TextToSpeech flite plugin drives the synthesizer through its own
 # audio callback, so Flite's own audio backend (ALSA) is not built.
-CONFIGURE_ARGS += \
+NATIVE_CONFIGURE_ARGS += \
 	--enable-shared \
 	--with-audio=none \
 	--disable-sockets
@@ -29,15 +29,22 @@ endef
 
 define Package/libflite/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so.* $(1)/usr/lib/
 	[ ! -d $(PKG_INSTALL_DIR)/usr/share/flite ] || \
 		$(CP) $(PKG_INSTALL_DIR)/usr/share/flite $(1)/usr/share/
 endef
 
-define Build/InstallDev
+define Package/libflite-dev
+  $(call Package/libflite)
+  TITLE+= development files
+  DEPENDS:=+libflite
+endef
+
+define Package/libflite-dev/install
 	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/flite $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so $(1)/usr/lib/
 endef
 
 $(eval $(call BuildPackage,libflite))
+$(eval $(call BuildPackage,libflite-dev))

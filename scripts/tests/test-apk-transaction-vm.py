@@ -15,6 +15,7 @@ Scenarios, in one boot sequence:
 """
 import argparse
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -34,15 +35,17 @@ SKIP_PREFIXES = ('kmod-', 'linux-image-', 'linux-headers-', 'kernel', 'libc', 'g
 
 
 class VM:
-    def __init__(self, raw, out):
+    def __init__(self, raw, out, repo):
         self.out = out
         # vm-console attaches out/extroot.qcow2 as an NVMe disk and only creates
         # it when missing; pre-build it as an ext4 copy of the signed feeds
         # (this kernel has no virtio 9p transport).
         out.mkdir(parents=True, exist_ok=True)
         disk = out / 'feeds.raw'
-        subprocess.run(['truncate', '-s', '2G', str(disk)], check=True)
-        subprocess.run(['mkfs.ext4', '-q', '-L', 'apkfeeds', '-d', str(FEEDS), str(disk)], check=True)
+        payload_size = sum(path.stat().st_size for path in repo.rglob('*') if path.is_file())
+        disk_size = max(2 << 30, payload_size + max(256 << 20, payload_size // 5))
+        subprocess.run(['truncate', '-s', str(disk_size), str(disk)], check=True)
+        subprocess.run(['mkfs.ext4', '-q', '-L', 'apkfeeds', '-d', str(repo), str(disk)], check=True)
         subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'qcow2', str(disk), str(out / 'extroot.qcow2')],
                        check=True)
         disk.unlink()
@@ -91,13 +94,10 @@ class VM:
         self.process.wait(timeout=60)
 
 
-def packages(manifest, count):
-    sizes = {}
-    for path in FEEDS.glob('*/*.apk'):
-        sizes[path.name] = path.stat().st_size
+def packages(installed, repo, count):
+    sizes = {path.name: path.stat().st_size for path in repo.rglob('*.apk')}
     chosen = []
-    for line in manifest.read_text().splitlines():
-        name, _, version = line.partition(' - ')
+    for name, version in installed:
         if name.startswith(SKIP_PREFIXES):
             continue
         size = sizes.get(f'{name}-{version}.apk')
@@ -110,34 +110,56 @@ def packages(manifest, count):
     return names
 
 
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--image', type=Path, required=True, help='exact *-combined-efi.img.gz')
     parser.add_argument('--work-dir', type=Path, required=True, help='new empty directory')
+    parser.add_argument('--repo', type=Path, default=FEEDS, help='signed package repository used by the image')
     parser.add_argument('--count', type=int, default=80, help='packages to reinstall in the power-cut transaction')
     args = parser.parse_args()
     if args.work_dir.exists() and any(args.work_dir.iterdir()):
         parser.error('--work-dir must be new or empty')
+    if not any(args.repo.rglob('packages.adb')):
+        parser.error('--repo must contain a signed package index')
+    image_sha256 = digest(args.image)
+    manifest = args.image.with_name(args.image.name.removesuffix('.img.gz') + '.manifest.json')
+    if manifest.is_file():
+        native = json.loads(manifest.read_text())
+        index = args.repo / 'packages.adb'
+        if not index.is_file() or native['image_sha256'] != image_sha256 or native['repo_index_sha256'] != digest(index):
+            parser.error('image and unified repository must match the image manifest')
+        installed = [(pkg['name'], pkg['version']) for pkg in native['installed_packages']]
+    else:
+        legacy = args.image.parent / 'openwrt-x86-64-generic.manifest'
+        installed = [(name, version) for name, _, version in
+                     (line.partition(' - ') for line in legacy.read_text().splitlines())]
+    names = packages(installed, args.repo, args.count)
     args.work_dir.mkdir(parents=True, exist_ok=True)
     raw = args.work_dir / 'image.raw'
     with gzip.open(args.image, 'rb') as source, raw.open('wb') as target:
         shutil.copyfileobj(source, target)
     raw.chmod(0o444)
-    manifest = args.image.parent / 'openwrt-x86-64-generic.manifest'
-    names = packages(manifest, args.count)
-    results = {'image': str(args.image), 'packages': names, 'checks': {}}
+    results = {'image': str(args.image), 'image_sha256': image_sha256, 'repo': str(args.repo),
+               'packages': names, 'checks': {}}
 
     def check(name, passed, detail=''):
         results['checks'][name] = {'pass': bool(passed), 'detail': detail}
         print(('PASS ' if passed else 'FAIL ') + name + (': ' + detail if detail else ''), flush=True)
 
-    vm = VM(raw, args.work_dir / 'vm')
+    vm = VM(raw, args.work_dir / 'vm', args.repo)
     try:
         vm.run('mkdir -p /mnt/feeds && mount -o ro /dev/nvme0n1 /mnt/feeds')
-        vm.run('for f in /mnt/feeds/*/packages.adb; do echo "$f"; done > /root/feeds.list; cat /root/feeds.list')
+        vm.run('find /mnt/feeds -maxdepth 2 -name packages.adb -type f | sort > /root/feeds.list; '
+               'test -s /root/feeds.list && cat /root/feeds.list')
         apk = 'apk --repositories-file /root/feeds.list --no-network --no-cache --no-progress'
         _, version = vm.run('apk --version; ls /usr/lib/apk/commit_hooks.d/; systemctl is-enabled apk-resume.service')
-        check('image carries apk r18 and the guard', '00-transaction-scope' in version and 'enabled' in version, version.strip())
+        check('image carries APK transaction recovery', '00-transaction-scope' in version and 'enabled' in version,
+              version.strip())
 
         # --- caller: a KillMode=mixed service stops while its apk commits ------
         vm.run(f"systemd-run --unit=fake-rpcd -p KillMode=mixed -p TimeoutStopSec=5s /bin/sh -c "

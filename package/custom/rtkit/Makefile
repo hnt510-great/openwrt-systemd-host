@@ -14,6 +14,7 @@ PKG_LICENSE:=GPL-3.0-or-later BSD-3-Clause
 PKG_LICENSE_FILES:=LICENSE GPL
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
+NATIVE_DEV_DEPENDS:=dbus-dev libcap-dev systemd-dev
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/meson.mk
@@ -42,6 +43,12 @@ MESON_ARGS += \
 	-Ddbus_rulesdir=/usr/share/dbus-1/system.d \
 	-Ddbus_interfacedir=/usr/share/dbus-1/interfaces \
 	-Dpolkit_actiondir=/usr/share/polkit-1/actions
+
+define Build/Configure
+	$(NATIVE_PKG_RUN) --script 'od -An -v -tx1 org.freedesktop.RealtimeKit1.xml | \
+		sed -e "s/[0-9a-f][0-9a-f]/0x&,/g" -e "\$$$$s/,[[:space:]]*$$$$//" > xml-introspection.h'
+	$(call Build/Configure/Meson)
+endef
 
 define Package/rtkit/install
 	$(INSTALL_DIR) $(1)/usr/libexec $(1)/usr/sbin

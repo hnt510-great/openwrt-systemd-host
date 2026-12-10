@@ -1,0 +1,333 @@
+diff --git a/dns2socks/Makefile b/dns2socks/Makefile
+index 25de3186eb3b3a64f7e1a172a90781defc303b5e..8df1ad56716ea62ef360879fffb77dd8eea1e07f 100644
+--- a/dns2socks/Makefile
++++ b/dns2socks/Makefile
+@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=dns2socks
+ PKG_VERSION:=2.1
+-PKG_RELEASE:=3
++PKG_RELEASE:=1
+ 
+ PKG_MAINTAINER:=ghostmaker
+ PKG_LICENSE:=BSD-3-Clause
+@@ -34,13 +34,8 @@ define Build/Prepare
+ endef
+ 
+ define Build/Compile
+-	$(TARGET_CC) \
+-	$(TARGET_CFLAGS) \
+-	$(TARGET_CPPFLAGS) \
+-	$(FPIC) \
+-	-o $(PKG_BUILD_DIR)/DNS2SOCKS/dns2socks \
+-	$(PKG_BUILD_DIR)/DNS2SOCKS/DNS2SOCKS.c \
+-	$(TARGET_LDFLAGS) -pthread
++	$(NATIVE_PKG_RUN) --script 'gcc $$$${CPPFLAGS-} $$$${CFLAGS-} \
++		-o DNS2SOCKS/dns2socks DNS2SOCKS/DNS2SOCKS.c $$$${LDFLAGS-} -pthread'
+ endef
+ 
+ define Package/dns2socks/install
+diff --git a/geoview/Makefile b/geoview/Makefile
+index 254f1450e3d623c1c99dfb5a0e1178cab8305474..e78d82389034ab377a151554aa7874dc2a78d759 100644
+--- a/geoview/Makefile
++++ b/geoview/Makefile
+@@ -12,7 +12,6 @@ PKG_LICENSE:=Apache-2.0
+ PKG_LICENSE_FILES:=LICENSE
+ PKG_MAINTAINER:=snowie2000
+ 
+-PKG_BUILD_DEPENDS:=golang/host
+ PKG_BUILD_PARALLEL:=1
+ PKG_USE_MIPS16:=0
+ PKG_BUILD_FLAGS:=no-mips16
+diff --git a/ipt2socks/Makefile b/ipt2socks/Makefile
+index 806766776ccd1ca48f3b96f59c02820002d98a2c..a4372f12152f1058f2b56e8b89af8593473a901f 100644
+--- a/ipt2socks/Makefile
++++ b/ipt2socks/Makefile
+@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ipt2socks
+ PKG_VERSION:=1.1.4
+-PKG_RELEASE:=3
++PKG_RELEASE:=1
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/zfl9/ipt2socks/tar.gz/v$(PKG_VERSION)?
+diff --git a/microsocks/Makefile b/microsocks/Makefile
+index 096c9c4decc56e24dfdbde49580a53c159fa8acf..64b98d418618f8ccc8a94c31ee24b349dfc61803 100644
+--- a/microsocks/Makefile
++++ b/microsocks/Makefile
+@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=microsocks
+ PKG_VERSION:=1.0.5
+-PKG_RELEASE:=2
++PKG_RELEASE:=1
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/rofl0r/microsocks/tar.gz/v$(PKG_VERSION)?
+diff --git a/shadow-tls/Makefile b/shadow-tls/Makefile
+index d642ce8d58d049a352c3725e90b96067a8312153..c209c9b1544e6df1e9d3b74e340fb04c09920928 100644
+--- a/shadow-tls/Makefile
++++ b/shadow-tls/Makefile
+@@ -8,19 +8,23 @@ PKG_NAME:=shadow-tls
+ PKG_VERSION:=0.2.25
+ PKG_RELEASE:=1
+ 
+-PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+-PKG_SOURCE_URL:=https://codeload.github.com/ihciah/shadow-tls/tar.gz/v$(PKG_VERSION)?
+-PKG_HASH:=1d1d436734823ba0302de6e91883ed892ea710769c722a139990194ff5837224
++PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-monoio-vendor.tar.zst
++PKG_SOURCE_URL:=@OPENWRT
++PKG_SOURCE_PROTO:=cargo-vendor-github
++PKG_VENDOR_REPO:=ihciah/shadow-tls
++PKG_VENDOR_TAG:=v$(PKG_VERSION)
++PKG_VENDOR_HASH:=1d1d436734823ba0302de6e91883ed892ea710769c722a139990194ff5837224
++PKG_VENDOR_MANIFEST_PATCH:=$(CURDIR)/patches/100-update-monoio.patch
++PKG_HASH:=078c12d1b6073a37f50c38346547d561b1291254cb83edacf5840ce754a9b918
+ 
+ PKG_MAINTAINER:=Tianling Shen <cnsztl@immortalwrt.org>
+ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=LICENSE
+ 
+-PKG_BUILD_DEPENDS:=rust/host
+ PKG_BUILD_PARALLEL:=1
+ 
+ include $(INCLUDE_DIR)/package.mk
+-include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk
++include $(INCLUDE_DIR)/rust-package.mk
+ 
+ define Package/shadow-tls
+   SECTION:=net
+@@ -28,7 +32,7 @@ define Package/shadow-tls
+   SUBMENU:=Web Servers/Proxies
+   TITLE:=A proxy to expose real tls handshake to the firewall
+   URL:=https://github.com/ihciah/shadow-tls
+-  DEPENDS:=@(aarch64||arm||x86_64)
++  DEPENDS:=$(RUST_PKG_DEPENDS) @(aarch64||arm||x86_64)
+ endef
+ 
+ define Package/shadow-tls/description
+diff --git a/shadow-tls/patches/100-update-monoio.patch b/shadow-tls/patches/100-update-monoio.patch
+index b5ee6183130b67bef14f48d32625f048ee620804..c5dce3f5b3612ce6843146126bc900d3e9818f68 100644
+--- a/shadow-tls/patches/100-update-monoio.patch
++++ b/shadow-tls/patches/100-update-monoio.patch
+@@ -99,19 +99,3 @@
+  monoio-rustls-fork-shadow-tls = { version = "0.3.0-mod.2" }
+  rustls-fork-shadow-tls = { version = "0.20.9-mod.2", default-features = false }
+  
+---- a/src/lib.rs
+-+++ b/src/lib.rs
+-@@ -1,5 +1,3 @@
+--#![feature(impl_trait_in_assoc_type)]
+--
+- mod client;
+- mod helper_v2;
+- mod server;
+---- a/src/main.rs
+-+++ b/src/main.rs
+-@@ -1,5 +1,3 @@
+--#![feature(type_alias_impl_trait)]
+--
+- use std::{collections::HashMap, path::PathBuf, process::exit};
+- 
+- use clap::{Parser, Subcommand, ValueEnum};
+diff --git a/shadow-tls/patches/101-use-stable-rust-with-monoio.patch b/shadow-tls/patches/101-use-stable-rust-with-monoio.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..04d6f49e59862112622415b99a9ba5d9c1b0bd96
+--- /dev/null
++++ b/shadow-tls/patches/101-use-stable-rust-with-monoio.patch
+@@ -0,0 +1,16 @@
++--- a/src/lib.rs
+++++ b/src/lib.rs
++@@ -1,5 +1,3 @@
++-#![feature(impl_trait_in_assoc_type)]
++-
++ mod client;
++ mod helper_v2;
++ mod server;
++--- a/src/main.rs
+++++ b/src/main.rs
++@@ -1,5 +1,3 @@
++-#![feature(type_alias_impl_trait)]
++-
++ use std::{collections::HashMap, path::PathBuf, process::exit};
++ 
++ use clap::{Parser, Subcommand, ValueEnum};
+diff --git a/shadowsocks-rust/Makefile b/shadowsocks-rust/Makefile
+index 427b879089ed19b7d37edd0866cb0834ed13ed52..062dedceeabae17406deea5fb67347b67dac89fb 100644
+--- a/shadowsocks-rust/Makefile
++++ b/shadowsocks-rust/Makefile
+@@ -9,21 +9,24 @@ PKG_NAME:=shadowsocks-rust
+ PKG_VERSION:=1.25.0
+ PKG_RELEASE:=1
+ 
+-PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+-PKG_SOURCE_URL:=https://codeload.github.com/shadowsocks/shadowsocks-rust/tar.gz/v$(PKG_VERSION)?
+-PKG_HASH:=477a525e9b11d4c90ded6629552548d00a32675ec6f6f18ee45c98447e54b5f3
++PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-vendor.tar.zst
++PKG_SOURCE_URL:=@OPENWRT
++PKG_SOURCE_PROTO:=cargo-vendor-github
++PKG_VENDOR_REPO:=shadowsocks/shadowsocks-rust
++PKG_VENDOR_TAG:=v$(PKG_VERSION)
++PKG_VENDOR_HASH:=477a525e9b11d4c90ded6629552548d00a32675ec6f6f18ee45c98447e54b5f3
++PKG_HASH:=6d54e82ce2d9309efe2c6f6d134a44629abfc85e2262678eb316e0fcb99cec01
+ 
+ PKG_MAINTAINER:=Tianling Shen <cnsztl@immortalwrt.org>
+ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=LICENSE
+ 
+-PKG_BUILD_DEPENDS:=rust/host
+ PKG_BUILD_PARALLEL:=1
+ 
+ RUST_PKG_FEATURES:=local-redir
+ 
+ include $(INCLUDE_DIR)/package.mk
+-include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk
++include $(INCLUDE_DIR)/rust-package.mk
+ 
+ define Package/shadowsocks-rust/Default
+   define Package/shadowsocks-rust-$(1)
+@@ -32,7 +35,7 @@ define Package/shadowsocks-rust/Default
+     SUBMENU:=Web Servers/Proxies
+     TITLE:=shadowsocks-rust $(1)
+     URL:=https://github.com/shadowsocks/shadowsocks-rust
+-    DEPENDS:=$$(RUST_ARCH_DEPENDS)
++    DEPENDS:=$$(RUST_PKG_DEPENDS)
+   endef
+ 
+   define Package/shadowsocks-rust-$(1)/install
+diff --git a/simple-obfs/Makefile b/simple-obfs/Makefile
+index ce821ed34b1effb22bcf22c2879dc5f212cad356..902155713595a57e1ba2fdd59f99269f11f60f01 100644
+--- a/simple-obfs/Makefile
++++ b/simple-obfs/Makefile
+@@ -12,7 +12,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=simple-obfs
+ PKG_VERSION:=0.0.5
+-PKG_RELEASE:=3
++PKG_RELEASE:=1
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL:=https://github.com/shadowsocks/simple-obfs.git
+@@ -24,7 +24,7 @@ PKG_LICENSE:=GPL-3.0-or-later
+ PKG_LICENSE_FILES:=LICENSE
+ PKG_MAINTAINER:=Jian Chang <aa65535@live.com>
+ 
+-PKG_BUILD_DEPENDS:=libev
++NATIVE_DEV_DEPENDS:=libev-dev
+ PKG_FIXUP:=autoreconf
+ PKG_BUILD_PARALLEL:=1
+ PKG_INSTALL:=1
+@@ -57,7 +57,7 @@ endef
+ Package/simple-obfs-client/description = $(Package/simple-obfs/description)
+ Package/simple-obfs-server/description = $(Package/simple-obfs/description)
+ 
+-CONFIGURE_ARGS += \
++NATIVE_CONFIGURE_ARGS += \
+ 	--disable-ssp \
+ 	--disable-documentation \
+ 	--disable-assert
+diff --git a/simple-obfs/patches/002-fix-const-address-parser.patch b/simple-obfs/patches/002-fix-const-address-parser.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..302bdd07da5d6400a3b46f76f7eff00b00909f46
+--- /dev/null
++++ b/simple-obfs/patches/002-fix-const-address-parser.patch
+@@ -0,0 +1,28 @@
++Subject: [PATCH] Preserve const when scanning addresses and hostnames
++
++parse_addr() and validate_hostname() only read their inputs. Keep the
++strchr() results const-qualified so the code builds with glibc headers
++that preserve the input qualifier.
++
++--- a/src/jconf.c
+++++ b/src/jconf.c
++@@ -65,7 +65,7 @@ void
++ parse_addr(const char *str, ss_addr_t *addr)
++ {
++     int ipv6 = 0, ret = -1, n = 0;
++-    char *pch;
+++    const char *pch;
++ 
++     struct cork_ip ip;
++     if (cork_ip_init(&ip, str) != -1) {
++--- a/src/netutils.c
+++++ b/src/netutils.c
++@@ -286,7 +286,7 @@ validate_hostname(const char *hostname, const int hostname_len)
++     const char *label = hostname;
++     while (label < hostname + hostname_len) {
++         size_t label_len = hostname_len - (label - hostname);
++-        char *next_dot   = strchr(label, '.');
+++        const char *next_dot = strchr(label, '.');
++         if (next_dot != NULL)
++             label_len = next_dot - label;
++ 
+diff --git a/sing-box/Makefile b/sing-box/Makefile
+index 95bafd23092d7aefef15463e6afdea59a7579dac..effa42c11666356a5cf20c13a94c9467e781ae88 100644
+--- a/sing-box/Makefile
++++ b/sing-box/Makefile
+@@ -29,7 +29,6 @@ PKG_CONFIG_DEPENDS:= \
+ 	CONFIG_SING_BOX_BUILD_V2RAY_API \
+ 	CONFIG_SING_BOX_BUILD_WIREGUARD
+ 
+-PKG_BUILD_DEPENDS:=golang/host
+ PKG_BUILD_PARALLEL:=1
+ PKG_BUILD_FLAGS:=no-mips16
+ 
+diff --git a/smartdns/Makefile b/smartdns/Makefile
+index f8990979df501b4d730fceeea2eee5fceec4de21..96dfb9ec2311d9d4fca955e608e4e432df581335 100644
+--- a/smartdns/Makefile
++++ b/smartdns/Makefile
+@@ -33,6 +33,8 @@ PKG_BUILD_PARALLEL:=1
+ PKG_BUILD_DEPENDS:=PACKAGE_smartdns-ui:rust/host
+ 
+ include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk
++NATIVE_DEV_DEPENDS:=libopenssl-dev zlib-dev
++
+ include $(INCLUDE_DIR)/package.mk
+ 
+ MAKE_VARS += VER=$(PKG_VERSION)
+@@ -131,7 +133,7 @@ endef
+ endif
+ 
+ define Build/Compile
+-	$(call Build/Compile/Default,smartdns)
++	$(call Build/Compile/Default,-C src smartdns)
+ ifdef CONFIG_PACKAGE_smartdns-ui
+ 	$(call Build/Compile/smartdns-ui)
+ 	$(call Build/Compile/smartdns-webui)
+diff --git a/v2ray-plugin/Makefile b/v2ray-plugin/Makefile
+index a59ca1cb3d3a6dcea9195a4f988f7203ff28288a..81a00d6fb220f62aa11efbfce396639bacc7ed3f 100644
+--- a/v2ray-plugin/Makefile
++++ b/v2ray-plugin/Makefile
+@@ -17,7 +17,6 @@ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=LICENSE
+ PKG_MAINTAINER:=madeye <max.c.lv@gmail.com>
+ 
+-PKG_BUILD_DEPENDS:=golang/host
+ PKG_BUILD_PARALLEL:=1
+ PKG_USE_MIPS16:=0
+ PKG_BUILD_FLAGS:=no-mips16
+diff --git a/xray-core/Makefile b/xray-core/Makefile
+index b982ee74f37ffaf6bede32e14875bdb489a02030..b86bfd0c32c7997c555bc5953b549b94a2264c65 100644
+--- a/xray-core/Makefile
++++ b/xray-core/Makefile
+@@ -12,7 +12,6 @@ PKG_MAINTAINER:=Tianling Shen <cnsztl@immortalwrt.org>
+ PKG_LICENSE:=MPL-2.0
+ PKG_LICENSE_FILES:=LICENSE
+ 
+-PKG_BUILD_DEPENDS:=golang/host
+ PKG_BUILD_PARALLEL:=1
+ PKG_USE_MIPS16:=0
+ PKG_BUILD_FLAGS:=no-mips16
+diff --git a/xray-plugin/Makefile b/xray-plugin/Makefile
+index 90f833cde4f5f1b4278a4065fa396522d80ee99e..39f42c36f7d95c0b3b54480b624e53d9d455e4d9 100644
+--- a/xray-plugin/Makefile
++++ b/xray-plugin/Makefile
+@@ -16,7 +16,6 @@ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=LICENSE
+ PKG_MAINTAINER:=Tianling Shen <cnsztl@immortalwrt.org>
+ 
+-PKG_BUILD_DEPENDS:=golang/host
+ PKG_BUILD_PARALLEL:=1
+ PKG_USE_MIPS16:=0
+ PKG_BUILD_FLAGS:=no-mips16

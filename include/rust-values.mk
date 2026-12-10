@@ -9,6 +9,32 @@ __inc_rust_values:=1
 RUST_VERSION:=1.99.1
 RUST_SRC_TARBALL_HASH:=6451598a99e77f07571960f6b21d577399d3a30f33e80cbd2e3a4aae6535d265
 
+RUST_DIST_URL:=https://static.rust-lang.org/dist/2026-10-15/
+
+ifeq ($(NATIVE_BUILD),1)
+
+RUSTC:=/usr/bin/rustc
+CARGO:=/usr/bin/cargo
+RUSTC_TARGET_ARCH:=x86_64-unknown-linux-gnu
+RUST_LIBCLANG_PATH:=/usr/lib
+RUST_CLANG_PATH:=/usr/bin/clang
+CARGO_HOME:=/work/build/.cargo-home
+RUST_ABORT_SYSROOT:=/usr/lib/rustlib/immediate-abort
+
+# This Cargo is used by the host download helper only.
+RUST_CARGO_URL:=$(RUST_DIST_URL)cargo-$(RUST_VERSION)-$(RUSTC_TARGET_ARCH).tar.xz
+RUST_CARGO_HASH:=53f3521949404d595efb06a55c12c5658d4ed1c75566f33d3d514eaebe70bd8a
+
+RUST_ARCH_DEPENDS:=@TARGET_x86_64 @USE_GLIBC
+RUST_LIBSTD_DYNAMIC = $(or $(RUST_PREFER_DYNAMIC),$(if $(CONFIG_RUST_PREFER_DYNAMIC),1,0))
+RUST_PKG_DEPENDS = $(RUST_ARCH_DEPENDS) $(if $(RUST_PREFER_DYNAMIC),	$(if $(filter 1,$(RUST_PREFER_DYNAMIC)),+libstd-rust),+RUST_PREFER_DYNAMIC:libstd-rust)
+RUST_PKG_CONFIG_DEPENDS:=CONFIG_DEBUG CONFIG_RUST_PREFER_DYNAMIC CONFIG_RUST_PANIC_IMMEDIATE_ABORT \
+	CONFIG_RUST_SCCACHE CONFIG_RUST_SCCACHE_DIR
+
+RUST_NATIVE_ENV = --env CARGO_HOME=$(CARGO_HOME) --env CARGO_NET_OFFLINE=true 	--env LIBCLANG_PATH=$(RUST_LIBCLANG_PATH) --env CLANG_PATH=$(RUST_CLANG_PATH) 	--env RUSTC=$(RUSTC) --env CARGO=$(CARGO)
+
+else
+
 # Paths to host Rust toolchain binaries. Without a toolchain of its own, the
 # build uses rust/host of the packages feed, installed in $(STAGING_DIR)/host.
 ifdef CONFIG_USE_RUST_TOOLCHAIN
@@ -83,7 +109,6 @@ endif
 # Prebuilt Rust components of the release, pinned by hash. They are the
 # compiler of the prebuilt choice, rust-src and llvm-tools of the prebuilt and
 # host choices, and the cargo that generates vendor tarballs without one.
-RUST_DIST_URL:=https://static.rust-lang.org/dist/2026-10-15/
 RUST_SRC_HASH:=e485a88c45db546b73571df7bebfcb4454ba4fb552c492e25fc5b00eeb5bf22d
 ifeq ($(RUSTC_HOST_ARCH),x86_64-unknown-linux-gnu)
   RUST_RUSTC_HASH:=2ff05ff9c08a90861e7f6e4065b40a8b87463b4576186fd613871c3e37f2091f
@@ -358,5 +383,7 @@ RUSTC_TARGET_LINK_ARGS = \
 	$(addprefix -Clink-arg=,$(filter -z%,$(TARGET_LDFLAGS)))
 
 CARGO_RUSTFLAGS+=$(RUSTC_TARGET_LINK_ARGS)
+
+endif # NATIVE_BUILD
 
 endif # __inc_rust_values

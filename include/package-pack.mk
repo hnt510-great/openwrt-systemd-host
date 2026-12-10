@@ -40,7 +40,7 @@ endef
 # 4: file is a script
 define BuildPackVariable
 ifdef Package/$(1)/$(2)
-  $$(PACK_$(1)) : VAR_$(2)$(3)=$$(Package/$(1)/$(2))
+  $$(PACK_TARGET_$(1)) : VAR_$(2)$(3)=$$(Package/$(1)/$(2))
   $(call shexport,Package/$(1)/$(2))
   $(1)_COMMANDS += echo "$$$$$$$$$(call shvar,Package/$(1)/$(2))" > $(2)$(3); $(if $(4),chmod 0755 $(2)$(3);)
 endif
@@ -61,9 +61,15 @@ strip_deps=$(strip $(subst +,,$(filter-out @%,$(1))))
 filter_deps=$(foreach dep,$(call strip_deps,$(1)),$(if $(findstring :,$(dep)),$(call dep_if,$(dep)),$(dep)))
 
 define AddDependency
-  $$(if $(1),$$(if $(2),$$(foreach pkg,$(1),$$(PACK_$$(pkg))): $$(foreach pkg,$(2),$$(PACK_$$(pkg)))))
+  ifeq ($(NATIVE_DAILY_USERSPACE)$(CONFIG_USE_APK),1y)
+  # Wait for sibling payloads, and invalidate on changes to their contracts.
+  $$(if $(1),$$(if $(2),$$(foreach pkg,$(1),$$(PACK_TARGET_$$(pkg))): $$(foreach pkg,$(2),$$(PKG_INFO_DIR)/$$(pkg).provides)))
+  $$(if $(1),$$(if $(2),$$(foreach pkg,$(1),$$(PACK_TARGET_$$(pkg)) $$(PKG_BUILD_DIR)/.pkgdir/$$(pkg).installed): $$(foreach pkg,$(2),$$(PKG_BUILD_DIR)/.pkgdir/$$(pkg).sibling-abi) | $$(foreach pkg,$(2),$$(STAGING_DIR_ROOT)/stamp/.$$(pkg)_installed)))
+  else
+  $$(if $(1),$$(if $(2),$$(foreach pkg,$(1),$$(PACK_TARGET_$$(pkg))): $$(foreach pkg,$(2),$$(PACK_TARGET_$$(pkg)))))
   # ELF checks need sibling library payloads in the target root, not just APKs.
-  $$(if $$(CONFIG_USE_APK),$$(if $(1),$$(if $(2),$$(foreach pkg,$(1),$$(PACK_$$(pkg)) $$(PKG_INFO_DIR)/$$(pkg).provides $$(PKG_BUILD_DIR)/.pkgdir/$$(pkg).installed): $$(foreach pkg,$(2),$$(STAGING_DIR_ROOT)/stamp/.$$(pkg)_installed))))
+  $$(if $$(CONFIG_USE_APK),$$(if $(1),$$(if $(2),$$(foreach pkg,$(1),$$(PACK_TARGET_$$(pkg)) $$(PKG_INFO_DIR)/$$(pkg).provides $$(PKG_BUILD_DIR)/.pkgdir/$$(pkg).installed): $$(foreach pkg,$(2),$$(STAGING_DIR_ROOT)/stamp/.$$(pkg)_installed))))
+  endif
 endef
 
 define FixupReverseDependencies
@@ -283,6 +289,7 @@ ifneq ($(PKG_NAME),toolchain)
 		) > "$$(IDIR_$(1)).needed"; \
 		while IFS= read -r FILE; do \
 			grep -qxF "$$$$FILE" $(PKG_INFO_DIR)/$(1).provides || \
+				$(if $(and $(filter 1,$(NATIVE_BUILD)),$(ELF_ABI_BOOTSTRAP_ROOT)),[ -e "$(ELF_ABI_BOOTSTRAP_ROOT)/usr/lib/$$$$FILE" ] || ) \
 				echo "$$$$FILE" >> $(PKG_INFO_DIR)/$(1).missing; \
 		done < "$$(IDIR_$(1)).needed"; \
 		rm -f "$$(IDIR_$(1)).needed"; \
@@ -315,6 +322,12 @@ else
 endif
     IDIR_$(1):=$(PKG_BUILD_DIR)/ipkg-$(PKGARCH)/$(1)
     ADIR_$(1):=$(PKG_BUILD_DIR)/apk-$(PKGARCH)/$(1)
+ifneq ($(and $(CONFIG_USE_APK),$(filter 1,$(NATIVE_BUILD))),)
+    STAGE_PACK_$(1):=$$(ADIR_$(1))/$$(notdir $$(PACK_$(1)))
+    PACK_TARGET_$(1):=$$(STAGE_PACK_$(1))
+else
+    PACK_TARGET_$(1):=$$(PACK_$(1))
+endif
     KEEP_$(1):=$(strip $(call Package/$(1)/conffiles))
 
     APK_SCRIPTS_$(1):=
@@ -368,6 +381,22 @@ endif
     ifdef do_install
       ifneq ($(CONFIG_PACKAGE_$(1))$(DEVELOPER),)
         IPKGS += $(1)
+ifneq ($(and $(CONFIG_USE_APK),$(filter 1,$(NATIVE_BUILD))),)
+        NATIVE_PUBLISH_PKGS += $(1)
+        $(NATIVE_PUBLISH_STAMP): $$(STAGE_PACK_$(1)) $$(if $$(shell test -s "$$(PACK_$(1))" && ! test "$$(PACK_$(1))" -nt "$(NATIVE_PUBLISH_STAMP)" && echo y),,FORCE) $$(if $$(call native_dev_packages,$(1)),$$(if $$(wildcard $(PKG_INFO_DIR)/$(1).dev-hash),,FORCE))
+        $$(PACK_$(1)): $(NATIVE_PUBLISH_STAMP)
+		@test -s $$@
+        $(_pkg_target)compile: $(NATIVE_PUBLISH_STAMP) $(PKG_INFO_DIR)/$(1).provides $(PKG_BUILD_DIR)/.pkgdir/$(1).installed
+        ifneq ($$(and $$(ROLLING_APK_DIR),$$(CONFIG_USE_APK)),)
+          .PHONY: rolling-inventory-$(1)
+          $(_pkg_target)compile: rolling-inventory-$(1)
+          rolling-inventory-$(1): $(NATIVE_PUBLISH_STAMP)
+		@mkdir -p '$$(ROLLING_APK_DIR)/$$(BUILD_SUBDIR)/$$(BUILD_VARIANT)' && \
+			printf '%s\t%s\t%s\t%s\n' '$$(PACK_$(1))' '$(1)$$(ABIV_$(1))' '$(VERSION)' '$(if $(findstring all,$(PKGARCH)),noarch,$(PKGARCH))' \
+			> '$$(ROLLING_APK_DIR)/$$(BUILD_SUBDIR)/$$(BUILD_VARIANT)/$(1)'
+        endif
+        prepare-package-install: $(NATIVE_PUBLISH_STAMP)
+else
         $(_pkg_target)compile: $$(PACK_$(1)) $(PKG_INFO_DIR)/$(1).provides $(PKG_BUILD_DIR)/.pkgdir/$(1).installed
         ifneq ($$(and $$(ROLLING_APK_DIR),$$(CONFIG_USE_APK)),)
           .PHONY: rolling-inventory-$(1)
@@ -378,6 +407,7 @@ endif
 			> '$$(ROLLING_APK_DIR)/$$(BUILD_SUBDIR)/$$(BUILD_VARIANT)/$(1)'
         endif
         prepare-package-install: $$(PACK_$(1))
+endif
         compile: $(STAGING_DIR_ROOT)/stamp/.$(1)_installed
       else
         $(if $(CONFIG_PACKAGE_$(1)),$$(info WARNING: skipping $(1) -- package not selected))
@@ -407,17 +437,23 @@ endif
     $(eval $(call BuildPackVariable,$(1),postrm,,1))
 
     $(PKG_BUILD_DIR)/.pkgdir/$(1).installed : export PATH=$$(TARGET_PATH_PKG)
-    $(PKG_BUILD_DIR)/.pkgdir/$(1).installed: $(STAMP_BUILT) $(INCLUDE_DIR)/package-pack.mk $(if $(TMP_DIR),$(TMP_DIR)/.config-packages,$(TOPDIR)/.config) $(if $(CONFIG_OPENWRT_SYSTEMD),$(SCRIPT_DIR)/merge-usr.py) $(if $(CONFIG_USE_APK),$(SCRIPT_DIR)/elf-abi.py $(TOPDIR)/configs/elf-abi-policy.json $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key $(if $(QUILT)$(DUMP),,$(call find_private_library_dependencies,$(1))))
+    $(PKG_BUILD_DIR)/.pkgdir/$(1).installed: $(STAMP_BUILT) $(INCLUDE_DIR)/package-pack.mk $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),$(if $(wildcard $(PKG_BUILD_DIR)/.pkgdir/$(1).sibling-abi),,FORCE),$(if $(TMP_DIR),$(TMP_DIR)/.config-packages,$(DOTCONFIG))) $(if $(CONFIG_OPENWRT_SYSTEMD),$(SCRIPT_DIR)/merge-usr.py) $(if $(CONFIG_USE_APK),$(SCRIPT_DIR)/elf-abi.py $(TOPDIR)/configs/elf-abi-policy.json $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key $(if $(QUILT)$(DUMP),,$(call find_private_library_dependencies,$(1))))
 	rm -rf $$@ $(PKG_BUILD_DIR)/.pkgdir/$(1)
 	mkdir -p $(PKG_BUILD_DIR)/.pkgdir/$(1)
 	$(call Package/$(1)/install,$(PKG_BUILD_DIR)/.pkgdir/$(1))
 	$(call Package/$(1)/install_lib,$(PKG_BUILD_DIR)/.pkgdir/$(1))
 	$(if $(CONFIG_OPENWRT_SYSTEMD),$(if $(wildcard $(STAGING_DIR_HOST)/bin/python3),$(STAGING_DIR_HOST)/bin/python3,python3) $(SCRIPT_DIR)/merge-usr.py $(PKG_BUILD_DIR)/.pkgdir/$(1) --package $(1) $(if $(filter base-files,$(1)),--aliases))
-	$(if $(CONFIG_USE_APK),$(if $(wildcard $(STAGING_DIR_HOST)/bin/python3),$(STAGING_DIR_HOST)/bin/python3,python3) $(SCRIPT_DIR)/elf-abi.py --root "$(PKG_BUILD_DIR)/.pkgdir/$(1)" --package "$(1)$$(ABIV_$(1))" --version "$(VERSION)" --staging-root "$(STAGING_DIR_ROOT)" --staging-lock "$(TMP_DIR)/.root-copy.flock" $(if $(ELF_ABI_BOOTSTRAP_ROOT),--bootstrap-root "$(ELF_ABI_BOOTSTRAP_ROOT)") --depends-output "$(PKG_BUILD_DIR)/.pkgdir/$(1).elf.depends" --provides-output "$(PKG_BUILD_DIR)/.pkgdir/$(1).elf.provides" --stamp "$(PKG_INFO_DIR)/$(1).sonames" --private-stamp "$(PKG_INFO_DIR)/$(1).private")
+	$(if $(CONFIG_USE_APK),$(if $(wildcard $(STAGING_DIR_HOST)/bin/python3),$(STAGING_DIR_HOST)/bin/python3,python3) $(SCRIPT_DIR)/elf-abi.py --root "$(PKG_BUILD_DIR)/.pkgdir/$(1)" --package "$(1)$$(ABIV_$(1))" --version "$(VERSION)" --staging-root "$(STAGING_DIR_ROOT)" --staging-lock "$(TMP_DIR)/.root-copy.flock" $(if $(ELF_ABI_BOOTSTRAP_ROOT),--bootstrap-root "$(ELF_ABI_BOOTSTRAP_ROOT)") --depends-output "$(PKG_BUILD_DIR)/.pkgdir/$(1).elf.depends" --provides-output "$(PKG_BUILD_DIR)/.pkgdir/$(1).elf.provides" $(if $(NATIVE_DAILY_USERSPACE),--sibling-stamp "$(PKG_BUILD_DIR)/.pkgdir/$(1).sibling-abi",--stamp "$(PKG_INFO_DIR)/$(1).sonames" --private-stamp "$(PKG_INFO_DIR)/$(1).private"))
 	touch $$@
+
+ifneq ($(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),)
+    $(PKG_BUILD_DIR)/.pkgdir/$(1).sibling-abi: $(PKG_BUILD_DIR)/.pkgdir/$(1).installed
+	@test -f "$$@"
+endif
 
     $(STAGING_DIR_ROOT)/stamp/.$(1)_installed: $(PKG_BUILD_DIR)/.pkgdir/$(1).installed $(SCRIPT_DIR)/stage-package.py
 	mkdir -p $(STAGING_DIR_ROOT)/stamp $(PKG_INFO_DIR)
+ifeq ($(NATIVE_DAILY_USERSPACE),)
 	@set -e; \
 	aliases="$(filter-out @% $(1),$(PROVIDES))"; \
 	if [ -f "$(PKG_INFO_DIR)/$(1).version.aliases" ]; then \
@@ -440,6 +476,7 @@ endif
 		rm -f "$(PKG_INFO_DIR)/$(1).version" "$(PKG_INFO_DIR)/$(1).version.aliases"; \
 		for pkg in $$$$aliases; do rm -f "$(PKG_INFO_DIR)/$$$$pkg.version"; done; \
 	fi
+endif
 	$(if $(wildcard $(STAGING_DIR_HOST)/bin/python3),$(STAGING_DIR_HOST)/bin/python3,python3) "$(SCRIPT_DIR)/stage-package.py" --root "$(STAGING_DIR_ROOT)" --source "$(PKG_BUILD_DIR)/.pkgdir/$(1)" \
 		--lock "$(TMP_DIR)/.root-copy.flock" --manifest "$(STAGING_DIR_ROOT)/stamp/packages/$(1).list" \
 		--owner "$(1)" --legacy-package "$(1)$$(ABIV_$(1))" --legacy-base "$(1)"
@@ -501,41 +538,50 @@ ConfigDepends: $(foreach v,$(sort $(PKG_CONFIG_DEPENDS)),$(v)=$($(v)))
 $(_endef)
 
     $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key : export PACK_KEY=$$(Package/$(1)/PACK_KEY)
-    $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key: $(TOPDIR)/configs/apk-elf-rebuilds.mk $(TOPDIR)/.config $(if $(wildcard $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key),,FORCE)
+ifneq ($(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),)
+    # Expanded commands capture the config values actually used at install time.
+    $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key : private export PACK_INSTALL_KEY=$$(call Package/$(1)/install,/payload)$$(newline)$$(call Package/$(1)/install_lib,/payload)$$(newline)$$(call Package/$(1)/install-overlay,/payload/rootfs-overlay)
+endif
+    $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key: $(APK_ELF_REBUILD_LEDGER) $(DOTCONFIG) $(INCLUDE_DIR)/package.mk $(INCLUDE_DIR)/package-pack.mk $(if $(wildcard $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key),,FORCE)
 	@mkdir -p $$(@D)
 	@tmp=$$$$(mktemp "$$@.XXXXXX"); \
-	printf '%s\n' "$$$$PACK_KEY" > "$$$$tmp"; \
+	printf '%s\n' "$$$$PACK_KEY" $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),"$$$$PACK_INSTALL_KEY") > "$$$$tmp"; \
 	if [ ! -f "$$@" ] || ! cmp -s "$$$$tmp" "$$@"; then \
 		mv "$$$$tmp" "$$@"; \
 	else \
 		rm -f "$$$$tmp"; \
 	fi
 
-    $$(PACK_$(1)) : export CONTROL=$$(Package/$(1)/CONTROL)
-    $$(PACK_$(1)) : $(call shexport,Package/$(1)/description)
-    $$(PACK_$(1)) : export PATH=$$(TARGET_PATH_PKG)
-    $$(PACK_$(1)) : export SOURCE_DATE_EPOCH=$$(PKG_SOURCE_DATE_EPOCH)
-    $(PKG_INFO_DIR)/$(1).provides: $$(PACK_$(1))
+    $$(PACK_TARGET_$(1)) : export CONTROL=$$(Package/$(1)/CONTROL)
+    $$(PACK_TARGET_$(1)) : $(call shexport,Package/$(1)/description)
+    $$(PACK_TARGET_$(1)) : export PATH=$$(TARGET_PATH_PKG)
+    $$(PACK_TARGET_$(1)) : export SOURCE_DATE_EPOCH=$$(PKG_SOURCE_DATE_EPOCH)
+    $(PKG_INFO_DIR)/$(1).provides: $$(PACK_TARGET_$(1))
 	@test -f $$@
-    $$(PACK_$(1)): $(if $(wildcard $(PKG_INFO_DIR)/$(1).provides),,FORCE) $(STAMP_BUILT) $(INCLUDE_DIR)/package-pack.mk $(if $(CONFIG_USE_APK),$(SCRIPT_DIR)/ucode-abi.py $(SCRIPT_DIR)/elf-abi.py $(TOPDIR)/configs/elf-abi-policy.json $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key $(if $(QUILT)$(DUMP),,$(call find_private_library_dependencies,$(1)))) $(if $(CONFIG_OPENWRT_SYSTEMD),$(SCRIPT_DIR)/merge-usr.py)
+    $$(PACK_TARGET_$(1)): $(if $(wildcard $(PKG_INFO_DIR)/$(1).provides),,FORCE) $(STAMP_BUILT) $(INCLUDE_DIR)/package-pack.mk $(if $(CONFIG_USE_APK),$(SCRIPT_DIR)/ucode-abi.py $(SCRIPT_DIR)/elf-abi.py $(TOPDIR)/configs/elf-abi-policy.json $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key $(if $(QUILT)$(DUMP),,$(call find_private_library_dependencies,$(1)))) $(if $(CONFIG_OPENWRT_SYSTEMD),$(SCRIPT_DIR)/merge-usr.py)
 	rm -rf $$(IDIR_$(1)) $$(ADIR_$(1))
 ifeq ($$(CONFIG_USE_APK),)
 	$$(call remove_ipkg_files,$(1),$$(call opkg_package_files,$(call gen_package_wildcard,$(1))))
 endif
 	mkdir -p $(PACKAGE_DIR) $$(IDIR_$(1)) $(PKG_INFO_DIR)
+	$(if $(filter 1,$(NATIVE_BUILD)),chmod 0755 $$(IDIR_$(1)))
 	$(call Package/$(1)/install,$$(IDIR_$(1)))
 	$(if $(Package/$(1)/install-overlay),mkdir -p $(PACKAGE_DIR) $$(IDIR_$(1))/rootfs-overlay)
 	$(call Package/$(1)/install-overlay,$$(IDIR_$(1))/rootfs-overlay)
 	-find $$(IDIR_$(1)) -name '.svn' -o -name '.#*' -o -name '*~'| $(XARGS) rm -rf
-	@( \
+	@set -e; tmp=$$$$(mktemp "$(PKG_INFO_DIR)/$(1).provides.XXXXXX"); \
+	trap 'rm -f "$$$$tmp"' EXIT; \
+	( \
 		find $$(IDIR_$(1)) -name lib\*.so\* -or -name \*.ko | awk -F/ '{ print $$$$NF }'; \
 		for file in $$(patsubst %,$(PKG_INFO_DIR)/%.provides,$$(IDEPEND_$(1))); do \
 			if [ -f "$$$$file" ]; then \
 				cat $$$$file; \
 			fi; \
 		done; $(Package/$(1)/extra_provides) \
-	) | sort -u > $(PKG_INFO_DIR)/$(1).provides
-	$(if $(PROVIDES),@for pkg in $(call SanitizeProvides,$(1),$(PROVIDES)); do cp $(PKG_INFO_DIR)/$(1).provides $(PKG_INFO_DIR)/$$$$pkg.provides; done)
+	) | sort -u > "$$$$tmp"; \
+	chmod 0644 "$$$$tmp"; \
+	if ! cmp -s "$$$$tmp" "$(PKG_INFO_DIR)/$(1).provides"; then mv "$$$$tmp" "$(PKG_INFO_DIR)/$(1).provides"; fi
+	$(if $(PROVIDES),@for pkg in $(call SanitizeProvides,$(1),$(PROVIDES)); do $(call cp_if_changed,$(PKG_INFO_DIR)/$(1).provides,$(PKG_INFO_DIR)/$$$$pkg.provides) || exit; done)
 	$(CheckDependencies)
 
 	$(RSTRIP) $$(IDIR_$(1))
@@ -676,9 +722,9 @@ else
 	fi
 
 	$(if $(CONFIG_OPENWRT_SYSTEMD),$(if $(wildcard $(STAGING_DIR_HOST)/bin/python3),$(STAGING_DIR_HOST)/bin/python3,python3) $(SCRIPT_DIR)/merge-usr.py $$(IDIR_$(1)) --package $(1) $(if $(filter base-files,$(1)),--aliases))
-	$(if $(and $(CONFIG_OPENWRT_KERNEL_UPGRADE),$(filter kernel kernel-dev-headers kmod-%,$(1))),$(if $(wildcard $(STAGING_DIR_HOST)/bin/python3),$(STAGING_DIR_HOST)/bin/python3,python3) $(SCRIPT_DIR)/kernel-package.py --root "$$(IDIR_$(1))" --name "$(1)" --release "$(KERNEL_GENERATION)" --stage "$(KERNEL_BUILD_DIR)/kernel-bundle/$(KERNEL_GENERATION)" --linux "$(LINUX_DIR)")
+	$(if $(and $(CONFIG_OPENWRT_KERNEL_UPGRADE),$(filter kernel kmod-%,$(1))),$(if $(wildcard $(STAGING_DIR_HOST)/bin/python3),$(STAGING_DIR_HOST)/bin/python3,python3) $(SCRIPT_DIR)/kernel-package.py --root "$$(IDIR_$(1))" --name "$(1)" --release "$(KERNEL_GENERATION)" --stage "$(KERNEL_BUILD_DIR)/kernel-bundle/$(KERNEL_GENERATION)" --linux "$(LINUX_DIR)")
 	$(if $(wildcard $(STAGING_DIR_HOST)/bin/python3),$(STAGING_DIR_HOST)/bin/python3,python3) $(SCRIPT_DIR)/ucode-abi.py --root "$$(IDIR_$(1))" --package "$(1)" --abi "$$(call GetABISuffix,libucode)" --readelf "$(TARGET_CROSS)readelf" --output "$$(ADIR_$(1))/ucode.depends"
-	$(if $(wildcard $(STAGING_DIR_HOST)/bin/python3),$(STAGING_DIR_HOST)/bin/python3,python3) $(SCRIPT_DIR)/elf-abi.py --root "$$(IDIR_$(1))" --package "$(1)$$(ABIV_$(1))" --version "$(VERSION)" --staging-root "$(STAGING_DIR_ROOT)" --staging-lock "$(TMP_DIR)/.root-copy.flock" $(if $(ELF_ABI_BOOTSTRAP_ROOT),--bootstrap-root "$(ELF_ABI_BOOTSTRAP_ROOT)") --depends-output "$$(ADIR_$(1))/elf.depends" --provides-output "$$(ADIR_$(1))/elf.provides" --stamp "$(PKG_INFO_DIR)/$(1).sonames" --private-stamp "$(PKG_INFO_DIR)/$(1).private"
+	$(if $(wildcard $(STAGING_DIR_HOST)/bin/python3),$(STAGING_DIR_HOST)/bin/python3,python3) $(SCRIPT_DIR)/elf-abi.py --root "$$(IDIR_$(1))" --package "$(1)$$(ABIV_$(1))" --version "$(VERSION)" --staging-root "$(STAGING_DIR_ROOT)" --staging-lock "$(TMP_DIR)/.root-copy.flock" $(if $(ELF_ABI_BOOTSTRAP_ROOT),--bootstrap-root "$(ELF_ABI_BOOTSTRAP_ROOT)") --depends-output "$$(ADIR_$(1))/elf.depends" --provides-output "$$(ADIR_$(1))/elf.provides" $(if $(NATIVE_DAILY_USERSPACE),,--stamp "$(PKG_INFO_DIR)/$(1).sonames" --private-stamp "$(PKG_INFO_DIR)/$(1).private")
 	SOURCE_DATE_EPOCH=0 $(FAKEROOT) $(STAGING_DIR_HOST)/bin/apk mkpkg \
 	  --info "name:$(1)$$(ABIV_$(1))" \
 	  --info "version:$(VERSION)" \
@@ -687,7 +733,7 @@ else
 	  --info "description:$$(call description_escape,$$(strip $$(Package/$(1)/description)))" \
 	  $(if $(findstring all,$(PKGARCH)),--info "arch:noarch",--info "arch:$(PKGARCH)") \
 	  --info "license:$(LICENSE)" \
-	  --info "origin:$(SOURCE)" \
+	  --info "origin:$(patsubst $(realpath $(TOPDIR)/package)/%,package/%,$(SOURCE))" \
 	  --info "url:$(URL)" \
 	  --info "maintainer:$(MAINTAINER)" \
 	  --info "provides:$$(Package/$(1)/PROVIDES) $$$$(cat "$$(ADIR_$(1))/elf.provides")" \
@@ -696,12 +742,14 @@ else
 	  --info "depends:$$(foreach depends,$$(subst $$(comma),$$(space),$$(subst $$(space),,$$(subst $$(paren_right),,$$(subst $$(paren_left),,$$(Package/$(1)/DEPENDS))))),$$(depends)) $$$$(cat "$$(ADIR_$(1))/ucode.depends") $$$$(cat "$$(ADIR_$(1))/elf.depends")" \
 	  --files "$$(IDIR_$(1))" \
 	  $(if $(CONFIG_SIGN_EACH_PACKAGE),--sign $(BUILD_KEY_APK_SEC),) \
-	  --output "$$(PACK_$(1))"
+	  --output "$$(PACK_TARGET_$(1))"
 endif
 
-	@[ -s $$(PACK_$(1)) ]
+	@[ -s $$(PACK_TARGET_$(1)) ]
 ifneq ($(CONFIG_USE_APK),)
+ifeq ($(NATIVE_BUILD),)
 	$$(call remove_ipkg_files,$(1),$$(filter-out $$(PACK_$(1)),$$(call apk_package_files,$(call gen_package_wildcard,$(1)))))
+endif
 endif
 
 $(BuildTarget/ipkg/disabled)
@@ -714,8 +762,10 @@ $(BuildTarget/ipkg/disabled)
     $(1)-clean:
 ifeq ($(CONFIG_USE_APK),)
 	$$(call remove_ipkg_files,$(1),$$(call opkg_package_files,$(call gen_package_wildcard,$(1))))
-else
+else ifneq ($(NATIVE_BUILD),1)
 	$$(call remove_ipkg_files,$(1),$$(call apk_package_files,$(call gen_package_wildcard,$(1))))
+else
+	@:
 endif
 
     clean: $(1)-clean
@@ -723,14 +773,14 @@ endif
 endif
 
 ifneq ($(TMP_DIR),)
-$(TMP_DIR)/.config-packages: $(TOPDIR)/.config $(if $(wildcard $(TMP_DIR)/.config-packages),,FORCE)
+$(TMP_DIR)/.config-packages: $(DOTCONFIG) $(if $(wildcard $(TMP_DIR)/.config-packages),,FORCE)
 	@mkdir -p $(@D)
-	@sig=$$(stat -c '%y %s' "$(TOPDIR)/.config" 2>/dev/null); \
+	@sig=$$(stat -c '%y %s' "$(DOTCONFIG)" 2>/dev/null); \
 	if [ -f "$@" ] && [ -n "$$sig" ] && [ -f "$@.sig" ] && [ "$$(cat "$@.sig" 2>/dev/null)" = "$$sig" ]; then \
 		exit 0; \
 	fi; \
 	tmp=$$(mktemp "$@.XXXXXX"); \
-	grep -v '^CONFIG_OPENWRT_KERNEL_SEQUENCE=' "$(TOPDIR)/.config" > "$$tmp" || true; \
+	grep -v '^CONFIG_OPENWRT_KERNEL_SEQUENCE=' "$(DOTCONFIG)" > "$$tmp" || true; \
 	if [ ! -f "$@" ] || ! cmp -s "$$tmp" "$@"; then \
 		mv "$$tmp" "$@"; \
 	else \

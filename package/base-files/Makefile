@@ -13,7 +13,7 @@ include $(INCLUDE_DIR)/feeds.mk
 
 PKG_NAME:=base-files
 PKG_FLAGS:=nonshared
-PKG_RELEASE:=$(COMMITCOUNT).23
+PKG_RELEASE:=$(COMMITCOUNT).24
 
 # The embedded revision and build timestamp change with every checkout commit.
 # Include the checkout-wide commit count and actual HEAD in the APK identity:
@@ -35,7 +35,6 @@ PKG_FILE_DEPENDS:= \
 	./os-release.systemd ./openwrt-release.systemd ./banner.systemd \
 	./system-description.systemd.md \
 	$(PLATFORM_DIR)/ $(GENERIC_PLATFORM_DIR)/base-files/
-PKG_BUILD_DEPENDS:=usign/host ucert/host
 PKG_LICENSE:=GPL-2.0
 
 # Extend depends from version.mk
@@ -103,8 +102,8 @@ define Package/base-files
   SECTION:=base
   CATEGORY:=Base system
   DEPENDS:= \
-	+netifd +libc +jsonfilter +SIGNED_PACKAGES:usign +SIGNED_PACKAGES:openwrt-keyring \
-	+NAND_SUPPORT:ubi-utils +fstools +fwtool \
+	+netifd +libc +jsonfilter \
+	+NAND_SUPPORT:ubi-utils +fstools \
 	+SELINUX:procd-selinux +!SELINUX:procd +USE_SECCOMP:procd-seccomp \
 	+SELINUX:busybox-selinux +!SELINUX:busybox \
 	+ucode +ucode-mod-fs +ucode-mod-digest
@@ -227,7 +226,6 @@ ifeq ($(CONFIG_LEGACY_SDCARD_SUPPORT),)
   endef
 endif
 
-
 define Package/base-files/install
 	$(CP) ./files/* $(1)/
 	$(Package/base-files/install-key)
@@ -245,6 +243,7 @@ define Package/base-files/install
 			$(CP) $(PLATFORM_SUBDIR)/base-files/* $(1)/; \
 		fi; \
 	)
+	find $(1) -type d -perm /022 ! -perm -1000 -exec chmod go-w {} +
 
 ifeq ($(CONFIG_USE_APK),y)
 	# Keep the mountpoint, but do not install a placeholder into read-only /rom.
@@ -272,7 +271,6 @@ endif
 		$(1)/etc/openwrt_release \
 		$(1)/etc/openwrt_version \
 		$(1)/usr/lib/os-release
-
 
 	$(SED) "s#%PATH%#$(TARGET_INIT_PATH)#g" \
 		$(1)/sbin/hotplug-call \

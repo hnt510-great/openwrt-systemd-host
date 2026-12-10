@@ -117,6 +117,52 @@ class PreflightTests(unittest.TestCase):
         simulation['plan']['changes'].append({'name': 'legacy-app', 'before': '1-r1', 'after': '1-r2'})
         self.assertEqual(G.validate_elf_transition(baseline, manifest, simulation)['elf_files'], 2)
 
+    def test_managed_capture_does_not_open_third_party_package_files(self):
+        import builtins, contextlib, io, sys
+
+        own = G.apk_identity('ab' * 32)
+        third_party = G.apk_identity('cd' * 32)
+        installed = (f'C:{own}\nP:managed\nV:1\nF:usr/bin\nR:managed\n\n'
+                     f'C:{third_party}\nP:foreign\nV:1\nF:usr/bin\nR:broken-shim\n\n'
+                     f'C:{third_party}\nP:lookalike\nV:1\nF:usr/bin\nR:lookalike\n\n')
+        db = self.root / 'installed'
+        db.write_text(installed)
+
+        def simulate(_target, code, request, **_kwargs):
+            elf_code = code[code.index('\nimport stat,sys'):]
+            baseline = {'installed': installed, 'hashes': {}}
+            output = io.StringIO()
+            missing = FileNotFoundError()
+            with patch.object(sys, 'stdin', io.StringIO(json.dumps(request))), \
+                    patch.object(os, 'lstat', side_effect=missing) as lstat, \
+                    contextlib.redirect_stdout(output):
+                exec(elf_code, {'__builtins__': builtins, 'os': os, 'json': json,
+                                'pathlib': type('Mapped', (), {'Path': lambda _: db}),
+                                'result': baseline, 'data': {'installed': installed.encode()},
+                                'h': lambda _: 'fingerprint'})
+            self.assertEqual([call.args[0] for call in lstat.call_args_list
+                              if call.args[0].startswith('/usr/bin/')], ['/usr/bin/managed'])
+            return json.loads(output.getvalue())
+
+        with patch.object(G, 'remote', side_effect=simulate):
+            baseline = G.capture('router', {('managed', '1', own), ('lookalike', '1', own)})
+        self.assertEqual(set(baseline['elf']), {'managed'})
+
+    def test_third_party_upgrade_does_not_import_managed_elf_with_same_name(self):
+        own, foreign = 'ab' * 32, 'cd' * 32
+        managed = {('app', '1', G.apk_identity(own))}
+        bad = {'needed': ['libmissing.so.1'], 'soname': None, 'rpath': None,
+               'runpath': None, 'interpreter': None, 'class': 2, 'machine': 62}
+        manifest = {'elf_abi': {
+            'package_info': {'app': {'name': 'app', 'version': '1', 'hashes': own}},
+            'inventories': {'app': {'files': {'/usr/bin/app': bad}, 'links': {}}}}}
+        change = {'name': 'app', 'before': None, 'after': '1', 'package_digest': foreign}
+        simulation = {'plan': {'changes': [change]}}
+        self.assertEqual(G.validate_elf_transition({'elf': {}}, manifest, simulation, managed)['elf_files'], 0)
+        change['package_digest'] = own[:40]
+        with self.assertRaisesRegex(ValueError, 'app.*libmissing.so.1'):
+            G.validate_elf_transition({'elf': {}}, manifest, simulation, managed)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -453,6 +499,8 @@ class PreflightTests(unittest.TestCase):
             {'name': 'kernel-dev-headers', 'before': '1000.85.1-r1', 'after': '1000.86.1-r1'},
             {'name': 'kmod-nic', 'before': '1000.85.1-r1', 'after': '1000.85.1-r1'},
             {'name': 'kmod-nic', 'before': '1000.85.1-r1', 'after': '1000.86.1-r1'},
+            {'name': 'kmod-nic', 'before': None, 'after': '1000.85.1-r1'},
+            {'name': 'kmod-nic', 'before': '1000.85.1-r1', 'after': None},
         ):
             with self.assertRaisesRegex(ValueError, 'must not modify kernel payloads'):
                 G.validate_reused_generation(baseline, {'plan': {'changes': [bad_change]}}, reused)

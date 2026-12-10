@@ -8,7 +8,8 @@ PKG_SOURCE_URL:=https://codeload.github.com/wengxt/gnome-shell-extension-kimpane
 PKG_HASH:=7a5259b8d41a930bde4310e37a45016097f365c625ffc5bb7a7348cf0a88abe4
 PKG_BUILD_DIR:=$(BUILD_DIR)/gnome-shell-extension-kimpanel-3e818bb754f31586bef2a7908c6b5c9a2b099701
 PKG_LICENSE:=GPL-2.0-or-later
-PKG_BUILD_DEPENDS:=glib2/host extra-cmake-modules
+NATIVE_DEV_DEPENDS:=extra-cmake-modules-dev
+NATIVE_TOOL_DEPENDS:=glib2-utils gettext-tools
 PKG_INSTALL:=1
 
 include $(INCLUDE_DIR)/package.mk
@@ -23,11 +24,11 @@ define Package/gnome-shell-extension-kimpanel
 endef
 
 CMAKE_OPTIONS += -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_LOCALEDIR=share/locale \
-	-DECM_DIR=$(STAGING_DIR)/usr/share/ECM/cmake
+	-DECM_DIR=/usr/share/ECM/cmake
 
 define Build/Install
 	$(call Build/Install/Default)
-	$(STAGING_DIR_HOSTPKG)/bin/glib-compile-schemas $(PKG_INSTALL_DIR)/usr/share/gnome-shell/extensions/kimpanel@kde.org/schemas
+	$(NATIVE_PKG_RUN) -- /usr/bin/glib-compile-schemas /work/destdir/usr/share/gnome-shell/extensions/kimpanel@kde.org/schemas
 endef
 
 define Package/gnome-shell-extension-kimpanel/install

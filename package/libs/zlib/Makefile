@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=zlib
 PKG_VERSION:=2.3.3
-PKG_RELEASE:=2
+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/zlib-ng/zlib-ng.git
@@ -23,7 +23,6 @@ PKG_CPE_ID:=cpe:/a:zlib-ng:zlib-ng
 PKG_CONFIG_DEPENDS:= CONFIG_ZLIB_OPTIMIZE_SPEED
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/cmake.mk
 
 define Package/zlib
   SECTION:=libs
@@ -36,7 +35,7 @@ define Package/zlib-dev
   SECTION:=devel
   CATEGORY:=Development
   SUBMENU:=Libraries
-  DEPENDS:=zlib
+  DEPENDS:=+zlib
   TITLE:=Development files for the zlib library
 endef
 
@@ -75,16 +74,19 @@ CMAKE_OPTIONS += \
 	-DWITH_POWER9=OFF
 endif
 
-define Build/InstallDev
-	mkdir -p $(1)/usr/include
-	$(CP)	$(PKG_INSTALL_DIR)/usr/include/{zconf,zlib,zlib_name_mangling}.h \
-		$(1)/usr/include/
-	mkdir -p $(1)/usr/lib
-	$(CP)	$(PKG_INSTALL_DIR)/usr/lib/libz.{a,so*} \
-		$(1)/usr/lib/
-	mkdir -p $(1)/usr/lib/pkgconfig
-	$(CP)	$(PKG_INSTALL_DIR)/usr/lib/pkgconfig/zlib.pc \
-		$(1)/usr/lib/pkgconfig/
+NATIVE_FLAGS_PROFILE:=opt-o3
+NATIVE_EXTRA_CFLAGS:=-DNO_QUICK_STRATEGY
+
+define Build/Configure
+	$(NATIVE_PKG_RUN) --script './configure --zlib-compat --prefix=/usr --libdir=/usr/lib --sharedlibdir=/usr/lib --includedir=/usr/include'
+endef
+
+define Build/Compile
+	$(NATIVE_PKG_RUN) -- /usr/bin/make -j$(NATIVE_JOBS)
+endef
+
+define Build/Install
+	$(NATIVE_PKG_RUN) -- /usr/bin/make DESTDIR=/work/destdir install
 endef
 
 # libz.so is needed for openssl (zlib-dynamic)

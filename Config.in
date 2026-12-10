@@ -14,6 +14,7 @@ config HAVE_DOT_CONFIG
 	default y
 
 HOST_OS := $(shell, uname)
+KCONFIG_TMP_DIR := $(shell, printf '%s' "${OPENWRT_KCONFIG_TMP_DIR:-tmp}")
 
 config HOST_OS_LINUX
 	def_bool $(shell, ./config/check-uname.sh Linux)
@@ -37,4 +38,4 @@ source "target/sdk/Config.in"
 
 source "target/toolchain/Config.in"
 
-source "tmp/.config-package.in"
+source "$(KCONFIG_TMP_DIR)/.config-package.in"

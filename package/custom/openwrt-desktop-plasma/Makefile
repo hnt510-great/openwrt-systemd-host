@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openwrt-desktop-plasma
 PKG_VERSION:=1
-PKG_RELEASE:=9
+PKG_RELEASE:=1
 PKG_CONFIG_DEPENDS:=CONFIG_OPENWRT_SYSTEMD
 PKG_LICENSE:=MIT
 
@@ -68,6 +68,8 @@ define Package/openwrt-desktop-plasma-core/install
 	$(INSTALL_BIN) ./files/desktop-plasma-settings ./files/desktop-plasma-remotes $(1)/usr/libexec/
 	$(INSTALL_DIR) $(1)/usr/lib/systemd/user
 	$(INSTALL_DATA) ./files/openwrt-plasma-remotes.service $(1)/usr/lib/systemd/user/
+	$(INSTALL_DIR) $(1)/usr/lib/systemd/user/plasma-plasmashell.service.d
+	$(INSTALL_DATA) ./files/plasmashell-wayland.conf $(1)/usr/lib/systemd/user/plasma-plasmashell.service.d/openwrt.conf
 	$(INSTALL_DIR) $(1)/etc/xdg/xdg-desktop-portal
 	$(INSTALL_DATA) ./files/kde-portals.conf $(1)/etc/xdg/xdg-desktop-portal/kde-portals.conf
 endef

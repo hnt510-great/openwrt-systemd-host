@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=mpfr
 PKG_VERSION:=4.2.2
-PKG_RELEASE:=1
+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
 
 PKG_SOURCE_URL:=@GNU/mpfr https://www.mpfr.org/mpfr-$(PKG_VERSION)
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
@@ -21,7 +21,6 @@ PKG_MAINTAINER:=Jeffery To <jeffery.to@gmail.com>
 PKG_CPE_ID:=cpe:/a:mpfr:gnu_mpfr
 
 PKG_BUILD_PARALLEL:=1
-PKG_FIXUP:=autoreconf
 PKG_INSTALL:=1
 
 include $(INCLUDE_DIR)/package.mk
@@ -35,6 +34,22 @@ define Package/libmpfr
   ABI_VERSION:=6
 endef
 
+define Package/libmpfr-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Development files for the GNU MPFR library
+  URL:=https://www.mpfr.org/
+  DEPENDS:=+libmpfr +libgmp-dev
+  EXTRA_DEPENDS:=libmpfr6 (=$(PKG_VERSION)-r$(PKG_RELEASE))
+endef
+
+NATIVE_DEV_DEPENDS:=libgmp-dev
+NATIVE_CONFIGURE_ARGS += \
+	--enable-shared \
+	--disable-static \
+	--enable-thread-safe
+
 define Package/libmpfr/description
 MPFR is a portable library written in C for arbitrary precision
 arithmetic on floating-point numbers. It is based on the GNU MP library.
@@ -45,20 +60,17 @@ endef
 CONFIGURE_ARGS += \
 	--enable-thread-safe
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/mpf* $(1)/usr/include/
-
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libmpfr.{a,so*} $(1)/usr/lib/
-
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/mpfr.pc $(1)/usr/lib/pkgconfig/
-endef
-
 define Package/libmpfr/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libmpfr.so.* $(1)/usr/lib/
 endef
 
+define Package/libmpfr-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/mpf*.h $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libmpfr.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/mpfr.pc $(1)/usr/lib/pkgconfig/
+endef
+
 $(eval $(call BuildPackage,libmpfr))
+$(eval $(call BuildPackage,libmpfr-dev))

@@ -10,7 +10,8 @@ PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=PulseAudio Qt6 bindings
 KF6_DEPENDS:=+qt6base-core +qt6base-gui +qt6base-dbus +libpulse +libpulse-mainloop-glib +glib2
-PKG_BUILD_DEPENDS:=pulseaudio glib2
+
+NATIVE_DEV_DEPENDS:=glib2-dev libpulse-dev
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

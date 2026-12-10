@@ -16,7 +16,7 @@ PKG_SOURCE_URL:=https://github.com/libevent/libevent/releases/download/release-$
 PKG_HASH:=f7e9383b8c0baa81b687e5b5eecc01beefaf1b19b64151d95ed61647fe7a315c
 PKG_BUILD_DIR:=$(BUILD_DIR)/libevent-$(PKG_VERSION)-stable
 
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 PKG_LICENSE:=BSD-3-Clause
 PKG_LICENSE_FILES:=LICENSE
 PKG_CPE_ID:=cpe:/a:libevent_project:libevent
@@ -54,6 +54,7 @@ endef
 define Package/libevent2
   $(call Package/libevent2/Default)
   TITLE+= library (version 2.1)
+  DEPENDS+=+libevent2-core
 endef
 
 define Package/libevent2/description
@@ -158,6 +159,21 @@ define Package/libevent2-pthreads/install
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libevent_pthreads-2.1.so.* $(1)/usr/lib/
 endef
 
+define Package/libevent2-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  TITLE:=Libevent development files
+  DEPENDS:=+libevent2
+endef
+
+define Package/libevent2-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/*.h $(PKG_INSTALL_DIR)/usr/include/event2 $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libevent.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libevent.pc $(1)/usr/lib/pkgconfig/
+endef
+
+$(eval $(call BuildPackage,libevent2-dev))
 $(eval $(call BuildPackage,libevent2))
 $(eval $(call BuildPackage,libevent2-core))
 $(eval $(call BuildPackage,libevent2-extra))

@@ -1,87 +1,85 @@
-# 当前本地构建的源码保存
+# x86/64 原生构建
 
-`configs/x86-64-systemd-desktop.config` 保存完整的 GNOME 桌面构建配置（x86_64/glibc、
-APK、native systemd、Linux 7.3），关闭 Weston、seatd 和旧启动器。在新 checkout 中可以
-复制为 `.config`，安装匹配 feeds 后再正常化配置。它不包含测试账号、测试 SSH 密钥或
-个人路由器凭据。构建 KDE Plasma 6.8.3 软件包可叠加 `configs/plasma-packages.config`
-（`=m`）。需在镜像中预装时使用 `configs/plasma.config`（`=y`）。构建 10 组件离线
-安装器 ISO 还需要 `configs/installer-iso.config`，完整合并命令见
-[安装器构建步骤](installer-iso.md#build)。
+`openwrt_native_build` 使用顶层 `Makefile` 构建 x86_64/glibc、APK 和原生 systemd
+镜像。用户态在只读原生构建根中编译。配方通过 `NATIVE_DEV_DEPENDS` 和
+`NATIVE_TOOL_DEPENDS` 声明构建所需的签名 APK。内核、kmod、固件和裸机 GRUB
+由隔离的 Track 1 构建。系统使用 `failsafe=true` 进入原生预初始化控制台，
+整机安装使用安装介质或离线写盘。 [六组件架构](native-userspace-m5/m5.0-architecture-convergence.md) ·
+[systemd 单 init](systemd-only-plan.md)
 
-纯路由独立构建配置保存在 `configs/x86-64-systemd-router.config`，可按需通过
-`scripts/kconfig.pl +` 叠加模块化片段（如 `configs/gnome-desktop-core.config`、
-`configs/plasma.config`、`configs/plasma-packages.config`、`configs/desktop-audio.config`、
-`configs/desktop-ime.config`、`configs/flatpak.config`、`configs/appimage.config`、
-`configs/firefox-esr.config`、`configs/google-chrome.config`、`configs/qt6-dev.config`、
-`configs/podman.config`、`configs/distrobox.config`、`configs/samba4.config`、
-`configs/virt-headless.config`、`configs/daed.config`、`configs/uci-history.config`）。
-纯路由构建应在独立 checkout 中执行，避免覆盖主工作区
-完整桌面 `.config` 与 `bin/systemd` 输出，也避免普通 combined 镜像纳入根目录未跟踪的
-个人 `files/`。详见 [纯路由与解耦验证记录](systemd-router-decoupling-validation.md)。
+## 选择配置并构建
 
-x86/64 正式目标自动启用 glibc、APK 和 systemd。原生 failsafe 使用
-`failsafe=true`，整机安装使用安装介质或离线写盘。详见 [systemd 单 init](systemd-only-plan.md)。
+| 配置 | 用途 |
+| --- | --- |
+| `configs/x86-64-native-router.config` | 纯路由 |
+| `configs/x86-64-native-router-dev.config` | 纯路由和原生开发工具链 |
+| `configs/x86-64-native-desktop.config` | GNOME、Plasma、虚拟化、开发工具与离线安装 ISO |
+
+先准备匹配的 feed checkout，再以仓库根目录为当前目录生成链接。在已有配置的工作区，
+通过 `NATIVE_CONFIG` 选择输入。需要手工运行 `defconfig` 或叠加片段时，先复制
+配置到可写的独立文件。新 checkout 可将配置复制为 `.config`，之后运行
+`make defconfig` 和 `make -j16 V=s`。
+
+```sh
+./scripts/feeds update -i -a
+./scripts/feeds install -a
+make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
+```
+
+构建时会归一化配置并保存实际使用的副本 `build_dir/native/tmp/.effective.config`。
+为避免多个配置互相覆盖，在隔离工作区或通过 `NATIVE_WORK_DIR`、`NATIVE_REPO_DIR`、
+`NATIVE_IMAGES_DIR` 指定独立输出。内核配置或代次不同时也指定独立的
+`NATIVE_KERNEL_DIR`。普通 combined 镜像会消费本地 `files/` 覆盖层，离线安装器只纳入
+Git 跟踪的覆盖文件。 [安装器](installer-iso.md)
+
+| 组件 | 默认路径 |
+| --- | --- |
+| 宿主打包与制镜工具、签名材料 | `build_dir/native-host/` |
+| GCC 三阶段自举工具链 | `build_dir/native-m2/` |
+| 原生构建根和清单 | `build_dir/native-root/`、`build_dir/native-root.manifest.json` |
+| Track 1 内核资产 | `build_dir/kernel-tree/` |
+| 统一签名 APK、索引及生产者清单 | `bin/systemd/packages/x86_64/` |
+| combined EFI 镜像、镜像清单及可选 ISO | `bin/systemd/targets/x86/64-glibc/` |
+
+`make package/<源码路径>/compile V=s` 编译单个配方。已知 APK 名时，使用
+`make rebuild-targets NATIVE_REBUILD_PACKAGES='包名 …'` 解析生产者并重建。
+`make native-root-refresh` 刷新构建根中已安装的工具。
+使用 `make native-shell NATIVE_OVERLAY_PKGS="包名 …"` 在签名构建根中检查依赖。
+`python3 scripts/native-kernel-track.py --verify-only` 校验默认目录中的 Track 1 资产。
+现有 APK 索引和内核资产齐备时，`make images` 可按同一有效配置重做介质。
+
+全新环境可由顶层构建引导所需资产。恢复已有签名身份时，通过
+`make native-host NATIVE_KEY_DIR=/path/to/private-key-directory` 引用已有密钥对。
+生产私钥留在宿主侧。发布和实际设备安装各走独立步骤。 [原生 APK 发布](lan-apk-feeds.md) ·
+[在 OpenWrt 上构建 OpenWrt](openwrt-self-host.md) · [可复用的设备配置](openwrt-runtime-settings.md)
 
 ## Feed 来源
 
-`feeds.conf.default` 只跟踪上游：OpenWrt 官方 feeds 使用 GitHub 镜像
-（`https://github.com/openwrt/<feed>.git`，不使用 git.openwrt.org），
-`passwall_packages`/`passwall_luci` 使用 `Openwrt-Passwall` 上游，`taskplan`
-使用 `sirpdboy/luci-app-ddns-go`，不指向本地 GitLab。带本地提交的 feed 分支跟踪
-`origin/<branch>` 并领先于上游；上游更新后 `./scripts/feeds update` 中的
-`git pull --ff-only` 会失败，需要在该 feed 仓库内手动合并。`packages`、`video`、`luci` 和 `taskplan` 的本地提交镜像在 `patches/feeds/`（历史增量补丁及按当前 `origin/<branch>` 导出的可独立重放累积快照 `0056`–`0059-*-local-snapshot.patch`，清单见 `configs/feed-mirrors-snapshot.json`，可用 `python3 scripts/audit-feed-mirrors.py` 在临时索引中逐字节校验重放树与各 feed `HEAD^{tree}` 一致）；`telephony` 和 Passwall 的本地提交目前只保存在各自的 feed 仓库中。签名密钥 `private-key.pem`/`public-key.pem` 不在仓库中，需要从现有构建机单独复制。
+`feeds.conf.default` 默认指向对应的公开 GitHub feed 镜像仓库（各 feed 使用其
+`main` 或 `master` 分支），`custom` 链接到主仓的 `package/custom`。
+合并外部上游时可在对应 feed checkout 中使用其上游 remote（如
+`git remote add upstream <URL>`），日常拉取则使用 `origin`。恢复时以相应里程碑
+交接或同步验证文档中记录的主仓和 feed 提交为准。
 
-`scripts/feeds` 在 feed 地址改变时会删除并重新克隆该 feed；已有工作区更换
-`feeds.conf.default` 地址前，应先把新地址写入 `feeds/<name>.tmp/location`，
-以保留本地提交、分支和 stash。
+`scripts/feeds` 在检测到源地址变化时可能重新克隆 feed。迁移已有 checkout 时，
+先核对各 feed 的提交和分支，再更新对应 `origin` 和
+`feeds/<name>.tmp/location` 中的 `URL;分支`。只重建索引时使用
+`./scripts/feeds update -i -a` 和 `./scripts/feeds install -a`。
 
 ## Feed 补丁备份
 
-`packages`、`luci`、`video` 和 `taskplan` feeds 是独立 Git 仓库，主仓库忽略 `feeds/`。
-四者的本地修改分别提交，并作为累积快照补丁保存于 `patches/feeds/0056`–`0059-*-local-snapshot.patch`，基线与目标树哈希记录在 `configs/feed-mirrors-snapshot.json`。
-
-在尚未包含这些修改、工作区干净且基线与 `configs/feed-mirrors-snapshot.json` 一致的 feed checkout 中，以 OpenWrt 根目录作为当前目录按快照重放：
-
-```sh
-git -C feeds/packages apply --binary "$PWD/patches/feeds/0056-packages-local-snapshot.patch"
-git -C feeds/luci apply --binary "$PWD/patches/feeds/0057-luci-local-snapshot.patch"
-git -C feeds/video apply --binary "$PWD/patches/feeds/0058-video-local-snapshot.patch"
-git -C feeds/taskplan apply --binary "$PWD/patches/feeds/0059-taskplan-local-snapshot.patch"
-./scripts/feeds install -a
-cp configs/x86-64-systemd-desktop.config .config
-make defconfig
-```
-
-当前工作区已包含这些 feed 提交，不要再次应用补丁。不同上游基线需要
-先审阅并解决差异，不能用重置覆盖本地修改；可用 `python3 scripts/audit-feed-mirrors.py`
-校验本地 feed 树与快照补丁是否逐字节一致。
-
-提交前的配置导出发现现有 Kconfig 依赖循环：`video-support`、
-`openwrt-desktop`、`glib2-gir` 与 Mesa 的链路，以及 LuCI weechat 的链路。
-`scripts/diffconfig.sh` 未可靠地完成最小化，因此保存完整配置快照。
-这些警告仍需单独处理；完整镜像的实际构建和冷启动结果见
-[virt-manager-validation.md](virt-manager-validation.md)。
-
-普通用户、SSH、LuCI 的启动脚本和配置保留规则已作为源码跟踪在 `files/`
-中。其余被忽略的个人网络、DDNS、VPN/代理配置、备份包、本地工具权限
-设置及构建产物仍留在本地。提交内容不预置人类账号、密码或私钥。
+`patches/feeds/` 和 `configs/feed-mirrors-snapshot.json` 保存历史 feed 补丁及其基线。
+仅在复现清单对应的历史 checkout 时，向干净且基线匹配的 feed 应用其中的累积快照。
+`python3 scripts/audit-feed-mirrors.py` 在临时索引校验重放结果与清单的树哈希。
+现行原生 feed 修订应从各自的分支和交接记录恢复。 [M9 交接](native-userspace-build-validation.md#m9-原生-gnome-与双桌面实施记录)
 
 ## SPICE / VirtIO / OpenGL
 
-完整桌面配置已包含虚拟化图形支持。若需在纯路由配置上仅叠加图形相关配置，保留已有 x86_64/glibc、APK、原生 systemd 及其他选项：
-
-```sh
-./scripts/kconfig.pl + .config configs/virtio-spice.config > .config.graphics
-mv .config.graphics .config
-make defconfig
-make -j3 V=s
-```
-
-片段用单一 `libmesa-virtualization` 替换其他 Mesa OpenGL provider，启用
-SPICE、EGL/GBM、VirGL、GLX 和 Vulkan ICDs。新建客体仍默认关闭 3D；手动启用需要
-渲染节点权限。操作见 [virt-manager.md](virt-manager.md)，当前虚拟化与 SPICE 验证见
-[libvirt-uefi-passthrough-validation.md](libvirt-uefi-passthrough-validation.md) 和
-[spice-egl-build-validation.md](spice-egl-build-validation.md)。
+原生桌面配置已包含虚拟化图形支持。纯路由配置如需这一组包，可在单独的可写配置中
+合并 `configs/virtio-spice.config`。片段选择 `libmesa-virtualization` 作为 OpenGL
+提供者，并启用 SPICE、EGL/GBM、VirGL、GLX 和 Vulkan ICD。新建客体启用 3D 时，
+还需配置渲染节点权限。 [虚拟机管理](virt-manager.md) ·
+[SPICE 验证](spice-egl-build-validation.md)
 
 ## Fastfetch 和 Argon 的 custom feed 更新
 
@@ -92,16 +90,14 @@ SPICE、EGL/GBM、VirGL、GLX 和 Vulkan ICDs。新建客体仍默认关闭 3D�
 
 Fastfetch 按 `fastfetch-cli/fastfetch` 的最新稳定 release 更新版本与
 SHA256，允许跨次版本升级，保留本地 CMake 裁剪选项。
-`PKG_VERSION` 使用上游版本（当前为 `2.71.0`），源码目录和下载地址
-也使用该版本。安装包版本保留固定兼容前缀 `2026.06.28.`（例如
-`2026.06.28.2.71.0-r1`），高于旧快照 `2026.06.28~0e90f3a7-r3`，
-可以正常升级，无需显式降级。此前缀保持不变，后续稳定版继续按上游
-版本递增。
+`PKG_VERSION`、源码目录和下载地址使用[配方](../package/custom/fastfetch/Makefile)中
+的上游版本。安装包版本采用 `2026.06.28.<PKG_VERSION>-r<PKG_RELEASE>`，固定前缀保证
+它高于旧快照 `2026.06.28~0e90f3a7-r3`，后续稳定版继续按上游版本升级。
 
 Argon 保留独立 Git 仓库，追踪 `jerrykuku/luci-theme-argon` 的 `master`
 （包括稳定版发布后的修复）。新 checkout 中 `./scripts/feeds update`
-会自动执行 `git submodule update --init` 从本地 GitLab 初始化已保存的历史，
-并切换到 `master` 分支。更新器合并上游并保留本地提交；合并前先检测
+会自动执行 `git submodule update --init` 初始化已保存的 submodule 历史，
+并切换到 `.gitmodules` 指定的分支（`master`）。更新器合并上游并保留本地提交；合并前先检测
 冲突，有已跟踪文件改动、隐藏索引标记或未完成 Git 操作时停止，不覆盖
 未跟踪文件。更新前的 HEAD 保存在嵌套仓库的
 `refs/custom-package-updates/`，报告位于 `logs/custom-package-updates/`。

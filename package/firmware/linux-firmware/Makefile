@@ -9,7 +9,11 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=linux-firmware
 PKG_VERSION:=20261124
-PKG_RELEASE:=4
+ifeq ($(NATIVE_KERNEL_TRACK),1)
+  PKG_RELEASE:=1
+else
+  PKG_RELEASE:=1
+endif
 
 PKG_SOURCE_URL:=@KERNEL/linux/kernel/firmware
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
@@ -20,6 +24,11 @@ PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 SCAN_DEPS = *.mk
 
 include $(INCLUDE_DIR)/package.mk
+
+# Firmware payloads do not link against the host C library.
+ifeq ($(NATIVE_KERNEL_TRACK),1)
+  PKG_DEFAULT_DEPENDS:=
+endif
 
 RSTRIP:=:
 STRIP:=:

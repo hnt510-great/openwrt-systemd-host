@@ -11,7 +11,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=wireguard-tools
 
 PKG_VERSION:=1.0.20260223
-PKG_RELEASE:=5
+PKG_RELEASE:=1
 
 PKG_SOURCE:=wireguard-tools-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://git.zx2c4.com/wireguard-tools/snapshot/
@@ -24,8 +24,7 @@ PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
 
-MAKE_PATH:=src
-MAKE_VARS += PLATFORM=linux
+NATIVE_MAKE_FLAGS += -C src PLATFORM=linux
 
 define Package/wireguard-tools
   SECTION:=net

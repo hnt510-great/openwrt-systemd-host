@@ -97,7 +97,12 @@ ifneq ($(wildcard $(PKG_BUILD_DIR)/.source_dir),)
 endif
 
 include $(INCLUDE_DIR)/quilt.mk
--include $(TOPDIR)/configs/apk-elf-rebuilds.mk
+ifeq ($(NATIVE_BUILD),1)
+  APK_ELF_REBUILD_LEDGER := $(TOPDIR)/configs/native-apk-releases.mk
+else
+  APK_ELF_REBUILD_LEDGER := $(TOPDIR)/configs/apk-elf-rebuilds.mk
+endif
+-include $(APK_ELF_REBUILD_LEDGER)
 
 # Migration outputs are already allocated package identities. A recipe release
 # must not adopt one as a new source version after the exact input mapping ends.
@@ -116,7 +121,8 @@ define CheckElfRebuildVersion
 endef
 
 find_library_dependency_names = \
-	$(filter-out $(BUILD_PACKAGES),$(call _dep_closure,$(Package/$(1)/depends),))
+	$(foreach d,$(filter-out $(BUILD_PACKAGES),$(call _dep_closure,$(Package/$(1)/depends),)),\
+		$(if $(filter undefined,$(origin Package/$(d)/install)),$(d)))
 
 _dep_closure = $(if $(strip $(1)),\
 	$(call _dep_closure,\
@@ -124,11 +130,13 @@ _dep_closure = $(if $(strip $(1)),\
 		$(sort $(2) $(1))),\
 	$(2))
 
-find_library_dependencies = $(foreach dep,$(call find_library_dependency_names,$(1)),\
-	$(wildcard $(STAGING_DIR)/pkginfo/$(dep).version $(STAGING_DIR)/pkginfo/$(dep).sonames))
+library_abi_stamps = $(foreach dep,$(filter-out $(BUILD_PACKAGES),$(1)),\
+	$(if $(filter undefined,$(origin Package/$(dep)/install)),\
+		$(wildcard $(PKG_INFO_DIR)/$(dep).version $(PKG_INFO_DIR)/$(dep).sonames)))
+find_library_dependencies = $(call library_abi_stamps,$(call find_library_dependency_names,$(1)))
 
 find_private_library_dependencies = $(foreach dep,$(call find_library_dependency_names,$(1)),\
-	$(wildcard $(STAGING_DIR)/pkginfo/$(dep).private))
+	$(wildcard $(PKG_INFO_DIR)/$(dep).private))
 
 
 # External modules must be rebuilt even when only the generation changes.
@@ -140,13 +148,20 @@ endif
 PKG_DIR_NAME:=$(lastword $(subst /,$(space),$(CURDIR)))
 STAMP_NO_AUTOREBUILD=$(wildcard $(PKG_BUILD_DIR)/.no_autorebuild)
 PREV_STAMP_PREPARED:=$(if $(STAMP_NO_AUTOREBUILD),$(wildcard $(PKG_BUILD_DIR)/.prepared*))
+# M2 reads recipe inputs before mkhash exists. APK reuse still needs build rules
+# with the actual stamps and source archive checks.
+ifeq ($(MAKECMDGOALS),native-build-inputs)
+  ifneq ($(NATIVE_APK_REUSE_INPUTS),1)
+    PKG_INPUTS_ONLY:=1
+  endif
+endif
 ifneq ($(PREV_STAMP_PREPARED),)
   STAMP_PREPARED:=$(PREV_STAMP_PREPARED)
   CONFIG_AUTOREBUILD:=
 else
-  STAMP_PREPARED=$(PKG_BUILD_DIR)/.prepared$(if $(QUILT)$(DUMP),,_$(PKG_FILES_MD5)_$(call confvar,CONFIG_AUTOREMOVE $(PKG_PREPARED_DEPENDS)))
+  STAMP_PREPARED=$(PKG_BUILD_DIR)/.prepared$(if $(QUILT)$(DUMP)$(PKG_INPUTS_ONLY),,_$(PKG_FILES_MD5)_$(call confvar,CONFIG_AUTOREMOVE $(PKG_PREPARED_DEPENDS)))
 endif
-STAMP_CONFIGURED=$(PKG_BUILD_DIR)/.configured$(if $(DUMP),,_$(call confvar,$(PKG_CONFIG_DEPENDS)))
+STAMP_CONFIGURED=$(PKG_BUILD_DIR)/.configured$(if $(DUMP)$(PKG_INPUTS_ONLY),,_$(call confvar,$(PKG_CONFIG_DEPENDS)))
 STAMP_CONFIGURED_WILDCARD=$(PKG_BUILD_DIR)/.configured_*
 STAMP_BUILT:=$(PKG_BUILD_DIR)/.built
 STAMP_INSTALLED:=$(STAGING_DIR)/stamp/.$(PKG_DIR_NAME)$(if $(BUILD_VARIANT),.$(BUILD_VARIANT),)_installed
@@ -181,7 +196,7 @@ ifeq ($(DUMP),)
   ifeq ($(__pkg_provider_path), feeds)
     __pkg_feed_path:=$(word 2,$(subst /, ,$(__pkg_base_path)))
     __pkg_feed_name:=$(patsubst %_root,%,$(__pkg_feed_path))
-    ifneq (__pkg_feed_path, __pkg_feed_name)
+    ifneq ($(__pkg_feed_path),$(__pkg_feed_name))
       __pkg_feed_realpath:=$(realpath $(TOPDIR)/feeds/$(__pkg_feed_name))
       __pkg_feed_dir:=$(patsubst $(TOPDIR)/feeds/$(__pkg_feed_path)/%,%,$(__pkg_feed_realpath))
       __pkg_path:=$(patsubst feeds/$(__pkg_feed_path)/$(__pkg_feed_dir)/%,%,$(__pkg_base_path))
@@ -220,9 +235,13 @@ unexport QUIET CONFIG_SITE CONFIG_SITE_BASE
 ifeq ($(DUMP)$(filter prereq clean refresh update,$(MAKECMDGOALS)),)
   ifneq ($(if $(QUILT),,$(CONFIG_AUTOREBUILD)),)
     define Build/Autoclean
-      $(PKG_BUILD_DIR)/.dep_files: $(STAMP_PREPARED)
-      $(call rdep,${CURDIR} $(PKG_FILE_DEPENDS),$(STAMP_PREPARED),$(PKG_BUILD_DIR)/.dep_files,-x "*/.dep_*")
-      $(if $(filter prepare,$(MAKECMDGOALS)),,$(call rdep,$(PKG_BUILD_DIR),$(STAMP_BUILT),,-x "*/.dep_*" -x "*/ipkg*" -x "$(PKG_BUILD_DIR)/apk-*"))
+      ifneq ($(PKG_PREPARE_CONTENT_HASH),1)
+        $(PKG_BUILD_DIR)/.dep_files: $(STAMP_PREPARED)
+        $(call rdep,${CURDIR} $(PKG_FILE_DEPENDS),$(STAMP_PREPARED),$(PKG_BUILD_DIR)/.dep_files,-x "*/.dep_*")
+      endif
+      $(if $(filter prepare,$(MAKECMDGOALS)),,$(call rdep,$(PKG_BUILD_DIR),$(STAMP_BUILT),, \
+        -x "*/.dep_*" -x "*/ipkg*" -x "$(PKG_BUILD_DIR)/apk-*" \
+        $(foreach output,$(PKG_BUILD_OUTPUT_FILES),-x "$(output)")))
     endef
   endif
 endif
@@ -258,11 +277,12 @@ define Build/CoreTargets
   STAMP_PREPARED:=$$(STAMP_PREPARED)
   STAMP_CONFIGURED:=$$(STAMP_CONFIGURED)
 
+  $(if $(filter 1,$(NATIVE_BUILD)),$(Native/CoreTargets))
   $(if $(QUILT),$(Build/Quilt))
   $(call Build/Autoclean)
   $(call DefaultTargets)
 
-  $(call check_download_integrity)
+  $(if $(PKG_INPUTS_ONLY),,$(call check_download_integrity))
 
   download:
 	$(foreach hook,$(Hooks/Download),
@@ -275,6 +295,7 @@ define Build/CoreTargets
 	@-rm -rf $(PKG_BUILD_DIR)
 	@mkdir -p $(PKG_BUILD_DIR)
 	touch $$@_check
+	$(if $(filter 1,$(NATIVE_BUILD)),$(Native/RefreshOverlayForBuild))
 	$(foreach hook,$(Hooks/Prepare/Pre),$(call $(hook))$(sep))
 	$(Build/Prepare)
 	$(foreach hook,$(Hooks/Prepare/Post),$(call $(hook))$(sep))
@@ -286,6 +307,7 @@ define Build/CoreTargets
   $(STAMP_CONFIGURED): $(STAMP_PREPARED) $(STAMP_CONFIGURED_DEPENDS)
 	$(call BuildTimeLog,begin,configure)
 	rm -f $(STAMP_CONFIGURED_WILDCARD)
+	$(if $(filter 1,$(NATIVE_BUILD)),$(Native/RefreshOverlayForBuild))
 	$(foreach hook,$(Hooks/Configure/Pre),$(call $(hook))$(sep))
 	$(Build/Configure)
 	$(foreach hook,$(Hooks/Configure/Post),$(call $(hook))$(sep))
@@ -297,6 +319,7 @@ define Build/CoreTargets
 	$(call BuildTimeLog,begin,compile)
 	rm -f $$@
 	touch $$@_check
+	$(if $(filter 1,$(NATIVE_BUILD)),$(Native/RefreshOverlayForBuild))
 	$(foreach hook,$(Hooks/Compile/Pre),$(call $(hook))$(sep))
 	$(Build/Compile)
 	$(foreach hook,$(Hooks/Compile/Post),$(call $(hook))$(sep))
@@ -322,8 +345,10 @@ define Build/CoreTargets
 	touch $$@
 	$(call BuildTimeLog,end,install)
 
-  ifdef Build/InstallDev
-    $(_pkg_target)compile: $(STAMP_INSTALLED)
+  ifneq ($(NATIVE_BUILD),1)
+    ifdef Build/InstallDev
+      $(_pkg_target)compile: $(STAMP_INSTALLED)
+    endif
   endif
 
   $(_pkg_target)prepare: $(STAMP_PREPARED)
@@ -348,10 +373,11 @@ define Build/DefaultTargets
 endef
 
 define BuildPackage
+  $(if $(filter 1,$(NATIVE_BUILD)),$(if $(strip $(NATIVE_SELECT_PACKAGES)),$(eval CONFIG_PACKAGE_$(1):=$(if $(filter $(1),$(NATIVE_SELECT_PACKAGES)),y,)),$(if $(filter 1,$(NATIVE_BUILD_ALL_SUBPKGS)),$(eval CONFIG_PACKAGE_$(1):=y),$(if $(filter $(1),$(NATIVE_EXTRA_PACKAGES)),$(if $(CONFIG_PACKAGE_$(1)),,$(eval CONFIG_PACKAGE_$(1):=m))))))
   $(eval $(Package/Default))
   $(eval $(Package/$(1)))
-  $(if $(CONFIG_USE_APK),$(call CheckElfRebuildVersion,$(1),$(VERSION)))
-  $(if $(CONFIG_USE_APK),$(eval VERSION:=$(or $(ELF_REBUILD_$(1)_$(VERSION)),$(VERSION))))
+  $(if $(and $(CONFIG_USE_APK),$(APK_ELF_REBUILD_LEDGER)),$(call CheckElfRebuildVersion,$(1),$(VERSION)))
+  $(if $(and $(CONFIG_USE_APK),$(APK_ELF_REBUILD_LEDGER)),$(eval VERSION:=$(or $(ELF_REBUILD_$(1)_$(VERSION)),$(VERSION))))
 
   # Add an implicit self-provide. apk can't handle self provides, be it
   # versioned or virtual, so opt for a suffix instead. This allows several
@@ -402,6 +428,10 @@ Build/Compile=$(call Build/Compile/Default,$(if $(PKG_SUBDIRS),SUBDIRS='$$$$(wil
 Build/Install=$(if $(PKG_INSTALL),$(call Build/Install/Default,))
 Build/Dist=$(call Build/Dist/Default,)
 Build/DistCheck=$(call Build/DistCheck/Default,)
+
+ifeq ($(NATIVE_BUILD),1)
+  include $(INCLUDE_DIR)/native-package.mk
+endif
 
 .NOTPARALLEL:
 

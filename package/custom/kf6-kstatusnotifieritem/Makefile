@@ -11,6 +11,8 @@ PKG_LICENSE:=LGPL-2.1-or-later
 KF6_TITLE:=KStatusNotifierItem
 KF6_DEPENDS:=+qt6base-gui +qt6base-widgets +qt6base-dbus +kf6-kwindowsystem
 
+NATIVE_DEV_DEPENDS:=kf6-kwindowsystem-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

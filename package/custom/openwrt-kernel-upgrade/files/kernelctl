@@ -601,19 +601,24 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
         addresses = sorted(a['address'] for a in lan.get('ipv4-address', []))
         if not addresses:
             raise KernelError('LAN has no IPv4 address')
+        ssh_service = None
         if self.path('/usr/lib/systemd/system/sshd.service').is_file():
             self.command('systemctl', 'is-active', 'sshd.service')
-        else:
+            ssh_service = 'systemd'
+        elif self.path('/etc/init.d/sshd').is_file():
             self.command('/etc/init.d/sshd', 'status')
+            ssh_service = 'init'
         mounts = [line.split() for line in self.path('/proc/mounts').read_text().splitlines()
                   if line.split()[1] == '/overlay']
         if not mounts or mounts[-1][2] not in ('ext4', 'f2fs', 'btrfs', 'xfs'):
             raise KernelError('Persistent overlay is missing')
         return {'interfaces': up, 'overlay': [mounts[-1][0]], 'lan_device': device,
-                'lan_addresses': addresses}
+                'lan_addresses': addresses, 'ssh_service': ssh_service}
 
     @staticmethod
     def matches_baseline(actual, expected):
+        if expected.get('ssh_service') and not actual.get('ssh_service'):
+            return False
         return (set(expected.get('interfaces', [])).issubset(actual['interfaces']) and
                 actual['overlay'] == expected.get('overlay', actual['overlay']) and
                 (not expected.get('lan_addresses') or expected['lan_addresses'] == actual['lan_addresses']))

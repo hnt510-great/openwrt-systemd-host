@@ -33,8 +33,8 @@ if [ -n "$seat_vars" ]; then
 	# shellcheck disable=SC2086
 	systemctl --user import-environment $seat_vars
 fi
-systemctl --user daemon-reload || :
 desktop_session_unlock
 cd "$HOME"
-/usr/libexec/desktop-user-setup --xdg-dirs
+/usr/libexec/desktop-user-setup "$session"
+systemctl --user daemon-reload || :
 desktop_session_exec

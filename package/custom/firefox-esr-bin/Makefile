@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=firefox-esr-bin
-PKG_VERSION:=153.8.0esr
+PKG_VERSION:=153.9.0esr
 PKG_RELEASE:=1
 PKG_SOURCE:=firefox-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://archive.mozilla.org/pub/firefox/releases/$(PKG_VERSION)/linux-x86_64/zh-CN/
-PKG_HASH:=9f365e24b484198fb9e62bc1b693f0399a43c2169e59ae35647f04496073f90b
+PKG_HASH:=b90b5753e375b29730b2157a5f73e9da65cc0e11804c71cf31c126fec969ef6c
 PKG_BUILD_DIR:=$(BUILD_DIR)/firefox-esr-$(PKG_VERSION)
 PKG_UNPACK:=mkdir -p $(PKG_BUILD_DIR)/upstream; xzcat $(DL_DIR)/$(PKG_SOURCE) | $(TAR) -C $(PKG_BUILD_DIR)/upstream --strip-components=1 -xf -
 PKG_LICENSE:=MPL-2.0 GPL-2.0-or-later LGPL-2.1-or-later

@@ -1,0 +1,30 @@
+Ignore the builder's SELinux label when scanning staging trees with host apk.
+The host assigns this label to files created by apk add, independently of the
+package metadata. Do not package it or include it in host audit digests.
+Target apk and other extended attributes retain their normal handling.
+
+--- a/src/app_mkpkg.c
++++ b/src/app_mkpkg.c
+@@ -199,5 +199,9 @@ static adb_val_t create_xattrs(struct ad
+ 	adb_wo_alloca(&xa, &schema_xattr_array, db);
+ 	for (i = 0; i < len; i += strlen(&names[i]) + 1) {
++#ifdef OPENWRT_HOST_APK
++		if (strcmp(&names[i], "security.selinux") == 0)
++			continue;
++#endif
+ 		vlen = apk_fgetxattr(fd, &names[i], buf, sizeof buf);
+ 		if (vlen < 0) continue;
+ 
+--- a/src/io.c
++++ b/src/io.c
+@@ -813,6 +813,10 @@ int apk_fileinfo_get(int atfd, const cha
+ 				struct apk_xattr_array *xattrs = NULL;
+ 				apk_xattr_array_init(&xattrs);
+ 				for (i = 0; i < len; i += strlen(&buf[i]) + 1) {
++#ifdef OPENWRT_HOST_APK
++					if (strcmp(&buf[i], "security.selinux") == 0)
++						continue;
++#endif
+ 					vlen = apk_fgetxattr(fd, &buf[i], val, sizeof(val));
+ 					if (vlen < 0) {
+ 						r = errno;

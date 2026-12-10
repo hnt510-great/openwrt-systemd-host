@@ -1,6 +1,86 @@
 # Local LAN APK feeds
 
-The Debian build host uses nginx to serve signed native-systemd/glibc packages at
+## Native M10 publishing
+
+M10 is complete. Subsequent upstream OpenWrt and feed merges will show whether
+the native build and release workflow stays reliable across upstream changes.
+See the [milestone record](native-userspace-build-redo-plan.md#m10-status).
+
+The build host serves the current native release at `http://apk.example.invalid:8088`
+(`192.0.2.119`). The two signed indexes are
+`/current/native/packages.adb` and `/kernel-upgrades/packages.adb`.
+The host configuration is `configs/lan-apk-feeds.json`. The active release
+is `/srv/openwrt-feeds/public/active`, with both public views following that
+pointer. Receipts are stored privately under `/srv/openwrt-feeds/upgrade-receipts/`.
+
+The native build writes one signed build repository. The release coordinator
+freezes its index, producer ledger, APKs and Track 1 manifest before preparing
+a native userspace index and a separate kernel index. Only the release
+coordinator switches the active pointer for both. Its receipt records the
+router simulation and the file hashes used for promotion.
+
+```sh
+python3 scripts/build-and-publish.py build-only --vm-artifacts /path/to/new-bundle -j16
+./scripts/publish-changed-feeds.sh --artifacts /path/to/new-bundle --dry-run
+./scripts/publish-changed-feeds.sh --artifacts /path/to/new-bundle
+```
+
+For rolling builds, use `./scripts/build-and-publish.sh --rolling -j16`.
+Use `make rebuild-targets NATIVE_REBUILD_PACKAGES='PACKAGE …'` to pick
+userspace producers by APK name. On a same-version conflict,
+`--dry-run --allocate-rebuilds` previews a native release reservation.
+An authorized allocation writes `configs/native-apk-releases.mk` and
+rebuilds the affected recipes. Use `--approval FILE` for findings that
+require a digest-bound review. Recovery after a failed rebuild reuses
+the saved reservation.
+
+On Fedora install nginx and python3-pyelftools and install
+`configs/native-apk-feeds.nginx.conf` as `/etc/openwrt-feeds/nginx.conf`.
+Use the supplied `lan-apk-feeds.service`. Give the publisher ownership of
+`/srv/openwrt-feeds` and label its public content `httpd_sys_content_t`.
+On SELinux systems assign TCP 8088 to `http_port_t`. The nginx staging
+location lets the router fetch only candidate indexes over the direct LAN
+address. After a successful first promotion, reserve `192.0.2.119` for
+the build host bridge and point the router's LAN DNS for `apk.example.invalid`
+to it. Use the documented `uci-history` 300-second transaction for DHCP
+and DNS. Back up `/etc/lan-apk-feeds.conf` and the affected APK repository
+files separately.
+
+Set `base_url=http://apk.example.invalid:8088` and `repositories=native` on
+the router. Run `sudo lan-apk-feeds-sync`, confirm the two indexes and run
+`sudo apk update`. Verify SSH, LuCI and DNS before confirming the
+configuration transaction. Simulate an upgrade, then simulate and
+install the explicitly selected package. Feed publication, router
+configuration and installation each have their own authorization.
+The managed APK transaction needs an active cache. On this router
+`/etc/apk/cache` points to `/var/cache/apk`, which a tmpfiles rule creates
+after boot. An individual transaction may also pass
+`apk --cache-dir /var/cache/apk ...`.
+To restore a previously published feed batch, pass
+`--rollback native-RELEASE_ID` to `publish-changed-feeds.sh` with the
+recorded release ID.
+
+### Native first-release validation
+
+On 2026-12-07 the build host published `7.3.8-92-openwrt` as batch
+`native-tnr4jpwi`. The frozen ISO passed a fresh offline installation
+with 1,526 packages and guest DHCP, LuCI HTTPS and SSH checks. The
+physical router fetched both signed indexes, and its coordinated
+upgrade simulation passed with zero changes. After the confirmed LAN
+DNS and source change, nginx recorded HTTP 200 for the router's
+`colrm-2.42.2-r1.apk` download. The package count moved from 1,526 to
+1,527, the command returned the expected output, and the kernel remained
+at generation 92. The succeeding release is the baseline-upgrade test
+candidate.
+
+## Legacy per-feed layout
+
+The remaining examples describe the legacy per-feed layout and its historical
+destination. Use them with the corresponding checkout and old build outputs.
+On this branch, invoke the old build and publish wrappers with `--legacy`
+and a separate legacy destination.
+
+The former Debian build host served the earlier per-feed format at
 `http://apk.example.invalid:8088`. Its system service is `lan-apk-feeds.service` and
 starts automatically at boot. The `lan-apk-feeds` package (release 6 and later)
 writes `/etc/apk/repositories.d/lan-local.list` with the kernel package channel
@@ -53,7 +133,7 @@ Kernel adoption replaces the image's exact `kernel=<abi>` pin in
 snapshot URLs remain commented out because this firmware needs its matching
 native-systemd/glibc builds.
 
-## Publish newly built packages
+### Publish newly built packages
 
 VM validation is not required for routine publication without major behavior
 changes or new functionality. Relevant source/package checks and all coordinated
@@ -264,7 +344,7 @@ records package counts, index hashes, signing-key hash, and hashes of
 kernel-dependent APKs. It also records all APK file hashes for incremental
 comparisons. The first snapshot is `20261014T032556.250223Z`.
 
-## Custom source and APK feed
+### Custom source and APK feed
 
 `feeds.conf.default` registers the existing local package sources:
 
@@ -310,7 +390,7 @@ clients in `10.0.0.0/24` (the router forwards the `wireguard` zone to `lan`
 without masquerading, so nginx sees the client address); APK signature
 verification remains enabled on the router.
 
-## Legacy ABI-pinned feeds (pre-r6 history)
+### Legacy ABI-pinned feeds (pre-r6 history)
 
 Before `lan-apk-feeds` release 6 and distribution-style kernel packages
 (`linux-image-<release>`), feeds were keyed per exact kernel configuration ABI
@@ -321,7 +401,7 @@ legacy `public/abi/<config-abi>/` alias for unmigrated routers. `/etc/init.d/lan
 and its APK post-commit hook keep `lan-local.list` synchronized without network
 access and refuse to overwrite unmanaged files.
 
-## Service, address, and rollback
+### Service, address, and rollback
 
 The installed unit is `/etc/systemd/system/lan-apk-feeds.service`; its source
 template is `configs/lan-apk-feeds.service`. Its standalone nginx configuration
@@ -383,7 +463,7 @@ commit DHCP, and reload dnsmasq. On the host, disable the server with
 `sudo systemctl disable --now lan-apk-feeds.service`. Retain backups and
 published snapshots until they are no longer needed.
 
-### Feed rollback
+#### Feed rollback
 
 If only the userspace view changed, identify the retained signed userspace
 snapshot that matches the active `public/kernel-upgrades` snapshot. Under the
@@ -399,7 +479,7 @@ Refresh the router's indexes with `sudo apk update` after the aliases have been
 restored. The alias changes only affect what clients can download. On-device
 kernel rollback is handled separately by [kernelctl](kernel-upgrade.md).
 
-## Validation on 2026-10-14
+### Validation on 2026-10-14
 
 - Published 957 signed packages in eight repositories, including 130
   kernel-dependent packages, with signatures and direct ABI dependencies checked.
@@ -421,7 +501,7 @@ kernel rollback is handled separately by [kernelctl](kernel-upgrade.md).
 No router package was installed, no firmware was flashed, and the router was
 not rebooted. The dedicated DHCP reservation was the only DHCP configuration change.
 
-## Incremental publisher validation
+### Incremental publisher validation
 
 `python3 scripts/tests/test-lan-apk-publisher.py` exercises real signed APK
 fixtures in temporary build/publication directories. Eight cases cover
@@ -436,7 +516,7 @@ APKs and reported `unchanged`; the physical router's `apk update` succeeded.
 Validation artifacts are in
 `/srv/openwrt-validation/incremental-feed-validation-20261014/`.
 
-## Automatic ABI selection validation on 2026-10-14
+### Automatic ABI selection validation on 2026-10-14
 
 The combined build/publish command published snapshot
 `20261014T070716.050524Z` with only `base` and `custom` indexes changed (the
@@ -470,7 +550,7 @@ without any package changes. Backups are in
 
 Evidence: `/srv/openwrt-validation/openwrt-feed-auto-validation-20261014/`.
 
-## nginx migration validation on 2026-10-25
+### nginx migration validation on 2026-10-25
 
 The build host now runs nginx under the existing, boot-enabled
 `lan-apk-feeds.service`, on the same address and port. The distribution

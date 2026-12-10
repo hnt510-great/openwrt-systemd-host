@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=busybox
 PKG_VERSION:=1.38.0
-PKG_RELEASE:=19
+PKG_RELEASE:=4
 PKG_FLAGS:=essential
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
@@ -14,7 +14,6 @@ PKG_SOURCE_URL:=https://www.busybox.net/downloads \
 		https://sources.buildroot.net/$(PKG_NAME)
 PKG_HASH:=34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2
 
-PKG_BUILD_DEPENDS:=BUSYBOX_CONFIG_PAM:libpam BUSYBOX_DEFAULT_PAM:libpam
 PKG_BUILD_PARALLEL:=1
 PKG_BUILD_FLAGS:=lto
 ifeq ($(CONFIG_SOFT_FLOAT),)
@@ -39,7 +38,7 @@ include $(INCLUDE_DIR)/package.mk
 PKG_CONFIG_DEPENDS:=CONFIG_OPENWRT_SYSTEMD
 
 ifeq ($(DUMP),)
-  STAMP_CONFIGURED:=$(strip $(STAMP_CONFIGURED))_$(shell grep '^CONFIG_BUSYBOX_' $(TOPDIR)/.config | $(MKHASH) md5)
+  STAMP_CONFIGURED:=$(strip $(STAMP_CONFIGURED))_$(shell grep '^CONFIG_BUSYBOX_' $(DOTCONFIG) | $(MKHASH) md5)
 endif
 
 # All files provided by busybox will serve as fallback alternatives by opkg.
@@ -129,6 +128,8 @@ ifneq ($(findstring c,$(OPENWRT_VERBOSE)),)
   MAKE_FLAGS += V=1
 endif
 
+NATIVE_DEV_DEPENDS:=libpam-dev libcrypt-compat-dev
+
 define Build/Configure
 	rm -f $(PKG_BUILD_DIR)/.config
 	touch $(PKG_BUILD_DIR)/.config
@@ -138,15 +139,13 @@ endif
 ifeq ($(BUILD_VARIANT),selinux)
 	cat $(TOPDIR)/$(SOURCE)/selinux.config >> $(PKG_BUILD_DIR)/.config
 endif
-	grep 'CONFIG_BUSYBOX_$(BUSYBOX_SYM)' $(TOPDIR)/.config | sed -e "s,\\(# \)\\?CONFIG_BUSYBOX_$(BUSYBOX_SYM)_\\(.*\\),\\1CONFIG_\\2,g" >> $(PKG_BUILD_DIR)/.config
-	yes 'n' | $(MAKE) -C $(PKG_BUILD_DIR) $(MAKE_FLAGS) oldconfig
+	grep 'CONFIG_BUSYBOX_$(BUSYBOX_SYM)' $(DOTCONFIG) | sed -e "s,\\(# \)\\?CONFIG_BUSYBOX_$(BUSYBOX_SYM)_\\(.*\\),\\1CONFIG_\\2,g" >> $(PKG_BUILD_DIR)/.config
+	$(NATIVE_PKG_RUN) --script 'set +o pipefail; yes n | /usr/bin/make CC=gcc HOSTCC=gcc LD=gcc LDLIBS="$(LDLIBS)" SKIP_STRIP=y oldconfig'
 endef
 
 define Build/Compile
-	$(call Build/Compile/Default, \
-		CONFIG_PREFIX="$(PKG_INSTALL_DIR)" \
-		all install \
-	)
+	+$(NATIVE_PKG_RUN) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") --script \
+		'/usr/bin/make $(NATIVE_MAKE_JOB_ARG) CC=gcc HOSTCC=gcc LD=gcc EXTRA_CFLAGS="$$$${CPPFLAGS-} $$$${CFLAGS-}" EXTRA_LDFLAGS="$$$${LDFLAGS-}" LDLIBS="$(LDLIBS)" SKIP_STRIP=y CONFIG_PREFIX=/work/destdir $(if $(findstring c,$(OPENWRT_VERBOSE)),V=1) all install'
 endef
 
 define Package/busybox/install

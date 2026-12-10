@@ -2,9 +2,9 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openwrt-needrestart
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=17
+PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-only
-PKG_BUILD_DEPENDS:=libubus libubox systemd json-c
+NATIVE_DEV_DEPENDS:=libubus-dev libubox-dev systemd-dev libjson-c-dev
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -26,9 +26,9 @@ define Build/Prepare
 endef
 
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -Wall -Wextra -Werror \
-		-o $(PKG_BUILD_DIR)/needrestart $(PKG_BUILD_DIR)/needrestart.c \
-		$(TARGET_LDFLAGS) -lubus -lubox -lblobmsg_json -ljson-c -lsystemd
+	$(NATIVE_PKG_RUN) --script 'gcc $$$${CPPFLAGS-} $$$${CFLAGS-} -Wall -Wextra -Werror \
+		-o /work/src/needrestart /work/src/needrestart.c \
+		$$$${LDFLAGS-} -lubus -lubox -lblobmsg_json -ljson-c -lsystemd'
 endef
 
 define Package/openwrt-needrestart/install

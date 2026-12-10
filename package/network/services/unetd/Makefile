@@ -18,7 +18,7 @@ PKG_MIRROR_HASH:=a341095f33bda073b9f453cad543ec16666425a9ae3063548c699ee908a6cee
 PKG_LICENSE:=GPL-2.0
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 
-PKG_BUILD_DEPENDS:=HAS_BPF_TOOLCHAIN:bpf-headers
+PKG_BUILD_DEPENDS:=HAS_LEGACY_BPF_TOOLCHAIN:bpf-headers
 
 PKG_BUILD_PARALLEL:=1
 
@@ -40,7 +40,7 @@ define Package/unetd/config
 	config UNETD_VXLAN_SUPPORT
 		bool "VXLAN support"
 		depends on PACKAGE_unetd
-		depends on HAS_BPF_TOOLCHAIN
+		depends on HAS_LEGACY_BPF_TOOLCHAIN
 		select NEED_BPF_TOOLCHAIN
 		default y
 

@@ -9,8 +9,10 @@ PKG_HASH:=daa186a49e3cc2b6fc585ca09971351e6f010f618abc6a164eda82e42e4aa4d6
 
 XORG_DEPENDS:=+zlib
 
+XORG_DEV_DEPENDS:=zlib-dev
+
 include ../xorg-meson.mk
 
 MESON_ARGS += -Dwith-fontrootdir=/usr/share/fonts/X11
 
-$(eval $(call BuildPackage,$(PKG_NAME)))
+$(call BuildPackageXorgClient)

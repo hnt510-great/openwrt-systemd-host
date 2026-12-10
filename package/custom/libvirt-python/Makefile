@@ -7,7 +7,8 @@ PKG_SOURCE_URL:=https://codeload.github.com/libvirt/libvirt-python/tar.gz/refs/t
 PKG_SOURCE_URL_FILE:=v$(PKG_VERSION)
 PKG_HASH:=50942a810c376e88733db3d91e05db4b73fd252c38446c6479f98aca0e53710c
 PKG_LICENSE:=LGPL-2.1-or-later
-PKG_BUILD_DEPENDS:=python-setuptools/host
+NATIVE_DEV_DEPENDS:=python3-dev libvirt-dev
+NATIVE_TOOL_DEPENDS:=python3 python3-build python3-installer python3-setuptools
 include $(INCLUDE_DIR)/package.mk
 include $(TOPDIR)/feeds/packages/lang/python/python3-package.mk
 

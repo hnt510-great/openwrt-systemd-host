@@ -11,7 +11,8 @@ PKG_LICENSE:=BSD-3-Clause
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
 CMAKE_INSTALL:=1
-PKG_BUILD_DEPENDS:=qt6base/host qt6base qt6tools libsecret
+NATIVE_DEV_DEPENDS:=qt6base-dev glib2-dev libgcrypt-dev libsecret-dev
+NATIVE_TOOL_DEPENDS:=qt6tools-dev
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
@@ -20,8 +21,7 @@ CMAKE_OPTIONS += \
 	-DBUILD_WITH_QT6=ON \
 	-DLIBSECRET_SUPPORT=ON \
 	-DBUILD_TRANSLATIONS=OFF \
-	-DBUILD_TEST_APPLICATION=OFF \
-	-DQT_HOST_PATH="$(STAGING_DIR_HOSTPKG)"
+	-DBUILD_TEST_APPLICATION=OFF
 
 define Package/qtkeychain-qt6
   SECTION:=libs
@@ -38,3 +38,25 @@ define Package/qtkeychain-qt6/install
 endef
 
 $(eval $(call BuildPackage,qtkeychain-qt6))
+
+
+define Package/qtkeychain-qt6-dev
+  $(call Package/qtkeychain-qt6)
+  TITLE+= development files
+  DEPENDS:=+qtkeychain-qt6
+endef
+
+define Package/qtkeychain-qt6-dev/install
+	$(INSTALL_DIR) $(1)/usr/lib
+	for dir in include lib/cmake lib/pkgconfig share/pkgconfig share/gir-1.0; do \
+		[ ! -d $(PKG_INSTALL_DIR)/usr/$$$$dir ] || { \
+			$(INSTALL_DIR) $(1)/usr/$$$$dir && \
+			$(CP) $(PKG_INSTALL_DIR)/usr/$$$$dir/. $(1)/usr/$$$$dir/; \
+		}; \
+	done
+	for lib in $(PKG_INSTALL_DIR)/usr/lib/*.so; do \
+		[ ! -L "$$$$lib" ] || $(CP) "$$$$lib" $(1)/usr/lib/; \
+	done
+endef
+
+$(eval $(call BuildPackage,qtkeychain-qt6-dev))

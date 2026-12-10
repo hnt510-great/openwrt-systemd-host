@@ -156,6 +156,28 @@ run_user 'systemctl --user start podman-smoke.service' || {
 }
 run_user 'systemctl --user is-active --quiet podman-smoke.service' ||
 	fail 'quadlet service is not active'
+run_user 'systemctl --user is-active --quiet podman-quadlets.target' ||
+	fail 'quadlet shutdown target is not active'
+run_user 'systemctl --user show -p PartOf --value podman-smoke.service' |
+	tr ' ' '\n' | grep -Fxq podman-quadlets.target || fail 'quadlet is not part of its shutdown target'
+run_user 'systemctl --user show -p After --value podman-smoke.service' |
+	tr ' ' '\n' | grep -Fxq podman-quadlets.target || fail 'quadlet shutdown target does not wait for cleanup'
+run_user 'systemctl --user show -p After --value podman-smoke.service' |
+	tr ' ' '\n' | grep -Fxq podman-restart.service || fail 'quadlet does not stop before the aggregate service'
+for service in podman-smoke.service podman-restart.service; do
+	for bus in dbus.service dbus.socket; do
+		run_user "systemctl --user show -p After --value $service" |
+			tr ' ' '\n' | grep -Fxq "$bus" || fail "$service is not ordered after $bus"
+	done
+done
+pause_scopes=$(run_user "systemctl --user list-units --no-pager --no-legend 'podman-pause-*.scope'" | awk '{ print $1 }')
+[ -n "$pause_scopes" ] || fail 'rootless namespace scope is missing'
+for scope in $pause_scopes; do
+	for bus in dbus.service dbus.socket; do
+		run_user "systemctl --user show -p Before --value $scope" |
+			tr ' ' '\n' | grep -Fxq "$bus" || fail "$scope is not ordered before $bus"
+	done
+done
 run_user 'systemctl --user stop podman-smoke.service'
 rm -f "$quadlet"
 run_user 'systemctl --user daemon-reload'

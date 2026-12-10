@@ -4,10 +4,10 @@ Automatic maintenance was disabled at the user's request on 2026-10-18. The
 marked cron job was removed, and no scheduler was running. Do not reinstall the
 cron job or start this workflow unless the user explicitly requests it again.
 Existing logs, state and backups are retained. The description below documents
-the previous schedule and the available implementation. Note that the runner's
-automated flow predates the 2026-11-18..24 systemd-only, rolling/LZ4, kernel
-generation reuse, and Phase 2 APK rebuild-allocation changes and should be
-reviewed against those workflows before any future re-enablement.
+the previous schedule and legacy implementation. It predates the native
+M10 frozen-artifact and publish path. Use the [native release workflow](lan-apk-feeds.md)
+for current manual builds and publication. Review and port the runner
+before re-enabling it.
 
 The former host-user cron checked the schedule daily at **04:00 Asia/Singapore (UTC+8)**
 with `0 4 * * *`. The host timezone is Asia/Singapore. Actual runs are anchored
@@ -24,7 +24,7 @@ enables scheduling. `--status` does not create or chmod directories.
 sync with them. Existing schedule state is retained by `--initialize`; changing
 an existing anchor requires updating its `next_run` under the scheduler lock.
 State, private input backups and per-run logs: `/srv/openwrt-automation`.
-Active workspace: `/srv/openwrt-validation/openwrt`. Main-tree and feed merges,
+Historical workspace: `/srv/openwrt-validation/openwrt`. Main-tree and feed merges,
 automatic source repairs and image builds all run directly here, reusing its
 existing download cache, staging directories and build outputs. No second
 checkout is created or maintained. The HDD holds only backups, logs and disposable

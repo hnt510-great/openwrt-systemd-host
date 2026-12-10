@@ -32,73 +32,53 @@ For kernel build number N of Linux version V the build produces:
 | `kernel-dev-headers` | `1000.N.V…` | metapackage for the newest headers |
 | `kmod-*` | `1000.N.V-r…` | autoload (`/etc/modules.d`), `modprobe.d` rules and dependencies only |
 
-`uname -r` is `V-N-openwrt`, for example `7.3.5-85-openwrt`. N is the build
+`uname -r` is `V-N-openwrt`, for example `7.3.8-92-openwrt`. N is the build
 number, which the build wrapper reserves. The OpenWrt configuration hash no
 longer appears in the release, and patch-only rebuilds are ordinary new kernels.
 
 Module binaries ship in the kernel package, so a `kmod-*` package only enables
 autoloading. A module that was not selected when the running kernel was built
 becomes available after the next kernel build that includes it and a reboot into
-that kernel. The bundled modules are the ones selected in `.config` (about 386
-`.ko` files from 275 kmods in the current profile).
+that kernel. The bundled modules follow the effective Track 1 selection. The first
+native release includes 277 kmod packages.
 
 ## Build and publish
 
 ```sh
-./scripts/build-and-publish.sh -j16 [--rolling]              # build and publish
-./scripts/build-and-publish.sh --explain-kernel              # explain kernel input changes
-python3 scripts/build-and-publish.py build-only -j12 V=s     # build, do not publish
-./scripts/publish-changed-feeds.sh [--dry-run]               # publish a completed build
+./scripts/build-and-publish.sh --explain-kernel
+python3 scripts/build-and-publish.py build-only -j12 V=s
+./scripts/publish-changed-feeds.sh --dry-run
 ```
 
-The wrapper fingerprints the kernel's inputs (`scripts/kernel-build-inputs.py`,
-schema 2: kernel and target configuration excluding image/partition/squashfs/ISO/
-GRUB keys, patches, selected module sources, shared build rules, tool identities
-and relevant make flags). When kernel inputs match an already-published signed
-generation in `public/kernel-upgrades` + `public/current`, `scripts/kernel-reuse.py`
-verifies and reuses that published generation, including across rolling or ISO
-builds. The preflight checks for zero kernel payload changes if the router
-already runs the reused release. See [kernel generation reuse](kernel-generation-reuse-plan.md).
-Changed inputs reserve the next unused build number `CONFIG_OPENWRT_KERNEL_SEQUENCE`. Tool
-identities are the OpenWrt cross toolchain and the `staging_dir/host` build
-tools; the host system's own `cc`, `ld`, `objcopy`, `bison`, `flex`, `perl`,
-`python3`, `make` and `bash` are recorded (`host` in
-`tmp/.kernel-publication-inputs.json`) but a distribution upgrade of them alone
-does not reserve a new number, since make does not rebuild the kernel for it and
-changed bytes under a published number are refused. Plain `make` targets never
-reserve a build number. Do not run a plain full `make` with a number that is
-already published: the kmod configuration packages would collide with published
-identities.
+The native wrapper compares the effective kernel and Track 1 inputs with
+`kernel_inputs_sha256` in the published kernel manifest. Matching inputs
+select the existing generation. A changed input advances the sequence beyond
+published generations. The wrapper passes an effective configuration to Make.
+An ordinary `make` uses its selected sequence, so use the wrapper when
+preparing a release. [Kernel generation history](kernel-generation-reuse-plan.md)
 
-How the kernel packages are assembled:
+Track 1 uses a separate tree at `build_dir/kernel-tree/` and prepares the
+kernel, module packages, firmware, headers and bare-metal GRUB. The kernel
+package hooks collect the module tree, vmlinuz and prepared headers for
+`scripts/kernel-bundle.py`. The image and module configuration packages
+follow the same manifest and are imported into the unified signed
+`bin/systemd/packages/x86_64/` repository. The image builder installs the
+matching `linux-image-openwrt` and checks that its vmlinuz matches the
+boot assets. Plain `make images` consumes previously built assets.
 
-1. The pack hook (`scripts/kernel-package.py`) moves each kmod's module tree, the
-   kernel image and the header tree into
-   `build_dir/…/linux-x86_64/kernel-bundle/<release>/`. The `kmod-*` packages
-   keep only their configuration files.
-2. After all packages are compiled, `package/kernel-bundle`
-   (`scripts/kernel-bundle.py`) builds and signs the packages above into the
-   target package directory. It refuses a selected kmod that was not packed for
-   this release and conflicting module files. It also refuses changed bytes
-   under an existing name and version, which require a new build number.
-3. The rootfs installs `linux-image-openwrt`, so the image contains
-   `linux-image-<release>` from the same build as its `/boot/vmlinuz`.
+With authorization, run `./scripts/publish-changed-feeds.sh` for those
+outputs, or `./scripts/build-and-publish.sh --rolling -j16` to build and publish
+packages in one operation. The publisher prepares two signed indexes.
 
-Publication splits the build into two repositories:
+- `/current/native/packages.adb` contains userspace and kernel-independent
+  `kmod-*` configuration packages.
+- `/kernel-upgrades/packages.adb` contains kernel images, headers, trackers
+  and upgrade support packages. It keeps up to three kernel generations.
 
-- **Userspace** is published as an immutable snapshot behind `public/current/`.
-  It includes the `kmod-*` configuration packages. For legacy routers, the
-  snapshot is also reachable through the `public/abi/<config ABI>/` alias.
-- The **kernel channel** `public/kernel-upgrades/` holds `linux-image-*`,
-  `linux-headers-*`, the metapackages, the virtual `kernel` package and the
-  support packages. It keeps the three newest kernel builds. Legacy
-  per-generation payloads age out by build number. Routers keep only their
-  default and fallback kernels.
-
-Production publication still requires the router preflight described in
-[APK upgrade preflight](apk-upgrade-preflight.md). The preflight simulates the
-router's real `apk upgrade` against the prepared snapshots before either alias
-moves.
+One atomic release pointer activates both indexes after the real router's
+coordinated upgrade preflight. On a router already running the selected
+generation, the simulation must leave its kernel, headers and kmods intact.
+See [LAN APK feeds](lan-apk-feeds.md) and [APK upgrade preflight](apk-upgrade-preflight.md).
 
 ## Using it on the router
 
@@ -191,41 +171,13 @@ timeout still unwinds `pruning.json` and restores package protection pins.
 
 ## Migration from per-generation kernels
 
-Routers adopted with the previous schema-1 model (`-owrt-<hash>-r1-gN`,
-per-module payloads) have migrated to schema-2 `linux-image-*` packages. Legacy
-schema-1 APK workarounds (`0102`, `0103`, `0105`, `legacy-release` purge bypass,
-and `kernel_full_upgrade_target`) have been retired from `package/system/apk/`;
-kernel generation reuse for unchanged builds is handled publisher-side by
-`scripts/kernel-reuse.py`.
-
-   ```sh
-   apk update
-   apk upgrade --userspace-only
-   ```
-
-   This installs the new `openwrt-kernel-upgrade` (kernelctl), `lan-apk-feeds`
-   and `openwrt-needrestart` while the kernel and kmods stay pinned. The feed
-   list then follows `current/` and the kernel channel. kernelctl converts its
-   state to schema 2 on first use: the running generation becomes the default
-   and known-good kernel, the previous one the fallback, and the original
-   kernel stays rescue. A full `apk upgrade` attempted before this step is
-   refused by the old kernelctl before any package is written.
-
-2. **First kernel package**:
-
-   ```sh
-   apk upgrade
-   reboot
-   ```
-
-   The `kmod-*` packages become configuration packages and the first
-   `linux-image-<release>` is installed as the counted default, with the
-   previous generation as fallback. Legacy generations keep their frozen
-   firmware and per-generation autoload rules while they boot. Their payload
-   packages (`linux-image-…-gN`, `kmod-*-…-gN`, `kernel-dev-headers-…-gN`) are
-   pruned as soon as they are neither the default nor the fallback. The
-   publication preflight validates step 1 for routers still on schema 1
-   (`migration_step: userspace-only` in the receipt).
+Legacy releases used schema-1 trackers and per-module generation payloads.
+The historical migration first upgraded userspace and kernelctl while pinning
+the old kernel, then installed the first `linux-image-<release>` under
+schema 2. The native release path requires the ready schema-2 baseline.
+Refer to the [historical upgrade record](kernel-upgrade-validation.md) and
+[legacy preflight](apk-upgrade-preflight.md#legacy-schema-1-upgrade-path)
+when reproducing the old migration.
 
 ## Adoption of a fresh image
 
@@ -257,13 +209,12 @@ validate userspace changes separately.
 ## Scope and verification
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 scripts/tests/test-kernel-bundle.py
-PYTHONDONTWRITEBYTECODE=1 python3 scripts/tests/test-kernel-build-inputs.py
-PYTHONDONTWRITEBYTECODE=1 python3 scripts/tests/test-kernel-upgrade.py
-PYTHONDONTWRITEBYTECODE=1 python3 scripts/tests/test-build-and-publish.py
-PYTHONDONTWRITEBYTECODE=1 python3 scripts/tests/test-apk-upgrade-preflight.py
-KERNEL_POLICY_APK=/path/to/native/patched/apk \
-  python3 scripts/tests/test-kernel-apk-policy.py
+python3 -B scripts/native-kernel-track.py --verify-only
+python3 -B scripts/tests/test-native-release.py
+python3 -B scripts/tests/test-kernel-upgrade.py
+python3 -B scripts/tests/test-apk-upgrade-preflight.py
+KERNEL_POLICY_APK="$PWD/build_dir/native-host/staging_dir/host/bin/apk" \
+  python3 -B scripts/tests/test-kernel-apk-policy.py
 ```
 
 The serial QEMU controller `scripts/tests/kernel-upgrade/vm-console.py` uses

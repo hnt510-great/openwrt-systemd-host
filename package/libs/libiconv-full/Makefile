@@ -17,7 +17,7 @@ PKG_HASH:=3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8
 PKG_BUILD_DIR:=$(BUILD_DIR)/libiconv-$(PKG_VERSION)
 HOST_BUILD_DIR:=$(BUILD_DIR_HOST)/libiconv-$(PKG_VERSION)
 
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_LICENSE_FILES:=COPYING.LIB
 
@@ -61,6 +61,18 @@ CONFIGURE_ARGS += \
 	--enable-static \
 	--disable-rpath \
 	--enable-relocatable
+
+ifeq ($(NATIVE_BUILD),1)
+NATIVE_CONFIGURE_ARGS += --disable-rpath --disable-relocatable
+
+define Build/Configure
+	$(call Build/Configure/Default)
+	# The install step links iconv against the staged .la. Prevent libtool
+	# from baking the staging directory into that executable.
+	$(SED) 's/^hardcode_libdir_flag_spec=.*/hardcode_libdir_flag_spec=/; s/^runpath_var=.*/runpath_var=/' \
+		$(PKG_BUILD_DIR)/libtool
+endef
+endif
 
 HOST_CONFIGURE_ARGS += \
 	--disable-shared \

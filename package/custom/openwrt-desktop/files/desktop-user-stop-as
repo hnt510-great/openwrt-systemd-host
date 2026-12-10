@@ -1,0 +1,25 @@
+#!/usr/bin/python3 -I
+"""Run desktop session cleanup as its owner without opening a PAM session."""
+import os
+import pwd
+import sys
+
+
+def main():
+    if len(sys.argv) != 3:
+        raise SystemExit('Usage: desktop-user-stop-as USER SESSION')
+    user, session = sys.argv[1:]
+    account = pwd.getpwnam(user)
+    if account.pw_uid < 1000 or account.pw_gid == 0:
+        raise SystemExit('Desktop session cleanup requires an ordinary user')
+
+    os.initgroups(user, account.pw_gid)
+    os.setgid(account.pw_gid)
+    os.setuid(account.pw_uid)
+    os.environ.update(HOME=account.pw_dir, USER=user, LOGNAME=user, SHELL=account.pw_shell)
+    command = '/usr/libexec/desktop-user-stop'
+    os.execv(command, [command, session])
+
+
+if __name__ == '__main__':
+    main()

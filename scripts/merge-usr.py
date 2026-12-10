@@ -42,6 +42,14 @@ def safe_parent(root, destination):
 
 
 def normalize(root, package=None, aliases=False):
+    old_umask = os.umask(0o022)
+    try:
+        _normalize_impl(root, package, aliases)
+    finally:
+        os.umask(old_umask)
+
+
+def _normalize_impl(root, package=None, aliases=False):
     root = Path(root)
     if root.is_symlink():
         raise ValueError("payload root must not be a symlink")
@@ -138,8 +146,12 @@ def normalize(root, package=None, aliases=False):
         if package:
             lists = list(metadata.glob(f"{package}*.list"))
             if len(lists) == 1:
-                lists[0].write_text("\n".join(sorted("/" + p.relative_to(root).as_posix()
-                                                       for p in entries(root))) + "\n")
+                file_list = lists[0]
+                paths = sorted("/" + p.relative_to(root).as_posix() for p in entries(root))
+                if paths == ["/" + file_list.relative_to(root).as_posix()]:
+                    file_list.unlink()
+                else:
+                    file_list.write_text("\n".join(paths) + "\n")
 
 
 if __name__ == "__main__":

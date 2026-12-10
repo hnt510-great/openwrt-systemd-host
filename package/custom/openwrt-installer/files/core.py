@@ -277,8 +277,7 @@ def policy_batch(a, firewall_show):
     # Mark the stock odhcpd global configuration initialized. Its firstboot
     # fallback would otherwise overwrite the chosen LAN IPv6 policy.
     lines = ["set dhcp.odhcpd='odhcpd'", "set dhcp.odhcpd.maindhcp='0'",
-             "set dhcp.odhcpd.leasefile='/tmp/odhcpd.leases'",
-             "set dhcp.odhcpd.leasetrigger='/usr/sbin/odhcpd-update'",
+             "set dhcp.odhcpd.leasedir='/tmp/odhcpd/leases'",
              "set dhcp.odhcpd.loglevel='4'",
              "set dhcp.odhcpd.piodir='/tmp/odhcpd-piodir'",
              "set dhcp.odhcpd.hostsdir='/tmp/hosts'",

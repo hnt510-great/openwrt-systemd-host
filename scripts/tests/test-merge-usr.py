@@ -67,6 +67,11 @@ class MergeUsrTests(unittest.TestCase):
         self.assertEqual((meta / "mount-utils.conffiles_static").read_text(), "/usr/bin/openwrt-mount-utils-mount abc\n")
         self.assertNotIn("/bin/mount\n", (meta / "mount-utils.list").read_text())
 
+    def test_dependency_only_package_has_no_filelist_payload(self):
+        self.file("lib/apk/packages/native-build-deps.list", "")
+        merge.normalize(self.root, "native-build-deps")
+        self.assertEqual(list(merge.entries(self.root)), [])
+
     def test_busybox_fallback_has_no_conflicting_payload(self):
         self.file("bin/busybox")
         self.link("bin/mount", "busybox")

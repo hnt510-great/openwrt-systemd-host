@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise propagated constraints through the metadata generator and Kconfig."""
 import itertools
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -144,6 +145,73 @@ class PackageMetadataKconfigTests(unittest.TestCase):
                 })
                 expected = 'm' if feature == 'y' and gate == 'm' else 'y'
                 self.assertEqual(values['PACKAGE_consumer'], expected)
+
+
+    def test_native_overlay_follows_signed_track1_runtime_dependencies(self):
+        packageinfo = self.root / 'metadata'
+        packageinfo.write_text(
+            'Source-Makefile: package/consumer/Makefile\n'
+            'Source-Native-Dev-Depends: sdk-dev\n'
+            'Package: consumer\n'
+            'Source-Makefile: package/sdk/Makefile\n'
+            'Package: sdk-dev\n'
+            'Depends: +kmod-fixture\n'
+            'Source-Makefile: package/kernel/linux/Makefile\n'
+            'Package: kmod-fixture\n'
+            'Source-Makefile: package/support/Makefile\n'
+            'Package: runtime-support\n'
+            'Provides: @fixture-policy=1\n'
+        )
+        config = self.root / '.config'
+        config.write_text('CONFIG_PACKAGE_consumer=y\n')
+        kernel_manifest = self.root / 'kernel.json'
+        kernel_manifest.write_text(json.dumps({'packages': {'kmod-fixture': {}, 'fixture-bundle': {}}}))
+        repo_metadata = self.root / 'repo-metadata.json'
+        repo_metadata.write_text(json.dumps({'apks': {
+            'kmod-fixture.apk': {'pkg_full': 'kmod-fixture', 'depends': ['fixture-bundle']},
+            'fixture-bundle.apk': {'pkg_full': 'fixture-bundle', 'depends': ['fixture-policy']},
+        }}))
+        result = subprocess.run(
+            ['perl', str(GENERATOR), '--selective', '--config', str(config),
+             '--kernel-manifest', str(kernel_manifest), '--repo-metadata', str(repo_metadata),
+             'mk', str(packageinfo)],
+            cwd=self.root, text=True, capture_output=True, check=True,
+        ).stdout
+        self.assertIn('$(curdir)/consumer/compile += $(curdir)/sdk/compile $(curdir)/support/compile', result)
+        self.assertIn('$(curdir)/support/native-extra-pkgs += runtime-support', result)
+
+    def test_kernel_track_keeps_firmware_and_build_dependencies(self):
+        packageinfo = self.root / 'metadata'
+        packageinfo.write_text(
+            'Source-Makefile: package/kernel/mac80211/Makefile\n'
+            'Package: kmod-fixture\n'
+            'Depends: +wireless-regdb +runtime-support\n'
+            'Source-Makefile: package/firmware/wireless-regdb/Makefile\n'
+            'Build-Depends: regdb-tool/host\n'
+            'Package: wireless-regdb\n'
+            'Source-Makefile: package/utils/regdb-tool/Makefile\n'
+            'Build-Types: host\n'
+            'Source-Makefile: package/support/Makefile\n'
+            'Package: runtime-support\n'
+        )
+        config = self.root / '.config'
+        config.write_text(
+            'CONFIG_PACKAGE_kmod-fixture=m\n'
+            'CONFIG_PACKAGE_wireless-regdb=m\n'
+            'CONFIG_PACKAGE_runtime-support=m\n'
+        )
+        command = ['perl', str(GENERATOR), '--config', str(config)]
+        selection = json.loads(subprocess.check_output(
+            command + ['kernel-selection', str(packageinfo)], cwd=self.root, text=True,
+        ))
+        self.assertEqual(set(selection), {'kernel', 'kmod-fixture', 'wireless-regdb'})
+        output = subprocess.check_output(
+            command + ['--selective', '--kernel-track', 'mk', str(packageinfo)],
+            cwd=self.root, text=True,
+        )
+        self.assertIn('$(curdir)/kernel/mac80211/compile += $(curdir)/firmware/wireless-regdb/compile\n', output)
+        self.assertIn('$(curdir)/firmware/wireless-regdb/compile += $(curdir)/utils/regdb-tool/host/compile\n', output)
+        self.assertNotIn('$(curdir)/support/compile', output)
 
 
 if __name__ == '__main__':

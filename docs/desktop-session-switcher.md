@@ -74,6 +74,9 @@ See [KDE Plasma 6.8.3](kde-plasma.md) and
 - `/etc/init.d/desktop stop` reads `/run/openwrt-desktop/active.env` so a
   session switch always shuts down the **previously running** DE via its own
   `desktop_session_stop` before starting the newly selected DE.
+- On shutdown, the desktop service runs its cleanup before the user's systemd
+  manager stops. The cleanup helper sets the desktop user's UID and groups
+  directly, so it can use the existing user bus without opening a PAM session.
 
 ## CLI (`desktop-ctl`) and LuCI (`luci-app-desktop`)
 

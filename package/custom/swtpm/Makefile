@@ -12,6 +12,10 @@ PKG_INSTALL:=1
 PKG_FIXUP:=autoreconf
 PKG_BUILD_PARALLEL:=1
 
+NATIVE_DEV_DEPENDS:=libtpms-dev glib2-dev json-glib-dev libopenssl-dev \
+	libgnutls-dev libtasn1-dev libseccomp-dev
+NATIVE_TOOL_DEPENDS:=certtool
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/swtpm
@@ -35,7 +39,7 @@ define Package/swtpm/conffiles
 /etc/swtpm-localca.options
 endef
 
-CONFIGURE_ARGS += \
+NATIVE_CONFIGURE_ARGS += \
 	--disable-static \
 	--with-openssl \
 	--with-gnutls \
@@ -46,9 +50,6 @@ CONFIGURE_ARGS += \
 	--disable-hardening \
 	--with-tss-user=swtpm \
 	--with-tss-group=swtpm
-
-# Only the configure probe needs it; swtpm_localca finds certtool in PATH.
-CONFIGURE_VARS += ac_cv_path_GNUTLS_CERTTOOL=/usr/bin/certtool
 
 define Package/swtpm/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/lib/swtpm $(1)/etc

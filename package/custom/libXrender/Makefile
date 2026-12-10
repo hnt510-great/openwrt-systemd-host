@@ -9,6 +9,8 @@ PKG_HASH:=3fe88c609df6782e1e7af2e4de36b2563d70cd70ff7dcb1cda561ad64912bb64
 
 XORG_DEPENDS:=+libX11
 
+XORG_DEV_DEPENDS:=libX11-dev
+
 include ../xorg-client.mk
 
-$(eval $(call BuildPackage,$(PKG_NAME)))
+$(call BuildPackageXorgClient)

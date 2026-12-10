@@ -363,6 +363,7 @@ Authenticate payloads before commit and report input-bound plans.
 -	if (apk_db_check_world(db, world) != 0) {
 -		apk_err(out, "Not committing changes due to missing repository tags.");
 -		return -1;
++	apk_change_array_init(&set->changes);
 +	apk_dependency_array_init(&protected_world);
 +	apk_dependency_array_copy(&protected_world, world);
 +	if (apk_db_check_world(db, world) != 0 || kernel_retain(db, &protected_world) < 0) {
@@ -381,7 +382,6 @@ Authenticate payloads before commit and report input-bound plans.
 +			apk_dependency_array_add(&protected_world, pin);
 +		}
 +	}
-+	apk_change_array_init(&set->changes);
 +	r = apk_solver_solve(db, flags, protected_world, set);
 +	if (r) {
 +		blocker = "unsatisfied-package-migration-or-dependency";

@@ -11,6 +11,9 @@ PKG_LICENSE:=LGPL-2.1-or-later
 KF6_TITLE:=KDeclarative
 KF6_DEPENDS:=+qt6base-gui +qt6base-widgets +qt6quick +kf6-kconfig +kf6-kglobalaccel +kf6-kguiaddons +kf6-ki18n +kf6-kwidgetsaddons
 
+NATIVE_DEV_DEPENDS:=kf6-kconfig-dev kf6-kglobalaccel-dev kf6-kguiaddons-dev kf6-ki18n-dev \
+	kf6-kwidgetsaddons-dev qt6quick-dev qt6shadertools-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

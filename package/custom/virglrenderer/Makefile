@@ -14,6 +14,9 @@ PKG_CPE_ID:=cpe:/a:virglrenderer_project:virglrenderer
 
 PKG_INSTALL:=1
 
+NATIVE_DEV_DEPENDS:=libdrm-dev libepoxy-dev libmesa-dev
+NATIVE_TOOL_DEPENDS:=python3-yaml
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/meson.mk
 
@@ -43,18 +46,25 @@ MESON_ARGS += \
 	-Dtracing=none \
 	-Dunstable-apis=false
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include/virgl
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/virgl/*.h $(1)/usr/include/virgl/
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvirglrenderer.so* $(1)/usr/lib/
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/virglrenderer.pc $(1)/usr/lib/pkgconfig/
-endef
-
 define Package/virglrenderer/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvirglrenderer.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvirglrenderer.so.* $(1)/usr/lib/
+endef
+
+define Package/virglrenderer-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Development files for virglrenderer
+  DEPENDS:=+virglrenderer
+endef
+
+define Package/virglrenderer-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,virgl) $(1)/usr/include/
+	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,libvirglrenderer.so) $(1)/usr/lib/
+	$(INSTALL_DATA) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/,virglrenderer.pc) $(1)/usr/lib/pkgconfig/
 endef
 
 $(eval $(call BuildPackage,virglrenderer))
+$(eval $(call BuildPackage,virglrenderer-dev))

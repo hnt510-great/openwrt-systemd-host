@@ -12,7 +12,11 @@ CMAKE_BINARY_SUBDIR:=build
 KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=QQC2 Breeze Style
 KF6_DEPENDS:=+qt6base-core +qt6base-gui +qt6base-dbus +qt6quick +qt6quick-controls2 +qt6quick-templates2 +kf6-kguiaddons +kf6-kconfig +kf6-kirigami +kf6-kcolorscheme +kf6-kiconthemes +libX11
-PKG_BUILD_DEPENDS:=qt6shadertools
+
+NATIVE_DEV_DEPENDS:=kf6-kcolorscheme-dev kf6-kconfig-dev kf6-kguiaddons-dev kf6-kiconthemes-dev \
+	kf6-kirigami-dev libX11-dev qt6quick-dev qt6shadertools-dev \
+	kf6-ki18n-dev \
+	kf6-karchive-dev kf6-kwidgetsaddons-dev
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

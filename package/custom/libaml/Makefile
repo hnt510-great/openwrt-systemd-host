@@ -23,16 +23,24 @@ endef
 
 MESON_ARGS += -Dexamples=false
 
-define Build/InstallDev
+define Package/libaml-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  TITLE:=AML loop library development files
+  DEPENDS:=+libaml
+endef
+
+define Package/libaml-dev/install
 	$(INSTALL_DIR) $(1)/usr/include/aml1 $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/aml1/*.h $(1)/usr/include/aml1/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libaml.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libaml.so $(1)/usr/lib/
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/aml1.pc $(1)/usr/lib/pkgconfig/
 endef
 
 define Package/libaml/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libaml.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libaml.so.* $(1)/usr/lib/
 endef
 
 $(eval $(call BuildPackage,libaml))
+$(eval $(call BuildPackage,libaml-dev))

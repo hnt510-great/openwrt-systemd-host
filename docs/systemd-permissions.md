@@ -137,8 +137,8 @@ The OpenSSH PAM session change is maintained in
 `feeds/packages/net/openssh/Makefile`, and native D-Bus socket activation is
 enabled in `feeds/packages/utils/dbus/Makefile`. Preserve these feed-local
 changes when updating feeds. System and user buses use standard socket
-activation so both managers expose their systemd D-Bus interfaces. All new
-target packages use the cross-toolchain; host tools are not replaced.
+activation so both managers expose their systemd D-Bus interfaces. Target packages use the signed native build root, and dedicated host packaging
+tools come from `native-host`.
 The Wayland profile in `feeds/video/frameworks/wayland/` also preserves an
 existing PAM/desktop runtime directory instead of replacing it on shell login.
 

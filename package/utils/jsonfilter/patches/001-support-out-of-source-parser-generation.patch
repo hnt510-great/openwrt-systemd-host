@@ -1,0 +1,46 @@
+Keep Lemon and its generated parser in the CMake build directory.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -19,25 +19,34 @@
+ ENDIF()
+ 
+ ADD_CUSTOM_COMMAND(
+-  OUTPUT contrib/lemon
+-  DEPENDS contrib/lemon.c contrib/lempar.c
+-  COMMAND gcc -std=gnu17 -o contrib/lemon contrib/lemon.c
++  OUTPUT lemon
++  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/contrib/lemon.c"
++  COMMAND gcc -std=gnu17 -o lemon "${CMAKE_CURRENT_SOURCE_DIR}/contrib/lemon.c"
+   COMMENT "Generating lemon parser generator"
++  VERBATIM
+ )
+ 
++IF(NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_CURRENT_BINARY_DIR)
++  CONFIGURE_FILE(parser.y parser.y COPYONLY)
++ENDIF()
++
+ ADD_CUSTOM_COMMAND(
+-  OUTPUT parser.c
+-  DEPENDS parser.y contrib/lemon
+-  COMMAND ./contrib/lemon parser.y
++  OUTPUT parser.c parser.h
++  BYPRODUCTS parser.out
++  DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/parser.y" lemon
++          "${CMAKE_CURRENT_SOURCE_DIR}/contrib/lempar.c"
++  COMMAND ./lemon "-T${CMAKE_CURRENT_SOURCE_DIR}/contrib/lempar.c" parser.y
+   COMMENT "Generating parser.c"
++  VERBATIM
+ )
+ 
+ FIND_PATH(ubox_include_dir libubox/list.h)
+ INCLUDE_DIRECTORIES(${ubox_include_dir})
+ 
+-SET_PROPERTY(DIRECTORY APPEND PROPERTY ADDITIONAL_MAKE_CLEAN_FILES "lemon;parser.h;parser.out")
+ SET_SOURCE_FILES_PROPERTIES("parser.c" PROPERTIES GENERATED TRUE)
+ ADD_EXECUTABLE(jsonpath main.c ast.c lexer.c parser.c matcher.c)
++TARGET_INCLUDE_DIRECTORIES(jsonpath PRIVATE
++  "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}")
+ find_library(json NAMES json-c)
+ TARGET_LINK_LIBRARIES(jsonpath ubox ${json})
+ 

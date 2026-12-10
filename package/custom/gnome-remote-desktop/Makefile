@@ -7,9 +7,13 @@ PKG_SOURCE:=gnome-remote-desktop-51.1.tar.xz
 PKG_SOURCE_URL:=https://download.gnome.org/sources/gnome-remote-desktop/51/
 PKG_HASH:=3f1444948184590e9777e5e32da8597fed7a08501f63015587b4dba1e523fbd5
 PKG_LICENSE:=GPL-2.0-or-later
-PKG_BUILD_DEPENDS:=glslang/host spirv-tools/host nv-codec-headers
+NATIVE_DEV_DEPENDS:=dbus-dev nv-codec-headers-dev libcairo-dev libdrm-dev libepoxy-dev \
+	libei-dev libnotify-dev libsecret-dev systemd-dev krb5-dev libpipewire-dev \
+	tpm2-tss-dev libxkbcommon-dev fdk-aac-dev libfreerdp3-dev libfuse3-dev \
+	libva-dev libopus-dev polkit-dev vulkan-loader-dev vulkan-headers
+NATIVE_TOOL_DEPENDS:=glib2-utils glslang spirv-tools
 GNOME_TITLE:=GNOME shared-session RDP server
-GNOME_DEPENDS:=+glib2 +libcairo +libdrm +libepoxy +libei +libnotify +libsecret +libsystemd +krb5-libs +libpipewire +tpm2-tss +libxkbcommon +fdk-aac +libfreerdp3 +libfuse3 +libva +libopus +polkit +vulkan-loader
+GNOME_DEPENDS:=+glib2 +libcairo +libdrm +libepoxy +libei +libnotify +libsecret +libsystemd +krb5-libs +libpipewire +tpm2-tss +libxkbcommon +fdk-aac +libfreerdp3 +libfuse3 +libva +libopus +polkit +vulkan-loader +dbus
 GNOME_MESON_ARGS:=-Drdp=true -Dvnc=false -Dman=false -Dtests=false -Dsystemd=true -Dsystemd_user_unit_dir=/usr/lib/systemd/user -Dsystemd_system_unit_dir=/usr/lib/systemd/system -Dsystemd_sysusers_dir=/usr/lib/sysusers.d -Dsystemd_tmpfiles_dir=/usr/lib/tmpfiles.d
 
 include $(INCLUDE_DIR)/gnome-package.mk

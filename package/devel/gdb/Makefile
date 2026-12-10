@@ -20,6 +20,8 @@ PKG_INSTALL:=1
 PKG_LICENSE:=GPL-3.0+
 PKG_CPE_ID:=cpe:/a:gnu:gdb
 
+NATIVE_DEV_DEPENDS += libgmp-dev libmpfr-dev libncurses-dev zlib-dev
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/nls.mk
 

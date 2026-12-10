@@ -11,11 +11,13 @@ PKG_LICENSE:=MPL-2.0
 PKG_LICENSE_FILES:=LICENSE
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=python3/host rust/host cbindgen-bin/host
+NATIVE_DEV_DEPENDS:=zlib-dev icu-dev
+NATIVE_TOOL_DEPENDS:=python3 rust cargo rust-std cbindgen clang llvm-tools
+NATIVE_EXTRA_ENV:=MOZ_NOSPAM=1 MOZBUILD_STATE_PATH=/work/src/.mozbuild CBINDGEN=/usr/bin/cbindgen
 PKG_UNPACK:=xzcat $(DL_DIR)/$(PKG_SOURCE) | $(TAR) -C $(BUILD_DIR) -xf -
 
 include $(INCLUDE_DIR)/package.mk
-include $(TOPDIR)/feeds/packages/lang/rust/rust-values.mk
+include $(INCLUDE_DIR)/rust-values.mk
 
 define Package/mozjs140
   SECTION:=libs
@@ -24,40 +26,38 @@ define Package/mozjs140
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC +libstdcpp +libatomic +zlib +icu
 endef
 
-MOZJS_OBJDIR:=$(PKG_BUILD_DIR)/openwrt-build
-MOZJS_PYTHONPATH:=$(PKG_BUILD_DIR)/build:$(PKG_BUILD_DIR)/third_party/python/PyYAML/lib3:$(PKG_BUILD_DIR)/testing/mozbase/mozfile:$(PKG_BUILD_DIR)/python/mozboot:$(PKG_BUILD_DIR)/third_party/python/distro:$(PKG_BUILD_DIR)/testing/mozbase/mozinfo:$(PKG_BUILD_DIR)/config:$(PKG_BUILD_DIR)/testing/mozbase/manifestparser:$(PKG_BUILD_DIR)/third_party/python/pytoml:$(PKG_BUILD_DIR)/testing/mozbase/mozprocess:$(PKG_BUILD_DIR)/third_party/python/six:$(PKG_BUILD_DIR)/python/mozbuild:$(PKG_BUILD_DIR)/python/mozbuild/mozbuild:$(PKG_BUILD_DIR)/python/mach:$(PKG_BUILD_DIR)/third_party/python/jsmin:$(PKG_BUILD_DIR)/python/mozversioncontrol
-MOZJS_VARS=CC="$(TARGET_CC)" CXX="$(TARGET_CXX)" AR="$(TARGET_AR)" \
-	HOST_CC="$(HOSTCC_NOCACHE)" HOST_CXX="$(HOSTCXX_NOCACHE)" \
-	CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" CXXFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" \
-	LDFLAGS="$(TARGET_LDFLAGS)" PYTHONPATH="$(MOZJS_PYTHONPATH)" \
-	MOZBUILD_STATE_PATH="$(PKG_BUILD_DIR)/.mozbuild" \
-	MOZ_NOSPAM=1 CARGO_HOME="$(DL_DIR)/cargo" CARGO_NET_OFFLINE=true \
-	CBINDGEN="$(STAGING_DIR_HOSTPKG)/bin/cbindgen" LLVM_OBJDUMP="$(TARGET_CROSS)objdump" \
-	PKG_CONFIG="$(PKG_CONFIG)" PKG_CONFIG_SYSROOT_DIR="$(STAGING_DIR)" \
-	PKG_CONFIG_LIBDIR="$(STAGING_DIR)/usr/lib/pkgconfig:$(STAGING_DIR)/usr/share/pkgconfig"
+MOZJS_OBJDIR:=openwrt-build
 
 define Build/Configure
-	$(INSTALL_DIR) $(MOZJS_OBJDIR)
-	(cd $(MOZJS_OBJDIR); $(MOZJS_VARS) $(STAGING_DIR_HOSTPKG)/bin/python3 \
-		$(PKG_BUILD_DIR)/configure.py --enable-project=js \
-		--target=$(RUSTC_TARGET_ARCH) --host=$(GNU_HOST_NAME) \
-		--prefix=/usr --libdir=/usr/lib --disable-jemalloc --disable-strip \
-		--disable-debug-symbols --with-system-zlib --with-system-icu)
+	$(INSTALL_DIR) $(PKG_BUILD_DIR)/$(MOZJS_OBJDIR)
+	$(NATIVE_PKG_RUN) $(RUST_NATIVE_ENV) -- /usr/bin/bash -ec '\
+		cd /work/src/$(MOZJS_OBJDIR); \
+		exec /usr/bin/python3 ../configure.py --enable-project=js \
+			--host=$(RUSTC_TARGET_ARCH) --target=$(RUSTC_TARGET_ARCH) \
+			--prefix=/usr --libdir=/usr/lib --disable-jemalloc --disable-strip \
+			--disable-debug-symbols --with-system-zlib --with-system-icu'
 endef
 
 define Build/Compile
-	+$(MOZJS_VARS) $(MAKE) $(PKG_JOBS) -C $(MOZJS_OBJDIR)
+	+$(NATIVE_PKG_RUN) $(RUST_NATIVE_ENV) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") -- \
+		/usr/bin/make -C /work/src/$(MOZJS_OBJDIR) $(NATIVE_MAKE_JOB_ARG)
 endef
 
 define Build/Install
-	+$(MOZJS_VARS) $(MAKE) -C $(MOZJS_OBJDIR) DESTDIR=$(PKG_INSTALL_DIR) install
+	$(NATIVE_PKG_RUN) $(RUST_NATIVE_ENV) -- \
+		/usr/bin/make -C /work/src/$(MOZJS_OBJDIR) DESTDIR=/work/destdir install
 	$(SED) 's|^Cflags: |Cflags: -DXP_UNIX |' $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/mozjs-140.pc
 endef
 
-define Build/InstallDev
+define Package/mozjs140-dev
+  $(call Package/mozjs140)
+  TITLE+= development files
+  DEPENDS:=+mozjs140
+endef
+
+define Package/mozjs140-dev/install
 	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libmozjs-140.so* $(1)/usr/lib/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
 	$(SED) 's|^libdir=.*|libdir=$$$${prefix}/lib|;s|^includedir=.*|includedir=$$$${prefix}/include|' $(1)/usr/lib/pkgconfig/mozjs-140.pc
 endef
@@ -68,3 +68,5 @@ define Package/mozjs140/install
 endef
 
 $(eval $(call BuildPackage,mozjs140))
+
+$(eval $(call BuildPackage,mozjs140-dev))

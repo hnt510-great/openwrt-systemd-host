@@ -12,6 +12,8 @@ KF6_TITLE:=Global Accel
 KF6_DEPENDS:=+qt6base-dbus +qt6base-gui +qt6base-widgets +kf6-kconfig \
 	+kf6-kcoreaddons +kf6-kdbusaddons +kf6-kwindowsystem
 
+NATIVE_DEV_DEPENDS:=kf6-kconfig-dev kf6-kcoreaddons-dev kf6-kdbusaddons-dev kf6-kwindowsystem-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

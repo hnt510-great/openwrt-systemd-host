@@ -1,0 +1,81 @@
+From: OpenWrt Native Build <dev@openwrt.org>
+Subject: [PATCH] ujail: canonicalize and deduplicate library search paths
+
+On merged-/usr glibc systems where /lib and /lib64 are symlinks to
+usr/lib and the dynamic linker's compiled-in search path is /usr/lib,
+searching /lib before /usr/lib causes ujail to stage shared libraries
+under /lib inside the mount namespace where ld.so cannot find them
+without /etc/ld.so.cache.
+
+Canonicalize each library search path with realpath() and deduplicate
+entries so /lib, /lib64, and /usr/lib resolve to their real directory
+(/usr/lib on merged-/usr systems, while remaining distinct on classic
+split-/usr layouts).
+
+--- a/jail/elf.c
++++ b/jail/elf.c
+@@ -57,15 +57,36 @@
+ 	return len;
+ }
+ 
++static bool path_exists_in(struct list_head *list, const char *path)
++{
++	struct library_path *p;
++	size_t len = normalized_len(path);
++
++	list_for_each_entry(p, list, list)
++		if (strlen(p->path) == len && !memcmp(p->path, path, len))
++			return true;
++
++	return false;
++}
++
+ static void alloc_library_path(const char *path)
+ {
+ 	struct stat s;
++	char resolved[PATH_MAX];
++	const char *target = path;
++
+ 	if (stat(path, &s))
+ 		return;
+ 
++	if (realpath(path, resolved))
++		target = resolved;
++
++	if (path_exists_in(&library_paths, target))
++		return;
++
+ 	struct library_path *p;
+ 	char *_path;
+-	size_t len = normalized_len(path);
++	size_t len = normalized_len(target);
+ 
+ 	p = calloc_a(sizeof(*p),
+ 		&_path, len + 1);
+@@ -73,25 +94,13 @@
+ 		return;
+ 
+ 	p->path = _path;
+-	memcpy(p->path, path, len);
++	memcpy(p->path, target, len);
+ 	p->path[len] = '\0';
+ 
+ 	list_add_tail(&p->list, &library_paths);
+ 	DEBUG("adding ld.so path %s\n", p->path);
+ }
+ 
+-static bool path_exists_in(struct list_head *list, const char *path)
+-{
+-	struct library_path *p;
+-	size_t len = normalized_len(path);
+-
+-	list_for_each_entry(p, list, list)
+-		if (strlen(p->path) == len && !memcmp(p->path, path, len))
+-			return true;
+-
+-	return false;
+-}
+-
+ /*
+  * If `path` exists and isn't already in `target` or `own`, append it to
+  * `own` (list_add_tail, not list_add: preserves left-to-right RPATH/RUNPATH

@@ -9,7 +9,9 @@ PKG_BUILD_DIR:=$(BUILD_DIR)/libosinfo-$(PKG_VERSION)
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=glib2/host
+NATIVE_DEV_DEPENDS:=glib2-dev libxml2-dev libxslt-dev libsoup3-dev libsqlite3-dev libpsl-dev libidn2-dev libnghttp2-dev
+NATIVE_TOOL_DEPENDS:=glib2-utils
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/meson.mk
 include $(INCLUDE_DIR)/gobject-introspection.mk
@@ -18,25 +20,34 @@ define Package/libosinfo
   SECTION:=libs
   CATEGORY:=Libraries
   TITLE:=libosinfo
-  DEPENDS:=@TARGET_x86_64 @USE_GLIBC +glib2-gir +libxml2 +libxslt +libsoup3
+  DEPENDS:=@TARGET_x86_64 @USE_GLIBC +glib2-gir +libxml2 +libxslt +libsoup3 +pciids +usbids
 endef
 MESON_ARGS += -Denable-introspection=enabled -Denable-vala=disabled -Denable-tests=false -Denable-gtk-doc=false -Dlibsoup-abi=3.0
+MESON_ARGS += -Dwith-pci-ids-path=/usr/share/hwdata/pci.ids \
+	-Dwith-usb-ids-path=/usr/share/hwdata/usb.ids
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/include $(1)/usr/share/gir-1.0 $(1)/usr/lib/girepository-1.0
-	[ ! -d $(PKG_INSTALL_DIR)/usr/include ] || $(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
-	[ ! -d $(PKG_INSTALL_DIR)/usr/lib/pkgconfig ] || $(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig $(1)/usr/lib/
-	$(CP) $(PKG_INSTALL_DIR)/usr/share/gir-1.0/. $(1)/usr/share/gir-1.0/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/girepository-1.0/. $(1)/usr/lib/girepository-1.0/
+define Package/libosinfo-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Development files for libosinfo
+  DEPENDS:=+libosinfo
+endef
+
+define Package/libosinfo-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,*) $(1)/usr/include/
+	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,libosinfo*.so) $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
+	$(INSTALL_DIR) $(1)/usr/share/gir-1.0
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/gir-1.0/*.gir $(1)/usr/share/gir-1.0/
 endef
 
 define Package/libosinfo/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so.* $(1)/usr/lib/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/girepository-1.0 $(1)/usr/lib/
-	$(INSTALL_DIR) $(1)/usr/share
-	$(CP) $(PKG_INSTALL_DIR)/usr/share/libosinfo $(1)/usr/share/
 endef
 
 $(eval $(call BuildPackage,libosinfo))
+$(eval $(call BuildPackage,libosinfo-dev))

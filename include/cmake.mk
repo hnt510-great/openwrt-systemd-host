@@ -15,6 +15,60 @@ ifneq ($(findstring c,$(OPENWRT_VERBOSE)),)
   HOST_MAKE_FLAGS+=VERBOSE=1
 endif
 
+ifeq ($(NATIVE_BUILD),1)
+CMAKE_BINARY_SUBDIR ?= openwrt-native-build
+CMAKE_BINARY_DIR = $(PKG_BUILD_DIR)/$(CMAKE_BINARY_SUBDIR)
+CMAKE_SOURCE_DIR = $(PKG_BUILD_DIR)$(if $(CMAKE_SOURCE_SUBDIR),/$(CMAKE_SOURCE_SUBDIR))
+
+define Build/Configure/Default
+	$(NATIVE_PKG_RUN) $(if $(__inc_rust_values),$(RUST_NATIVE_ENV)) -- /usr/bin/cmake \
+		-S /work/src$(if $(CMAKE_SOURCE_SUBDIR),/$(CMAKE_SOURCE_SUBDIR)) \
+		-B /work/src/$(CMAKE_BINARY_SUBDIR) \
+		-G $(if $(filter 1,$(PKG_USE_NINJA)),Ninja,"Unix Makefiles") \
+		--no-warn-unused-cli \
+		-DCMAKE_BUILD_TYPE=$(if $(CONFIG_DEBUG),RelWithDebInfo,Release) \
+		-DCMAKE_C_FLAGS_RELEASE="-DNDEBUG" \
+		-DCMAKE_CXX_FLAGS_RELEASE="-DNDEBUG" \
+		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_INSTALL_LIBDIR=lib \
+		-DCMAKE_SKIP_RPATH=TRUE \
+		-DBUILD_TESTING=OFF \
+		$(if $(__inc_rust_values),-DRust_CARGO_TARGET=$(RUSTC_TARGET_ARCH) \
+			-DRust_COMPILER=$(RUSTC) -DRust_CARGO=$(CARGO) \
+			-DCorrosion_DIR=/usr/lib/cmake/Corrosion) \
+		$(CMAKE_OPTIONS) $(1)
+endef
+
+ifeq ($(PKG_USE_NINJA),1)
+  # Ninja and CMake write these bookkeeping files into the in-tree binary directory.
+  PKG_BUILD_OUTPUT_FILES += $(addprefix $(CMAKE_BINARY_DIR)/,.ninja_log install_manifest.txt)
+
+  define Build/Compile/Default
+	+$(NATIVE_PKG_RUN) $(if $(__inc_rust_values),$(RUST_NATIVE_ENV)) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") -- \
+		/usr/bin/ninja -C /work/src/$(CMAKE_BINARY_SUBDIR) $(NATIVE_NINJA_JOB_ARG) $(if $(findstring s,$(OPENWRT_VERBOSE)),-v) $(1)
+  endef
+
+  define Build/Install/Default
+	+$(NATIVE_PKG_RUN) $(if $(__inc_rust_values),$(RUST_NATIVE_ENV)) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") --env DESTDIR=/work/destdir -- \
+		/usr/bin/ninja -C /work/src/$(CMAKE_BINARY_SUBDIR) $(NATIVE_NINJA_JOB_ARG) install
+  endef
+else
+  define Build/Compile/Default
+	+$(NATIVE_PKG_RUN) $(if $(__inc_rust_values),$(RUST_NATIVE_ENV)) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") -- \
+		/usr/bin/make -C /work/src/$(CMAKE_BINARY_SUBDIR) $(NATIVE_MAKE_JOB_ARG) $(NATIVE_MAKE_FLAGS) $(1)
+  endef
+
+  define Build/Install/Default
+	+$(NATIVE_PKG_RUN) $(if $(__inc_rust_values),$(RUST_NATIVE_ENV)) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") -- \
+		/usr/bin/make -C /work/src/$(CMAKE_BINARY_SUBDIR) $(NATIVE_MAKE_JOB_ARG) DESTDIR=/work/destdir install
+  endef
+endif
+
+Build/Configure=$(call Build/Configure/Default,)
+Build/Compile=$(call Build/Compile/Default,)
+Build/Install=$(call Build/Install/Default,)
+
+else
 CMAKE_BINARY_DIR = $(PKG_BUILD_DIR)$(if $(CMAKE_BINARY_SUBDIR),/$(CMAKE_BINARY_SUBDIR))
 CMAKE_SOURCE_DIR = $(PKG_BUILD_DIR)$(if $(CMAKE_SOURCE_SUBDIR),/$(CMAKE_SOURCE_SUBDIR))
 HOST_CMAKE_SOURCE_DIR = $(HOST_BUILD_DIR)$(if $(CMAKE_SOURCE_SUBDIR),/$(CMAKE_SOURCE_SUBDIR))
@@ -195,3 +249,4 @@ endef
 MAKE_FLAGS += \
 	CMAKE_COMMAND='$$(if $$(CMAKE_DISABLE_$$@),:,$(STAGING_DIR_HOST)/bin/cmake)' \
 	CMAKE_DISABLE_cmake_check_build_system=1
+endif

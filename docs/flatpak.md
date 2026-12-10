@@ -11,26 +11,18 @@ packages and provisioning.
 
 ## Build
 
-`configs/flatpak-feeds.json` records the packages and video feed bases and
-commits. The incremental patches are
-`patches/feeds/0003-packages-flatpak.patch` and
-`patches/feeds/0004-video-flatpak.patch`. Keep the earlier local integrations
-described in [local-build.md](local-build.md) and [firefox.md](firefox.md).
-Apply these patches only to clean feeds at their recorded bases that do not
-already contain the corresponding commits. This checkout already contains
-both commits.
-
-The nineteen additional selections from the validated build are saved in
-`configs/flatpak.config`. Merge this fragment into the existing native-systemd
-desktop configuration before normalizing it:
+The native desktop profile already selects Flatpak and its desktop integration.
+Prepare the feeds as described in the [native build guide](local-build.md#feed-来源).
+The Flatpak recipe and its local patches are in
+[`package/custom/flatpak`](../package/custom/flatpak/Makefile). For other profiles,
+merge [`configs/flatpak.config`](../configs/flatpak.config) into a writable
+configuration and run `make defconfig`.
 
 ```sh
-./scripts/kconfig.pl + .config configs/flatpak.config > .config.flatpak
-mv .config.flatpak .config
-make defconfig
+make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
 ```
 
-`package/custom/openwrt-flatpak` (`1-r14`) splits Flatpak integration into two
+`package/custom/openwrt-flatpak` splits Flatpak integration into two
 packages:
 
 - `openwrt-flatpak-base`: DE-agnostic Flatpak, OSTree, AppStream, `openwrt-desktop-base`,
@@ -39,7 +31,7 @@ packages:
 - `openwrt-flatpak`: GNOME integration (`openwrt-flatpak-base`,
   `openwrt-desktop-core`, `xdg-desktop-portal-gtk`, `xdg-desktop-portal-gnome`).
 
-As of `xdg-desktop-portal` `1.22.1-r5`, `xdg-desktop-portal` extracts
+`xdg-desktop-portal` extracts
 `org.freedesktop.portal.Flatpak.xml` from the pinned Flatpak source archive at
 build time and no longer pulls in the `flatpak` runtime on its own; both GNOME
 and KDE Plasma can therefore be built without Flatpak, while `openwrt-flatpak-base`

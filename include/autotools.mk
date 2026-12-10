@@ -90,6 +90,51 @@ endef
 
 Hooks/HostInstall/Post += libtool_remove_files_host
 
+ifeq ($(NATIVE_BUILD),1)
+define autoreconf_target
+	$(NATIVE_PKG_RUN) --script ' \
+		cd /work/src && \
+		$(patsubst %,rm -f % && ,$(PKG_REMOVE_FILES)) \
+		for p in $(or $(strip $(PKG_AUTOMAKE_PATHS)),.); do \
+			if [ -f "$$$$p/configure.ac" ] || [ -f "$$$$p/configure.in" ]; then \
+				rm -rf "$$$$p/autom4te.cache"; \
+				touch NEWS AUTHORS COPYING ABOUT-NLS ChangeLog; \
+				extra_inc=""; \
+				for d in $(PKG_MACRO_PATHS) $(PKG_LIBTOOL_PATHS); do \
+					if [ -d "$$$$d" ] && [ "$$$$d" != "." ]; then \
+						extra_inc="$$$$extra_inc -I $$$$d"; \
+					fi; \
+				done; \
+				AUTOM4TE=/usr/bin/autom4te \
+				AUTOCONF=/usr/bin/autoconf \
+				AUTOMAKE=/usr/bin/automake \
+				ACLOCAL=/usr/bin/aclocal \
+				AUTOHEADER=/usr/bin/autoheader \
+				LIBTOOLIZE="/usr/bin/libtoolize --install" \
+				LIBTOOL=/usr/bin/libtool \
+				M4=/usr/bin/m4 \
+				/usr/bin/autoreconf -v -f -i \
+					$(if $(word 2,$(PKG_AUTOMAKE_PATHS)),--no-recursive) \
+					-B /usr/share/aclocal \
+					$$$$extra_inc "$$$$p"; \
+			fi; \
+		done \
+	';
+endef
+
+define patch_libtool_target
+	@:
+endef
+
+define gettext_version_target
+	$(NATIVE_PKG_RUN) --script ' \
+		cd /work/src && \
+		GETTEXT_VERSION="$$$$(/usr/bin/gettext -V | /usr/bin/sed -rne "1s/.*\b([0-9]\.[0-9]+(\.[0-9]+)?)\b.*/\1/p")" && \
+		/usr/bin/sed -i -e "s/AM_GNU_GETTEXT_VERSION(.*)/AM_GNU_GETTEXT_VERSION([$$$$GETTEXT_VERSION])/g" configure.ac && \
+		/usr/bin/autopoint --force \
+	';
+endef
+else
 define autoreconf_target
   $(strip $(call autoreconf, \
     $(PKG_BUILD_DIR), $(PKG_REMOVE_FILES), \
@@ -111,6 +156,7 @@ define gettext_version_target
 		$(STAGING_DIR_HOSTPKG)/bin/autopoint --force \
 	);
 endef
+endif
 
 ifneq ($(filter gettext-version,$(PKG_FIXUP)),)
   Hooks/Configure/Pre += gettext_version_target

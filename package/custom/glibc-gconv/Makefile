@@ -56,5 +56,3 @@ define Package/glibc-gconv/install
 	$(INSTALL_DIR) $(1)/lib/gconv
 	$(CP) $(TOOLCHAIN_DIR)/lib/gconv/. $(1)/lib/gconv/
 endef
-
-$(eval $(call BuildPackage,glibc-gconv))

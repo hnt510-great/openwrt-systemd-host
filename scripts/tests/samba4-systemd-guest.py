@@ -132,6 +132,9 @@ def main():
         before = pid()
         run('uci', 'commit', 'samba4')
         wait(lambda: pid() not in (0, before) and listening(), 'Path watcher did not apply UCI')
+        shares = run('smbclient', '-g', '-L', '192.0.2.1', '-m', 'SMB3', '-N', '-U', '%').stdout
+        assert any(line.startswith('Disk|vmtest|') for line in shares.splitlines()), shares
+        results['smb-share-enumeration'] = True
         target = '//192.0.2.1/vmtest'
         run('smbclient', target, '-N', '-U', '%', '-c', 'get hello.txt /tmp/samba-vm-download.txt')
         assert Path('/tmp/samba-vm-download.txt').read_bytes() == (share / 'hello.txt').read_bytes()

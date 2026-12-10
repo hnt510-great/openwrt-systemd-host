@@ -5,14 +5,14 @@ This tree supports **KDE Plasma 6.8.3 (Wayland)** alongside GNOME 51 on x86_64/g
 ## Architecture & Package Layout
 
 - **Qt 6.11.3 (`feeds/video/frameworks/qt6/*`, `package/custom/qt6*`)**:
-  - Upgraded from 6.9.3 to 6.11.3. Following Qt 6.11's upstream Wayland consolidation, `qt6waylandclient` and `qt6waylandclient-dev` are built and packaged by `qt6base` (with `wayland/host` for `qtwaylandscanner`), while `package/custom/qt6wayland` provides optional `qt6wayland-extras`.
+  - Upgraded from 6.9.3 to 6.11.3. Following Qt 6.11's upstream Wayland consolidation, `qt6waylandclient` and `qt6waylandclient-dev` are built and packaged by `qt6base` (with `wayland-scanner` supplied by a signed native APK), while `package/custom/qt6wayland` provides optional `qt6wayland-extras`.
   - `qt6base-core` enables `-DFEATURE_glib=ON` (required by `pulseaudio-qt` / `plasma-pa`) and `qt6tools` packages `libQt6UiTools.so.*` (required by `aurorae` and `kwin`).
   - Added `qt65compat`, `qt6positioning`, `qt6location`, `polkit-qt6` (0.201.1), `qcoro6` (0.13.0), `qtkeychain-qt6` (0.18.0 with `libsecret`), `kirigami-addons` (1.16.1), and `pulseaudio-qt` (1.9.0).
 - **KDE Frameworks 6.32.0 (`package/custom/extra-cmake-modules`, `package/custom/kf6-*`)**:
   - Upgraded all 35 existing KF6 recipes to 6.32.0 and added 20 new KF6 recipes (`kf6-kauth`, `kf6-kidletime`, `kf6-ksvg`, `kf6-krunner`, `kf6-kdeclarative`, `kf6-kded`, `kf6-kfilemetadata`, `kf6-kholidays`, `kf6-kitemmodels`, `kf6-kquickcharts`, `kf6-kstatusnotifieritem`, `kf6-kunitconversion`, `kf6-kwallet`, `kf6-syntax-highlighting`, `kf6-ktexteditor`, `kf6-prison`, `kf6-frameworkintegration`, `kf6-qqc2-desktop-style`, `kf6-kimageformats`, `kf6-kuserfeedback`).
   - `kf6-kwallet` builds only the client library (`-DBUILD_KSECRETD=OFF -DBUILD_KWALLETD=OFF -DBUILD_KWALLET_QUERY=OFF`) so KWallet never contends with `gnome-keyring-daemon` over `org.freedesktop.secrets`.
 - **KDE Plasma 6.8.3 & Dolphin 26.08.3 (`package/custom/*`)**:
-  - 32 Plasma 6.8.3 packages plus `dolphin` 26.08.3 and `konsole` 26.08.3 (`-r4`, decoupled from hardcoded `fcitx5-qt`).
+  - 32 Plasma 6.8.3 packages plus `dolphin` 26.08.3 and `konsole` 26.08.3 (with optional Fcitx integration).
   - `kwin` builds with `-DKWIN_BUILD_X11=ON` to provide XWayland support for `kwin_wayland_wrapper --xwayland`.
   - `plasma-workspace` builds with `-DWITH_X11=OFF -DBUILD_xembed-sni-proxy=OFF -DBUILD_GEOTIMEZONED=OFF` and optional Flatpak notification integration disabled (`001-disable-optional-flatpak.patch`) so pure Plasma never pulls unselected `flatpak`.
   - `kscreenlocker` ships `/etc/pam.d/kde` (`pam_unix.so`, without `pam_rootok`).
@@ -24,7 +24,9 @@ This tree supports **KDE Plasma 6.8.3 (Wayland)** alongside GNOME 51 on x86_64/g
 
 ## Configuration Fragments
 
-- `configs/plasma-packages.config`: builds Plasma 6.8.3, KRdp, Dolphin, and integration APKs (including `luci-app-desktop=m`) as `=m` without preinstalling Plasma into the default GNOME base image, and enables the required Qt 6 OpenGL ES 2 (`CONFIG_BUILD_qt6base-gui_OPENGL_OPENGLES2=y`) and SQL (`CONFIG_BUILD_qt6base_SQL=y`) build flags so merging onto `configs/x86-64-systemd-desktop.config` selects all ten installer components.
+The native desktop profile `configs/x86-64-native-desktop.config` builds both GNOME and Plasma and enables the offline ISO. Plasma remains an optional component during ISO installation. Use these fragments when composing another profile.
+
+- `configs/plasma-packages.config`: builds Plasma 6.8.3, KRdp, Dolphin, and integration APKs (including `luci-app-desktop=m`) as `=m` without preinstalling Plasma into the default GNOME base image, and enables the required Qt 6 OpenGL ES 2 (`CONFIG_BUILD_qt6base-gui_OPENGL_OPENGLES2=y`) and SQL (`CONFIG_BUILD_qt6base_SQL=y`) build flags.
 - `configs/plasma.config`: selects Plasma packages as `=y` (along with the required Qt 6 OpenGL ES 2 and SQL build flags) for Plasma-preinstalled images.
 - `configs/installer-components.json`: registers the optional `plasma` component (`default: false`) alongside `gnome` (`default: true`), with `depends_any: ["gnome", "plasma"]` for `audio`, `ime`, `rdp`, `sunshine`, `flatpak`, and `appimage` (and conditional `virt-manager` installation under `virtualization` when a desktop is selected).
 

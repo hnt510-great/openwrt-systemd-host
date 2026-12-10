@@ -1,8 +1,22 @@
 # 发布系统复用已发布内核：设计与实现说明
 
-**状态：已于 2026-11-23 实施（commit `978038e643`），包括 `scripts/kernel-reuse.py`、schema-2 窄化 `scripts/kernel-build-inputs.py`、`--explain-kernel`、同代次零内核变动 preflight 断言与分代记录。** 以下保留原始调查、设计与验收规范作为唯一功能参考（历史基线观测取自实施前 generation 84/85）。日常入口继续使用 `./scripts/build-and-publish.sh --rolling -j16`。
+## 现行原生发布
 
-## 1. 84 → 85 事件与证据
+`openwrt_native_build` 使用 [native-release.py](../scripts/native-release.py)
+和 `build_dir/kernel-tree/kernel-manifest.json`。运行
+`./scripts/build-and-publish.sh --explain-kernel` 查看本地、已发布和拟用的代次。
+原生发布以 Track 1 的输入摘要为准，匹配时沿用原代，变化时分配在发布历史中未使用的
+代次。两个签名索引经预检后由 `public/active` 一次切换。第 92 代的实测和命令见
+[现行发布记录](lan-apk-feeds.md#native-first-release-validation)及[内核构建说明](kernel-upgrade.md#build-and-publish)。
+
+下文是 2026-11-23 的旧分仓实现及 84/85 代复盘（提交 `978038e643`）。
+其中的 `kernel-reuse.py`、`tmp/.kernel-publication-inputs.json`、ABI 别名、
+交叉工具链和旧命令属于该历史路径。需要复查旧实现时用对应提交或发布脚本的
+`--legacy` 入口，并保持旧构建产物和旧发布目录。
+
+## 历史分仓实现
+
+### 1. 84 → 85 事件与证据
 
 维护者报告的顺序为 VM 验证期间执行普通 `make package/install target/install` 生成配套 ISO，随后 rolling 输出 “Recorded generation differs from existing compiled image/config/timestamp; reserving an unused generation.” 并分配 85。源码可确认该消息对应的分支。该分支把多种失败合并成一个布尔值；目前没有保留下来的逐项失败值可证明 84 当时究竟在哪一项失配。
 
@@ -21,7 +35,7 @@
 - 从 kernel 频道取当前 image、headers、`linux-image-openwrt`、`kernel-dev-headers`、虚拟 `kernel` 共 5 个包。从用户态频道按当前配置选出的 `kmod-*` 找到 275 个 `1000.85.*` 包。共 280 个发布 APK 均用 staging 的 apk 和仓库密钥目录验证通过，整包 SHA-256 均与对应本地输出一致。275 是配置包数量，386 是镜像中的模块文件数量。这次核验覆盖上述集合；没有运行生产升级模拟、VM 或查询实体机的运行内核。
 - 客户端观察要按起点解释。已发布的 85 仍可被运行 84 的设备选中。目标是 85 客户端在下一次纯用户态更新后继续运行 85，同时正常收到新用户态包。
 
-## 2. 当前调用链及容易漏掉的消费方
+### 2. 当前调用链及容易漏掉的消费方
 
 以下文件和函数均指交接时的实现，行号仅供定位。
 
@@ -37,7 +51,7 @@
 
 现有临时工作方式：已编好目标包时，`publish-changed-feeds.sh` 可协调发布现有输出；它仍执行投影、完整性校验和升级预检，也不保证绕开脏内核输出。需要同批 VM 介质时已有 `python3 scripts/build-and-publish.py build-only --vm-artifacts <新目录> -j16`。它会进入完整构建和代次决策。`build --rolling --dry-run` 仍会构建并可能预留序号，不能充当只读诊断。
 
-## 3. 决策规则与接口
+### 3. 决策规则与接口
 
 | 可证明的情况 | 行为 | 下一步可观察结果 |
 | --- | --- | --- |
@@ -52,9 +66,9 @@
 
 在 `reuse=True`（复用已发布代次 `N`）的发布路径上，`apk-upgrade-preflight` 增加**同代零内核载荷触碰断言**：当目标路由器（或同代模拟基线）已运行并安装代次 `N` 时，solver 计算出的升级事务不得新增、升级或重装 `linux-image-*`、`linux-headers-*`、`linux-image-openwrt`、`kernel-dev-headers` 及未发生合法版本演进的同代 `kmod-*`。一旦计划触碰上述按代不可变内核包，预检直接阻断发布。
 
-## 4. 实施顺序
+### 4. 实施顺序
 
-### 第一步：用旧实现取证，准备可恢复的迁移样本
+#### 第一步：用旧实现取证，准备可恢复的迁移样本
 
 记录工作配置、旧状态、source/tools、嵌入时间、目标和公钥指纹，两频道解析后的快照、对应回执和精确 APK 清单。私有测试目录复制用于迁移的 APK、索引、manifest、公开验证材料及哈希；冻结时避免与可变 bin 或将被清理的快照共用可写文件。避免复制签名私钥、个人 overlay 或把生产快照纳入 Git。已有签名产物可用公钥核验。下例只读，使用 checkout 中旧实现，在仓库根目录运行：
 
@@ -79,29 +93,29 @@ PY
 
 另对 manifest 选出的 APK 执行 `staging_dir/host/bin/apk verify --keys-dir "$PWD" <APK绝对路径>`、`sha256sum` 和 `apk adbdump --format json`。使用绝对 keys-dir；此次复核中相对的点目录在 verify 中失败。对照发布索引、回执与本地副本，核对包名、版本、架构、依赖、整包哈希，记录选中 kmod 的来源仓。若实施时最新代已经前进，以新基线复核，不回退生产别名。仅凭相同 ABI 或发布目录中还有旧包不能认领一个代次。
 
-### 第二步：建立按代的发布记录，并引入只读决策
+#### 第二步：建立按代的发布记录，并引入只读决策
 
 在发布端保存版本化、可校验的按代记录。最少包含目标、release、ABI、sequence、固定时间、分项输入指纹，以及按仓定位的 APK 身份和整包 SHA-256；绑定发布公钥、已授权快照与回执。原代基础载荷和配置包各自独立更新的版本须可追溯。还要能解析支持包更新后仍然有效的当前视图。复用数据放在快照保留或同等持久存储范围内，tmp 仅作为预留/重试缓存。
 
 在推送指针前准备记录，并校验和预检实际要推送的两套内容；以现有协调发布的提交边界确认记录生效。中断恢复根据实际别名及回执判定，不能只看“记录文件存在”。解释器和执行器共用同一决策函数。构建前固定所读快照身份，在发布锁内再验一次；另一 checkout 抢先推进后，旧候选须重新决策。部署新记录格式时允许读取历史 manifest 和冻结 bundle，只有明确证据链完整的旧代才可导入。不要用新代码在任意当前树上重算出的新指纹追认旧产物。
 
-### 第三步：按 Make 的实际选择收窄输入
+#### 第三步：按 Make 的实际选择收窄输入
 
 由 Make 输出当前 target/subtarget/series 真正用于构建的版本、源码校验值、补丁序列、覆盖目录和 Kconfig 输入，使用现有 [target 解析](../include/target.mk)、[内核构建规则](../include/kernel-build.mk) 和 package-metadata.pl 的结果。含 testing kernel、feed provider、选中外部模块的生成器/头文件、env/kernel-config、目标编译 flags 和 staged 交叉工具链。保存分组及可定位到条目的摘要，避免只能看到总哈希变化。
 
 将可确认的纯介质配方、其他系列补丁和宿主诊断信息排除在分配条件外。优先落地“持久化按代记录 + 按 Make 实际选择收窄指纹 + 从固定快照统一注入”的核心主线：通过精确收窄输入即可消除绝大多数日常误升代。对于极少改动的底层共享打包规则，主线默认采取保守升代（Fail-closed），避免引入高复杂度的全量内核与模块隔离重编比较器。若对轻量包装或 `kmod-*` 元包启用隔离候选比较，不能仅以路径名断言脚本或工具“只影响包装”，比较范围须覆盖文件集合/内容、权限/属主、符号链接目标、APK 的依赖/provides、安装脚本及触发器等安装语义；签名与归档噪声不能成为旧身份下接纳新字节的理由，候选等价时直接选择原件。修改仅影响 `kmod-*` 元包时，须先满足现有 `1000.<sequence>.*` 版本格式、`project()` 与 tracker 依赖契约；无法在不破坏现有按代约束下安全表达独立升级时，仍统一走新代。
 
-### 第四步：接通 rolling、普通 Make、介质与冻结发布
+#### 第四步：接通 rolling、普通 Make、介质与冻结发布
 
 将“本轮新建”或“指定快照复用”的决定传入子 Make 和独立 staging。对复用集合逐包验证并冻结后，替代 package/kernel-bundle、package/merge、project、artifact capture 所依赖的相应输入。为复用项显式记录来源；其他用户态包继续由本轮 Make 提供身份/路径/哈希。保留分配用户态 rebuild release 后重新计算 rolling inventory 的流程。纯用户态单包构建、整图 rolling、world 和 `--vm-artifacts` 都要经过各自正常入口测试。
 
 普通 Make 仅在匹配目标和 release 时使用已记录的 KBUILD_BUILD_TIMESTAMP。只有内核编译使用这个值，介质自身的 SOURCE_DATE_EPOCH 仍可变化。对 package/install 和 target/install 的两次独立调用也要能取得同一记录。EFI 启动分区、ISO 启动内核、initramfs 所用配置、离线 APK 及装入最终 rootfs 的内核/模块均应来自所选的同一代。只在发布末端替换 image APK 会留下旧介质或造成启动内核与 rootfs 不一致。
 
-### 第五步：迁移和交付
+#### 第五步：迁移和交付
 
 先在独立 checkout、隔离发布目录和一次性 VM 中用第一步样本验证旧记录导入。旧证据不足时，用原 release 和时间戳做隔离构建并校验；完整性不能证明时停止导入，列出待查文件。验证迁移、失败恢复和 solver 结果后，补写配套 validation 记录，分开列出源码测试、真实构建、隔离发布预检、VM 与实体机状态。生产发布、安装、重启沿用独立授权边界。
 
-## 5. 测试矩阵与完成条件
+### 5. 测试矩阵与完成条件
 
 | 场景 | 至少需要看到的结果 |
 | --- | --- |

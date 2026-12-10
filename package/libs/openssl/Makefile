@@ -9,7 +9,8 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openssl
 PKG_VERSION:=3.5.9
-PKG_RELEASE:=5
+PKG_RELEASE:=1
+PKG_BUILD_DEPENDS:=perl
 PKG_BUILD_FLAGS:=no-mips16 gc-sections no-lto
 
 PKG_BUILD_PARALLEL:=1
@@ -90,14 +91,17 @@ endef
 define Package/libopenssl
 $(call Package/openssl/Default)
   SUBMENU:=SSL
-  DEPENDS:=+OPENSSL_WITH_COMPRESSION:zlib \
-	   +OPENSSL_ENGINE_BUILTIN_AFALG:kmod-crypto-user \
-	   +OPENSSL_ENGINE_BUILTIN_DEVCRYPTO:kmod-cryptodev \
-	   +OPENSSL_ENGINE_BUILTIN_PADLOCK:kmod-crypto-hw-padlock \
-	   $(ATOMIC64_DEPENDS)
+DEPENDS:=+zlib
   TITLE+= (libraries)
   ABI_VERSION:=$(firstword $(subst .,$(space),$(PKG_VERSION)))
   MENU:=1
+endef
+
+define Package/libopenssl-dev
+$(call Package/openssl/Default)
+  SUBMENU:=SSL
+  TITLE+= (development files)
+  DEPENDS:=+libopenssl +zlib-dev
 endef
 
 define Package/libopenssl/description
@@ -357,74 +361,34 @@ ifdef CONFIG_i386
   endif
 endif
 
-OPENSSL_TARGET:=linux-$(call qstrip,$(CONFIG_ARCH))-openwrt
-
-STAMP_CONFIGURED := $(STAMP_CONFIGURED)_$(shell echo $(OPENSSL_OPTIONS) | $(MKHASH) md5)
-
-TARGET_CFLAGS += $(FPIC)
-TARGET_LDFLAGS += -Wl,--as-needed
+NATIVE_DEV_DEPENDS:=zlib-dev
+NATIVE_TOOL_DEPENDS:=perl
+NATIVE_CONFIGURE_ARGS:=linux-x86_64 --prefix=/usr --libdir=lib --openssldir=/etc/ssl shared zlib-dynamic enable-ec_nistp_64_gcc_128 no-tests
 
 define Build/Configure
-	(cd $(PKG_BUILD_DIR); \
-		CC="gcc" \
-		CFLAGS="$(TARGET_CFLAGS)" \
-		CPPFLAGS="$(TARGET_CPPFLAGS)" \
-		LDFLAGS="$(TARGET_LDFLAGS)" \
-		./Configure $(OPENSSL_TARGET) \
-			--prefix=/usr \
-			--libdir=lib \
-			--openssldir=/etc/ssl \
-			--cross-compile-prefix="$(TARGET_CROSS)" \
-			$(OPENSSL_OPTIONS) && \
-		{ [ -f $(STAMP_CONFIGURED) ] || make clean; } \
-	)
+	$(NATIVE_PKG_RUN) --script './Configure $(NATIVE_CONFIGURE_ARGS)'
 endef
 
 define Build/Compile
-	+$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
-		CC="$(TARGET_CC)" \
-		SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH) \
-		all
-	$(MAKE) -C $(PKG_BUILD_DIR) \
-		CC="$(TARGET_CC)" \
-		DESTDIR="$(PKG_INSTALL_DIR)" \
-		install_sw install_ssldirs
+	+$(NATIVE_PKG_RUN) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") -- \
+		/usr/bin/make $(NATIVE_MAKE_JOB_ARG) all
 endef
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/openssl $(1)/usr/include/
-	$(INSTALL_DIR) $(1)/usr/lib/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib{crypto,ssl}.{a,so*} $(1)/usr/lib/
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/{openssl,libcrypto,libssl}.pc $(1)/usr/lib/pkgconfig/
-	[ -n "$(TARGET_LDFLAGS)" ] && $(SED) 's#$(TARGET_LDFLAGS)##g' $(1)/usr/lib/pkgconfig/{openssl,libcrypto,libssl}.pc || true
+define Build/Install
+	$(NATIVE_PKG_RUN) -- /usr/bin/make DESTDIR=/work/destdir install_sw install_ssldirs
 endef
 
 define Package/libopenssl/install
-	$(INSTALL_DIR) $(1)/etc/ssl/certs
-	$(INSTALL_DIR) $(1)/etc/ssl/private
+	$(INSTALL_DIR) $(1)/etc/ssl/certs $(1)/etc/ssl/private $(1)/usr/lib
 	chmod 0700 $(1)/etc/ssl/private
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/libcrypto.so.* $(1)/usr/lib/
-	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/libssl.so.* $(1)/usr/lib/
-	$(if $(CONFIG_OPENSSL_ENGINE),$(INSTALL_DIR) $(1)/usr/lib/$(ENGINES_DIR))
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcrypto.so.* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libssl.so.* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/ossl-modules $(1)/usr/lib/
 endef
 
 define Package/libopenssl-conf/install
-	$(INSTALL_DIR) $(1)/etc/ssl/modules.cnf.d $(1)/etc/config $(1)/etc/init.d
+	$(INSTALL_DIR) $(1)/etc/ssl
 	$(CP) $(PKG_INSTALL_DIR)/etc/ssl/openssl.cnf $(1)/etc/ssl/
-	$(INSTALL_BIN) ./files/openssl.init $(1)/etc/init.d/openssl
-	$(SED) 's!%ENGINES_DIR%!/usr/lib/$(ENGINES_DIR)!' $(1)/etc/init.d/openssl
-	touch $(1)/etc/config/openssl
-	$(if $(CONFIG_OPENSSL_ENGINE),,
-		$(SED) 's!engines = engines_sect!#&!' $(1)/etc/ssl/openssl.cnf)
-	$(if $(CONFIG_OPENSSL_ENGINE_BUILTIN_DEVCRYPTO),
-		$(CP) ./files/devcrypto.cnf $(1)/etc/ssl/modules.cnf.d/
-		echo -e "config engine 'devcrypto'\n\toption enabled '1'\n\toption builtin '1'" >> $(1)/etc/config/openssl)
-	$(if $(CONFIG_OPENSSL_ENGINE_BUILTIN_PADLOCK),
-		$(CP) ./files/padlock.cnf $(1)/etc/ssl/modules.cnf.d/
-		echo -e "\nconfig engine 'padlock'\n\toption enabled '1'\n\toption builtin '1'" >> $(1)/etc/config/openssl)
 endef
 
 define Package/openssl-util/install
@@ -432,10 +396,18 @@ define Package/openssl-util/install
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/openssl $(1)/usr/bin/
 endef
 
+define Package/libopenssl-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/openssl $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcrypto.so $(PKG_INSTALL_DIR)/usr/lib/libssl.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/{openssl,libcrypto,libssl}.pc $(1)/usr/lib/pkgconfig/
+	if [ -d "$(PKG_INSTALL_DIR)/usr/lib/cmake" ]; then \
+		$(INSTALL_DIR) $(1)/usr/lib/cmake; \
+		$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake/* $(1)/usr/lib/cmake/; \
+	fi
+endef
+
 $(eval $(call BuildPackage,libopenssl))
 $(eval $(call BuildPackage,libopenssl-conf))
-$(eval $(call BuildPackage,libopenssl-afalg))
-$(eval $(call BuildPackage,libopenssl-devcrypto))
-$(eval $(call BuildPackage,libopenssl-legacy))
-$(eval $(call BuildPackage,libopenssl-padlock))
 $(eval $(call BuildPackage,openssl-util))
+$(eval $(call BuildPackage,libopenssl-dev))

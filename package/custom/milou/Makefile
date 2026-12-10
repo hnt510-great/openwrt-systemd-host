@@ -12,6 +12,9 @@ KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=Milou search
 KF6_DEPENDS:=+qt6quick +qt6base-widgets +kf6-ki18n +kf6-krunner +kf6-ksvg +kf6-kconfig +libplasma
 
+NATIVE_DEV_DEPENDS:=kf6-kconfig-dev kf6-ki18n-dev kf6-krunner-dev kf6-ksvg-dev libplasma-dev qt6quick-dev \
+	kf6-kcoreaddons-dev kf6-kirigami-dev kf6-kpackage-dev kf6-kwindowsystem-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

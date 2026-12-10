@@ -18,7 +18,7 @@
 |---|---|---|
 | 主树 `ac1d54acbcf0` | [daed Makefile](../package/custom/daed/Makefile)，包 `2.1.3-r1` | 配方固定 dae 核心 2.1.3 和 `olicesx/outbound@v0.0.0-sticky-ip.0.20260918090140-cc86ced2e683`。核心版本优先查配方；总览文档中仍有旧版描述。 |
 | daed 子模块 `139e0d2ca68a` | [维护说明](../package/custom/daed/src/MAINTENANCE.md) | 根目录为本地维护的 dae-wing，源自 `b089b56`；`web-src/` 为 daed v2.1.1 面板工作区，`webrender/web/` 为实际嵌入包的产物。后端、前端源码及重建的资源均在该子模块维护。 |
-| 实际参与编译的 Go 源码 | `build_dir/target-x86_64_glibc/daed-2.1.3/{dae-core,third_party/outbound}` | 适合核对函数、测试包和固定版本行为。干净 checkout 需先由配方 prepare 或 compile 组装来源。历史 `daed-2.1.1` 目录可能同时存在。持久修改放回子模块、主树测试或配方。 |
+| 实际参与编译的 Go 源码 | `build_dir/native/build_dir/daed-2.1.3/{dae-core,third_party/outbound}` | 适合核对函数、测试包和固定版本行为。干净 checkout 需先由配方 prepare 或 compile 组装来源。历史 `daed-2.1.1` 目录可能同时存在。持久修改放回子模块、主树测试或配方。 |
 | PassWall 客户端 feed `21a1b9fc` | [客户端设置目录](../feeds/passwall_luci/luci-app-passwall/luasrc/model/cbi/passwall/client)，本树构建使用 Xray 26.11.9、sing-box 1.14.4 | `acl_config.lua`、`shunt_rules.lua`、`node_subscribe_config.lua`、`socks_config.lua` 定义参考交互；`root/usr/share/passwall/{nftables.sh,rule_update.lua,subscribe.lua,clash_subconverter.lua}` 可核对实际语义。使用仓库自带默认配置、规则和合成测试数据。 |
 
 以下目录简写均相对 daed 子模块，`core/` 和 `outbound/` 分别指上表编译目录的 `dae-core/` 和 `third_party/outbound/`。

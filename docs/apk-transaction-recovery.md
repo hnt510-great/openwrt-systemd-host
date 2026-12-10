@@ -127,7 +127,7 @@ interruption.
 ```sh
 python3 scripts/tests/test-apk-transaction-journal.py
 APK_RESUME_SHELL='busybox ash' python3 scripts/tests/test-apk-transaction-journal.py
-KERNEL_POLICY_APK=$PWD/staging_dir/host/bin/apk python3 scripts/tests/test-kernel-apk-policy.py
+KERNEL_POLICY_APK=$PWD/build_dir/native-host/staging_dir/host/bin/apk python3 scripts/tests/test-kernel-apk-policy.py
 python3 scripts/tests/test-apk-upgrade-preflight.py
 ```
 

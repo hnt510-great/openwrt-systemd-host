@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openwrt-installer
 PKG_VERSION:=1
-PKG_RELEASE:=6
+PKG_RELEASE:=2
 PKG_LICENSE:=GPL-2.0-only
 PKGARCH:=all
 
@@ -12,7 +12,10 @@ define Package/openwrt-installer
   SECTION:=base
   CATEGORY:=Base system
   TITLE:=Whole-disk USB installer
-  DEPENDS:=@TARGET_x86_64 @OPENWRT_SYSTEMD +python3-light +python3-uuid +python3-openssl +whiptail +sfdisk +e2fsprogs +btrfs-progs +xfs-mkfs +dosfstools +lsblk +blkid +losetup +grub2-bios-setup +openssl-util +partx-utils +wipefs +mount-utils +coreutils-dd +shadow-useradd +shadow-usermod +shadow-groupadd +sudo +kmod-fs-btrfs +kmod-fs-xfs
+  DEPENDS:=@TARGET_x86_64 @OPENWRT_SYSTEMD +python3 +whiptail +sfdisk \
+    +e2fsprogs +btrfs-progs +xfs-mkfs +dosfstools +lsblk +blkid +losetup \
+    +grub2-bios-setup +openssl-util +partx-utils +wipefs +mount-utils \
+    +coreutils +shadow +sudo +kmod-fs-btrfs +kmod-fs-xfs
 endef
 
 define Build/Compile

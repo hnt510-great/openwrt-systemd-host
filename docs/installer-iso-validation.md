@@ -482,3 +482,70 @@ warnings). `virt-manager` itself was not restarted and remains for final user
 GUI confirmation. Evidence is retained in
 `/srv/openwrt-validation/installer-spice3d-validation-20261115/fedora/`
 (`linux2024-verified/` and `linux2024-inactive-backup-20261115.xml`).
+
+## Native M10 installer build — 2026-12-07
+
+Top-level `make -j16 V=s` produced the combined EFI image and the 1,726,685,184-byte
+`openwrt-x86-64-generic-installer.iso` from the same effective desktop configuration
+and signed APK index. The image manifest records the ISO SHA-256
+`89d2f2b00fa31b884ddb1fbd55faf2d6733abfb01e3fc4abd39aef129f30a97b`.
+Track 1 verified the GRUB assets and retained release `7.3.8-92-openwrt`.
+
+| Scope | Result |
+|---|---|
+| Source and host | `git diff --check` passed. Across native image, installer components, installer backend, optical bootstrap and kernel input tests, 46 passed and 3 were skipped. The optical bootstrap tools executed from the frozen initramfs. |
+| ISO contents | BIOS and UEFI El Torito entries and the appended read-only squashfs passed static checks. The clean base contains 883 packages. The signed offline index offers all ten components, and all 553 embedded APKs matched the unified producer ledger byte for byte. |
+| VM, BIOS optical | Booted the exact ISO as a SATA CD-ROM into the installer. The appended squashfs was mounted read-only through the optical loop device. |
+| VM, UEFI USB | Installed all ten components onto an empty 16 GiB virtio disk with XFS overlay. After removing the ISO, the disk booted to systemd and GNOME Wayland with Plasma installed. All 553 planned APK versions matched. The LAN client obtained DHCP, logged in to LuCI over HTTPS and connected via SSH. |
+| Physical devices and publication | These were local build and VM checks. Hardware installation, rolling upgrades and feed publication are separate M10 checks. |
+
+The active `.config` changed only to enable `CONFIG_INSTALLER_ISO_IMAGES`.
+Build logs, the prior configuration, VM receipts and screenshots are in
+`/srv/openwrt-validation/m10-installer-validation/`.
+
+## Full build profile — 2026-12-07
+
+`make images NATIVE_CONFIG=.config` rebuilt the 2,447,060,992-byte installer ISO
+with SHA-256 `a06e1e28f3aeff7181f381de99d19073795e797c7c78711abda8ad49743cbed5`.
+The image manifest's configuration digest matched the active `.config`.
+
+The extracted ISO passed signed offline preflight. The base had 883 installed
+packages, the default selection resolved 1,260, and selecting every component
+including `full-profile` resolved the same 1,526 package names and versions as
+the combined EFI image. The full selection required a 5,575 MiB overlay. The
+offline repository included 703 archives, including all 60 `=m` APKs. The
+additional APK checksums matched the catalog, and the offline solver accepted
+them in separate plans with either `bpftool-minimal` or `bpftool-full`.
+
+The native-image, installer-component, installer-backend, and optical source
+suites passed 34 tests with four skips for unavailable fixtures.
+
+The offline KVM test booted this ISO from USB under OVMF and installed all 11
+components on a 16 GiB virtio disk with an XFS overlay. With the ISO detached,
+the guest booted and its APK manifest matched all 1,526 combined-image package
+names and versions. The LAN client passed DHCP, LuCI HTTPS and SSH checks. The
+test receipt is in `/srv/openwrt-validation/m10-installer-full-profile/receipt.json`.
+Physical hardware was outside this validation.
+
+## Offline verification progress — 2026-12-07
+
+`openwrt-installer 1-r2` and the signed image bundle built with the active
+`.config`. The rebuilt installer ISO SHA-256 is
+`37f347a388c6af16ba1a97de68f1f59210447b48d4d9356753bb9a0a07157636`.
+The extracted installer code matched the source, and the combined image
+retained the 1,526 package selection.
+
+Host tests checked that the wizard preview reads only package metadata,
+the final verification detects a corrupt APK, and the progress callback
+reports completion. The related source and package registry suites passed
+92 tests with five skips for unavailable fixtures.
+
+An isolated UEFI KVM guest ran the full-profile install through the actual
+whiptail gauge. The component preview and summary hashed no APK archives.
+Final confirmation checked each of the 643 APKs once before partitioning.
+The terminal displayed APK and system image verification, and the progress
+events reached 100%. The target cold-booted with the media detached and
+matched all 1,526 package names and versions in the combined image.
+The validation receipt is in
+`/srv/openwrt-validation/openwrt-installer-gauge-check/receipt.json`.
+Physical hardware was outside this validation.

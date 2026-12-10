@@ -26,19 +26,41 @@ spec = importlib.util.spec_from_file_location('network_vm', ROOT / 'scripts/test
 network = importlib.util.module_from_spec(spec); spec.loader.exec_module(network)
 
 
+def ovmf_files():
+    for directory in (Path('/usr/share/OVMF'), Path('/usr/share/edk2/ovmf')):
+        for suffix in ('_4M', ''):
+            code, variables = (directory / f'OVMF_{name}{suffix}.fd' for name in ('CODE', 'VARS'))
+            if code.is_file() and variables.is_file():
+                return code, variables
+    raise FileNotFoundError('OVMF CODE and VARS raw firmware files are required')
+
+
+def unsquashfs_tool():
+    for rel in ('build_dir/kernel-tree/staging_dir/host/bin/unsquashfs4',
+                'staging_dir/host/bin/unsquashfs4'):
+        path = ROOT / rel
+        if path.is_file():
+            return path
+    tool = shutil.which('unsquashfs')
+    if tool:
+        return tool
+    raise FileNotFoundError('unsquashfs is required to inspect the installer payload')
+
+
 class Guest(network.Guest):
-    def __init__(self, name, work, runtime, disk, iso=None, firmware='ovmf', bus='virtio', password=None, netargs=(), extra=(), media='usb'):
+    def __init__(self, name, work, runtime, disk, iso=None, firmware='ovmf', bus='virtio', password=None, netargs=(), extra=(), media='usb', video='std'):
         self.name, self.work = name, work
         self.socket = self.process = None
         self.output = (work / (name + '.qemu.log')).open('ab')
         serial = runtime / (name + '.serial')
         self.qmp = runtime / (name + '.qmp')
-        args = ['qemu-system-x86_64', '-name', 'openwrt-installer-' + name, '-machine', 'q35,accel=kvm', '-cpu', 'host', '-m', '4096' if disk else '1536', '-smp', '2', '-display', 'none', '-vga', 'std', '-monitor', 'none', '-qmp', f'unix:{self.qmp},server=on,wait=off', '-no-reboot',
+        args = ['qemu-system-x86_64', '-name', 'openwrt-installer-' + name, '-machine', 'q35,accel=kvm', '-cpu', 'host', '-m', '4096' if disk else '1536', '-smp', '2', '-display', 'none', '-vga', video, '-monitor', 'none', '-qmp', f'unix:{self.qmp},server=on,wait=off', '-no-reboot',
                 '-chardev', f'socket,id=serial,path={serial},server=on,wait=off,logfile={work / (name + ".serial.log")},logappend=on', '-serial', 'chardev:serial']
         if firmware == 'ovmf':
             variables = work / (name + '.vars.fd')
-            shutil.copyfile('/usr/share/OVMF/OVMF_VARS_4M.fd', variables)
-            args += ['-drive', 'if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd', '-drive', 'if=pflash,format=raw,file=' + str(variables)]
+            code, template = ovmf_files()
+            shutil.copyfile(template, variables)
+            args += ['-drive', f'if=pflash,format=raw,readonly=on,file={code}', '-drive', 'if=pflash,format=raw,file=' + str(variables)]
         if disk:
             args += ['-drive', f'if=none,id=target,format=qcow2,file={disk}']
             if bus == 'nvme':
@@ -195,7 +217,7 @@ def static_checks(iso, work):
             digest.update(chunk); remaining -= len(chunk)
     if digest.hexdigest() != manifest['squashfs_sha256']:
         raise ValueError('Appended payload does not match manifest')
-    unsquash = ROOT / 'staging_dir/host/bin/unsquashfs4'
+    unsquash = unsquashfs_tool()
     listing = subprocess.check_output([str(unsquash), '-o', str(offset), '-l', str(iso)], text=True)
     (work / 'squashfs-list.txt').write_text(listing)
     if 'squashfs-root/etc/uci-defaults/99-multiuser' not in listing:
@@ -277,8 +299,10 @@ def main():
                         installed.screenshot('gnome.png')
                         receipt['cases'][name]['gnome'] = 'seat0 and gnome-shell; screenshot recorded'
                     if name == 'a':
-                        probe = """import gzip, importlib.machinery, pathlib, platform
-m = importlib.machinery.SourceFileLoader('kernelctl_probe', '/usr/sbin/kernelctl').load_module()
+                        probe = """import gzip, importlib.machinery, importlib.util, pathlib, platform
+loader = importlib.machinery.SourceFileLoader('kernelctl_probe', '/usr/sbin/kernelctl')
+m = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(m)
 p = pathlib.Path('/tmp/installer-bootstrap.gz')
 m.KernelManager().bootstrap(platform.release(), p)
 data = gzip.decompress(p.read_bytes())

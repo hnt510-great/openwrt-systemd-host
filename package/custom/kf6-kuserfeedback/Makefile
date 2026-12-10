@@ -12,6 +12,8 @@ KF6_TITLE:=KUserFeedback
 KF6_DEPENDS:=+qt6base-core +qt6base-gui +qt6base-network +qt6base-widgets +qt6svg +qt6quick-qml
 KF6_CMAKE_OPTIONS:=-DENABLE_DOCS=OFF -DENABLE_PHP=OFF -DENABLE_PHP_UNIT=OFF -DENABLE_SURVEY_TARGET_EXPRESSIONS=OFF
 
+NATIVE_DEV_DEPENDS:=qt6quick-dev qt6svg-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

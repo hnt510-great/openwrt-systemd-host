@@ -11,7 +11,9 @@ PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
 KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=KPipeWire
 KF6_DEPENDS:=+qt6base-dbus +qt6base-opengl +qt6quick +kf6-ki18n +kf6-kcoreaddons +libmesa +libepoxy +libdrm +pipewire +libffmpeg +libva
-PKG_BUILD_DEPENDS:=plasma-wayland-protocols mesa libepoxy libdrm pipewire ffmpeg libva
+
+NATIVE_DEV_DEPENDS:=kf6-kcoreaddons-dev kf6-ki18n-dev libdrm-dev libepoxy-dev libffmpeg-dev libmesa-dev \
+	libpipewire-dev libva-dev plasma-wayland-protocols-dev qt6quick-dev
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

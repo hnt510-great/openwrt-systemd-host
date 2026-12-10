@@ -10,6 +10,8 @@ PKG_LICENSE:=GPL-2.0-or-later
 PKG_LICENSE_FILES:=COPYING
 PKG_BUILD_PARALLEL:=1
 
+NATIVE_DEV_DEPENDS += libpam-dev
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/kbd-chvt
@@ -20,11 +22,11 @@ define Package/kbd-chvt
   ALTERNATIVES:=300:/usr/bin/chvt:/usr/libexec/chvt-kbd
 endef
 
-CONFIGURE_ARGS += --disable-nls --disable-vlock --disable-tests --disable-libkeymap --disable-libkfont
+NATIVE_CONFIGURE_ARGS += --disable-nls --disable-vlock --disable-tests --disable-libkeymap --disable-libkfont
 
 define Build/Compile
-	$(MAKE_VARS) $(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR)/src/libcommon
-	$(MAKE_VARS) $(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR)/src chvt fgconsole
+	$(call Build/Compile/Default,-C src/libcommon)
+	$(call Build/Compile/Default,-C src chvt fgconsole)
 endef
 
 define Package/kbd-chvt/install

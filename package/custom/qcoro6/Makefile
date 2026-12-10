@@ -11,7 +11,7 @@ PKG_LICENSE:=MIT
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
 CMAKE_INSTALL:=1
-PKG_BUILD_DEPENDS:=qt6base/host qt6base qt6quick
+NATIVE_DEV_DEPENDS:=qt6quick-dev
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
@@ -21,8 +21,7 @@ CMAKE_OPTIONS += \
 	-DBUILD_SHARED_LIBS=ON \
 	-DQCORO_BUILD_EXAMPLES=OFF \
 	-DBUILD_TESTING=OFF \
-	-DQCORO_WITH_QTWEBSOCKETS=OFF \
-	-DQT_HOST_PATH="$(STAGING_DIR_HOSTPKG)"
+	-DQCORO_WITH_QTWEBSOCKETS=OFF
 
 define Package/qcoro6
   SECTION:=libs
@@ -39,3 +38,25 @@ define Package/qcoro6/install
 endef
 
 $(eval $(call BuildPackage,qcoro6))
+
+
+define Package/qcoro6-dev
+  $(call Package/qcoro6)
+  TITLE+= development files
+  DEPENDS:=+qcoro6
+endef
+
+define Package/qcoro6-dev/install
+	$(INSTALL_DIR) $(1)/usr/lib
+	for dir in include lib/cmake lib/pkgconfig share/pkgconfig share/gir-1.0; do \
+		[ ! -d $(PKG_INSTALL_DIR)/usr/$$$$dir ] || { \
+			$(INSTALL_DIR) $(1)/usr/$$$$dir && \
+			$(CP) $(PKG_INSTALL_DIR)/usr/$$$$dir/. $(1)/usr/$$$$dir/; \
+		}; \
+	done
+	for lib in $(PKG_INSTALL_DIR)/usr/lib/*.so; do \
+		[ ! -L "$$$$lib" ] || $(CP) "$$$$lib" $(1)/usr/lib/; \
+	done
+endef
+
+$(eval $(call BuildPackage,qcoro6-dev))

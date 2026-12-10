@@ -11,13 +11,12 @@ PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
 KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=libksysguard
 KF6_DEPENDS:=+qt6base-dbus +qt6base-network +qt6base-widgets +qt6quick +kf6-kcoreaddons +kf6-kconfig +kf6-ki18n +kf6-kauth +kf6-kservice +kf6-kpackage +kf6-knewstuff +kf6-solid +zlib +libnl +libpcap +libcap +libsensors +libdrm +libudev
-PKG_BUILD_DEPENDS:=kf6-kconfig/host libcap lm-sensors libdrm
-KF6_CMAKE_OPTIONS:=-DKF6_HOST_TOOLING="$(STAGING_DIR_HOSTPKG)/lib/cmake;$(STAGING_DIR)/usr/lib/cmake" \
-	-DNL_INCLUDE_DIR="$(STAGING_DIR)/usr/include/libnl3" \
-	-DNL_LIBRARY="$(STAGING_DIR)/usr/lib/libnl-3.so" \
-	-DNLROUTE_LIBRARY="$(STAGING_DIR)/usr/lib/libnl-route-3.so" \
-	-DNL_INCLUDE_DIRS="$(STAGING_DIR)/usr/include/libnl3" \
-	-DNL_LIBRARIES="$(STAGING_DIR)/usr/lib/libnl-3.so;$(STAGING_DIR)/usr/lib/libnl-route-3.so"
+
+NATIVE_DEV_DEPENDS:=kf6-kauth-dev kf6-kcoreaddons-dev kf6-ki18n-dev kf6-knewstuff-dev kf6-kpackage-dev \
+	kf6-kservice-dev kf6-solid-dev libcap-dev libdrm-dev libnl-dev libpcap-dev libsensors-dev qt6quick-dev \
+	systemd-dev zlib-dev \
+	kf6-attica-dev kf6-karchive-dev
+NATIVE_TOOL_DEPENDS:=kf6-kconfig-dev
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

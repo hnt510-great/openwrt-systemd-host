@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=daed
 PKG_VERSION:=2.1.3
-PKG_RELEASE:=7
+PKG_RELEASE:=1
 
 # The archived upstream dae-wing (b089b56 + local router fixes) and daed v2.1.1
 # dashboard (prebuilt webrender/web/ plus web-src/ workspace) are maintained in
@@ -31,12 +31,15 @@ PKG_MAINTAINER:=daeuniverse <https://github.com/daeuniverse/daed>
 PKG_LICENSE:=AGPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE dae-core/LICENSE
 
-PKG_BUILD_DEPENDS:=golang/host
+NATIVE_TOOL_DEPENDS:=clang llvm-tools
 PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/bpf.mk
 include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
+
+ifeq ($(NATIVE_BUILD),1)
+NATIVE_TOOL_DEPENDS += golang$(NATIVE_GO_VERSION)
+endif
 
 DAED_OUTBOUND_FILE:=olicesx-outbound-$(DAED_OUTBOUND_VERSION).zip
 DAED_OUTBOUND_DIR:=$(PKG_BUILD_DIR)/third_party/outbound
@@ -60,7 +63,7 @@ endef
 define Package/daed
   $(call Package/daed/Default)
   TITLE:=dae eBPF transparent proxy with a web dashboard
-  DEPENDS:=$(GO_ARCH_DEPENDS) $(BPF_DEPENDS) \
+  DEPENDS:=$(GO_ARCH_DEPENDS) @HAS_BPF_TOOLCHAIN \
 	@KERNEL_DEBUG_INFO_BTF @KERNEL_BPF_STREAM_PARSER \
 	+ca-bundle +kmod-sched-core +kmod-sched-bpf +kmod-veth
 endef
@@ -92,31 +95,12 @@ define Package/daed-geosite
   PKGARCH:=all
 endef
 
-# Go modules are fetched through the module proxy into the shared cache,
-# as for the other Go packages in this tree.
-DAED_GO_VARS= \
-	$(GO_BIN_PATH) \
-	GOOS="$(GO_OS)" \
-	GOARCH="$(GO_ARCH)" \
-	GOAMD64="$(GO_AMD64)" \
-	CGO_ENABLED=0 \
-	GOMODCACHE="$(GO_MOD_CACHE_DIR)" \
-	GOFLAGS="-mod=mod -modcacherw" \
-	GOCACHE="$(GO_BUILD_CACHE_DIR)" \
-	GOENV=off \
-	GOTOOLCHAIN=local
-
-# Generators run on the host, so the target selection is cleared for them.
-DAED_GO_HOST_VARS= \
-	$(DAED_GO_VARS) \
-	GOOS= GOARCH= GOAMD64=
-
-DAED_BPF_VARS= \
-	BPF_CLANG="$(CLANG)" \
-	BPF_STRIP_FLAG="-strip=$(LLVM_STRIP)" \
-	BPF_CFLAGS="-O2 -Wall -Werror -DMAX_MATCH_SET_LEN=$(DAED_MAX_MATCH_SET_LEN)" \
-	BPF_TARGET="bpfel,bpfeb" \
-	BPF_TRACE_TARGET="$(GO_ARCH)"
+DAED_BPF_ENV = \
+	--env BPF_CLANG=/usr/bin/clang \
+	--env BPF_STRIP_FLAG=-strip=/usr/bin/llvm-strip \
+	--env "BPF_CFLAGS=-O2 -Wall -Werror -DMAX_MATCH_SET_LEN=$(DAED_MAX_MATCH_SET_LEN)" \
+	--env BPF_TARGET=bpfel,bpfeb \
+	--env BPF_TRACE_TARGET=$(GO_ARCH)
 
 DAED_LDFLAGS:= \
 	-s -w -buildid= \
@@ -154,18 +138,19 @@ define Build/Prepare
 endef
 
 define Build/Configure
+	$(call GoPackage/Download/Modules,dae-core)
+	$(call GoPackage/Download/Modules)
 endef
 
 define Build/Compile
-	cd $(DAED_CORE_DIR) && \
-		$(DAED_GO_HOST_VARS) $(DAED_BPF_VARS) go generate ./control/control.go && \
-		$(DAED_GO_HOST_VARS) $(DAED_BPF_VARS) go generate ./trace/trace.go
-	cd $(PKG_BUILD_DIR) && \
-		$(DAED_GO_HOST_VARS) go generate ./... && \
-		$(DAED_GO_VARS) go build -v -trimpath -buildvcs=false \
-			-tags embedallowed,trace \
-			-ldflags "$(DAED_LDFLAGS)" \
-			-o $(PKG_BUILD_DIR)/daed .
+	$(NATIVE_GO_RUN) $(DAED_BPF_ENV) --env CGO_ENABLED=0 --env GOFLAGS=-mod=mod --chdir /work/src/dae-core \
+		-- "$(NATIVE_GO)" generate ./control/control.go
+	$(NATIVE_GO_RUN) $(DAED_BPF_ENV) --env CGO_ENABLED=0 --env GOFLAGS=-mod=mod --chdir /work/src/dae-core \
+		-- "$(NATIVE_GO)" generate ./trace/trace.go
+	$(NATIVE_GO_RUN) --env CGO_ENABLED=0 --env GOFLAGS=-mod=mod -- "$(NATIVE_GO)" generate ./...
+	$(NATIVE_GO_RUN) --env CGO_ENABLED=0 --env GOFLAGS=-mod=mod -- "$(NATIVE_GO)" build \
+		-mod=mod -trimpath -buildvcs=false -tags embedallowed,trace \
+		-ldflags "$(DAED_LDFLAGS)" -o /work/src/daed .
 endef
 
 define Package/daed/install

@@ -1,19 +1,34 @@
 # Same-Version APK Rebuild Diagnosis & Release Allocation
 
-Published APK identities (`name`, `version`, `arch`) are immutable. When a
-rebuild produces different APK bytes under an already-published version, the
-LAN publisher rejects it with `SameVersionRebuildError` instead of overwriting
-the published package.
+A published native APK identity is immutable. The publisher checks candidate
+bytes against release history. It may retain the existing published APK when
+both signatures verify and the complete decoded ADB stream matches. Changed
+contents require a new version.
 
-This workflow explains **what changed**, **what can be proven**, and **which
-release action is safe**, without requiring manual edits to
-`configs/apk-elf-rebuilds.mk` for routine cases.
+## Native release allocation
 
-Related docs: [local LAN APK feeds](lan-apk-feeds.md),
-[shared-library ABI upgrades](elf-abi-upgrades.md), and
-[validation record](apk-rebuild-release-validation.md).
+```sh
+./scripts/publish-changed-feeds.sh --dry-run
+./scripts/publish-changed-feeds.sh --dry-run --allocate-rebuilds
+```
 
-## 1. Decision Model & Action Priority
+For a finding that requires review, add `--approval FILE` using the
+digest-bound format below. An authorized allocation writes
+`configs/native-apk-releases.mk`, rebuilds through `make rebuild-targets`
+and refreshes the rolling graph. The reservation remains available after an
+interrupted rebuild. Track 1 and M2 packages follow their generation or
+toolchain rules. Settle conflicts in the build inputs before freezing a
+release bundle.
+
+## Legacy per-feed diagnostics and allocation
+
+The following records describe the earlier per-feed publisher and its Phase 2
+diagnostics. Historical commands use `configs/apk-elf-rebuilds.mk`, standalone
+staging tools and matching historical outputs. Use `--legacy` with the publisher
+wrappers for that workflow. The cold-rebuild and standalone diagnostic examples
+below refer to that path. [Historical validation](apk-rebuild-release-validation.md)
+
+### 1. Decision Model & Action Priority
 
 `scripts/diagnose-apk-rebuild.py` (`ANALYZER_VERSION=2.1`,
 `POLICY_VERSION=phase2-evidence-v1`) evaluates every difference across APK
@@ -31,7 +46,7 @@ are retained in the report; mixed `unknown` + `change` (or `unknown` +
 | 5 | `benign_nondeterminism` | Every finding is benign (e.g., BTF type order, `.pyc` source mtime, gzip header mtime, pure timestamp-only text diff). Never allocates a release. |
 | 6 | `review_before_allocate` | Any unresolved item: `DT_NEEDED` order change (e.g. `librsvg`), missing/insufficient type ABI evidence, unverified executable implementation change, plugin/private-library contract, or high-cost recipe skipped from automatic cold rebuild. |
 
-## 2. Diagnostic Checks (`scripts/diagnose-apk-rebuild.py`)
+### 2. Diagnostic Checks (`scripts/diagnose-apk-rebuild.py`)
 
 - **Trust & framing**: Verifies signatures via `--keys-dir` (or repo
   `public-key.pem` in standalone mode). Checks `ADBd` raw DEFLATE framing to
@@ -59,7 +74,7 @@ python3 scripts/diagnose-apk-rebuild.py base/librsvg-2.62.4-r5.apk
 python3 scripts/diagnose-apk-rebuild.py --json --abi-store tmp/rebuild-evidence/abi OLD.apk NEW.apk
 ```
 
-## 3. Atomic Ledger Allocation, Approvals & Recovery (`scripts/allocate-rebuild-releases.py`)
+### 3. Atomic Ledger Allocation, Approvals & Recovery (`scripts/allocate-rebuild-releases.py`)
 
 - **Deduplication**: Merges identical `(name, version, old_sha256, new_sha256)`
   copies projected into both a source repo and `custom/`; raises an error if
@@ -105,7 +120,7 @@ python3 scripts/diagnose-apk-rebuild.py --json --abi-store tmp/rebuild-evidence/
   against the pre-bump candidate; only release-bump metadata differences are
   permitted, and any extra ELF/payload drift fails closed.
 
-## 4. Out-of-APK Public Library Type ABI Evidence (`scripts/elf-type-abi.py`)
+### 4. Out-of-APK Public Library Type ABI Evidence (`scripts/elf-type-abi.py`)
 
 Public shared library type evidence is stored outside APKs (never inside APK
 payloads) keyed by the **final stripped ELF SHA-256** (`<store>/<sha256>.abi.json`):
@@ -131,7 +146,7 @@ python3 scripts/elf-type-abi.py compare \
   symbol coverage; missing DWARF or incomplete coverage returns
   `insufficient_coverage` and falls back to `review_before_allocate`.
 
-## 5. Build Input Provenance & Guarded Isolated Cold Rebuild (`scripts/rebuild-cold-verify.py`)
+### 5. Build Input Provenance & Guarded Isolated Cold Rebuild (`scripts/rebuild-cold-verify.py`)
 
 When `--cold-rebuild` is enabled on `scripts/build-and-publish.py` (never
 triggered on hot builds with no same-version conflicts):
@@ -165,7 +180,7 @@ python3 scripts/build-and-publish.py --allocate-rebuilds --cold-rebuild \
   --allow-high-cost-cold-rebuild
 ```
 
-## 6. Publisher, Dry-Run & Preflight Integration
+### 6. Publisher, Dry-Run & Preflight Integration
 
 - **Outer-framing reuse (`scripts/publish-lan-apk-feeds.py`)**: During
   incremental non-frozen publication, when a verified candidate matches the

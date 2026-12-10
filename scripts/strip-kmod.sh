@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -e -o pipefail
-[ -n "$CROSS" ] || {
+if [ -z "${CROSS+x}" ]; then
 	echo "The variable CROSS must be set to point to the cross-compiler prefix" >&2
 	exit 1
-}
+fi
 
 MODULE="$1"
 

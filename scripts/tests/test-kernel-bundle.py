@@ -8,8 +8,11 @@ import tempfile
 import unittest
 
 TREE = Path(__file__).resolve().parents[2]
-APK = TREE / 'staging_dir/host/bin/apk'
-FAKEROOT = TREE / 'staging_dir/host/bin/fakeroot'
+HOST_BIN = TREE / 'staging_dir/host/bin'
+if not all((HOST_BIN / tool).is_file() for tool in ('apk', 'fakeroot')):
+    HOST_BIN = TREE / 'build_dir/native-host/staging_dir/host/bin'
+APK = HOST_BIN / 'apk'
+FAKEROOT = HOST_BIN / 'fakeroot'
 RELEASE = '7.3.1-46-openwrt'
 VERSION = '7.3.1-r46'
 
@@ -142,7 +145,7 @@ class KernelBundleTests(unittest.TestCase):
         self.assertIn(f'usr/src/linux-headers-{RELEASE}/Makefile', self.files(headers))
         meta = self.dump(f'linux-image-openwrt-{VERSION}.apk')
         self.assertEqual(set(meta['info']['depends']), {f'linux-image-{RELEASE}={VERSION}',
-                                                        'openwrt-kernel-upgrade', 'openwrt-kernel-policy>=3.0.5-r17'})
+                                                        'openwrt-kernel-upgrade', 'openwrt-kernel-policy-api=1'})
         self.assertEqual(self.files(meta), set())
         # The metapackage sorts above the previous rolling tracker 1-r45.
         order = subprocess.check_output([str(APK), 'version', '-t', '1-r45', VERSION], text=True).strip()

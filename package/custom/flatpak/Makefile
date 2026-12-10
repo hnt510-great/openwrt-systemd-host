@@ -10,19 +10,17 @@ PKG_LICENSE:=LGPL-2.1-or-later
 PKG_LICENSE_FILES:=COPYING
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=glib2/host wayland/host wayland-protocols python-pyparsing/host
+NATIVE_DEV_DEPENDS:=glib2-dev libcap-dev libarchive-dev libcurl-dev libxml2-dev libzstd-dev dconf-dev systemd-dev libfuse3-dev libostree-dev json-glib-dev appstream-dev libgdk-pixbuf-dev libpng-dev libjpeg-turbo-dev libtiff-dev libseccomp-dev libgpgme-dev libwayland-dev wayland-protocols-dev libXau-dev polkit-dev
+NATIVE_TOOL_DEPENDS:=glib2-utils wayland-scanner python3 python3-pyparsing bubblewrap xdg-dbus-proxy
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/meson.mk
-
-# Host msgfmt needs the polkit ITS rules staged for the target.
-MESON_VARS+=GETTEXTDATADIR="$(STAGING_DIR)/usr/share/gettext"
 
 define Package/flatpak
   SECTION:=libs
   CATEGORY:=Libraries
   TITLE:=flatpak for the native Flatpak desktop
-  DEPENDS:=@TARGET_x86_64 @USE_GLIBC @OPENWRT_SYSTEMD +glib2 +libcap +libarchive +libcurl +libxml2 +libzstd +dconf +libsystemd +libfuse3 +fuse3-utils +@FUSE3_UTILS_SETUID +libostree +json-glib +appstream +libgdk-pixbuf +libseccomp +libgpgme +gnupg2 +gnupg2-utils +bubblewrap +xdg-dbus-proxy +dbus +polkit +coreutils-stat +libwayland +libXau
+  DEPENDS:=@TARGET_x86_64 @USE_GLIBC @OPENWRT_SYSTEMD +glib2 +libcap +libarchive +libcurl +libxml2 +libzstd +dconf +libsystemd +libfuse3 +fuse3-utils +@FUSE3_UTILS_SETUID +libostree +json-glib +appstream +libgdk-pixbuf +libseccomp +libgpgme +gnupg2 +gnupg2-utils +bubblewrap +xdg-dbus-proxy +dbus +polkit +coreutils +libwayland +libXau
   USERID:=flatpak=195:flatpak=195
 endef
 

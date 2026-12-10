@@ -9,7 +9,10 @@ PKG_HASH:=7872fc206b682e8fd8899bb251ad8790704f7b84f3bade48700051333573253d
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=glib2/host gobject-introspection/host gobject-introspection
+
+NATIVE_DEV_DEPENDS:=glib2-gir-dev libical-glib-dev libsoup3-dev libsecret-dev libxml2-dev \
+	libsqlite3-dev util-linux-dev libnss-dev nspr-dev icu-dev json-glib-dev zlib-dev
+NATIVE_TOOL_DEPENDS:=glib2-utils gettext-tools
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
@@ -28,17 +31,24 @@ CMAKE_OPTIONS += -DLIB_SUFFIX= -DENABLE_TESTS=OFF -DENABLE_INSTALLED_TESTS=OFF \
 	-DENABLE_GOA=OFF -DENABLE_WEATHER=OFF -DENABLE_CANBERRA=OFF \
 	-DENABLE_INTROSPECTION=ON -DENABLE_VALA_BINDINGS=OFF -DENABLE_GTK_DOC=OFF \
 	-DWITH_KRB5=OFF -DWITH_OPENLDAP=OFF -DWITH_LIBDB=OFF \
-	-DWITH_SYSTEMDUSERUNITDIR=/usr/lib/systemd/user \
-	-DCMAKE_CROSSCOMPILING_EMULATOR=$(TOPDIR)/scripts/gi-target-runner
-MAKE_FLAGS += GI_CROSS_LAUNCHER="$(TOPDIR)/scripts/gi-target-runner"
+	-DWITH_SYSTEMDUSERUNITDIR=/usr/lib/systemd/user
+define Package/evolution-data-server-dev
+  $(call Package/evolution-data-server)
+  TITLE+= development files
+  DEPENDS:=+evolution-data-server +glib2-dev +libical-glib-dev +libsoup3-dev +libsecret-dev
+endef
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib $(1)/usr/share/gir-1.0
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/. $(1)/usr/lib/
-	$(CP) $(PKG_INSTALL_DIR)/usr/share/gir-1.0/. $(1)/usr/share/gir-1.0/
-	for pc in $(1)/usr/lib/pkgconfig/*.pc; do \
-		$(SED) 's|=/usr/|=$$$${prefix}/|g;s|^Libs:.*|& -Wl,-rpath-link,$$$${libdir}/evolution-data-server|' $$$$pc; \
+define Package/evolution-data-server-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
+	[ ! -d $(PKG_INSTALL_DIR)/usr/include ] || $(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
+	for dir in lib/pkgconfig lib/cmake share/gir-1.0; do \
+		[ ! -d $(PKG_INSTALL_DIR)/usr/$$$$dir ] || { \
+			$(INSTALL_DIR) $(1)/usr/$$$$dir && \
+			$(CP) $(PKG_INSTALL_DIR)/usr/$$$$dir/. $(1)/usr/$$$$dir/; \
+		}; \
+	done
+	for lib in $(PKG_INSTALL_DIR)/usr/lib/*.so; do \
+		[ ! -L "$$$$lib" ] || $(CP) "$$$$lib" $(1)/usr/lib/; \
 	done
 endef
 
@@ -46,6 +56,9 @@ define Package/evolution-data-server/install
 	$(CP) $(PKG_INSTALL_DIR)/usr $(1)/
 	[ ! -d $(PKG_INSTALL_DIR)/etc ] || $(CP) $(PKG_INSTALL_DIR)/etc $(1)/
 	$(RM) -r $(1)/usr/include $(1)/usr/lib/pkgconfig $(1)/usr/lib/cmake $(1)/usr/share/gir-1.0 $(1)/usr/share/gtk-doc
+	find $(1)/usr/lib -name '*.so' -type l -delete
 endef
 
 $(eval $(call BuildPackage,evolution-data-server))
+
+$(eval $(call BuildPackage,evolution-data-server-dev))

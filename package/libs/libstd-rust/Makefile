@@ -3,6 +3,7 @@
 # Copyright (C) 2023 Luca Barbato and Donald Hoskins
 
 include $(TOPDIR)/rules.mk
+ifneq ($(NATIVE_BUILD),1)
 # rust-values.mk only needs rules.mk variables, so include it before package.mk
 # to make RUST_VERSION available for PKG_VERSION.
 include $(INCLUDE_DIR)/rust-values.mk
@@ -92,3 +93,5 @@ define Package/libstd-rust/install
 endef
 
 $(eval $(call BuildPackage,libstd-rust))
+
+endif

@@ -20,9 +20,8 @@ define Package/distrobox
   TITLE:=Integrated Linux distribution containers
   URL:=https://distrobox.it/
   PKGARCH:=all
-  DEPENDS:=@USE_GLIBC +glibc-getent +openwrt-podman-rootless \
-	+coreutils-id +coreutils-realpath +coreutils-readlink +coreutils-sort \
-	+findutils-find +findutils-xargs +mount-utils +rev
+  DEPENDS:=@USE_GLIBC +glibc-getent +openwrt-podman-rootless +coreutils +findutils \
+	+mount-utils +rev
 endef
 
 define Package/distrobox/description

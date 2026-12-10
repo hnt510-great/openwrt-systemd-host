@@ -15,7 +15,7 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://www.netfilter.org/projects/libnetfilter_conntrack/files
 PKG_HASH:=769d3eaf57fa4fbdb05dd12873b6cb9a5be7844d8937e222b647381d44284820
 
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_LICENSE_FILES:=COPYING
 PKG_CPE_ID:=cpe:/a:netfilter:libnetfilter_conntrack
@@ -42,28 +42,20 @@ define Package/libnetfilter-conntrack/description
  used by conntrack-tools among many other applications.
 endef
 
-TARGET_CFLAGS += $(FPIC)
-
-CONFIGURE_ARGS += \
-	--enable-static \
-	--enable-shared \
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include/libnetfilter_conntrack
-	$(CP) \
-		$(PKG_INSTALL_DIR)/usr/include/libnetfilter_conntrack/*.h \
-		$(1)/usr/include/libnetfilter_conntrack/
-
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) \
-		$(PKG_INSTALL_DIR)/usr/lib/libnetfilter_conntrack.{so*,a,la} \
-		$(1)/usr/lib/
-
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) \
-		$(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libnetfilter_conntrack.pc \
-		$(1)/usr/lib/pkgconfig/
+define Package/libnetfilter-conntrack-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  DEPENDS:=+libnetfilter-conntrack +libmnl-dev +libnfnetlink-dev
+  TITLE:=API to in-kernel connection tracking table (development files)
+  URL:=http://www.netfilter.org/projects/libnetfilter_conntrack/
 endef
+
+NATIVE_DEV_DEPENDS:=libmnl-dev libnfnetlink-dev
+
+NATIVE_CONFIGURE_ARGS += \
+	--enable-shared \
+	--disable-static
 
 define Package/libnetfilter-conntrack/install
 	$(INSTALL_DIR) $(1)/usr/lib
@@ -72,4 +64,18 @@ define Package/libnetfilter-conntrack/install
 		$(1)/usr/lib/
 endef
 
+define Package/libnetfilter-conntrack-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/libnetfilter_conntrack $(1)/usr/lib/pkgconfig
+	$(CP) \
+		$(PKG_INSTALL_DIR)/usr/include/libnetfilter_conntrack/*.h \
+		$(1)/usr/include/libnetfilter_conntrack/
+	$(CP) \
+		$(PKG_INSTALL_DIR)/usr/lib/libnetfilter_conntrack.so \
+		$(1)/usr/lib/
+	$(INSTALL_DATA) \
+		$(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libnetfilter_conntrack.pc \
+		$(1)/usr/lib/pkgconfig/
+endef
+
 $(eval $(call BuildPackage,libnetfilter-conntrack))
+$(eval $(call BuildPackage,libnetfilter-conntrack-dev))

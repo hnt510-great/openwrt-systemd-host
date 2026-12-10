@@ -11,4 +11,4 @@ XORG_DEPENDS:=
 
 include ../xorg-client.mk
 
-$(eval $(call BuildPackage,$(PKG_NAME)))
+$(call BuildPackageXorgClient)

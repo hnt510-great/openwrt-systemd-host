@@ -1,7 +1,7 @@
 # Konsole (KDE terminal emulator)
 
 Konsole is an optional package on GNOME (`configs/konsole.config`, not enabled
-in `configs/x86-64-systemd-desktop.config`) and is included automatically by
+in `configs/x86-64-native-desktop.config`) and is included automatically by
 KDE Plasma (`openwrt-desktop-plasma`, `configs/plasma.config`,
 `configs/plasma-packages.config`).
 
@@ -40,22 +40,11 @@ The full desktop feature set is enabled:
 
 ## Build-time code generation
 
-Konsole turns `settings/KonsoleSettings.kcfgc` into C++ at build time through
-`kconfig_add_kcfg_files()`. That helper normally runs `KF6::kconfig_compiler`
-inside the cross build, where the compiler executable cannot run on the
-host. `kf6-kconfig` therefore also builds a host copy of
-`kconfig_compiler_kf6` (`kf6-kconfig/host`, installed under
-`staging_dir/hostpkg`), and the Konsole recipe passes
-`-DKF6_HOST_TOOLING=$(STAGING_DIR_HOSTPKG)/lib/cmake`. A local KConfig patch
-(`package/custom/kf6-kconfig/patches/0001-use-host-tooling-when-requested.patch`)
-uses that tooling whenever the variable is set. OpenWrt sets
-`CMAKE_SYSTEM_NAME=Linux` for both host and target, so CMake's own
-`CMAKE_CROSSCOMPILING` flag is not a reliable switch for this tree.
-
-Qt Wayland also needs `qtwaylandscanner` at build time. Since Qt 6.11.3's
-Wayland consolidation, `feeds/video/frameworks/qt6/qt6base` builds both
-`qtwaylandscanner` (with `wayland/host`) and `qt6waylandclient`, while
-`package/custom/qt6wayland` builds only optional `qt6wayland-extras`.
+Konsole turns `settings/KonsoleSettings.kcfgc` into C++ during the native
+CMake build. Its signed KF6 development dependencies provide the KConfig
+compiler and CMake metadata in the build sandbox. Qt 6.11.3 builds
+`qtwaylandscanner` and the Wayland client in `qt6base`. The optional
+`qt6wayland-extras` package is built separately. [Native build layout](local-build.md)
 
 ## Enabling the optional stack
 
@@ -71,13 +60,12 @@ Build order is resolved by the package dependencies. For an incremental
 build:
 
 ```sh
-make package/konsole/compile V=s
+make package/custom/konsole/compile V=s
 ```
 
 The complete image can then be built with the usual
-`build-and-publish.py build-only` or `build-and-publish.sh` workflow. Because
-this is an optional package, plain `make` and the publication wrappers only
-include it when the fragment is present in `.config`.
+`build-and-publish.py build-only` or `build-and-publish.sh` workflow. The native desktop profile already selects Konsole. For other profiles,
+select it before the build or use `make rebuild-targets NATIVE_REBUILD_PACKAGES=konsole`.
 
 On a running system the package and its dependency closure install with:
 
@@ -144,17 +132,16 @@ and only avoid features that would need another framework not present:
 
 ## Dependencies added outside `package/custom`
 
-The `feeds/video` Qt6 packages gained the pieces the desktop needs. These
-changes are mirrored in `patches/feeds/0050-video-qt6-desktop.patch` and
-`patches/feeds/0052-video-qt6-11-plasma.patch`:
+The Qt 6 recipes in `feeds/video/frameworks/qt6/` supply the desktop libraries
+and build tools.
 
 - `qt6base`: new `qt6base-dbus`, `qt6base-printsupport`,
   `qt6base-plugin-platforms-xcb`, `qt6base-plugin-inputcontexts-ibus`, and
   (since Qt 6.11) `qt6waylandclient` subpackages; xcb/DBus/PrintSupport/Wayland/
-  fontconfig/harfbuzz/glib configure switches; host Qt builds Widgets, DBus,
-  and Wayland scanner tools (`uic`, `qdbuscpp2xml`, `qdbusxml2cpp`,
-  `qtwaylandscanner`) needed by KF6. The xcb build also enables
-  `FEATURE_xlib` and `FEATURE_xcb_xlib`: KF6WindowSystem's X11 backend asks Qt
+  fontconfig/harfbuzz/glib configure switches. Native development APKs provide
+  `uic`, `qdbuscpp2xml`, `qdbusxml2cpp`, and `qtwaylandscanner` to KF6 recipes.
+  The xcb build also enables `FEATURE_xlib` and `FEATURE_xcb_xlib` because
+  KF6WindowSystem's X11 backend asks Qt
   for a `Display*`, and without Xlib support that pointer is NULL and Konsole
   crashes while creating its main window.
 - `qt6quick` (in `feeds/video`): provides Qt Declarative / Quick / Controls.
@@ -167,7 +154,7 @@ changes are mirrored in `patches/feeds/0050-video-qt6-desktop.patch` and
 `qt6wayland-extras`, Plasma Wayland protocols, Flite, Hunspell with an English
 dictionary, libutempter and `fcitx5-qt`.
 
-`qt6tools` provides Qt Linguist host tools (`lrelease`, `lupdate`, `lconvert`),
+`qt6tools` provides Qt Linguist build tools (`lrelease`, `lupdate`, `lconvert`),
 the target `Qt6LinguistTools` CMake package, and runtime `libQt6UiTools.so.*`
 (used by Plasma's `aurorae` and `kwin`).
 

@@ -1,5 +1,31 @@
 # Google Chrome package validation
 
+## Native desktop profile, 2026-12-06
+
+The x86/64 native desktop profile resolves `CONFIG_PACKAGE_google-chrome-bin=y`
+without selecting any additional Kconfig options. Chrome uses the native
+`glib2` package, which contains the GLib, GObject and GIO libraries. The top-level
+package target built `google-chrome-bin-158.0.8127.107-r1.apk` in the unified local
+repository.
+The APK and its `packages.adb` index passed signature verification. The Chrome
+executable matched the upstream Debian payload byte for byte, and the ELF check
+resolved 32 dependencies. Chrome's bundled libraries exported no public SONAME
+capabilities.
+
+A disposable KVM guest booted the M8 Plasma image and installed the signed APK
+offline. Both desktop entries and the icon were present. Chrome rejected a root
+launch, and an ordinary user loaded a local test page in headless mode with the
+sandbox enabled. The Wayland compositor configured the Chrome window, and the
+browser reported the test page in its window title. Chrome logged a warning
+about ALSA symbol versions and a message about the unavailable UPower D-Bus
+service during the test.
+
+Evidence is in `logs/google-chrome-native-rebuild.log`,
+`logs/google-chrome-native-vm/smoke.log` and
+`logs/google-chrome-native-vm/chrome-wayland.png`.
+
+## Systemd desktop release, 2026-11-13
+
 Built and published on 2026-11-13 (Asia/Singapore). The image was not booted
 in a VM and no physical router was flashed. The publication preflight
 simulated the router's upgrade, which this release only changes for

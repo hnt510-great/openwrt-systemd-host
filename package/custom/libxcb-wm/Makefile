@@ -9,6 +9,8 @@ PKG_HASH:=62c34e21d06264687faea7edbf63632c9f04d55e72114aa4a57bb95e4f888a0b
 PKG_BUILD_DIR:=$(BUILD_DIR)/xcb-util-wm-$(PKG_VERSION)
 XORG_DEPENDS:=+libxcb
 
+XORG_DEV_DEPENDS:=libxcb-dev
+
 include ../xorg-client.mk
 
-$(eval $(call BuildPackage,$(PKG_NAME)))
+$(eval $(call BuildPackageXorgClient))

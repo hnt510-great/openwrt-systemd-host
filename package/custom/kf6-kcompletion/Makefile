@@ -11,6 +11,8 @@ PKG_LICENSE:=LGPL-2.1-or-later
 KF6_TITLE:=Completion
 KF6_DEPENDS:=+qt6base-widgets +kf6-kcodecs +kf6-kconfig +kf6-kwidgetsaddons
 
+NATIVE_DEV_DEPENDS:=kf6-kcodecs-dev kf6-kconfig-dev kf6-kwidgetsaddons-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

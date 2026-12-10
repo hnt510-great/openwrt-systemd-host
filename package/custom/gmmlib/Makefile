@@ -25,13 +25,6 @@ endef
 
 CMAKE_OPTIONS += -DRUN_TEST_SUITE=OFF -DCMAKE_INSTALL_LIBDIR=lib
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/igdgmm $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libigdgmm.so* $(1)/usr/lib/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/igdgmm.pc $(1)/usr/lib/pkgconfig/
-endef
-
 define Package/libigdgmm/install
 	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/share/licenses/libigdgmm
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libigdgmm.so.* $(1)/usr/lib/
@@ -39,3 +32,20 @@ define Package/libigdgmm/install
 endef
 
 $(eval $(call BuildPackage,libigdgmm))
+
+define Package/libigdgmm-dev
+  $(call Package/libigdgmm)
+  TITLE+= development files
+  ABI_VERSION:=
+  DEPENDS:=+libigdgmm
+endef
+
+define Package/libigdgmm-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/igdgmm $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libigdgmm.so $(1)/usr/lib/
+	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/igdgmm.pc $(1)/usr/lib/pkgconfig/
+endef
+
+$(eval $(call BuildPackage,libigdgmm-dev))

@@ -6,11 +6,10 @@
 #
 
 include $(TOPDIR)/rules.mk
-include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=ppp
 PKG_VERSION:=2.5.5
-PKG_RELEASE:=3
+PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://download.samba.org/pub/ppp
@@ -21,14 +20,16 @@ PKG_LICENSE:=BSD-4-Clause
 PKG_CPE_ID:=cpe:/a:point-to-point_protocol_project:point-to-point_protocol
 
 PKG_ASLR_PIE_REGULAR:=1
-PKG_BUILD_DEPENDS:=libpcap
 PKG_BUILD_FLAGS:=gc-sections lto
 PKG_BUILD_PARALLEL:=1
 PKG_FIXUP:=autoreconf
 PKG_INSTALL:=1
 
 include $(INCLUDE_DIR)/package.mk
-CONFIGURE_ARGS += \
+
+NATIVE_DEV_DEPENDS:=libcrypt-compat-dev linux-uapi-headers
+
+NATIVE_CONFIGURE_ARGS += \
 	--disable-cbcp \
 	--disable-eaptls \
 	--disable-mslanman \
@@ -37,10 +38,10 @@ CONFIGURE_ARGS += \
 	--enable-ipv6cp \
 	--enable-microsoft-extensions \
 	--enable-plugins \
-	--with-static-pcap \
 	--without-openssl \
 	--without-pam \
-	--without-pcap
+	--without-pcap \
+	$(if $(filter multilink,$(BUILD_VARIANT)),--enable-multilink)
 
 define Package/ppp/Default
   SECTION:=net
@@ -53,6 +54,17 @@ $(call Package/ppp/Default)
   DEPENDS:= +USE_GLIBC:libcrypt-compat +kmod-ppp
   TITLE:=PPP daemon
   USERID:=ppp=454:ppp=454
+  VARIANT:=default
+  DEFAULT_VARIANT:=1
+endef
+
+define Package/ppp-dev
+$(call Package/ppp/Default)
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  DEPENDS:=+ppp
+  TITLE:=PPP daemon (development files)
   VARIANT:=default
 endef
 
@@ -186,16 +198,10 @@ This tool performs the same discovery process as pppoe, but does
 not initiate a session. Can be useful to debug pppoe.
 endef
 
-ifeq ($(BUILD_VARIANT),multilink)
-  CONFIGURE_ARGS += \
-	--enable-multilink
-endif
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include
+define Package/ppp-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/pppd $(1)/usr/include/
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
 endef
 
 define Package/ppp/script_install
@@ -301,6 +307,7 @@ define Package/pppoe-discovery/install
 endef
 
 $(eval $(call BuildPackage,ppp))
+$(eval $(call BuildPackage,ppp-dev))
 $(eval $(call BuildPackage,ppp-multilink))
 $(eval $(call BuildPackage,ppp-mod-pppoa))
 $(eval $(call BuildPackage,ppp-mod-pppoe))

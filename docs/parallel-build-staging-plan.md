@@ -2,7 +2,9 @@
 
 **状态：核心 P0 与 P1 修复及 4 个补充回归用例已于 2026-11-22 实施（commits `4185e6f2b8`、`4474586716`、`1a95ddc477`、`4ad76b1a8f`、`5cc7069271`，回归测试见 `scripts/tests/test-parallel-build-staging.py`）。条件性 P2 项（同名 recipe 映射、kernel-bundle 缓存）仍待按需评估。** 以下保留清单与设计规格作为参考。
 
-适用于这个 checkout 的 x86/64、glibc、APK、merged-/usr 和分代内核。以相同配置和顶层 `-j16` 验收。精确依赖决定作业何时开始。包私有目录中的配置、编译、strip 和压包可以重叠。只在读取共享快照或提交同一个资源时协调访问。
+下文记录原生收敛前的 x86/64 构建与并行修复。原生分支的顶层 Make、包级沙箱、
+签名仓锁和 Track 1 入口以[本地构建](local-build.md)和[六组件架构](native-userspace-m5/m5.0-architecture-convergence.md)为准。
+旧 staging、root.orig、计时环境变量及工作树用于复现当时的问题。
 
 ## 修复清单
 

@@ -12,6 +12,8 @@ KF6_TITLE:=Crash Handler
 KF6_DEPENDS:=+qt6base-core +qt6base-gui +qt6base-test +libX11 +kf6-kcoreaddons
 KF6_CMAKE_OPTIONS:=-DWITH_X11=ON
 
+NATIVE_DEV_DEPENDS:=kf6-kcoreaddons-dev libX11-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

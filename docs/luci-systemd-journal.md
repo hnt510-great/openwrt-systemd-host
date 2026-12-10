@@ -3,7 +3,7 @@
 `luci-app-systemd-journal` adds **Status → System Log → Systemd Journal**
 at `/cgi-bin/luci/admin/status/logs/journal`. It is a separate package under
 `package/custom/` and is selected in `.config` and
-`configs/x86-64-systemd-desktop.config` for native systemd builds.
+`configs/x86-64-native-desktop.config` for native systemd builds.
 
 The page reads the current boot, previous boot, or all retained boots. It
 supports an exact systemd unit name, a maximum numeric priority (the selected
@@ -31,6 +31,6 @@ node scripts/tests/test-luci-journal-view.js
 ## Historical validation note (2026-10-15)
 
 Initial build and physical-router JSON-RPC checks passed on `192.0.2.1`
-(current recipe is `1.0.0-r4`), covering current/previous/all boots, unit and
+in the earlier build, covering current/previous/all boots, unit and
 priority filters, invalid argument rejection, and authenticated vs anonymous
 access control. Interactive browser rendering and download were not tested.

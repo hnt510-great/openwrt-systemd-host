@@ -15,6 +15,8 @@ KF6_DEPENDS:=+qt6base-xml +kf6-kconfig +kf6-kcoreaddons +kf6-ki18n
 # normally drives CMake; give it a separate build subdirectory.
 CMAKE_BINARY_SUBDIR:=build
 
+NATIVE_DEV_DEPENDS:=kf6-kconfig-dev kf6-kcoreaddons-dev kf6-ki18n-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

@@ -1,0 +1,67 @@
+Use the source directory for generators and the build directory for generated jail headers.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -107,15 +107,17 @@
+ 
+ ADD_CUSTOM_COMMAND(
+ 	OUTPUT syscall-names.h
+-	COMMAND ./make_syscall_h.sh ${CMAKE_C_COMPILER} > ./syscall-names.h
+-	DEPENDS ./make_syscall_h.sh
++	COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/make_syscall_h.sh" "${CMAKE_C_COMPILER}" > "syscall-names.h"
++	DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/make_syscall_h.sh"
++	VERBATIM
+ )
+ ADD_CUSTOM_TARGET(syscall-names-h DEPENDS syscall-names.h)
+ 
+ ADD_CUSTOM_COMMAND(
+ 	OUTPUT capabilities-names.h
+-	COMMAND ./make_capabilities_h.sh ${CMAKE_C_COMPILER} > ./capabilities-names.h
+-	DEPENDS ./make_capabilities_h.sh
++	COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/make_capabilities_h.sh" "${CMAKE_C_COMPILER}" > "capabilities-names.h"
++	DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/make_capabilities_h.sh"
++	VERBATIM
+ )
+ ADD_CUSTOM_TARGET(capabilities-names-h DEPENDS capabilities-names.h)
+ 
+@@ -127,6 +129,7 @@
+ 
+ IF(JAIL_SUPPORT)
+ ADD_EXECUTABLE(ujail jail/jail.c jail/cgroups.c jail/cgroups-bpf.c jail/elf.c jail/fs.c jail/capabilities.c jail/landlock.c jail/netifd.c ${SOURCES_OCI_SECCOMP} ${SOURCES_JAIL_TRACE})
++TARGET_INCLUDE_DIRECTORIES(ujail PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+ TARGET_LINK_LIBRARIES(ujail ${ubox} ${ubus} ${uci} ${blobmsg_json} ${SYSTEMD_LIB})
+ IF(OPENWRT_SYSTEMD)
+   TARGET_SOURCES(ujail PRIVATE $<TARGET_OBJECTS:systemd-cgroup>)
+--- a/jail/capabilities.c
++++ b/jail/capabilities.c
+@@ -19,7 +19,7 @@
+ #include <libubox/blobmsg_json.h>
+ 
+ #include "log.h"
+-#include "../capabilities-names.h"
++#include "capabilities-names.h"
+ #include "capabilities.h"
+ 
+ #define JAIL_CAP_ERROR (1LLU << (CAP_LAST_CAP+1))
+--- a/jail/seccomp-oci.c
++++ b/jail/seccomp-oci.c
+@@ -41,7 +41,7 @@
+ #include "jail.h"
+ #include "seccomp-bpf.h"
+ #include "seccomp-oci.h"
+-#include "../syscall-names.h"
++#include "syscall-names.h"
+ #include "seccomp-syscalls-helpers.h"
+ 
+ #ifndef MAX_ERRNO
+--- a/jail/seccomp-trace.c
++++ b/jail/seccomp-trace.c
+@@ -38,7 +38,7 @@
+ #include "log.h"
+ #include "seccomp-inject.h"
+ #include "seccomp-trace.h"
+-#include "../syscall-names.h"
++#include "syscall-names.h"
+ 
+ #ifndef __WALL
+ #define __WALL		0x40000000

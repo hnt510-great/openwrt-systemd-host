@@ -11,6 +11,8 @@ PKG_LICENSE:=LGPL-2.1-or-later
 KF6_TITLE:=KItemModels
 KF6_DEPENDS:=+qt6base-core +qt6quick-qml
 
+NATIVE_DEV_DEPENDS:=qt6quick-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

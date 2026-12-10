@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=systemd-openwrt
-PKG_RELEASE:=16
+PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-only
 PKG_CONFIG_DEPENDS:=CONFIG_TARGET_ROOTFS_PERSIST_VAR
 
@@ -16,10 +16,7 @@ define Package/systemd-openwrt
   SECTION:=base
   CATEGORY:=Base system
   TITLE:=OpenWrt native systemd boot and procd compatibility
-  DEPENDS:=@OPENWRT_SYSTEMD +systemd +polkit +dbus +procd +ubusd +ubus +jsonfilter +coreutils-timeout +kmod-fs-vfat
-  DEPENDS+=+openssh-server-pam +logd
-  # udev owns device events; procd runs OpenWrt hotplug handlers for it.
-  DEPENDS+=+systemd-udev
+DEPENDS:=@OPENWRT_SYSTEMD +systemd +dbus +procd +ubusd +ubus +jsonfilter +coreutils +kmod-fs-vfat +logd +systemd-udev
 endef
 
 define Package/systemd-openwrt/conffiles
@@ -83,7 +80,8 @@ define Package/systemd-openwrt/install
 	$(SED) 's,var-lib-systemd-linger.mount,$(SYSTEMD_LINGER_UNIT),g' \
 		$(1)/usr/lib/systemd/system/systemd-logind.service.d/openwrt.conf
 	$(LN) /usr/lib/systemd/system/multi-user.target $(1)/etc/systemd/system/default.target
-	for unit in openwrt-ubusd openwrt-procd openwrt-services dbus systemd-logind systemd-user-sessions polkit; do \
+	$(SED) 's/ polkit\.service//g' $(1)/usr/lib/systemd/system/openwrt-services.service
+	for unit in openwrt-ubusd openwrt-procd openwrt-services dbus systemd-logind systemd-user-sessions; do \
 		$(LN) /usr/lib/systemd/system/$$$$unit.service $(1)/etc/systemd/system/multi-user.target.wants/; \
 	done
 	for tty in tty1 $(call qstrip,$(CONFIG_TARGET_SERIAL)); do \

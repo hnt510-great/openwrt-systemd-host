@@ -23,6 +23,7 @@ while IFS= read -r line || [ -n "$line" ]; do
 	esac
 done < "$root/etc/lan-apk-feeds.conf"
 base_url=${base_url%/}
+[ -n "$base_url" ] || exit 0
 case "$base_url" in http://?*|https://?*) ;; *) fail 'Invalid base_url' ;; esac
 case "$base_url" in *[!A-Za-z0-9.:/_~-]*) fail 'Invalid base_url characters' ;; esac
 [ -n "$repositories" ] || fail 'No repositories configured'

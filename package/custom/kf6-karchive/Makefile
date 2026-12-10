@@ -11,6 +11,8 @@ PKG_LICENSE:=LGPL-2.1-or-later
 KF6_TITLE:=Archive
 KF6_DEPENDS:=+qt6base-core +zlib +bzip2 +liblzma +libopenssl
 
+NATIVE_DEV_DEPENDS:=liblzma-dev libopenssl-dev zlib-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

@@ -13,35 +13,40 @@ Component catalog and validation:
 
 ## Build
 
-Build the componentized installer ISO from the **full desktop profile**
-(`configs/x86-64-systemd-desktop.config`) with **Plasma packages enabled** and
-**APK signing enabled** (`CONFIG_SIGNED_PACKAGES=y`). Plasma is optional at
-installation time. Its APKs must be available at build time so the offline
-repository can offer that choice.
+The native desktop profile, `configs/x86-64-native-desktop.config`, enables
+`CONFIG_INSTALLER_ISO_IMAGES=y` and includes the packages for both desktops.
+Plasma is optional at installation time. Its APKs must be available at build
+time so the offline repository can offer that choice.
 `scripts/build-installer-components.py` verifies that the build repository is
 signed and contains the complete base router/ops package set plus all ten
 optional components defined in `configs/installer-components.json` (`gnome`,
 `plasma`, `audio`, `ime`, `rdp`, `sunshine`, `flatpak`, `appimage`,
 `virtualization`, `containers`). Pure-router configurations such as
-`configs/x86-64-systemd-router.config` do not build those packages and are
+`configs/x86-64-native-router.config` do not build those packages and are
 rejected, and disabling `CONFIG_SIGNED_PACKAGES` is rejected because the live
 installer verifies the offline repository against `/rom/etc/apk/keys`.
 
-Run from the repository root with an existing full-desktop `.config`. In a new
-checkout, start with `configs/x86-64-systemd-desktop.config`. Merge the Plasma
-APK and installer fragments. The inner `m+` merge preserves existing `=y`
-selections, including Plasma if it is already built into the image.
+The build can add an eleventh component, `full-profile`. It covers the
+remaining packages from the same build's combined image. The builder checks that the
+base plus all components can install every combined-image APK at the same
+version using only the signed offline repository. Packages selected as
+`CONFIG_PACKAGE_*=m` are included in that repository as individual APKs for
+manual installation. They are excluded from the component package requests.
+
+From the repository root, select the checked-in native desktop profile directly.
 
 ```sh
-./scripts/kconfig.pl + m+ .config configs/plasma-packages.config configs/installer-iso.config > .config.new &&
-mv .config.new .config &&
-make defconfig &&
-python3 scripts/build-and-publish.py build-only -j12 V=s
+make -j16 NATIVE_CONFIG=configs/x86-64-native-desktop.config
 ```
 
-The artifact is
-`bin/systemd/targets/x86/64-glibc/openwrt-x86-64-generic-installer.iso`.
-The host needs xorriso. No feed publication or router deployment is performed.
+The build writes `openwrt-x86-64-generic-installer.iso` beside the combined
+EFI disk image in `bin/systemd/targets/x86/64-glibc/`. The image manifest records
+the ISO and embedded repository index digests. Use `make images` to rebuild the
+media from an existing signed repository and verified Track 1 assets, with the
+same effective configuration, recorded by default at
+`build_dir/native/tmp/.effective.config`. The host needs xorriso. Use
+`build-only --vm-artifacts` to freeze the installer, combined image and signed
+packages together for release testing. [Frozen release artifacts](incremental-build-acceleration-validation.md#vm-validation)
 The normal combined image still includes the normal local overlay. The installer
 rootfs includes only git-tracked `files/` paths from the pristine package tree;
 untracked personal settings and accounts are excluded. A source archive without
@@ -142,11 +147,15 @@ Plasma 6.8.3) defaults to unchecked and can be enabled alongside or instead of
 desktop-specific integration packages automatically. Unselected components are
 not installed. Missing component dependencies are reported on the selection
 screen without silently re-checking unchecked items.
-Before erasing the target disk, the installer runs an offline APK preflight
-against the embedded signed repository using the booted base system's trusted
-keys (`/rom/etc/apk/keys`), verifies package checksums and build identity, and
-enforces an overlay minimum covering the actual APK unpacked component size,
-overhead, and at least 1 GiB reserve.
+To include the full build profile, select all components, including **Remaining
+build-profile packages** (`full-profile`) when it is listed. This option requires
+the other components and is unchecked by default.
+The component selection and summary calculate required disk space using the
+offline APK index and the booted base system's trusted keys (`/rom/etc/apk/keys`).
+The overlay minimum covers unpacked component size, overhead, and at least
+1 GiB of reserve. After confirmation, the installer displays progress while
+verifying the selected APKs and the system image, then partitions the target
+disk once those checks pass.
 Guided partitioning uses ext4 by default; btrfs and xfs are available. Manual mode
 edits the **new** layout and optional data partitions, with no preservation of
 existing partitions or dual boot. Sizes are whole MiB; one partition can consume

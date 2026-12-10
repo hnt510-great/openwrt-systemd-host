@@ -34,11 +34,19 @@ define Package/libnl-tiny/description
  This package contains a stripped down version of libnl
 endef
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig $(1)/usr/include/libnl-tiny
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/libnl-tiny/* $(1)/usr/include/libnl-tiny
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libnl-tiny.so* $(1)/usr/lib/
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/libnl-tiny.pc $(1)/usr/lib/pkgconfig
+define Package/libnl-tiny-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=netlink socket library (development files)
+  DEPENDS:=+libnl-tiny
+endef
+
+define Package/libnl-tiny-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/libnl-tiny $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/libnl-tiny/* $(1)/usr/include/libnl-tiny/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libnl-tiny.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libnl-tiny.pc $(1)/usr/lib/pkgconfig/
 endef
 
 define Package/libnl-tiny/install
@@ -47,3 +55,4 @@ define Package/libnl-tiny/install
 endef
 
 $(eval $(call BuildPackage,libnl-tiny))
+$(eval $(call BuildPackage,libnl-tiny-dev))

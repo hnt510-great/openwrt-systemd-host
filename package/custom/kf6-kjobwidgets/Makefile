@@ -13,6 +13,9 @@ KF6_DEPENDS:=+qt6base-widgets +qt6base-dbus +kf6-kcoreaddons +kf6-kwidgetsaddons
 	+kf6-knotifications
 KF6_CMAKE_OPTIONS:=-DUSE_DBUS=ON
 
+NATIVE_DEV_DEPENDS:=kf6-kcoreaddons-dev kf6-knotifications-dev kf6-kwidgetsaddons-dev \
+	kf6-kconfig-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

@@ -9,57 +9,24 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gettext-full
 PKG_VERSION:=0.24.2
-PKG_RELEASE:=2
+PKG_RELEASE:=1
+PKG_BUILD_DEPENDS:=libunistring libxml2 attr acl ncurses
+PATCH_DIR:=$(CURDIR)/patches-native
 
 PKG_SOURCE:=gettext-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=@GNU/gettext
 PKG_HASH:=fcc0187f597aef6bc5bc95c629db1126315beb196b20570eaec6a4941850f7c5
 PKG_BUILD_DIR:=$(BUILD_DIR)/gettext-$(PKG_VERSION)
-HOST_BUILD_DIR:=$(BUILD_DIR_HOST)/gettext-$(PKG_VERSION)
 
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_LICENSE_FILES:=gettext-runtime/intl/COPYING.LIB
 PKG_CPE_ID:=cpe:/a:gnu:gettext
 
 PKG_INSTALL:=1
-PKG_BUILD_DEPENDS:=gettext-full/host libunistring libxml2
 PKG_BUILD_PARALLEL:=1
 
-HOST_BUILD_DEPENDS:=gnulib-l10n/host gperf/host libiconv-full/host libunistring/host libxml2/host
-HOST_BUILD_PARALLEL:=1
-
-PKG_SUBDIRS:= \
-	$$$$(foreach dir, \
-		intl \
-		intl-csharp \
-		intl-java \
-		its \
-		gnulib-lib \
-		gnulib-local \
-		lib \
-		$$$$(SUBDIR_libasprintf) \
-		libgettextpo \
-		libgrep \
-		libtextstyle \
-		m4 \
-		misc \
-		po \
-		projects \
-		src \
-		styles \
-		gettext-runtime \
-		gettext-tools \
-	,$$$$(wildcard $$$$(dir)) )
-
-PKG_MAKEFILES_FAKE:= \
-	gnulib-local/m4/Makefile \
-	libtextstyle/gnulib-local/Makefile \
-	libtextstyle/m4/Makefile \
-	m4/Makefile
-
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
 
 define Package/libintl-full
   SECTION:=libs
@@ -74,135 +41,47 @@ define Package/gettext-tools
   SECTION:=devel
   CATEGORY:=Development
   TITLE:=GNU gettext native translation tools
-  DEPENDS:=+libintl-full +libunistring +libxml2 +libattr +libacl +libncurses +libstdcpp
+DEPENDS:=+libunistring +libxml2 +libattr +libacl +libncurses +libstdcpp +tar +xz +gzip
   URL:=https://www.gnu.org/software/gettext/
 endef
 
-export GNULIB_SRCDIR:=$(HOST_GNULIB_SRCDIR)
-
-TARGET_CFLAGS += $(FPIC)
-TARGET_CFLAGS += -std=gnu23
-ifneq ($(HOST_OS),Linux)
-  TARGET_CFLAGS += -I$(STAGING_DIR_HOSTPKG)/include
-endif
-
-CONFIGURE_ARGS += \
+NATIVE_DEV_DEPENDS:=libxml2-dev libunistring-dev libacl-dev libattr-dev libncurses-dev
+NATIVE_CONFIGURE_ARGS:= \
+	--prefix=/usr \
+	--libdir=/usr/lib \
+	--sysconfdir=/etc \
+	--without-included-gettext \
 	--enable-shared \
-	--enable-static \
-	--disable-libasprintf \
-	--disable-rpath \
-	--enable-nls \
-	--disable-java \
-	--disable-openmp \
-	--disable-curses \
-	--with-included-gettext \
-	--without-libintl-prefix \
-	--without-libexpat-prefix \
-	--with-libunistring-prefix=$(STAGING_DIR)/usr \
-	--with-libxml2-prefix=$(STAGING_DIR) \
-	--without-emacs \
-	--without-selinux
-
-HOST_CONFIGURE_ARGS += \
-	--disable-shared \
-	--enable-static \
-	--disable-libasprintf \
+	--disable-static \
 	--disable-rpath \
 	--disable-java \
+	--disable-csharp \
 	--disable-openmp \
+	--disable-libasprintf \
 	--without-emacs \
 	--without-selinux \
-	--with-libiconv-prefix=$(STAGING_DIR_HOSTPKG) \
-	--with-libunistring-prefix=$(STAGING_DIR_HOSTPKG) \
-	--with-libxml2-prefix=$(STAGING_DIR_HOSTPKG)
-
-HOST_CONFIGURE_VARS += \
-	EMACS="no" \
-
-HOST_CFLAGS += $(HOST_FPIC)
-
-define Host/Bootstrap
-	( \
-		cd $(HOST_BUILD_DIR); \
-		$(AM_TOOL_PATHS) \
-		./autogen.sh \
-	)
-endef
-
-define Host/Prepare
-	$(call Host/Prepare/Default)
-	$(if $(QUILT),,$(call Host/Bootstrap))
-endef
-
-define Host/Configure
-	$(if $(QUILT),$(call Host/Bootstrap))
-	$(call Host/Configure/Default)
-endef
-
-define Host/Compile
-	$(foreach makefile,$(PKG_MAKEFILES_FAKE),printf '%s\n%s\n' 'all:' 'install:' > $(HOST_BUILD_DIR)/$(makefile); )
-	$(call Host/Compile/Default,SUBDIRS='$(PKG_SUBDIRS)')
-endef
-
-define Build/Bootstrap
-	( \
-		cd $(PKG_BUILD_DIR); \
-		$(AM_TOOL_PATHS) \
-		./autogen.sh \
-	)
-endef
-
-define Build/Prepare
-	$(call Build/Prepare/Default)
-	$(if $(QUILT),,$(call Build/Bootstrap))
-endef
-
-define Build/Configure
-	$(if $(QUILT),$(call Build/Bootstrap))
-	$(call Build/Configure/Default)
-endef
-
-define Build/Compile
-	$(foreach makefile,$(PKG_MAKEFILES_FAKE),printf '%s\n%s\n' 'all:' 'install:' > $(PKG_BUILD_DIR)/$(makefile); )
-	$(call Build/Compile/Default,SUBDIRS='$(PKG_SUBDIRS)')
-endef
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/lib/libintl-full/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/libintl.h $(1)/usr/lib/libintl-full/include/
-
-	$(INSTALL_DIR) $(1)/usr/lib/libintl-full/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libintl.{a,so*} $(1)/usr/lib/libintl-full/lib/
-
-	$(INSTALL_DIR) $(1)/usr/share/gettext/m4
-	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/gettext/m4/* $(1)/usr/share/gettext/m4/
-
-	$(SED) '/read dummy/d' $(STAGING_DIR_HOSTPKG)/bin/gettextize
-endef
-
-define Host/Install
-	$(call Host/Compile/Default,install SUBDIRS='$(PKG_SUBDIRS)')
-	$(LN) msgfmt $(STAGING_DIR_HOSTPKG)/bin/gmsgfmt
-endef
-
-define Build/Install
-	$(call Build/Install/Default,install SUBDIRS='$(PKG_SUBDIRS)')
-endef
-
-define Package/libintl-full/install
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libintl.so.* $(1)/usr/lib/
-endef
+	--with-libunistring-prefix=/usr \
+	--with-libxml2-prefix=/usr \
+	--without-libexpat-prefix
 
 define Package/gettext-tools/install
-	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/lib $(1)/usr/share/gettext-$(PKG_VERSION)
-	$(INSTALL_BIN) $(addprefix $(PKG_INSTALL_DIR)/usr/bin/,msgfmt msgmerge xgettext msgcat msgattrib msgcmp msgcomm msgconv msgen msgexec msgfilter msggrep msginit msgunfmt msguniq gettext ngettext envsubst recode-sr-latin gettext.sh) $(1)/usr/bin/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgettextlib-*.so $(PKG_INSTALL_DIR)/usr/lib/libgettextsrc-*.so $(PKG_INSTALL_DIR)/usr/lib/libtextstyle.so.* $(1)/usr/lib/
+	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/lib $(1)/usr/share/aclocal
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/* $(1)/usr/bin/
+	[ -e "$(1)/usr/bin/gmsgfmt" ] || $(LN) msgfmt $(1)/usr/bin/gmsgfmt
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgettextlib-*.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgettextsrc-*.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgettextpo.so.* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libtextstyle.so.* $(1)/usr/lib/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/gettext $(1)/usr/lib/
-	# msgfmt --xml/--desktop needs ITS rules as well as the executable.
-	$(CP) $(PKG_INSTALL_DIR)/usr/share/gettext-$(PKG_VERSION)/its $(1)/usr/share/gettext-$(PKG_VERSION)/
+	if [ -d "$(PKG_INSTALL_DIR)/usr/share/gettext" ]; then \
+		$(CP) $(PKG_INSTALL_DIR)/usr/share/gettext $(1)/usr/share/; \
+	fi
+	if [ -d "$(PKG_INSTALL_DIR)/usr/share/gettext-$(PKG_VERSION)" ]; then \
+		$(CP) $(PKG_INSTALL_DIR)/usr/share/gettext-$(PKG_VERSION) $(1)/usr/share/; \
+	fi
+	if [ -d "$(PKG_INSTALL_DIR)/usr/share/aclocal" ]; then \
+		$(CP) $(PKG_INSTALL_DIR)/usr/share/aclocal/*.m4 $(1)/usr/share/aclocal/; \
+	fi
 endef
 
-$(eval $(call HostBuild))
-$(eval $(call BuildPackage,libintl-full))
 $(eval $(call BuildPackage,gettext-tools))

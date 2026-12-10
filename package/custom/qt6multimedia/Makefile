@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=qt6multimedia
 PKG_VERSION:=6.11.3
-PKG_RELEASE:=2
+PKG_RELEASE:=1
 PKG_SOURCE:=qtmultimedia-everywhere-src-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.11/$(PKG_VERSION)/submodules/
 PKG_BUILD_DIR:=$(BUILD_DIR)/qtmultimedia-everywhere-src-$(PKG_VERSION)
@@ -15,15 +15,16 @@ PKG_LICENSE_FILES:= \
 	LICENSES/GPL-3.0-only.txt
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=qt6base qt6shadertools ffmpeg pulseaudio
+NATIVE_DEV_DEPENDS:=qt6base-dev qt6shadertools-dev libffmpeg-dev libpulse-dev \
+	PACKAGE_qt6base-plugin-platforms-xcb:libX11-dev \
+	PACKAGE_qt6base-plugin-platforms-xcb:libXext-dev \
+	PACKAGE_qt6base-plugin-platforms-xcb:libXrandr-dev
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
 CMAKE_OPTIONS += \
-	-DQT_HOST_PATH="$(STAGING_DIR_HOSTPKG)" \
-	-DQT_QMAKE_TARGET_MKSPEC="linux-openwrt-g++" \
-	-DCMAKE_MODULE_PATH="$(CURDIR)/cmake" \
+	-DQT_GENERATE_SBOM=OFF \
 	-DFEATURE_ffmpeg=ON \
 	-DFEATURE_gstreamer=OFF \
 	-DFEATURE_alsa=OFF \
@@ -51,6 +52,9 @@ define Package/qt6multimedia
   $(call Package/qt6multimedia/Default)
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC +qt6base-gui +qt6base-network +qt6base-concurrent \
 	+BUILD_qt6base-gui_OPENGL_OPENGLES2:qt6base-opengl \
+	+PACKAGE_qt6base-plugin-platforms-xcb:libX11 \
+	+PACKAGE_qt6base-plugin-platforms-xcb:libXext \
+	+PACKAGE_qt6base-plugin-platforms-xcb:libXrandr \
 	+libffmpeg +libpulse +libstdcpp
 endef
 
@@ -74,7 +78,6 @@ endef
 define Package/qt6multimedia/install
 	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/lib/qt6/plugins/multimedia
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6Multimedia.so.* $(1)/usr/lib/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/qt6/metatypes/qt6multimedia_metatypes.json $(1)/usr/lib/qt6/metatypes/ 2>/dev/null || true
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/qt6/plugins/multimedia/*.so $(1)/usr/lib/qt6/plugins/multimedia/
 endef
 

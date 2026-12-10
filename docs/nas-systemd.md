@@ -32,7 +32,8 @@ See [Samba file sharing](samba4.md) for the `samba4` unit model.
 ## Compatibility and lifecycle
 
 - Under `CONFIG_OPENWRT_SYSTEMD=y`, `wsdd2-native.init` and
-  `avahi-daemon-native.init` (`patches/feeds/0046-packages-systemd-only.patch`)
+  `avahi-daemon-native.init` (in `feeds/packages/net/wsdd2/files/` and
+  `feeds/packages/libs/avahi/files/`, respectively)
   exit 0 on `boot`/`shutdown` and unconditionally delegate
   `start`/`stop`/`restart`/`reload`/`status`/`running`/`enable`/`disable`/`enabled`
   to `/usr/libexec/wsdd2-systemd` and `/usr/libexec/avahi-daemon-systemd`.

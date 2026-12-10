@@ -1,6 +1,13 @@
+TMP_DIR?=$(TOPDIR)/tmp
+ifeq ($(NATIVE_BUILD),1)
+  ifeq ($(abspath $(TMP_DIR)),$(abspath $(TOPDIR)/tmp))
+    $(error NATIVE_BUILD=1 must not run include/scan.mk against shared top-level tmp/.packageinfo)
+  endif
+endif
+
 include $(TOPDIR)/include/verbose.mk
 include $(TOPDIR)/rules.mk
-TMP_DIR:=$(TOPDIR)/tmp
+TMP_DIR?=$(TOPDIR)/tmp
 
 all: $(TMP_DIR)/.$(SCAN_TARGET)
 
@@ -21,7 +28,7 @@ endef
 ifeq ($(SCAN_NAME),target)
   SCAN_DEPS=image/Makefile profiles/*.mk $(TOPDIR)/include/kernel*.mk $(TOPDIR)/include/target.mk image/*.mk */target.mk config-* */config-* $(TOPDIR)/target/linux/generic/config-* $(TOPDIR)/target/linux/generic/kernel-*
 else
-  SCAN_DEPS=$(TOPDIR)/include/package*.mk $(TOPDIR)/include/rust-*.mk
+  SCAN_DEPS=$(TOPDIR)/include/package*.mk $(TOPDIR)/include/rust-*.mk $(TOPDIR)/include/bpf.mk $(if $(filter 1,$(NATIVE_BUILD)),$(TOPDIR)/include/native-package.mk $(TOPDIR)/include/kf6-package.mk)
 ifneq ($(call feedname,$(SCAN_DIR)),)
   SCAN_DEPS += $(TOPDIR)/feeds/$(call feedname,$(SCAN_DIR))/*.mk
 endif
@@ -45,7 +52,7 @@ endif
 
 define PackageDir
   $(TMP_DIR)/.$(SCAN_TARGET): $(TMP_DIR)/info/.$(SCAN_TARGET)-$(1)
-  $(TMP_DIR)/info/.$(SCAN_TARGET)-$(1): $(SCAN_DIR)/$(2)/Makefile $(foreach DEP,$(DEPS_$(SCAN_DIR)/$(2)/Makefile) $(SCAN_DEPS),$(wildcard $(if $(filter /%,$(DEP)),$(DEP),$(SCAN_DIR)/$(2)/$(DEP))))
+  $(TMP_DIR)/info/.$(SCAN_TARGET)-$(1): $(SCAN_DIR)/$(2)/Makefile $(if $(call feedname,$(2)),$(wildcard $(TOPDIR)/feeds/$(call feedname,$(2))/*.mk)) $(foreach DEP,$(DEPS_$(SCAN_DIR)/$(2)/Makefile) $(SCAN_DEPS),$(wildcard $(if $(filter /%,$(DEP)),$(DEP),$(SCAN_DIR)/$(2)/$(DEP))))
 	@set -e; fragment=$$$$(mktemp "$$@.XXXXXX"); diagnostic="$$$$fragment.log"; \
 	trap 'rm -f "$$$$fragment" "$$$$diagnostic"' EXIT; \
 	$$(call progress,Collecting $(SCAN_NAME) info: $(SCAN_DIR)/$(2)) \
@@ -102,8 +109,10 @@ $(TMP_DIR)/info/.files-$(SCAN_TARGET).mk: $(FILELIST)
 
 $(TARGET_STAMP)::
 	+( \
-		$(NO_TRACE_MAKE) $(FILELIST) || exit $$?; \
-		MD5SUM=$$(cat $(FILELIST) $(OVERRIDELIST) | $(MKHASH) md5 | awk '{print $$1}'); \
+		$(NO_TRACE_MAKE) -f "$(TOPDIR)/include/scan.mk" $(FILELIST) || exit $$?; \
+		MD5SUM=$$(cat $(FILELIST) $(OVERRIDELIST) | { \
+			if [ -x "$(MKHASH)" ]; then "$(MKHASH)" md5; else md5sum; fi; \
+		} | awk '{print $$1}'); \
 		[ -f "$@.$$MD5SUM" ] || { \
 			rm -f $@.*; \
 			touch $@.$$MD5SUM; \

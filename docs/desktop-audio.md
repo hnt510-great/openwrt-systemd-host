@@ -5,14 +5,11 @@ The x86_64/glibc native-systemd desktop uses per-user PipeWire and WirePlumber.
 applications. The audio server's sockets stay in the user's private runtime
 directory. There is no network PulseAudio listener.
 
-`openwrt-desktop-audio` (`1-r9`, depending on `openwrt-desktop-base`, `rtkit`,
-and PipeWire) serves both the GNOME 51 and KDE Plasma 6.8.3 desktops. Merge
+`openwrt-desktop-audio` (with `openwrt-desktop-base`, `rtkit` and PipeWire) serves both the GNOME 51 and KDE Plasma 6.8.3 desktops. Merge
 `configs/desktop-audio.config` into the existing build configuration (or select
 the `audio` component in the offline installer ISO) and run `make defconfig`.
-This adds audio services, common codecs, RDP audio and Sunshine. Preserve the
-rest of the configuration. Feed snapshots are recorded in
-`configs/feed-mirrors-snapshot.json`. HDA/HDMI and USB audio drivers are supplied
-by the existing desktop kernel configuration.
+The native desktop profile selects the audio packages and supplies HDA/HDMI
+and USB audio through Track 1. The fragment adds these services to other profiles.
 
 ## Enrollment
 
@@ -112,7 +109,7 @@ remote audio. On Windows, use a shell which preserves binary pipeline data
 
 ## Sunshine and Moonlight
 
-Sunshine (`2026.914.233613-r20`, depending on `openwrt-desktop-audio`) is
+Sunshine (`2026.914.233613`, depending on `openwrt-desktop-audio`) is
 source-built without a system tray, using the tree's target libraries. It
 captures the active GNOME or KDE Plasma Wayland display via `xdg-desktop-portal`
 by default (`--capture=portal`), or optionally via KMS (`--enable-kms`), and

@@ -1,4 +1,4 @@
-cat << EOF | "$STAGING_DIR_HOST/bin/g++" -c -x c++ -o /dev/null - >/dev/null 2>&1
+cat << EOF | "${OPENWRT_KCONFIG_HOSTCXX:-$STAGING_DIR_HOST/bin/g++}" -c -x c++ -o /dev/null - >/dev/null 2>&1
 #if __clang__
   #if __clang_major__ < $3
     #error "clang too old"

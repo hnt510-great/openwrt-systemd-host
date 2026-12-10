@@ -42,6 +42,11 @@ fi
 if [ -x /usr/libexec/desktop-flatpak-session ]; then
 	/usr/libexec/desktop-flatpak-session || :
 fi
+# A request from the previous desktop can fail against the inactive graphical
+# target and leave D-Bus activation pending after the new desktop starts.
+if [ -f /usr/lib/systemd/user/xdg-desktop-portal.service ]; then
+	systemctl --user start xdg-desktop-portal.service || :
+fi
 
 uid=$(id -u)
 address_file="/run/openwrt-desktop/$uid.env"

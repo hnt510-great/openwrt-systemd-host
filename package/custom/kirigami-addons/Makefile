@@ -10,9 +10,13 @@ PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=Kirigami Addons
 KF6_DEPENDS:=+qt6base-gui +qt6base-widgets +qt6quick +qt6quick-controls2 +qt6svg \
-	+kf6-kconfig +kf6-kcoreaddons +kf6-kcrash +kf6-kglobalaccel +kf6-kguiaddons +kf6-ki18n \
+	+kf6-kcolorscheme +kf6-kconfig +kf6-kcoreaddons +kf6-kcrash +kf6-kglobalaccel +kf6-kguiaddons +kf6-ki18n \
 	+kf6-kiconthemes +kf6-kirigami
-PKG_BUILD_DEPENDS:=qt6shadertools
+
+NATIVE_DEV_DEPENDS:=kf6-kconfig-dev kf6-kcoreaddons-dev kf6-kcrash-dev kf6-kglobalaccel-dev \
+	kf6-kguiaddons-dev kf6-ki18n-dev kf6-kiconthemes-dev kf6-kirigami-dev qt6quick-dev qt6shadertools-dev \
+	qt6svg-dev \
+	kf6-karchive-dev kf6-kcolorscheme-dev kf6-kwidgetsaddons-dev
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

@@ -14,7 +14,7 @@ PKG_SOURCE_URL=$(PROJECT_GIT)/project/iwinfo.git
 PKG_SOURCE_DATE:=2026-11-28
 PKG_SOURCE_VERSION:=c67b30a5bcc2c57ba2d7c6ade3b45f63a562fe10
 PKG_MIRROR_HASH:=4b14c2df1e273acf187558ac847a7327da7a1be895b685c04adb9dcaf44ae7cf
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 PKG_LICENSE:=GPL-2.0
 
 PKG_BUILD_FLAGS:=no-lto
@@ -29,7 +29,7 @@ define Package/libiwinfo
   SECTION:=libs
   CATEGORY:=Libraries
   TITLE:=Generalized Wireless Information Library (iwinfo)
-  DEPENDS:=+libnl-tiny +libuci +libubus +libiwinfo-data
+  DEPENDS:=+libnl-tiny +libubox +libuci +libubus +libiwinfo-data
   ABI_VERSION:=$(IWINFO_ABI_VERSION)
 endef
 
@@ -71,29 +71,33 @@ define Package/iwinfo/description
 endef
 
 
-define Build/Configure
+define Package/libiwinfo-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Generalized Wireless Information Library (development files)
+  DEPENDS:=+libiwinfo +libnl-tiny-dev +libubox-dev +libuci-dev +libubus-dev
 endef
 
-TARGET_CFLAGS += \
-	-I$(STAGING_DIR)/usr/include/libnl-tiny \
-	-I$(STAGING_DIR)/usr/include \
-	-D_GNU_SOURCE
-
-MAKE_FLAGS += \
-	FPIC="$(FPIC)" \
-	CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" \
-	LDFLAGS="$(TARGET_LDFLAGS)" \
+NATIVE_DEV_DEPENDS := libnl-tiny-dev libubox-dev libuci-dev libubus-dev
+NATIVE_EXTRA_CFLAGS := -I/usr/include/libnl-tiny -D_GNU_SOURCE
+NATIVE_MAKE_FLAGS := \
+	FPIC="-fPIC" \
 	BACKENDS="nl80211" \
 	SOVERSION="$(IWINFO_ABI_VERSION)"
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include/iwinfo
+define Build/Configure
+endef
+
+define Build/Compile
+	$(call Build/Compile/Default,libiwinfo.so)
+endef
+
+define Package/libiwinfo-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/iwinfo $(1)/usr/lib
 	$(CP) $(PKG_BUILD_DIR)/include/iwinfo.h $(1)/usr/include/
 	$(CP) $(PKG_BUILD_DIR)/include/iwinfo/* $(1)/usr/include/iwinfo/
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_BUILD_DIR)/libiwinfo.so* $(1)/usr/lib/
-	$(INSTALL_DIR) $(1)/usr/lib/lua
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/iwinfo.so $(1)/usr/lib/lua/iwinfo.so
+	$(CP) $(PKG_BUILD_DIR)/libiwinfo.so $(1)/usr/lib/
 endef
 
 define Package/libiwinfo/install
@@ -123,6 +127,7 @@ else
 endif
 
 $(eval $(call BuildPackage,libiwinfo))
+$(eval $(call BuildPackage,libiwinfo-dev))
 $(eval $(call BuildPackage,libiwinfo-lua))
 $(eval $(call BuildPackage,libiwinfo-data))
 $(eval $(call BuildPackage,iwinfo))

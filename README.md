@@ -11,8 +11,8 @@
 ## 主要特性
 
 - **系统基础与监管**：glibc、GCC 15.3.0、签名 APK（ELF/ucode ABI 约束与中断事务恢复 `apk-resume`）、合并 `/usr`；**systemd 为唯一常规 PID 1**（`procd --systemd=units` 托管瞬态服务，`systemctl openwrt@NAME.service` 桥接，`nas.slice`/`auxiliary.slice` 原生监管，GRUB 保留原生 OpenWrt `failsafe=true` 控制台）
-- **可组合配置**：提供独立纯路由配置（`configs/x86-64-systemd-router.config`）与完整桌面配置（`configs/x86-64-systemd-desktop.config`），以及 GNOME 核心、Podman、Distrobox、无头虚拟化、Konsole、Qt6 开发、daed 等可叠加片段
-- **桌面与多媒体**：GNOME 51（本地 VT7），RDP 与 Sunshine/Moonlight 共享同一会话；TPM2 密封钥匙环凭据（`systemd-creds`，无 TPM2 时回退明文）、RealtimeKit（`rtkit`）低延迟调度、Fcitx5 中文输入、PipeWire 音频、Firefox ESR 与 Google Chrome，可选 KF6/Konsole 终端栈
+- **可组合原生构建配置**：已全面切换为 x86_64 原生用户态自举构建体系（M1–M10 验收完成），提供纯路由（`configs/x86-64-native-router.config`）、带原生开发工具链的纯路由（`configs/x86-64-native-router-dev.config`）与完整双桌面+虚拟化+离线安装 ISO（`configs/x86-64-native-desktop.config`）三套配置，以及可叠加功能片段
+- **桌面与多媒体**：GNOME 51 与 KDE Plasma 6.8.4 双 Wayland 桌面（本地 VT7 可切换），RDP（`gnome-remote-desktop` / `krdp`）与 Sunshine/Moonlight 共享同一会话；TPM2 密封钥匙环凭据（`systemd-creds`，无 TPM2 时回退明文）、RealtimeKit（`rtkit`）低延迟调度、Fcitx5 中文输入、PipeWire 音频、Firefox ESR 与 Google Chrome，内置 KF6/Konsole 终端栈
 - **应用、容器与开发**：Flatpak（同时支持用户级与 D-Bus/polkit 授权的系统级安装及 Xwayland 兼容）、AppImage、Rootless Podman/Quadlet、Distrobox、原生开发工具链（`native-libs-dev`、`kernel-dev-headers`、Qt6 开发包）
 - **虚拟化**：QEMU/KVM、libvirt、virt-manager、SPICE/VirGL、OVMF（UEFI/Secure Boot）、`swtpm`（TPM 2.0，支持 Windows 11）、`virtiofsd`、PCI/USB 直通与每虚拟机 nftables 网络过滤
 - **路由与运维**：Full cone NAT、dnsmasq nftset netlink 快路径、LAN 发现流量 `notrack`、非特权 `pppd`（`ujail`）、`ttyd` HTTPS、`irqbalance` 网卡 CPU 池；默认 Passwall，可选 daed（eBPF，默认停用）；内置 `uci-history`（Git 版本化配置与定时自动回滚）、`needrestart` 与可选 `router-audit`（默认关闭）
@@ -31,37 +31,27 @@ cd openwrt-systemd-host
 ./scripts/feeds install -a
 ```
 
-新 checkout 可从以下两种基线配置之一开始：
+新 checkout 可使用顶层 `Makefile` 与 `NATIVE_CONFIG` 选择以下三种原生构建基线之一（也可将配置复制为 `.config` 后执行 `make defconfig && make -j16 V=s`）：
 
 ```sh
-# 完整桌面 + 虚拟化 + 容器 + 安装 ISO
-cp configs/x86-64-systemd-desktop.config .config
-# 或独立纯路由（最小原生 systemd 路由基线）
-# cp configs/x86-64-systemd-router.config .config
-
-make defconfig
-make download
-python3 scripts/build-and-publish.py build-only -j12 V=s
+# 完整双桌面（GNOME 51 + KDE Plasma 6.8.4）+ 虚拟化 + 容器 + 开发工具 + 离线安装 ISO
+make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
+# 纯路由 + 原生开发工具链
+# make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-router-dev.config
+# 独立纯路由
+# make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-router.config
 ```
 
-`build-only` 会预留内核批次号并完成打包，但不发布、不部署。已有工作区请保留自己的 `.config`，
-按需用 `scripts/kconfig.pl` 合并 `configs/<功能>.config` 片段（例如 `gnome-desktop-core.config`、
-`podman.config`、`distrobox.config`、`virt-headless.config`、`konsole.config`、`qt6-dev.config`、
-`daed.config`、`installer-iso.config`）：
-
-```sh
-./scripts/kconfig.pl + .config configs/installer-iso.config > .config.new
-mv .config.new .config
-make defconfig
-```
-
-单包构建：
+如需构建单个配方或按 APK 名称定向重建：
 
 ```sh
 make package/custom/openwrt-desktop/compile V=s
+make rebuild-targets NATIVE_REBUILD_PACKAGES='openwrt-desktop'
 ```
 
-产物位于 `bin/systemd/`。更多说明见 [本地构建](docs/local-build.md) 与 [路由解耦方案](docs/systemd-router-decoupling-plan.md)。
+发布预检与离线包发布使用 `python3 scripts/build-and-publish.py build-only -j16 V=s` 与 `./scripts/publish-changed-feeds.sh`。已有工作区需要叠加可选片段（如 `configs/daed.config`、`configs/desktop-setup.config`）时，可先复制配置到独立可写文件再用 `scripts/kconfig.pl` 合并。
+
+产物位于 `bin/systemd/`。更多说明见 [本地原生构建指南](docs/local-build.md)、[M1–M10 里程碑记录](docs/native-userspace-build-redo-plan.md) 与 [路由解耦方案](docs/systemd-router-decoupling-plan.md)。
 
 ## 安装
 

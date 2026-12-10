@@ -187,7 +187,7 @@ class ElfAbiTests(unittest.TestCase):
         source = (TREE / 'include/package.mk').read_text()
         rules = source[source.index('find_library_dependency_names ='):source.index('# External modules')]
         makefile = self.work / 'Makefile'
-        makefile.write_text('STAGING_DIR:=' + str(self.work / 'staged') + '\n'
+        makefile.write_text('PKG_INFO_DIR:=' + str(pkginfo) + '\n'
                             'BUILD_PACKAGES:=app\nPackage/app/depends:=library\n' + rules +
                             '\nall: built\nbuilt: $(call find_library_dependencies,app)\n'
                             '\t@echo rebuild >> events\n\t@touch built\n')

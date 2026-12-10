@@ -21,13 +21,13 @@ PKG_FLAGS:=nonshared
 
 PKG_LICENSE:=GPL-2.0
 PKG_MAINTAINER := Felix Fietkau <nbd@nbd.name>
-PKG_BUILD_DEPENDS := fwtool/host
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
+ifneq ($(NATIVE_BUILD),1)
+  include $(INCLUDE_DIR)/host-build.mk
+  HOST_BUILD_PREFIX:=$(STAGING_DIR_HOST)
+endif
 include $(INCLUDE_DIR)/cmake.mk
-
-HOST_BUILD_PREFIX:=$(STAGING_DIR_HOST)
 
 define Package/fwtool
   SECTION:=utils
@@ -44,5 +44,7 @@ define Package/fwtool/install
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/fwtool $(1)/usr/bin/
 endef
 
-$(eval $(call HostBuild))
+ifneq ($(NATIVE_BUILD),1)
+  $(eval $(call HostBuild))
+endif
 $(eval $(call BuildPackage,fwtool))

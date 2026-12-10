@@ -5,13 +5,14 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=hardware-support
-PKG_RELEASE:=4
+PKG_RELEASE:=1
 
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
 
 PKG_BUILD_DIR := $(BUILD_DIR)/$(PKG_NAME)
 PKG_CONFIG_DEPENDS := CONFIG_OPENWRT_SYSTEMD
+NATIVE_DEV_DEPENDS:=libubox-dev
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -209,9 +210,7 @@ define Build/Configure
 endef
 
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_CPPFLAGS) $(TARGET_LDFLAGS) \
-		-o $(PKG_BUILD_DIR)/v4l-id $(PKG_BUILD_DIR)/v4l-id.c \
-		-lubox -lblobmsg_json
+	$(NATIVE_PKG_RUN) --script '$$$$CC $$$${CPPFLAGS:-} $$$$CFLAGS $$$$LDFLAGS -o v4l-id v4l-id.c -lubox -lblobmsg_json'
 endef
 
 $(eval $(call BuildPackage,audio-support))

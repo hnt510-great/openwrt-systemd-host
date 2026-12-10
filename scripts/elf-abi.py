@@ -395,6 +395,11 @@ def staged_inventory(root, inventory, merged_usr=True):
     return result
 
 
+def _is_merged_usr_root(root: Path) -> bool:
+    lib = root / 'lib'
+    return lib.is_symlink() and os.readlink(lib).lstrip('/') == 'usr/lib'
+
+
 def _recover_staging(staging_root):
     stage_script = Path(__file__).resolve().with_name('stage-package.py')
     if not stage_script.is_file():
@@ -406,6 +411,7 @@ def _recover_staging(staging_root):
 
 
 def main():
+    os.umask(0o022)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--package', required=True)
@@ -418,6 +424,7 @@ def main():
     parser.add_argument('--provides-output', type=Path, required=True)
     parser.add_argument('--stamp', type=Path)
     parser.add_argument('--private-stamp', type=Path)
+    parser.add_argument('--sibling-stamp', type=Path)
     args = parser.parse_args()
     try:
         inventory = inspect(args.root)
@@ -464,8 +471,12 @@ def main():
                 if context is None:
                     context = {}
                 # Keep the check strict: only actual, architecture-matched runtime
-                # files from this toolchain can satisfy the bootstrap dependencies.
-                bootstrap = staged_inventory(args.bootstrap_root, inventory, merged_usr=False)
+                # files from this toolchain/root can satisfy the bootstrap dependencies.
+                bootstrap = staged_inventory(
+                    args.bootstrap_root,
+                    inventory,
+                    merged_usr=_is_merged_usr_root(args.bootstrap_root),
+                )
                 context = {'@bootstrap': bootstrap, **context}
             depends, provides = contracts(inventory, args.package, context)
         write_changed(args.depends_output, ' '.join(depends) + '\n')
@@ -482,6 +493,12 @@ def main():
         if args.private_stamp:
             priv_content = f'{args.package}={args.version}\n' if has_private_libraries(inventory) else ''
             write_changed(args.private_stamp, priv_content)
+        if args.sibling_stamp:
+            contract = {**inventory, 'depends': depends}
+            # Only private ELF resolution emits an exact owner version.
+            if not has_private_libraries(inventory):
+                del contract['version']
+            write_changed(args.sibling_stamp, json.dumps(contract, sort_keys=True, separators=(',', ':')) + '\n')
     except (OSError, ValueError, struct.error) as error:
         parser.exit(1, str(error) + '\n')
 

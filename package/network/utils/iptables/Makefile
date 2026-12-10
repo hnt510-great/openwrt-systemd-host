@@ -10,7 +10,7 @@ include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=iptables
 PKG_VERSION:=1.8.10
-PKG_RELEASE:=4
+PKG_RELEASE:=1
 
 PKG_SOURCE_URL:=https://netfilter.org/projects/iptables/files
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
@@ -25,11 +25,15 @@ PKG_BUILD_PARALLEL:=1
 PKG_LICENSE:=GPL-2.0
 PKG_CPE_ID:=cpe:/a:netfilter:iptables
 
+NATIVE_DEV_DEPENDS += libmnl-dev libnfnetlink-dev libnftnl-dev IPTABLES_CONNLABEL:libnetfilter-conntrack-dev
+
 include $(INCLUDE_DIR)/package.mk
 ifeq ($(DUMP),)
-  -include $(LINUX_DIR)/.config
+  NATIVE_KERNEL_DIR ?= $(TOPDIR)/build_dir/kernel-tree
+  IPTABLES_KERNEL_CONFIG := $(firstword $(wildcard $(NATIVE_KERNEL_DIR)/build_dir/target-*/linux-x86_64/linux-$(LINUX_VERSION)/.config))
+  -include $(IPTABLES_KERNEL_CONFIG)
   include $(INCLUDE_DIR)/netfilter.mk
-  STAMP_CONFIGURED:=$(strip $(STAMP_CONFIGURED))_$(shell grep 'NETFILTER' $(LINUX_DIR)/.config | $(MKHASH) md5)
+  STAMP_CONFIGURED:=$(strip $(STAMP_CONFIGURED))_$(shell if [ -n "$(IPTABLES_KERNEL_CONFIG)" ]; then grep 'NETFILTER' "$(IPTABLES_KERNEL_CONFIG)"; fi | $(MKHASH) md5)
 endif
 
 
@@ -592,31 +596,18 @@ define Package/libxtables/config
 		This enable connlabel support in iptables.
 endef
 
-TARGET_CPPFLAGS := \
-	-I$(PKG_BUILD_DIR)/include \
-	-I$(LINUX_DIR)/user_headers/include \
-	$(TARGET_CPPFLAGS)
+NATIVE_EXTRA_CPPFLAGS += -I/work/src/include -DNO_LEGACY
 
-TARGET_CFLAGS += \
-	-I$(PKG_BUILD_DIR)/include \
-	-I$(LINUX_DIR)/user_headers/include \
-	-DNO_LEGACY
-
-CONFIGURE_ARGS += \
+NATIVE_CONFIGURE_ARGS += \
 	--enable-shared \
 	--enable-static \
 	--enable-devel \
-	--with-kernel="$(LINUX_DIR)/user_headers" \
 	--with-xtlibdir=/usr/lib/iptables \
 	--with-xt-lock-name=/var/run/xtables.lock \
 	$(if $(CONFIG_IPTABLES_CONNLABEL),,--disable-connlabel) \
 	$(if $(CONFIG_IPV6),,--disable-ipv6)
 
-MAKE_FLAGS := \
-	$(TARGET_CONFIGURE_OPTS) \
-	COPT_FLAGS="$(TARGET_CFLAGS)" \
-	KERNEL_DIR="$(LINUX_DIR)/user_headers/" PREFIX=/usr \
-	KBUILD_OUTPUT="$(LINUX_DIR)" \
+NATIVE_MAKE_FLAGS += \
 	BUILTIN_MODULES="$(patsubst ip6t_%,%,$(patsubst ipt_%,%,$(patsubst xt_%,%,$(IPT_BUILTIN) $(IPT_CONNTRACK-m) $(IPT_NAT-m))))"
 
 ifneq ($(wildcard $(PKG_BUILD_DIR)/.config_*),$(subst .configured_,.config_,$(STAMP_CONFIGURED)))

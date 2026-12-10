@@ -11,7 +11,8 @@ PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
 KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=Plasma Activities Stats
 KF6_DEPENDS:=+qt6base-core +qt6base-dbus +qt6base-sql +kf6-kconfig +kf6-kcoreaddons +plasma-activities
-PKG_BUILD_DEPENDS:=boost
+
+NATIVE_DEV_DEPENDS:=boost-dev kf6-kconfig-dev kf6-kcoreaddons-dev plasma-activities-dev
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

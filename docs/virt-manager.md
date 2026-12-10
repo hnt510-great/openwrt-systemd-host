@@ -92,19 +92,17 @@ build the package dependency graph before building the complete firmware:
     make package/custom/virt-manager/compile -j3 V=s
     make -j3 V=s
 
-As of `virt-manager` `5.1.0-r5`, `virt-manager` no longer depends on
-`openwrt-desktop`: `virt-manager-setup` validates ordinary user accounts
+`virt-manager-setup` uses ordinary system accounts: `virt-manager-setup` validates ordinary user accounts
 directly without sourcing `/usr/libexec/desktop-common.sh` and `virt-manager`
 explicitly depends on `shadow-usermod`. For headless virtualization without
 `virt-manager` or GNOME, merge `configs/virt-headless.config` onto
-`configs/x86-64-systemd-router.config` (see
+`configs/x86-64-native-router.config` (see
 [systemd-router-decoupling-validation.md](systemd-router-decoupling-validation.md)).
 
 New package definitions live under `package/custom`. Existing matching GLib,
 Pango, HarfBuzz and GdkPixbuf packages add the required runtime metadata.
-GIR scanning uses host tools, target headers/libraries, and an explicit target
-glibc executable runner. Do not substitute Debian/Alpine binaries or host
-GIR files for target metadata.
+GIR generation uses tools, headers, libraries and the loader from the native
+build environment. The matching signed packages supply the introspection data.
 
 Use the signed APKs and EFI image from the same build under `bin/systemd`.
 Keep libvirt definitions, guest disks and persistent state backed up as

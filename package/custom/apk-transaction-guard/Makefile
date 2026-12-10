@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=apk-transaction-guard
 PKG_VERSION:=1
-PKG_RELEASE:=2
+PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
@@ -12,7 +12,7 @@ define Package/apk-transaction-guard
   CATEGORY:=Base system
   TITLE:=Finish interrupted APK transactions at boot
   DEPENDS:=@OPENWRT_SYSTEMD @USE_APK
-  EXTRA_DEPENDS:=apk (>=3.0.5-r18)
+  EXTRA_DEPENDS:=openwrt-apk-transaction-journal (=1)
 endef
 
 define Package/apk-transaction-guard/description

@@ -9,7 +9,7 @@ PKG_HASH:=c40d74bb788a60519e6c926f04515502de7859abcfd74f2a18f97bd02f4dc231
 PKG_LICENSE:=ISC
 PKG_LICENSE_FILES:=COPYING
 PKG_INSTALL:=1
-PKG_BUILD_DEPENDS:=libdrm
+NATIVE_DEV_DEPENDS:=libdrm-dev libaml-dev pixman-dev zlib-dev libgnutls-dev libnettle-dev libgmp-dev
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/meson.mk
@@ -19,7 +19,7 @@ define Package/libneatvnc
   CATEGORY:=Libraries
   TITLE:=VNC server library with TLS support
   URL:=https://github.com/any1/neatvnc
-  DEPENDS:=+libaml +pixman +zlib +libgnutls +libnettle +libgmp
+  DEPENDS:=+libdrm +libaml +pixman +zlib +libgnutls +libnettle +libgmp
 endef
 
 MESON_ARGS += \

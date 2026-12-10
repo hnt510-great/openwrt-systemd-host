@@ -28,6 +28,10 @@ include $(INCLUDE_DIR)/package.mk
 
 ifeq ($(DUMP),)
   STAMP_BUILT:=$(STAMP_BUILT)_$(shell $(SCRIPT_DIR)/kconfig.pl $(LINUX_DIR)/.config | $(MKHASH) md5)
+  ifeq ($(CONFIG_OPENWRT_KERNEL_UPGRADE):$(KERNEL_REUSE_DIR),y:)
+    # The bundle stages these files when the virtual kernel APK is packed.
+    STAMP_BUILT_DEPENDS += $(LINUX_DIR)/arch/x86/boot/bzImage $(LINUX_DIR)/System.map
+  endif
   -include $(LINUX_DIR)/.config
 endif
 

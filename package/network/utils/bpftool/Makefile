@@ -22,11 +22,10 @@ PKG_BUILD_FLAGS:=no-mips16 gc-sections lto
 PKG_BUILD_PARALLEL:=1
 PKG_INSTALL:=1
 
-HOST_BUILD_PARALLEL:=1
-
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/nls.mk
-include $(INCLUDE_DIR)/host-build.mk
+
+NATIVE_DEV_DEPENDS:=elfutils-dev zlib-dev
+NATIVE_DEV_DEPENDS/full:=llvm-dev
 
 define Package/bpftool/Default
   SECTION:=net
@@ -52,7 +51,7 @@ define Package/bpftool-full
   VARIANT:=full
   PROVIDES:=bpftool
   ALTERNATIVES:=300:/usr/sbin/bpftool:/usr/libexec/bpftool-full
-  DEPENDS+= +libbfd +libopcodes
+  DEPENDS+= +libllvm
 endef
 
 define Package/bpftool-minimal/description
@@ -61,30 +60,27 @@ endef
 
 define Package/bpftool-full/description
   A tool for inspection and simple manipulation of eBPF programs and maps.
-  This full version uses libbfd and libopcodes to support disassembly of
-  eBPF programs and jited code.
+  This full version uses LLVM to disassemble JIT-compiled BPF programs.
 endef
 
-ifeq ($(BUILD_VARIANT),full)
-  full:=1
-else
-  full:=0
-endif
-
-MAKE_FLAGS += \
-	OUTPUT="$(PKG_BUILD_DIR)/" \
-	prefix="/usr" \
-	$(if $(findstring c,$(OPENWRT_VERBOSE)),V=1,V='') \
+NATIVE_MAKE_FLAGS:= -C src OUTPUT=/work/src/ prefix=/usr \
+	$(if $(findstring s,$(OPENWRT_VERBOSE)),V=1) \
+	BPFTOOL_VERSION=$(PKG_VERSION) \
+	EXTRA_CFLAGS="$(NATIVE_EFFECTIVE_CFLAGS)" \
+	EXTRA_LDFLAGS="$(NATIVE_EFFECTIVE_LDFLAGS)" \
 	check_feat=0 \
 	feature-clang-bpf-co-re=0 \
-	feature-libbfd=$(full) \
-	feature-llvm=0 \
+	feature-libbfd=0 \
+	feature-llvm=$(if $(filter full,$(BUILD_VARIANT)),1,0) \
+	LLVM_CONFIG=/usr/bin/llvm-config \
 	feature-libcap=0 \
-	feature-disassembler-four-args=1 \
-	feature-disassembler-init-styled=1 \
 	SKIP_CRYPTO=1
 
-MAKE_PATH = src
+NATIVE_MAKE_INSTALL_FLAGS:=$(NATIVE_MAKE_FLAGS)
+
+define Build/Install
+	$(call Build/Install/Default,install-bin)
+endef
 
 define Package/bpftool-$(BUILD_VARIANT)/install
 	$(INSTALL_DIR) $(1)/usr/libexec
@@ -92,31 +88,5 @@ define Package/bpftool-$(BUILD_VARIANT)/install
 		$(1)/usr/libexec/bpftool-$(BUILD_VARIANT)
 endef
 
-HOST_MAKE_FLAGS += \
-	OUTPUT="$(HOST_BUILD_DIR)/" \
-	prefix="/usr" \
-	$(if $(findstring c,$(OPENWRT_VERBOSE)),V=1,V='') \
-	check_feat=0 \
-	feature-clang-bpf-co-re=0 \
-	feature-libbfd=0 \
-	feature-llvm=0 \
-	feature-libcap=0 \
-	feature-disassembler-four-args=1 \
-	feature-disassembler-init-styled=1 \
-	SKIP_CRYPTO=1
-
-HOST_MAKE_PATH = src
-
-define Host/Install
-	$(INSTALL_DIR) $(STAGING_DIR_HOST)/usr/sbin
-	$(INSTALL_BIN) $(HOST_BUILD_DIR)/bpftool \
-		$(STAGING_DIR_HOST)/usr/sbin/bpftool
-endef
-
-define Host/Clean
-	rm -f $(STAGING_DIR_HOST)/usr/sbin/bpftool
-endef
-
 $(eval $(call BuildPackage,bpftool-full))
 $(eval $(call BuildPackage,bpftool-minimal))
-$(eval $(call HostBuild))

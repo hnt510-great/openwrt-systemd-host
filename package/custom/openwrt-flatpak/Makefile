@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openwrt-flatpak
 PKG_VERSION:=1
-PKG_RELEASE:=14
+PKG_RELEASE:=1
 PKG_LICENSE:=MIT
 
 include $(INCLUDE_DIR)/package.mk
@@ -22,8 +22,8 @@ define Package/openwrt-flatpak
 endef
 
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_CPPFLAGS) -Wall -Wextra \
-		-o $(PKG_BUILD_DIR)/desktop-no-caps ./src/desktop-no-caps.c $(TARGET_LDFLAGS)
+	$(NATIVE_PKG_RUN) --script 'exec gcc $$$$CFLAGS $$$${CPPFLAGS:-} -Wall -Wextra \
+		-o /work/src/desktop-no-caps /work/src/desktop-no-caps.c $$$$LDFLAGS'
 endef
 
 define Package/openwrt-flatpak-base/install

@@ -1,12 +1,15 @@
 # x86/64 systemd 单 init
 
+以下是单 init 迁移的实施与验收范围。现行原生配置与构建入口见
+[原生构建](local-build.md)，已执行的用例见 [systemd 验证](systemd-only-validation.md)。
+
 1. 固定 glibc、APK 和 systemd，保留 OpenWrt preinit 与原生 failsafe。
 2. 删除 init 选择器及回退，统一镜像和 kernelctl 生成的 GRUB 菜单。
 3. 保留 sysupgrade 的备份、清单和恢复，移除 CLI、ubus、rpcd 和 LuCI 整机刷写。
 4. 清理原生单位对应的 recovery 分支，保留仍有调用方的兼容接口。
 5. 更新系统身份、构建说明、维护规范和现行测试。每一步记录在 systemd-only-validation.md。
 
-原生 failsafe 的控制台 shell 由 preinit 启动。procd 的服务 API、早期热插拔和 systemd 托管 transient units 是独立能力。kernelctl 的不可变救援内核和正常回退也是独立能力。正常引导与安装器菜单和 kernelctl 动态菜单都需检查。LuCI 的备份与固件刷写共用页面，rpcd 的出厂重置和升级也共用插件，应按功能拆除。单独升级 APK 无法清除旧 squashfs 中的刷写代码，首次迁移使用新镜像并按清单恢复配置。本轮源码和测试验证，VM 验证以后执行。
+原生 failsafe 的控制台 shell 由 preinit 启动。procd 的服务 API、早期热插拔和 systemd 托管 transient units 是独立能力。kernelctl 的不可变救援内核和正常回退也是独立能力。正常引导与安装器菜单和 kernelctl 动态菜单都需检查。LuCI 的备份与固件刷写共用页面，rpcd 的出厂重置和升级也共用插件，应按功能拆除。单独升级 APK 无法清除旧 squashfs 中的刷写代码，首次迁移使用新镜像并按清单恢复配置。初始实施阶段先做源码和测试验证，后续 VM 证据按对应镜像记录。
 
 
 ## 实施与验收细则

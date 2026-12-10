@@ -12,6 +12,8 @@ KF6_TITLE:=Syntax Highlighting
 KF6_DEPENDS:=+qt6base-core +qt6base-gui +qt6base-opengl +qt6quick
 KF6_CMAKE_OPTIONS:=-DKSYNTAXHIGHLIGHTING_USE_GUI=ON
 
+NATIVE_DEV_DEPENDS:=qt6quick-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

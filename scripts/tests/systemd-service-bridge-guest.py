@@ -35,10 +35,11 @@ def active():
     return run('systemctl', 'is-active', 'openwrt@bridge-smoke', check=False)
 
 
-def network_matrix():
+def network_matrix(skip_rpcd=False):
     run('systemctl', 'is-active', 'sshd.service')
     run('systemctl', 'is-active', 'cron.service')
-    for name in ['network', 'firewall', 'dnsmasq', 'rpcd', 'odhcpd']:
+    services = ['network', 'firewall', 'dnsmasq', 'odhcpd'] if skip_rpcd else ['network', 'firewall', 'dnsmasq', 'rpcd', 'odhcpd']
+    for name in services:
         run('systemctl', 'is-active', 'openwrt@' + name)
     for name in ['network', 'firewall', 'dnsmasq']:
         run('systemctl', 'reload', 'openwrt@' + name)
@@ -52,7 +53,7 @@ def network_matrix():
     data = json.loads(run('ubus', 'call', 'network.interface.lan', 'status').stdout)
     assert data['up']
     address = data['ipv4-address'][0]
-    namespace, inside, outside = 'bridge-test-client', 'brt-client', 'brt-router'
+    namespace, inside, outside, hub = 'bridge-test-client', 'brt-client', 'brt-router', 'brt-hub'
     lease = Path('/tmp/bridge-test-dhcp.lease')
     script = Path('/tmp/bridge-test-dhcp.script')
     lease.unlink(missing_ok=True)
@@ -64,9 +65,21 @@ exit 0
 ''')
     script.chmod(0o755)
     run('ip', 'netns', 'add', namespace)
+    used_hub = False
     try:
-        run('ip', 'link', 'add', outside, 'type', 'veth', 'peer', 'name', inside)
-        run('ip', 'link', 'set', outside, 'master', data.get('device', 'br-lan'))
+        bridge = data.get('device', 'br-lan')
+        veth = run('ip', 'link', 'add', outside, 'type', 'veth', 'peer', 'name', inside, check=False)
+        if veth.returncode != 0:
+            # Pure-router kernels omit CONFIG_VETH; pair sibling macvlan bridge
+            # ports over a dummy link, matching the bridge MAC on the host port
+            # so macvlan forwards unicast frames destined for br-lan into the bridge.
+            br_mac = Path(f'/sys/class/net/{bridge}/address').read_text().strip()
+            run('ip', 'link', 'add', hub, 'type', 'dummy')
+            used_hub = True
+            run('ip', 'link', 'set', hub, 'up')
+            run('ip', 'link', 'add', 'link', hub, 'name', outside, 'address', br_mac, 'type', 'macvlan', 'mode', 'bridge')
+            run('ip', 'link', 'add', 'link', hub, 'name', inside, 'type', 'macvlan', 'mode', 'bridge')
+        run('ip', 'link', 'set', outside, 'master', bridge)
         run('ip', 'link', 'set', outside, 'up')
         run('ip', 'link', 'set', inside, 'netns', namespace)
         run('ip', '-n', namespace, 'link', 'set', inside, 'up')
@@ -80,6 +93,8 @@ exit 0
     finally:
         run('ip', 'netns', 'del', namespace, check=False)
         run('ip', 'link', 'del', outside, check=False)
+        if used_hub:
+            run('ip', 'link', 'del', hub, check=False)
         lease.unlink(missing_ok=True)
         script.unlink(missing_ok=True)
     print('PASS: router controls, PassWall restart adapters, LAN, DHCP client lease, and DNS')
@@ -102,11 +117,20 @@ def apk_transaction(package):
 
 
 def reconnect():
+    wait_for(lambda: active().returncode == 0 and bool(service().get('main', {}).get('pid')),
+             'existing bridge-smoke fixture running before reconnect')
     bridge = run('systemctl', 'show', 'openwrt-service-bridge', '-p', 'MainPID',
                  '--value').stdout.strip()
     procd = run('pidof', 'procd').stdout.strip()
+    ubusd_before = int(run('pidof', 'ubusd').stdout.strip())
     fixture = service()['main']['pid']
-    os.kill(int(run('pidof', 'ubusd').stdout.strip()), signal.SIGKILL)
+    os.kill(ubusd_before, signal.SIGKILL)
+    wait_for(lambda: (
+        (out := run('pidof', 'ubusd', check=False).stdout.strip()) != ''
+        and out != str(ubusd_before)
+    ), 'ubusd restarted with a new PID')
+    ubusd_after = int(run('pidof', 'ubusd').stdout.strip())
+    assert ubusd_after != ubusd_before, (ubusd_before, ubusd_after)
     wait_for(lambda: run('ubus', 'list', 'service', check=False).returncode == 0,
              'ubus service object reconnect')
     wait_for(lambda: active().returncode == 0, 'bridge status after reconnect')
@@ -114,8 +138,16 @@ def reconnect():
                '--value').stdout.strip() == bridge
     assert run('pidof', 'procd').stdout.strip() == procd
     assert service()['main']['pid'] == fixture
-    run('nslookup', 'localhost', '127.0.0.1')
-    print('PASS: ubusd failure/reconnect without restarting bridge, procd, or fixture')
+    actions = Path('/tmp/bridge-smoke-actions')
+    reloads_before = actions.read_text().splitlines().count('reload') if actions.exists() else 0
+    run('systemctl', 'reload', 'openwrt@bridge-smoke')
+    wait_for(lambda: actions.exists() and actions.read_text().splitlines().count('reload') == reloads_before + 1,
+             'bridge reload after ubusd reconnect')
+    run('systemctl', 'restart', 'openwrt@bridge-smoke')
+    wait_for(lambda: active().returncode == 0 and service().get('main', {}).get('pid', fixture) != fixture,
+             'bridge restart after ubusd reconnect')
+    print('PASS: ubusd failure/reconnect without restarting bridge, procd, or fixture, '
+          'and post-reconnect service control succeeded')
 
 
 def main():
@@ -123,21 +155,23 @@ def main():
     parser.add_argument('--disposable', action='store_true', required=True)
     parser.add_argument('--after-reboot', action='store_true')
     parser.add_argument('--network', action='store_true')
+    parser.add_argument('--skip-rpcd', action='store_true')
     parser.add_argument('--apk')
     parser.add_argument('--reconnect', action='store_true')
     args = parser.parse_args()
     assert Path('/proc/1/comm').read_text().strip() == 'systemd'
     run('systemctl', 'is-active', 'openwrt-service-bridge', 'openwrt-procd', 'openwrt-services')
     if args.network:
-        network_matrix()
+        network_matrix(skip_rpcd=args.skip_rpcd)
     if args.apk:
         apk_transaction(args.apk)
-    if args.reconnect:
-        reconnect()
     if args.after_reboot:
         assert run('systemctl', 'is-enabled', 'openwrt@bridge-smoke').stdout.strip() == 'enabled'
         wait_for(lambda: active().returncode == 0, 'enabled fixture after reboot')
         print('PASS: shared enablement and automatic service startup survived reboot')
+    if args.reconnect:
+        reconnect()
+    if args.after_reboot or args.reconnect:
         return
     script = Path('/etc/init.d/bridge-smoke')
     if script.exists():

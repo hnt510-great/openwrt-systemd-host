@@ -11,7 +11,8 @@ PKG_ABI_VERSION:=$(call abi_version_str,$(PKG_VERSION))
 
 PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
 
-PKG_BUILD_DEPENDS:=bpf-headers bpftool/host
+PKG_BUILD_DEPENDS:=bpf-headers
+NATIVE_TOOL_DEPENDS:=bpftool-minimal
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/bpf.mk
@@ -151,7 +152,7 @@ CONFIGURE_VARS += \
 	LDFLAGS="$(TARGET_LDFLAGS)" \
 	CLANG="$(CLANG)" \
 	ARCH_INCLUDES="$(patsubst %,-idirafter%,$(TOOLCHAIN_INC_DIRS))" \
-	BPFTOOL="$(STAGING_DIR_HOST)/usr/sbin/bpftool"
+	BPFTOOL="/usr/libexec/bpftool-minimal"
 
 ifneq ($(findstring s,$(OPENWRT_VERBOSE)),)
 	MAKE_FLAGS+=V=1

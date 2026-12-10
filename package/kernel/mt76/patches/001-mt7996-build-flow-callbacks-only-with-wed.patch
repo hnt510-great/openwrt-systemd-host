@@ -1,0 +1,38 @@
+From: OpenWrt native build
+Subject: [PATCH] wifi: mt76: mt7996: build flow callbacks only with WED
+
+The flow flush and statistics callbacks operate on WED devices only.
+Guard the implementation and registration so PCIe builds without WED
+also build against kernels whose headers lack the new flow statistics API.
+
+diff --git a/mt7996/main.c b/mt7996/main.c
+--- a/mt7996/main.c
++++ b/mt7996/main.c
+@@ -4252,6 +4252,7 @@
+ 	return &dev->mt76.mmio.wed;
+ }
+ 
++#ifdef CONFIG_NET_MEDIATEK_SOC_WED
+ struct mt7996_flow_wcid {
+ 	struct mtk_wed_device *wed;
+ 	u16 idx;
+@@ -4386,6 +4387,8 @@
+ 
+ 	return ret;
+ }
++
++#endif
+ 
+ static int
+ mt7996_net_fill_forward_path(struct ieee80211_hw *hw,
+@@ -4762,8 +4765,10 @@
+ #endif
+ 	.set_radar_background = mt7996_set_radar_background,
+ 	.net_fill_forward_path = mt7996_net_fill_forward_path,
++#ifdef CONFIG_NET_MEDIATEK_SOC_WED
+ 	.flow_offload_flush = mt7996_flow_offload_flush,
+ 	.flow_offload_stats = mt7996_flow_offload_stats,
++#endif
+ #if defined(CONFIG_NET_MEDIATEK_SOC_WED) || defined(CONFIG_MT7996_NPU)
+ 	.net_setup_tc = mt7996_net_setup_tc,
+ #endif

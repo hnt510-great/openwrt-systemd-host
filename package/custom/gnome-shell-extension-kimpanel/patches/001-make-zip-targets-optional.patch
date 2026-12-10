@@ -1,0 +1,27 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -5,13 +5,6 @@
+ find_package(Gettext REQUIRED)
+ find_program(ZIP zip)
+ find_program(UNZIP unzip)
+-
+-if (NOT ZIP)
+-    message(FATAL_ERROR "zip not found")
+-endif (NOT ZIP)
+-if (NOT UNZIP)
+-    message(FATAL_ERROR "unzip not found")
+-endif (NOT UNZIP)
+ 
+ add_subdirectory(po)
+ 
+@@ -42,6 +35,10 @@
+ install(FILES ${extension_FILES} DESTINATION ${extensiondir})
+ install(FILES ${schema_FILES} DESTINATION ${extensiondir}/schemas)
+ 
++if (NOT ZIP OR NOT UNZIP)
++    return()
++endif()
++
+ add_custom_command(OUTPUT "${uuid}.zip"
+     DEPENDS ${extension_FILES} ${schema_FILES}
+     COMMAND ${CMAKE_COMMAND} -E remove_directory "${CMAKE_CURRENT_BINARY_DIR}/_build"

@@ -8,7 +8,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=ustp
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE_URL=$(PROJECT_GIT)/project/ustp.git
 PKG_SOURCE_PROTO:=git
@@ -24,6 +24,8 @@ PKG_BUILD_FLAGS:=lto
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
+NATIVE_DEV_DEPENDS:=libubox-dev libubus-dev
+
 define Package/ustp
   SECTION:=net
   CATEGORY:=Network
@@ -31,12 +33,17 @@ define Package/ustp
   DEPENDS:=+libubox +libubus
 endef
 
-TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include
-
 define Package/ustp/install
 	$(INSTALL_DIR) $(1)/sbin $(1)/etc/init.d
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/ipkg-install/sbin/* $(1)/sbin/
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/sbin/* $(1)/sbin/
 	$(INSTALL_BIN) ./files/ustpd.init $(1)/etc/init.d/ustpd
+endef
+
+define Package/ustp/preinst
+#!/bin/sh
+# Keep existing enablement when the startup priority moves ahead of netifd.
+old="$${IPKG_INSTROOT}/etc/rc.d/S50ustpd"
+[ ! -L "$$old" ] || mv -fT "$$old" "$${IPKG_INSTROOT}/etc/rc.d/S15ustpd"
 endef
 
 $(eval $(call BuildPackage,ustp))

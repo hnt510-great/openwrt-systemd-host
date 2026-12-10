@@ -13,6 +13,8 @@ KF6_DEPENDS:=+qt6base-core +kf6-kcoreaddons +kf6-ki18n +libutempter
 # KPty records sessions through the setgid utempter helper at this path.
 KF6_CMAKE_OPTIONS:=-DUTEMPTER_EXECUTABLE=/usr/lib/utempter/utempter
 
+NATIVE_DEV_DEPENDS:=kf6-kcoreaddons-dev kf6-ki18n-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

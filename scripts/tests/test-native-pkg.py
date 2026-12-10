@@ -1,0 +1,530 @@
+#!/usr/bin/env python3
+"""Host unit tests for M2-A native_flags profiles, native-run extensions, and native-pkg.py."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+SCRIPTS_DIR = REPO_ROOT / 'scripts'
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+import native_flags  # noqa: E402
+
+
+def _load_mod(name: str, filename: str):
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS_DIR / filename)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+native_run = _load_mod('native_run', 'native-run.py')
+native_pkg = _load_mod('native_pkg', 'native-pkg.py')
+native_seed = _load_mod('native_seed', 'native-seed.py')
+elf_abi = _load_mod('elf_abi', 'elf-abi.py')
+native_compile_cache = _load_mod('native_compile_cache', 'native-compile-cache.py')
+
+
+class TestNativeCompileReuse(unittest.TestCase):
+    def test_content_prepare_hash_ignores_touch_and_detects_preserved_mtime_edit(self):
+        mkhash = REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/mkhash'
+        if not mkhash.is_file():
+            self.skipTest('requires the native-host mkhash')
+        with tempfile.TemporaryDirectory() as tmp:
+            recipe = Path(tmp)
+            (recipe / 'Makefile').write_text(
+                f'MKHASH := {mkhash}\ninclude {REPO_ROOT}/include/depends.mk\n'
+                'hash:\n\t@echo $(PKG_FILES_MD5)\n'
+            )
+            source = recipe / 'source.patch'
+            source.write_text('before\n')
+
+            def digest():
+                return subprocess.check_output(
+                    ['make', '-s', '-C', tmp, 'PKG_PREPARE_CONTENT_HASH=1', 'hash'], text=True,
+                ).strip()
+
+            initial = digest()
+            stat = source.stat()
+            os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000_000))
+            self.assertEqual(digest(), initial)
+            source.write_text('edited\n')
+            os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+            self.assertNotEqual(digest(), initial)
+            edited = digest()
+            source.rename(recipe / 'renamed.patch')
+            self.assertNotEqual(digest(), edited)
+
+    def test_signed_outputs_and_overlay_must_match_recorded_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            llvm = root / 'llvm-1-r1.apk'
+            tool = root / 'dep-1-r1.apk'
+            llvm.write_bytes(b'original')
+            tool.write_bytes(b'original')
+            source = 'package/feeds/video/llvm'
+            ledger = {
+                'llvm': {'filename': llvm.name, 'sha256': native_seed.sha256_file(llvm),
+                         'track': 'userspace', 'source': source},
+                'dep': {'filename': tool.name, 'sha256': native_seed.sha256_file(tool)},
+            }
+            (root / '.repo-producers.json').write_text(json.dumps({'packages': ledger}))
+            (root / 'root.json').write_text(json.dumps({'generation_id': 'root-A'}))
+            (root / 'overlay.json').write_text(json.dumps({
+                'root_generation_id': 'root-A', 'overlay_packages': {'dep': ledger['dep']},
+            }))
+            (root / 'llvm.install').write_text('llvm\n')
+            (root / 'stamp').mkdir()
+            (root / 'stamp/.llvm_installed').touch()
+            fields = {
+                'REUSE_REPO_DIR': str(root), 'REUSE_ROOT_MANIFEST': str(root / 'root.json'),
+                'REUSE_OVERLAY_SOURCES': str(root / 'overlay.json'),
+                'REUSE_IMAGE_PACKAGES': 'llvm', 'REUSE_INSTALL_STAMP': str(root / 'llvm.install'),
+                'REUSE_APKS': f'llvm:{llvm}', 'REUSE_STAGING_ROOT': str(root),
+            }
+            record, paths = native_compile_cache.snapshot(source, 'input-hash', fields)
+            self.assertEqual(paths, [llvm])
+            self.assertEqual(record['apks'], {llvm.name: ledger['llvm']['sha256']})
+            for path in (tool, llvm):
+                with self.subTest(path=path.name):
+                    stat = path.stat()
+                    path.write_bytes(b'modified')
+                    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                    with self.assertRaises(ValueError):
+                        native_compile_cache.snapshot(source, 'input-hash', fields)
+                    path.write_bytes(b'original')
+
+
+class TestNativeFlagsProfiles(unittest.TestCase):
+    def setUp(self):
+        self.cfg = REPO_ROOT / 'configs/native-seed.config'
+
+    def test_all_four_profiles_valid(self):
+        for profile in ('default', 'opt-o3', 'glibc', 'gcc-bootstrap'):
+            with self.subTest(profile=profile):
+                env = native_flags.derive_native_env(
+                    self.cfg, profile=profile, prefix_map_pkg='sample-1.0'
+                )
+                self.assertEqual(native_flags.validate_native_env(env, profile=profile), [])
+
+        opt_o3 = native_flags.derive_native_env(self.cfg, profile='opt-o3', prefix_map_pkg='zlib-2.3.3')
+        self.assertIn('-O3', opt_o3['CFLAGS'])
+        self.assertNotIn('-Os', opt_o3['CFLAGS'])
+        self.assertIn('-ffile-prefix-map=/work=/usr/src/zlib-2.3.3', opt_o3['CFLAGS'])
+
+        glibc_env = native_flags.derive_native_env(self.cfg, profile='glibc', prefix_map_pkg='glibc-2.44')
+        self.assertIn('-O2', glibc_env['CFLAGS'])
+        for forbidden in ('-Os', '-fstack-protector', '-D_FORTIFY_SOURCE', '-Werror=format-security'):
+            self.assertNotIn(forbidden, glibc_env['CFLAGS'])
+        self.assertIn('-Wl,-z,pack-relative-relocs', glibc_env['LDFLAGS'])
+        self.assertNotIn('-Wl,-z,now', glibc_env['LDFLAGS'])
+
+        gcc_env = native_flags.derive_native_env(self.cfg, profile='gcc-bootstrap', prefix_map_pkg='gcc-15.3.0')
+        for forbidden_key in ('CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'CPPFLAGS', 'LDFLAGS'):
+            self.assertNotIn(forbidden_key, gcc_env)
+        for req_key in (
+            'STAGE1_CFLAGS', 'BOOT_CFLAGS', 'BOOT_LDFLAGS',
+            'CFLAGS_FOR_TARGET', 'CXXFLAGS_FOR_TARGET', 'LDFLAGS_FOR_TARGET',
+        ):
+            self.assertIn(req_key, gcc_env)
+            self.assertTrue(gcc_env[req_key])
+        self.assertIn('-ffile-prefix-map=/work=/usr/src/gcc-15.3.0', gcc_env['BOOT_CFLAGS'])
+
+    def test_profile_specific_rejections(self):
+        glibc_env = native_flags.derive_native_env(self.cfg, profile='glibc')
+        for bad_flag in ('-Os', '-fstack-protector', '-D_FORTIFY_SOURCE=1', '-Werror=format-security'):
+            bad = dict(glibc_env, CFLAGS=glibc_env['CFLAGS'] + ' ' + bad_flag)
+            self.assertTrue(native_flags.validate_native_env(bad, profile='glibc'))
+
+        gcc_env = native_flags.derive_native_env(self.cfg, profile='gcc-bootstrap')
+        for forbidden_key in ('CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS'):
+            bad = dict(gcc_env, **{forbidden_key: 'gcc'})
+            self.assertTrue(native_flags.validate_native_env(bad, profile='gcc-bootstrap'))
+        bad_leak = dict(gcc_env, BOOT_CFLAGS=gcc_env['BOOT_CFLAGS'] + ' -I/home/user/inc')
+        self.assertTrue(native_flags.validate_native_env(bad_leak, profile='gcc-bootstrap'))
+        bad_specs = dict(gcc_env, CFLAGS_FOR_TARGET=gcc_env['CFLAGS_FOR_TARGET'] + ' -specs=/tmp/x.specs')
+        self.assertTrue(native_flags.validate_native_env(bad_specs, profile='gcc-bootstrap'))
+        bad_sysroot = dict(gcc_env, BOOT_LDFLAGS=gcc_env['BOOT_LDFLAGS'] + ' -isysroot /tmp/sys')
+        self.assertTrue(native_flags.validate_native_env(bad_sysroot, profile='gcc-bootstrap'))
+
+        opt_o3 = native_flags.derive_native_env(self.cfg, profile='opt-o3')
+        bad_o3 = dict(opt_o3, CFLAGS=opt_o3['CFLAGS'].replace('-O3', '-Os'))
+        self.assertTrue(native_flags.validate_native_env(bad_o3, profile='opt-o3'))
+
+        # P1-1: CPPFLAGS fortify, split '-D _FORTIFY_SOURCE', empty CC in gcc-bootstrap,
+        # -Wl,-R / --rpath, and forbidden PATH entries.
+        bad_glibc_cpp = dict(glibc_env, CPPFLAGS='-D_FORTIFY_SOURCE=2')
+        self.assertTrue(native_flags.validate_native_env(bad_glibc_cpp, profile='glibc'))
+        bad_glibc_split = dict(glibc_env, CFLAGS=glibc_env['CFLAGS'] + ' -D _FORTIFY_SOURCE=1')
+        self.assertTrue(native_flags.validate_native_env(bad_glibc_split, profile='glibc'))
+
+        bad_gcc_empty_cc = dict(gcc_env, CC='')
+        self.assertTrue(native_flags.validate_native_env(bad_gcc_empty_cc, profile='gcc-bootstrap'))
+
+        default_env = native_flags.derive_native_env(self.cfg, profile='default')
+        for bad_ld in ('-Wl,-R/tmp/evil', '-Wl,--rpath=/tmp/evil', '-Wl,--rpath-link=/tmp/evil'):
+            bad_env = dict(default_env, LDFLAGS=default_env['LDFLAGS'] + ' ' + bad_ld)
+            self.assertTrue(native_flags.validate_native_env(bad_env, profile='default'), bad_ld)
+
+        bad_path = dict(default_env, PATH='/work/evil:/usr/bin')
+        self.assertTrue(native_flags.validate_native_env(bad_path, profile='default'))
+
+
+class TestNativePkg(unittest.TestCase):
+    def setUp(self):
+        self.cfg = REPO_ROOT / 'configs/native-seed.config'
+
+    def test_in_tree_and_out_of_tree_work_layout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            src = base / 'src_pkg'
+            bld = base / 'bld_pkg'
+            dest = base / 'dest_pkg'
+            work_in = base / 'work_in'
+            work_out = base / 'work_out'
+            src.mkdir()
+            work_in.mkdir()
+            work_out.mkdir()
+
+            ro_in, rw_in, chdir_in = native_pkg.prepare_work_layout(
+                work_dir=work_in, src_dir=src, build_dir=src, destdir=dest, ro_src=False
+            )
+            self.assertEqual(ro_in, [])
+            self.assertEqual(chdir_in, '/work/src')
+            self.assertTrue((work_in / 'build').is_symlink())
+            self.assertEqual(os.readlink(work_in / 'build'), 'src')
+            self.assertIn((src.resolve(), '/work/src'), rw_in)
+            self.assertIn((dest.resolve(), '/work/destdir'), rw_in)
+
+            ro_out, rw_out, chdir_out = native_pkg.prepare_work_layout(
+                work_dir=work_out, src_dir=src, build_dir=bld, destdir=dest, ro_src=True
+            )
+            self.assertEqual(ro_out, [(src.resolve(), '/work/src')])
+            self.assertIn((bld.resolve(), '/work/build'), rw_out)
+            self.assertIn((dest.resolve(), '/work/destdir'), rw_out)
+            self.assertEqual(chdir_out, '/work/build')
+
+            with self.assertRaises(ValueError):
+                native_pkg.prepare_work_layout(
+                    work_dir=work_in, src_dir=src, build_dir=src, ro_src=True
+                )
+
+    def test_reject_leaks_and_native_root(self):
+        with self.assertRaises(ValueError):
+            native_pkg.build_package_env_overrides(
+                self.cfg, profile='default', extra_cflags='-I/home/example/staging_dir/include'
+            )
+        with self.assertRaises(ValueError):
+            native_pkg.build_package_env_overrides(
+                self.cfg, profile='default', extra_ldflags='-specs=/tmp/bad.specs'
+            )
+        with self.assertRaises(ValueError):
+            native_pkg.build_package_env_overrides(
+                self.cfg, profile='gcc-bootstrap', extra_cflags='-O2'
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'src'
+            src.mkdir()
+            env = dict(os.environ, NATIVE_ROOT='/tmp/evil')
+            res = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / 'native-pkg.py'),
+                    '--src-dir', str(src), '--dry-run', '--', '/usr/bin/true',
+                ],
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn('NATIVE_ROOT', res.stderr)
+
+    def test_native_run_stage_m2_and_bind_validation(self):
+        with self.assertRaises(ValueError):
+            native_run.parse_bind_spec('/tmp/a:/usr/local')
+        with self.assertRaises(ValueError):
+            native_run.parse_bind_spec('/tmp/a:/work/../etc')
+
+        host_p, sb_p = native_run.parse_bind_spec('/tmp/a:/work/src')
+        self.assertEqual(sb_p, '/work/src')
+        self.assertEqual(host_p, Path('/tmp/a').resolve())
+
+        res = subprocess.run(
+            [
+                sys.executable, str(SCRIPTS_DIR / 'native-run.py'),
+                '--stage', 'm2', '--dry-run',
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res.returncode, 0)
+        self.assertIn('stage=m2', res.stdout)
+
+        # P2-1: --root after '--' belongs to sandbox command, must not be rejected.
+        res_after = subprocess.run(
+            [
+                sys.executable, str(SCRIPTS_DIR / 'native-run.py'),
+                '--stage', 'm1', '--dry-run', '--', '/usr/bin/echo', '--root', '/work/x',
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_after.returncode, 0, res_after.stderr)
+
+        res_before = subprocess.run(
+            [
+                sys.executable, str(SCRIPTS_DIR / 'native-run.py'),
+                '--stage', 'm1', '--root', '/tmp/evil', '--dry-run',
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res_before.returncode, 2)
+
+    def test_verify_m2_root_fail_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            m2_dir = Path(tmp)
+            root_dir = m2_dir / native_run.M2_ROOT_NAME
+            (root_dir / 'usr/bin').mkdir(parents=True)
+            (root_dir / 'usr/sbin').mkdir(parents=True)
+            (root_dir / 'usr/lib/apk/db').mkdir(parents=True)
+            (root_dir / 'etc/apk/keys').mkdir(parents=True)
+            (root_dir / 'bin').symlink_to('usr/bin')
+            (root_dir / 'sbin').symlink_to('usr/sbin')
+            (root_dir / 'lib').symlink_to('usr/lib')
+            (root_dir / 'lib64').symlink_to('usr/lib')
+            (root_dir / 'usr/lib64').symlink_to('lib')
+            (root_dir / 'usr/bin/bash').write_text('#!/bin/sh\n')
+            (root_dir / 'usr/bin/sh').symlink_to('bash')
+            (root_dir / 'etc/apk/arch').write_text('x86_64\n')
+            (root_dir / 'etc/apk/world').write_text('')
+            pub = root_dir / 'etc/apk/keys/public-key.pem'
+            pub.write_text('-----BEGIN PUBLIC KEY-----\ntest\n-----END PUBLIC KEY-----\n')
+            (root_dir / 'usr/lib/apk/db/installed').write_text('')
+
+            manifest = {
+                'stage': 'm2',
+                'public_key_sha256': native_seed.sha256_file(pub),
+                'root_tree_sha256': native_seed.compute_tree_sha256(root_dir),
+                'compare_evidence': 'forged',
+                'apks': {},
+            }
+            (m2_dir / native_run.M2_MANIFEST_NAME).write_text(json.dumps(manifest))
+
+            # Must not raise AttributeError; must report missing repo/apks/compare_evidence.
+            errors = native_run.verify_m2_root(m2_dir, check_apk_verify=True)
+            self.assertTrue(errors)
+            joined = '\n'.join(errors)
+            self.assertIn('packages.adb', joined)
+            self.assertIn('compare_evidence', joined)
+
+            # Tamper: add forbidden /usr/bin/apk and private key.
+            (root_dir / 'usr/bin/apk').write_text('x')
+            (root_dir / 'etc/private-key.pem').write_text('-----BEGIN PRIVATE KEY-----\n')
+            errors2 = native_run.verify_m2_root(m2_dir, check_apk_verify=False)
+            joined2 = '\n'.join(errors2)
+            self.assertIn('/usr/bin/apk', joined2)
+            self.assertIn('Private key', joined2)
+            self.assertIn('hash mismatch', joined2)
+
+    def test_checkout_lock_inheritance_no_deadlock(self):
+        seed_root = REPO_ROOT / native_seed.DEFAULT_OUTPUT_REL / native_seed.SEED_ROOT_NAME
+        if not seed_root.is_dir():
+            self.skipTest('seed-root-m1 not present')
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'src'
+            src.mkdir()
+            res = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / 'checkout-lock.py'),
+                    '--tree', str(REPO_ROOT), '--',
+                    sys.executable, str(SCRIPTS_DIR / 'native-pkg.py'),
+                    '--repo', str(REPO_ROOT), '--stage', 'm1',
+                    '--src-dir', str(src), '--nonblocking', '--', '/usr/bin/true',
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_native_package_mk_pkginfo_abi_and_guards(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = f'm2-test-abi-{os.getpid()}'
+            stage_dir = REPO_ROOT / 'build_dir/native-m2/stages' / stage
+            try:
+                pkginfo_dir = stage_dir / 'staging_dir/pkginfo'
+                pkginfo_dir.mkdir(parents=True, exist_ok=True)
+                (pkginfo_dir / 'libgcc.version').write_text('1\n')
+                makefile = Path(tmp) / 'test.mk'
+                makefile.write_text(
+                    f'TOPDIR := {REPO_ROOT}\n'
+                    'include $(TOPDIR)/rules.mk\n'
+                    'include $(INCLUDE_DIR)/feeds.mk\n'
+                    'include $(INCLUDE_DIR)/native-package.mk\n'
+                    'show:\n'
+                    '\t@echo "ABI=[$(call GetABISuffix,libgcc)]"\n'
+                    '\t@echo "PKG_INFO_DIR=$(PKG_INFO_DIR)"\n'
+                    '\t@echo "RESIDUALS=[$(PKG_CONFIG)|$(HOSTCC)|$(TARGET_CC)|$(M4)|$(BISON_PKGDATADIR)|$(CONFIGURE_CACHE_BASE)]"\n'
+                    '\t@echo "RO_ZERO=$(if $(filter 1,$(NATIVE_RO_SRC)),YES,NO)"\n'
+                )
+                res = subprocess.run(
+                    [
+                        'make', '-s', '-f', str(makefile), 'show',
+                        'NATIVE_BUILD=1', f'NATIVE_STAGE={stage}', 'NATIVE_RO_SRC=0',
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertIn('ABI=[1]', res.stdout)
+                self.assertIn('RESIDUALS=[|||||]', res.stdout)
+                self.assertIn('RO_ZERO=NO', res.stdout)
+
+                # Reject cross staging_dir in NATIVE_ELF_ABI_BOOTSTRAP_ROOT
+                res_bad = subprocess.run(
+                    [
+                        'make', '-s', '-f', str(makefile), 'show',
+                        'NATIVE_BUILD=1', f'NATIVE_STAGE={stage}',
+                        'NATIVE_ELF_ABI_BOOTSTRAP_ROOT=/tmp/staging_dir/toolchain-x86_64',
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(res_bad.returncode, 0)
+                self.assertIn('NATIVE_ELF_ABI_BOOTSTRAP_ROOT', res_bad.stderr)
+            finally:
+                if stage_dir.exists():
+                    subprocess.run(['rm', '-rf', str(stage_dir)], check=False)
+
+    def test_elf_abi_merged_usr_bootstrap_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            merged = Path(tmp) / 'merged'
+            (merged / 'usr/lib').mkdir(parents=True)
+            (merged / 'lib').symlink_to('usr/lib')
+            self.assertTrue(elf_abi._is_merged_usr_root(merged))
+
+            sysroot = Path(tmp) / 'sysroot'
+            (sysroot / 'lib').mkdir(parents=True)
+            self.assertFalse(elf_abi._is_merged_usr_root(sysroot))
+
+    def test_env_list_with_spaces(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'src'
+            src.mkdir()
+            res = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / 'native-pkg.py'),
+                    '--src-dir', str(src),
+                    '--env-list', "PKGVERSION='OpenWrt GCC 15.3.0' FOO=bar",
+                    '--dry-run', '--', '/usr/bin/true',
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("'PKGVERSION=OpenWrt GCC 15.3.0'", res.stdout)
+            self.assertIn('FOO=bar', res.stdout)
+
+    def test_extra_ro_bind_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / 'src'
+            shim = root / 'shim'
+            src.mkdir()
+            shim.mkdir()
+
+            res_ok = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / 'native-pkg.py'),
+                    '--src-dir', str(src),
+                    '--extra-ro-bind', f'{shim}:/work/m1-crt-shim',
+                    '--dry-run', '--', '/usr/bin/true',
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_ok.returncode, 0, res_ok.stderr)
+            self.assertIn(f'--ro-bind-src {shim.resolve()}:/work/m1-crt-shim', res_ok.stdout)
+
+            res_conflict = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / 'native-pkg.py'),
+                    '--src-dir', str(src),
+                    '--extra-ro-bind', f'{shim}:/work/src',
+                    '--dry-run', '--', '/usr/bin/true',
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res_conflict.returncode, 0)
+            self.assertIn('reserved', res_conflict.stderr)
+
+            res_escape = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / 'native-pkg.py'),
+                    '--src-dir', str(src),
+                    '--extra-ro-bind', f'{shim}:/usr/lib',
+                    '--dry-run', '--', '/usr/bin/true',
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res_escape.returncode, 0)
+
+            # Direct prepare_work_layout() calls must also reject host escapes and traversal
+            # without creating any path outside work_dir.
+            work_dir = root / 'work'
+            work_dir.mkdir()
+            evil_target = root / 'evil-host-escape'
+            for bad_sb in (
+                str(evil_target),
+                '/work',
+                f'/work/../{evil_target.name}',
+                f'/work/a/../../{evil_target.name}',
+                '/work/src',
+                '/work/build/sub',
+            ):
+                with self.assertRaises(ValueError, msg=f'expected rejection for {bad_sb!r}'):
+                    native_pkg.prepare_work_layout(
+                        work_dir=work_dir,
+                        src_dir=src,
+                        extra_ro_binds=[(shim, bad_sb)],
+                    )
+            self.assertFalse(evil_target.exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

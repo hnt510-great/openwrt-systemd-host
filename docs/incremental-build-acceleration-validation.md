@@ -1,7 +1,6 @@
 # Rolling builds and VM artifacts
 
-Use the new rolling entry point for routine upgrades on the configured native
-systemd x86/64 target.
+Use the rolling entry point for package-only releases from the native x86/64 build.
 
 ```sh
 ./scripts/build-and-publish.sh --rolling -j16
@@ -16,12 +15,10 @@ The coordinated publisher generates and signs the feed indexes. The
 `--dry-run` command still builds locally and may reserve a kernel generation.
 The original commands without `--rolling` keep their full build behavior.
 
-The rolling build collects the APK paths, versions and architectures evaluated
-by Make, including ABI suffixes and ledger mappings. The prepared feed must
-contain this package set with the same staged contents. A missing build output,
-a conflicting identity or a higher version retained for a selected package
-blocks reuse or promotion of the snapshot. Historical compatibility APKs stay
-available. Current sources mean this checkout and its synced feeds, with the
+The rolling build checks the APK paths, names with ABI suffixes, effective
+versions and architectures reported by Make against the unified signed
+repository and its producer ledger. A missing output or conflicting producer
+blocks artifact capture. Release preparation also audits retained packages. Current sources mean this checkout and its synced feeds, with the
 working configuration and ledger. The build does not fetch upstream versions.
 
 When explicitly enabled, automatic release allocation reruns the rolling
@@ -44,19 +41,18 @@ python3 scripts/build-and-publish.py build-only --vm-artifacts /path/to/new/cand
 ./scripts/publish-changed-feeds.sh --artifacts /path/to/new/candidate --dry-run
 ```
 
-Use the frozen `image.img.gz` and `installer.iso` for the VM checks. Record
+Use the frozen `openwrt-x86-64-generic-squashfs-combined-efi.img.gz` and
+`openwrt-x86-64-generic-installer.iso` for the VM checks. Record
 their SHA-256 and that of `manifest.json` with the VM results. On authorization,
 rerun the frozen APK publication without `--dry-run`. It verifies the complete
 bundle, rechecks the captured package inventory and prepares the original APKs
-for current router preflight. The disabled
-scheduled workflow keeps its existing build and VM gate.
+for current router preflight. The disabled scheduled workflow belongs to the legacy release path.
 
 ## Measuring the change
 
 Settle each build path once and measure at least three warm builds with unchanged
 inputs. Repeat the comparison with the same single package release change in
-each paired run. Use fresh `BUILD_TIME_LOG` files and separate wall timing for
-the build and isolated publisher. Record cleanup, package compilation and
+each paired run. Record separate wall times for the build and publisher. Record cleanup, package compilation and
 packing, kernel bundle, rootfs, image, ISO and publication times. For a matched
 comparison, hold the source, config, signing key, timestamp, retained directories
 and initial feed state fixed.
@@ -74,7 +70,16 @@ repository root when investigating the remaining performance gap:
 git show 687fab97f03e0bbafa3724e2563542b9b8434aef:docs/incremental-build-acceleration-plan.md
 ```
 
-## Host checks
+## Native verification
+
+The first native release was frozen and verified from the signed repository.
+The frozen ISO completed a fresh VM installation. The native single-package
+rebuild and Make inventory were checked, and a repeated coordinated dry-run
+kept the active release unchanged. Full rolling cold-build timing and actual
+cross-generation upgrade still need a later candidate.
+[First native release](lan-apk-feeds.md#native-first-release-validation)
+
+## Historical pre-native host checks
 
 The signed fixture suites cover missing current outputs with retained older
 APKs, equal source snapshots with altered retained bytes, retained higher
@@ -100,7 +105,7 @@ The initial parallel rolling build reported a kernel package failure. A serial
 kernel package rebuild and the rolling retry succeeded. A later first warm
 attempt reported a parallel luci-lib-ip failure; its serial rebuild succeeded.
 Neither quiet log captured the underlying error. Source-version tests report
-15 existing recipe/ledger reservation errors in the current tree. The current
-check did not publish feeds, install router packages, or run VM boot tests.
+15 recipe/ledger reservation errors in that checkout. Those runs covered host
+builds and fixture publication.
 Logs, timing events, checksum lists and the ISO static receipt are retained in
 `/srv/openwrt-validation/rolling-build-validation-20261121/`.

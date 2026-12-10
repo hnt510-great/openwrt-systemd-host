@@ -11,6 +11,8 @@ PKG_LICENSE:=LGPL-2.1-or-later
 KF6_TITLE:=KUnitConversion
 KF6_DEPENDS:=+qt6base-core +qt6base-network +kf6-ki18n
 
+NATIVE_DEV_DEPENDS:=kf6-ki18n-dev
+
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

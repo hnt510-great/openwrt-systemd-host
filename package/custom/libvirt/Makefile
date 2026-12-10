@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libvirt
 PKG_VERSION:=12.9.0
-PKG_RELEASE:=6
+PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.libvirt.org/
 PKG_HASH:=dcf579d8a949f4cbf56820529d48f200382a48ea12855ffded7c16a189353cd7
@@ -11,7 +11,10 @@ PKG_LICENSE_FILES:=COPYING.LESSER
 PKG_CPE_ID:=cpe:/a:libvirt:libvirt
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=python3/host libxml2/host libxslt/host
+NATIVE_TOOL_DEPENDS:=python3 xsltproc libxml2-utils
+NATIVE_DEV_DEPENDS:=glib2-dev libgnutls-dev libxml2-dev libtirpc-dev libjson-c-dev \
+	libnl-dev libcap-ng-dev libacl-dev libbsd-dev systemd-dev libpciaccess-dev \
+	libpcap-dev libreadline-dev
 PKG_CONFIG_DEPENDS:=CONFIG_TARGET_ROOTFS_PERSIST_VAR
 
 # systemd identifies mounts by their canonical path, whereas /var usually
@@ -19,7 +22,6 @@ PKG_CONFIG_DEPENDS:=CONFIG_TARGET_ROOTFS_PERSIST_VAR
 LIBVIRT_STATE_PATH:=$(if $(CONFIG_TARGET_ROOTFS_PERSIST_VAR),/var,/tmp)/lib/libvirt
 LIBVIRT_STATE_UNIT:=$(if $(CONFIG_TARGET_ROOTFS_PERSIST_VAR),var,tmp)-lib-libvirt.mount
 
-MESON_USE_STAGING_PYTHON:=1
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/meson.mk
 
@@ -51,9 +53,7 @@ define Package/libvirt-daemon
   $(call Package/libvirt/Default)
   TITLE:=Native systemd QEMU, storage, host device and network filter management
   DEPENDS+=+libvirt +virsh +qemu-x86_64-softmmu +qemu-img +kmod-tun +kvm-support +accel-support
-  DEPENDS+=+coreutils-dd +coreutils-kill +coreutils-true +coreutils-timeout
-  DEPENDS+=+coreutils-chown +coreutils-chmod +coreutils-mkdir +coreutils-mv +coreutils-rm +coreutils-stat +coreutils-sleep
-  DEPENDS+=+acl +shadow-su
+  DEPENDS+=+coreutils +acl +shadow
   DEPENDS+=+swtpm +ovmf-bin +@QEMU_TPM +kmod-vfio-pci +nftables +kmod-nft-bridge
   DEPENDS+=+virtiofsd
   USERID:=libvirt-qemu=191:libvirt-qemu=191:kvm=34,render=43
@@ -74,7 +74,6 @@ define Package/libvirt-daemon/conffiles
 /etc/libvirt/virtlockd.conf
 endef
 
-MESON_VARS += PATH="$(STAGING_DIR_HOSTPKG)/bin:$(TARGET_PATH)"
 MESON_ARGS += \
 	--prefix=/usr --libdir=lib --libexecdir=libexec \
 	--sysconfdir=/etc --localstatedir=/var \
@@ -97,17 +96,8 @@ MESON_ARGS += \
 define Build/Compile
 	$(call Build/Compile/Meson)
 	$(INSTALL_DIR) $(MESON_BUILD_DIR)/docs
-	$(STAGING_DIR_HOSTPKG)/bin/python3 $(PKG_BUILD_DIR)/scripts/apibuild.py $(PKG_BUILD_DIR)/docs $(MESON_BUILD_DIR)/docs
-endef
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/libvirt $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvirt*.so* $(1)/usr/lib/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libvirt*.pc $(1)/usr/lib/pkgconfig/
-	$(INSTALL_DIR) $(1)/usr/share/libvirt/api
-	$(CP) $(MESON_BUILD_DIR)/docs/*api.xml $(1)/usr/share/libvirt/api/
-	$(SED) 's|^libvirt_api=.*|libvirt_api=$(STAGING_DIR)/usr/share/libvirt/api/libvirt-api.xml|;s|^libvirt_qemu_api=.*|libvirt_qemu_api=$(STAGING_DIR)/usr/share/libvirt/api/libvirt-qemu-api.xml|;s|^libvirt_lxc_api=.*|libvirt_lxc_api=$(STAGING_DIR)/usr/share/libvirt/api/libvirt-lxc-api.xml|' $(1)/usr/lib/pkgconfig/libvirt.pc
+	$(NATIVE_PKG_RUN) -- /usr/bin/python3 /work/src/scripts/apibuild.py \
+		/work/src/docs /work/src/$(MESON_BUILD_SUBDIR)/docs
 endef
 
 define Package/libvirt/install
@@ -193,6 +183,24 @@ fi
 exit 0
 endef
 
+define Package/libvirt-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Development files for libvirt
+  DEPENDS:=+libvirt
+endef
+
+define Package/libvirt-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig $(1)/usr/share/libvirt/api
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/libvirt $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvirt*.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libvirt*.pc $(1)/usr/lib/pkgconfig/
+	$(CP) $(MESON_BUILD_DIR)/docs/*api.xml $(1)/usr/share/libvirt/api/
+	$(SED) 's|^libvirt_api=.*|libvirt_api=/usr/share/libvirt/api/libvirt-api.xml|;s|^libvirt_qemu_api=.*|libvirt_qemu_api=/usr/share/libvirt/api/libvirt-qemu-api.xml|;s|^libvirt_lxc_api=.*|libvirt_lxc_api=/usr/share/libvirt/api/libvirt-lxc-api.xml|' $(1)/usr/lib/pkgconfig/libvirt.pc
+endef
+
 $(eval $(call BuildPackage,libvirt))
+$(eval $(call BuildPackage,libvirt-dev))
 $(eval $(call BuildPackage,virsh))
 $(eval $(call BuildPackage,libvirt-daemon))

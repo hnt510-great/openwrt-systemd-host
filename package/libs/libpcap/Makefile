@@ -49,6 +49,15 @@ define Package/libpcap/config
 	source "$(SOURCE)/Config.in"
 endef
 
+define Package/libpcap-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Low-level packet capture library (development files)
+  URL:=https://www.tcpdump.org/
+  DEPENDS:=+libpcap
+endef
+
 define Package/rpcapd
   SECTION:=net
   CATEGORY:=Network
@@ -56,6 +65,8 @@ define Package/rpcapd
   URL:=https://www.tcpdump.org/
   DEPENDS+= +USE_GLIBC:libcrypt-compat +libpcap
 endef
+
+NATIVE_DEV_DEPENDS:=PACKAGE_rpcapd:libcrypt-compat-dev
 
 ifdef CONFIG_PACKAGE_rpcapd
 	CMAKE_OPTIONS += \
@@ -86,18 +97,17 @@ CMAKE_OPTIONS += \
 	-DBDEBUG=OFF \
 	-DYYDEBUG=OFF \
 
-define Build/InstallDev
-	$(call Build/InstallDev/cmake,$(1))
-	$(SED) \
-		's,^\(prefix\|exec_prefix\)=.*,\1=$(STAGING_DIR)/usr,g' \
-		$(1)/usr/bin/pcap-config
-	$(INSTALL_DIR) $(2)/bin
-	$(LN) ../../usr/bin/pcap-config $(2)/bin/pcap-config
-endef
-
 define Package/libpcap/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libpcap.so.* $(1)/usr/lib/
+endef
+
+define Package/libpcap-dev/install
+	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/pcap-config $(1)/usr/bin/
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/pcap* $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libpcap.so $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libpcap.pc $(1)/usr/lib/pkgconfig/
 endef
 
 define Package/rpcapd/install
@@ -106,4 +116,5 @@ define Package/rpcapd/install
 endef
 
 $(eval $(call BuildPackage,libpcap))
+$(eval $(call BuildPackage,libpcap-dev))
 $(eval $(call BuildPackage,rpcapd))

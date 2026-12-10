@@ -9,7 +9,8 @@ are pending, along with gates G0, G1 and G2. Start with
 > the desktop kernel defaults (`PREEMPT_DYNAMIC` with full preemption,
 > `HZ=1000`, `RT_GROUP_SCHED_DEFAULT_DISABLED=y`) are already implemented.
 > The [RT validation record](rtkit-validation.md) covers generation 59. The
-> current source targets Linux `7.3.5`. Phase 4 measures the existing RT setup
+> source targeted Linux `7.3.5` at that handoff. The first native release uses
+> `7.3.8-92-openwrt`. Phase 4 measures the existing RT setup
 > under contention. (2) `samba4`, `wsdd2`, and `avahi-daemon` now run natively in
 > `nas.slice`, and `cron`/`nlbwmon`/`ddns-go` run natively in `auxiliary.slice`;
 > (3) `router-audit` background collection is now opt-in disabled by default;
@@ -482,7 +483,7 @@ and record its settings with the evidence. See [RT validation](rtkit-validation.
   primary endpoint CIs, a scope statement, and **Evidence** at
   `/srv/openwrt-validation/resource-governor-validation-YYYYMMDD/`.
 - Update `package/base-files/system-description.systemd.md` and bump base-files PKG_RELEASE.
-- Update the snapshot `configs/x86-64-systemd-desktop.config`.
+- Update the active native desktop snapshot `configs/x86-64-native-desktop.config`.
 - Commits: `resource-policy: …`, `resgov: …`, `docs: …`.
 - Publication goes through `publish-changed-feeds.sh`. The resource policy
   changes are userspace-only. Physical installation requires explicit authorization.
@@ -659,7 +660,7 @@ loginctl list-sessions --no-legend
 
 Snapshot values from 2026-11-07:
 
-- **Sessions:** `c3` is hnt510's GNOME session (seat0, tty7). `c9` and `c927` are SSH sessions
+- **Sessions:** `c3` is desktop-user's GNOME session (seat0, tty7). `c9` and `c927` are SSH sessions
   (opencode ran in `c9`). Two user managers are running: desktop-user (uid 32769) and `aria2`
   (uid 32771).
 - **Memory by cgroup:** openwrt.slice 322 MiB in total: daed 145 MiB, passwall_server 50 MiB,

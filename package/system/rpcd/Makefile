@@ -8,14 +8,14 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=rpcd
-PKG_RELEASE:=8
+PKG_RELEASE:=1
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL=$(PROJECT_GIT)/project/rpcd.git
 PKG_MIRROR_HASH:=dec618e00ee5550b360498997fc5c4725526243e22e866aab3d584e919e0603d
 PKG_SOURCE_DATE:=2026-10-28
 PKG_SOURCE_VERSION:=469d7852316ef692805396d8af744ec43604b842
-PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+PKG_MAINTAINER:=
 
 PKG_LICENSE:=ISC
 PKG_LICENSE_FILES:=
@@ -25,7 +25,24 @@ PKG_ASLR_PIE_REGULAR:=1
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
-define Build/InstallDev
+NATIVE_DEV_DEPENDS := \
+	libcrypt-compat-dev \
+	libubus-dev \
+	libubox-dev \
+	libuci-dev \
+	libjson-c-dev \
+	PACKAGE_rpcd-mod-iwinfo:libiwinfo-dev \
+	PACKAGE_rpcd-mod-ucode:libucode-dev
+
+define Package/rpcd-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=OpenWrt ubus RPC backend server (development headers)
+  DEPENDS:=+rpcd +libubus-dev +libubox-dev
+endef
+
+define Package/rpcd-dev/install
 	$(INSTALL_DIR) $(1)/usr/include
 	$(CP) $(PKG_BUILD_DIR)/include/rpcd $(1)/usr/include/
 endef
@@ -52,14 +69,19 @@ define Package/rpcd/conffiles
 endef
 
 PKG_CONFIG_DEPENDS += CONFIG_OPENWRT_SYSTEMD
-TARGET_CFLAGS += $(if $(CONFIG_OPENWRT_SYSTEMD),-DOPENWRT_SYSTEMD)
-TARGET_LDFLAGS += -lcrypt
+NATIVE_EXTRA_CFLAGS := $(if $(CONFIG_OPENWRT_SYSTEMD),-DOPENWRT_SYSTEMD)
+
+CMAKE_OPTIONS += \
+	-DFILE_SUPPORT=$(if $(CONFIG_PACKAGE_rpcd-mod-file),ON,OFF) \
+	-DIWINFO_SUPPORT=$(if $(CONFIG_PACKAGE_rpcd-mod-iwinfo),ON,OFF) \
+	-DRPCSYS_SUPPORT=$(if $(CONFIG_PACKAGE_rpcd-mod-rpcsys),ON,OFF) \
+	-DUCODE_SUPPORT=$(if $(CONFIG_PACKAGE_rpcd-mod-ucode),ON,OFF)
 
 define Package/rpcd/install
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/rpcd.init $(1)/etc/init.d/rpcd
 	$(INSTALL_DIR) $(1)/sbin
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/rpcd $(1)/sbin/rpcd
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/rpcd $(1)/sbin/rpcd
 	$(INSTALL_DIR) $(1)/usr/share/rpcd/acl.d
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/unauthenticated.json $(1)/usr/share/rpcd/acl.d/unauthenticated.json
 	$(INSTALL_DIR) $(1)/etc/config
@@ -95,7 +117,7 @@ define BuildPlugin
 
   define Package/rpcd-mod-$(1)/install
 	$(INSTALL_DIR) $$(1)/usr/lib/rpcd
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/$(1).so $$(1)/usr/lib/rpcd/
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/rpcd/$(1).so $$(1)/usr/lib/rpcd/
   endef
 
   $$(eval $$(call BuildPackage,rpcd-mod-$(1)))
@@ -103,6 +125,7 @@ define BuildPlugin
 endef
 
 $(eval $(call BuildPackage,rpcd))
+$(eval $(call BuildPackage,rpcd-dev))
 $(eval $(call BuildPlugin,file,,Provides ubus calls for file and directory operations.))
 $(eval $(call BuildPlugin,rpcsys,,Provides ubus calls for sysupgrade and password changing.))
 $(eval $(call BuildPlugin,iwinfo,+libiwinfo,Provides ubus calls for accessing iwinfo data.,libiwinfo (>=2023.01.21)))
