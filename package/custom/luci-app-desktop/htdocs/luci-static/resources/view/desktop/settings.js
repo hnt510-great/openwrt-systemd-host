@@ -208,11 +208,16 @@ return view.extend({
 			this.cells.user.textContent = cfg.user || _('Not configured');
 			this.cells.keyring.textContent = formatKeyring(prov, rt, active);
 			this.cells.lan.textContent = lan;
-			this.cells.rdp.textContent = rt.rdp_available === false ?
-				_('Not applicable') :
-				(cfg.rdp_enabled == '1' ?
-					(rt.rdp_active ? _('Running (%s:%s)').format(lan, cfg.rdp_port || '3389') : _('Enabled (idle)')) :
-					_('Disabled'));
+			if (rt.rdp_available === false)
+				this.cells.rdp.textContent = _('Not applicable');
+			else if (cfg.rdp_enabled != '1')
+				this.cells.rdp.textContent = _('Disabled');
+			else if (rt.rdp_active)
+				this.cells.rdp.textContent = _('Running (%s:%s)').format(lan, cfg.rdp_port || '3389');
+			else if (prov.rdp_configured === false)
+				this.cells.rdp.textContent = _('KRdp is not configured. Run `desktop-rdp-setup %s --session plasma` as root over SSH.').format(cfg.user);
+			else
+				this.cells.rdp.textContent = _('Enabled (idle)');
 			this.cells.sunshine.textContent = rt.sunshine_active ?
 				_('Running (%s)').format(cfg.sunshine_capture || 'portal') :
 				_('Stopped (%s)').format(cfg.sunshine_capture || 'portal');

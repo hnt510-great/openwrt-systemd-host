@@ -97,7 +97,8 @@ while :; do
 		fi
 		case "$address" in ''|0.0.0.0|*[!0-9.]*) address= ;; esac
 		if [ "$address" != "$previous_address" ]; then
-			cleanup
+			# The graphical target may already be starting Sunshine for this address.
+			[ -z "$previous_address" ] || cleanup
 			previous_address=$address
 		fi
 		if [ -n "$address" ] && [ "$sunshine" = 1 ]; then

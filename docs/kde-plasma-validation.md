@@ -89,3 +89,30 @@ mount, `windows-guest` and the media services were healthy. `needrestart`
 identified the live system and user systemd managers as using the prior
 executables. Device reboot and a new physical desktop login were outside
 this deployment check.
+
+## RDP provisioning and Sunshine after desktop switches on 2026-12-10
+
+A disposable KVM guest installed four signed APKs. Before Plasma RDP
+provisioning, the status reported `rdp_configured: false` and the KRdp
+journal showed the setup command. After running that command, FreeRDP
+connected to the LAN listener and KRdp activated RDPSND audio. The
+LuCI view test covered the missing-configuration message and the running
+and idle states.
+
+Sunshine captured the virtual display and opened its LAN HTTPS listener
+after approval in each desktop. The guest saved distinct
+`portal_token.gnome` and `portal_token.kde` files. With the final signed
+packages, switching to GNOME and back to Plasma restored both grants.
+Sunshine started once per switch and resumed capture without a consent
+prompt. The TPM2-backed login keyring was unlocked after each switch.
+The source tests covered delayed Wayland and portal initialization,
+KMS startup without a portal, and restarting on a LAN address change.
+
+Native release `native-npk83cf5` passed the coordinated router preflight
+for the existing `7.3.8-95-openwrt` kernel. The physical router upgraded
+five APKs, including the independently versioned Simplified Chinese
+LuCI catalog. The boot ID, APK world, desktop UCI configuration and
+encrypted keyring credential were unchanged. The active GNOME session,
+RDP listener, Sunshine HTTPS listener and VM continued running, and the
+TPM2-backed keyring remained unlocked. The router will load the new
+Sunshine executable on its next Sunshine service start.

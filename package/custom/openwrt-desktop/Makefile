@@ -11,7 +11,7 @@ define Package/openwrt-desktop-base
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=Shared native-systemd desktop launcher and control
-  VERSION:=2
+  VERSION:=3
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC @OPENWRT_SYSTEMD +input-support +video-support +accel-support \
 	+systemd-udev +kmod +glibc-locale-utf8 +libpam +kmod-input-evdev \
 	+openssl-util +shadow \

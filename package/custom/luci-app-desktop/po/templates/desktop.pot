@@ -213,3 +213,6 @@ msgstr ""
 
 msgid "%s (unlocked)"
 msgstr ""
+
+msgid "KRdp is not configured. Run `desktop-rdp-setup %s --session plasma` as root over SSH."
+msgstr ""

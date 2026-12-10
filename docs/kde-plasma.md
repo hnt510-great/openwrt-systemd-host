@@ -53,6 +53,15 @@ desktop-rdp-setup USER --session plasma [--password-stdin]
 sunshine-setup USER --capture=portal
 ```
 
+Run RDP setup for Plasma even when GNOME RDP already works for the same
+account. Each backend stores its own RDP password. LuCI shows the Plasma setup
+command when RDP is enabled and KRdp has no configured user.
+
+Sunshine waits for the Wayland socket and, in portal mode, the ScreenCast
+portal. GNOME and Plasma save separate portal restore tokens. If prompted on
+first use in either desktop after upgrading, approve Sunshine capture in that
+desktop's portal dialog.
+
 ## Offline Installer ISO
 
 In the `openwrt-installer` TUI (or `--answers FILE`), select `plasma` (and optional `audio`, `ime`, `rdp`, `sunshine`). Answer files support `accounts.user.desktop_session` (`"gnome"` or `"plasma"`) and `accounts.user.desktop_autostart` (with backward compatibility for legacy `gnome_autostart`).
