@@ -65,6 +65,10 @@ NATIVE_MAKE_FLAGS := \
 	lib=lib \
 	INDENT="| true"
 
+ifneq ($(call qstrip,$(CONFIG_PACKAGE_libcap-bin-capsh-shell)),)
+NATIVE_MAKE_FLAGS += CAPSH_SHELL='-DSHELL=\"$(call qstrip,$(CONFIG_PACKAGE_libcap-bin-capsh-shell))\"'
+endif
+
 NATIVE_MAKE_INSTALL_FLAGS := $(NATIVE_MAKE_FLAGS)
 
 define Build/Configure
@@ -85,23 +89,6 @@ define Package/libcap-bin/config
     default "/bin/sh"
   endif
 endef
-
-MAKE_FLAGS += \
-    BUILD_CC="$(CC)" \
-    BUILD_CFLAGS="$(FPIC) -I$(PKG_BUILD_DIR)/libcap/include" \
-    LD="$(TARGET_CC) -Wl,-x -shared" \
-    USE_GPERF="no" \
-    GOLANG="no" \
-    PAM_CAP="no" \
-    RAISE_SETFCAP="no" \
-    DYNAMIC="yes" \
-    lib="lib"
-
-TARGET_CFLAGS += $(FPIC)
-
-ifneq ($(CONFIG_PACKAGE_libcap-bin-capsh-shell),)
-TARGET_CFLAGS += -DSHELL='\"$(CONFIG_PACKAGE_libcap-bin-capsh-shell)\"'
-endif
 
 define Package/libcap/install
 	$(INSTALL_DIR) $(1)/usr/lib
