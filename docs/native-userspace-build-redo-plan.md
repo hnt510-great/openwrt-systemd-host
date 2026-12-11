@@ -280,6 +280,20 @@ G6-1–G6-8 已通过。M7 以 M6.5 的桌面镜像、有效配置、同代 Trac
   UCI/ucode、hostapd、uhttpd P-384 证书、更新后的 Python 包和 Passwall LAN
   直连开关。[内核审查与构建记录](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-dbb8aa82ac-2026-12-10)
 
+- 2026-12-11 同步合入 OpenWrt main `28cabc6858`、packages `5c8ae217e`、
+  LuCI `7ff2e3ba0f`、Passwall LuCI `799bda60` 和 Passwall packages
+  `21737c8`。routing、telephony、taskplan 和 video 已包含各自的上游提交。
+  四个更新后的原生 feed 均可从[快照](../configs/feed-mirrors-snapshot.json)重放。
+  Custom 包 WirePlumber 升至 0.5.21。三个原生 profile 的现有选包均保留。
+  Linux 仍为 7.3.8，x86/64 启用 ACPI EC，并移植桥接 ARP 和 RTL8251B PHY
+  修正。hostapd 通过签名 APK 使用与内核 mac80211 backports 一致的 nl80211
+  头文件。隔离环境构建并验签了 56 个用户态 APK，并生成桌面 EFI 镜像和安装 ISO。
+  三个 profile 均选用带 PAM 的 OpenSSH。Dropbear 及 curl 的 GnuTLS 变体另以
+  `m` 验证配方。QEMU 从桌面 EFI 镜像启动，核对 OpenSSH 安装集和内核模块，
+  并验证 hostapd、WireGuard 看门狗启停以及 WirePlumber、curl、SQLite、
+  pip 和 lxml。WireGuard 用来宾内的回环端点验证。
+  [内核审查](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-28cabc6858-2026-12-11)
+
 ### 实施步骤
 
 1. 在 M5 已完成顶层 `Makefile` 默认原生入口收敛的基础上，接通 `rolling-packages`、`rebuild-targets` 与正式发布/重建诊断工作流，确保同一正式批次内每个 APK 身份只有一个生产者且满足正式不可变规则。

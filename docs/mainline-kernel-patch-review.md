@@ -144,6 +144,36 @@ validation build.
 The desktop image booted under UEFI QEMU with systemd and kernel BTF.
 The TIS driver loaded its shared core and detected the emulated TPM 2.0.
 
+## OpenWrt upstream sync through `28cabc6858`, 2026-12-11
+
+Linux 7.3.8 remains the latest stable release. Linux 7.4 is at rc6, and
+the `linux-6.18.y` branch still points to the previously reviewed
+`v6.18.67` commit `18432203ad73`.
+[Kernel.org release table](https://www.kernel.org/)
+
+The 7.3 x86/64 config enables the ACPI embedded controller to restore
+firmware support for batteries, lids, and buttons. The 7.3 bridge patch
+now compares the MAC address read with `neigh_ha_snapshot()`.
+The Realtek PHY module carries the RTL8251BE engineering-sample rename
+and the production RTL8251B Clause 45 support. Its existing RTL826x
+patch uses the new probe as context. All 360 patches apply with zero
+fuzz to the SHA-256-verified 7.3.8 source.
+[OpenWrt patch range](https://github.com/openwrt/openwrt/compare/dbb8aa82ac...28cabc6858)
+
+The QCA8K device-tree voltage selection and Macronix SPI flash reboot fix
+target hardware outside the x86/64 profiles. EROFS MTD splitting concerns
+flash partitions, while the x86/64 images use disk partitions. The
+mac80211 backports recipe supplies the new wireless changes and exports
+its patched nl80211 header in a signed development APK for hostapd.
+
+The isolated desktop Track 1 build produced and verified 305 signed
+APKs, including 278 kmods, for `7.3.8-60003-openwrt`. The signed nl80211
+header matches the prepared backports source byte for byte.
+
+The desktop EFI image booted under QEMU with systemd and kernel BTF.
+The Realtek and mac80211 modules loaded with matching vermagic.
+Physical ACPI EC and RTL8251B link validation remains pending.
+
 ## Known Optional-Config Issue
 
 - **MAP-E `ip6_tunnel.c` compilation error (`CONFIG_IPV6_TUNNEL=y`, unset in current configs)**: `target/linux/generic/pending-7.3/666-Add-support-for-MAP-E-FMRs-mesh-mode.patch` changes `HASH()` in `net/ipv6/ip6_tunnel.c` to take one argument (line 77), while two wildcard lookup calls at lines 155 and 168 still pass two arguments (`HASH(&any, local)` and `HASH(remote, &any)`). Zero-fuzz patch application does not catch this because `CONFIG_IPV6_TUNNEL` is unset.
