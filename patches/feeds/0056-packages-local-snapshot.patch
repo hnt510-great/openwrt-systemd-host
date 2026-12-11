@@ -9206,6 +9206,92 @@ index 0f77604bd9d4ac8b44a4fd535d65986b9969ff39..ee3695904152a297d4be7c2de24b2288
 -$(eval $(call HostBuild))
  $(eval $(call BuildPackage,libtirpc))
 +$(eval $(call BuildPackage,libtirpc-dev))
+diff --git a/libs/libtirpc/patches/210-keep-configure-templates-on-distclean.patch b/libs/libtirpc/patches/210-keep-configure-templates-on-distclean.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..a849406e5f79b4f0cf480f013d951e3e2175cb0f
+--- /dev/null
++++ b/libs/libtirpc/patches/210-keep-configure-templates-on-distclean.patch
+@@ -0,0 +1,80 @@
++Keep the templates from the source archive when the native build reconfigures.
++
++--- a/Makefile.am
+++++ b/Makefile.am
++@@ -49,4 +49,4 @@
++ pkgconfig_DATA = libtirpc.pc
++ 
++ CLEANFILES	       = cscope.* *~
++-DISTCLEANFILES	       = Makefile.in libtirpc*.tar.gz
+++DISTCLEANFILES	       = libtirpc*.tar.gz
++--- a/Makefile.in
+++++ b/Makefile.in
++@@ -416,7 +416,7 @@
++ pkgconfigdir = $(libdir)/pkgconfig
++ pkgconfig_DATA = libtirpc.pc
++ CLEANFILES = cscope.* *~
++-DISTCLEANFILES = Makefile.in libtirpc*.tar.gz
+++DISTCLEANFILES = libtirpc*.tar.gz
++ all: config.h
++ 	$(MAKE) $(AM_MAKEFLAGS) all-recursive
++ 
++--- a/src/Makefile.am
+++++ b/src/Makefile.am
++@@ -65,4 +65,4 @@
++ libtirpc_la_SOURCES += netname.c netnamer.c rpcdname.c rtime.c
++ 
++ CLEANFILES	       = cscope.* libtirpc.map *~
++-DISTCLEANFILES	       = Makefile.in
+++
++--- a/src/Makefile.in
+++++ b/src/Makefile.in
++@@ -500,7 +500,7 @@
++ @GSS_TRUE@libtirpc_la_LIBADD = $(GSSAPI_LIBS)
++ @GSS_TRUE@libtirpc_la_CFLAGS = -DHAVE_RPCSEC_GSS $(GSSAPI_CFLAGS)
++ CLEANFILES = cscope.* libtirpc.map *~
++-DISTCLEANFILES = Makefile.in
+++
++ all: $(BUILT_SOURCES)
++ 	$(MAKE) $(AM_MAKEFLAGS) all-am
++ 
++--- a/man/Makefile.am
+++++ b/man/Makefile.am
++@@ -27,4 +27,4 @@
++ EXTRA_DIST		= publickey.3t publickey.5 rpc.5
++ 
++ CLEANFILES		= cscope.* *~
++-DISTCLEANFILES		= Makefile.in
+++
++--- a/man/Makefile.in
+++++ b/man/Makefile.in
++@@ -317,7 +317,7 @@
++ 	$(am__append_1)
++ EXTRA_DIST = publickey.3t publickey.5 rpc.5
++ CLEANFILES = cscope.* *~
++-DISTCLEANFILES = Makefile.in
+++
++ all: all-am
++ 
++ .SUFFIXES:
++--- a/doc/Makefile.am
+++++ b/doc/Makefile.am
++@@ -1,7 +1,6 @@
++ dist_sysconf_DATA	= netconfig bindresvport.blacklist 
++ 
++ CLEANFILES	       = cscope.* *~
++-DISTCLEANFILES	       = Makefile.in
++ 
++ if ! INET6
++ install-exec-hook:
++--- a/doc/Makefile.in
+++++ b/doc/Makefile.in
++@@ -290,7 +290,7 @@
++ top_srcdir = @top_srcdir@
++ dist_sysconf_DATA = netconfig bindresvport.blacklist 
++ CLEANFILES = cscope.* *~
++-DISTCLEANFILES = Makefile.in
+++
++ all: all-am
++ 
++ .SUFFIXES:
 diff --git a/libs/liburcu/Makefile b/libs/liburcu/Makefile
 index c44c0fb2181eb73d8216b7ed07691172f05e70b7..1e0e131e7c6d4aeedc1694b841a3ecaa966b7ea3 100644
 --- a/libs/liburcu/Makefile
