@@ -1,5 +1,7 @@
 # x86_64 OpenWrt 原生用户态构建 M1 实施细化方案
 
+当前冷启动使用宿主 GCC/G++ 启动 M2 自举，由 M1 为 M3 提供临时目标工具。下文保留历史 M1 的复现方案。实施步骤与验收标准见[宿主 GCC 自举方案](native-userspace-m1-host-gcc-bootstrap.md)。
+
 > 本文档是 [native-userspace-build-redo-plan.md](native-userspace-build-redo-plan.md) 中 **M1（阶段 0 临时基本组件与只读 `seed-root-m1`）** 的细化实施方案、依赖清单与验收标准。
 >
 > **基线核对日期**：2026-12-01（主仓 `b2fbe61765`，`feeds/packages` `c9f5d1369`，宿主内核 `Linux 7.3.6+deb14-amd64`，`bubblewrap 0.13.1`）。

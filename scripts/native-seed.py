@@ -21,6 +21,8 @@ DEFAULT_SEED_CONFIG = 'configs/native-seed.config'
 DEFAULT_OUTPUT_REL = 'build_dir/native-seed'
 SEED_ROOT_NAME = 'seed-root-m1'
 MANIFEST_NAME = 'seed-manifest.json'
+HOST_GCC_M2_MANIFEST = 'm2-inputs.json'
+HOST_GCC_M3_MANIFEST = 'scaffold-manifest.json'
 REPO_DIR_NAME = 'repo'
 TOPDIR_NAME = 'topdir'
 LOGS_DIR_NAME = 'logs'
@@ -165,9 +167,9 @@ def is_forbidden_pkg(name: str) -> bool:
 def apk_package_name(filename: str) -> str:
     """Extract package name from '<name>-<version>.apk'."""
     stem = filename[:-4] if filename.endswith('.apk') else filename
-    # OpenWrt APK versions start at the first '-<digit>'.
-    m = re.match(r'^(.+?)-[0-9]', stem)
-    return m.group(1) if m else stem
+    # APK versions contain no hyphen other than the optional trailing -rN.
+    name, _, version = re.sub(r'-r[0-9]+$', '', stem).rpartition('-')
+    return name if name and re.match(r'[0-9]', version) else stem
 
 
 def check_config_blacklist(config_path: Path) -> list[str]:
@@ -354,6 +356,8 @@ def verify_seed_root(output_dir: Path, check_apk_verify: bool = True) -> list[st
     except (OSError, ValueError) as exc:
         return [f'Invalid manifest JSON: {exc}']
 
+    if manifest.get('mode', 'historical') != 'historical':
+        errors.append(f'Unexpected legacy M1 mode: {manifest.get("mode")!r}')
     if manifest.get('stage') != 'm1':
         errors.append(f'Unexpected manifest stage: {manifest.get("stage")!r}')
     if not seed_root.is_dir():
@@ -483,6 +487,134 @@ def verify_seed_root(output_dir: Path, check_apk_verify: bool = True) -> list[st
                 detail = res.stderr.strip() or res.stdout.strip() or f'exit {res.returncode}'
                 errors.append(f'host apk verify failed: {detail}')
 
+    return errors
+
+
+def host_tool_mount_receipt(directory):
+    paths = json.loads((directory / 'host-tool-mounts.json').read_text())
+    result = {}
+    for src, dest in paths:
+        source = Path(src)
+        if not source.is_absolute() or not Path(dest).is_absolute() or dest in result:
+            raise ValueError(f'Invalid M1 host tool mount: {dest}')
+        result[dest] = {'path': src, 'sha256': compute_tree_sha256(source) if source.is_dir() else sha256_file(source)}
+    return result
+
+
+def verify_host_gcc_seed(output_dir: Path, config: Path, *, check_payload: bool = True,
+                        formal_libc: bool = False) -> list[str]:
+    """Verify the independent M2 sysroot and M3 scaffold identities."""
+    manifests = {}
+    errors = []
+    for filename, kind in ((HOST_GCC_M2_MANIFEST, 'm1-host-gcc-m2'),
+                           (HOST_GCC_M3_MANIFEST, 'm1-host-gcc-scaffold')):
+        path = output_dir / filename
+        try:
+            record = json.loads(path.read_text())
+        except (OSError, ValueError) as exc:
+            errors.append(f'M1 host-gcc requires {path}: {exc}')
+            continue
+        if not isinstance(record, dict) or record.get('kind') != kind or record.get('schema_version') != (2 if filename == HOST_GCC_M2_MANIFEST else 1):
+            errors.append(f'Invalid M1 host-gcc manifest format: {path}')
+            continue
+        manifests[filename] = record
+        if not config.is_file() or sha256_file(config) != record.get('config_sha256'):
+            errors.append(f'M1 host-gcc effective configuration mismatch: {path}')
+    if errors:
+        return errors
+
+    sysroot = output_dir / SEED_ROOT_NAME
+    key_dir = sysroot / 'etc/apk/keys'
+    public_key = key_dir / 'public-key.pem'
+    if not sysroot.is_dir() or sysroot.resolve() != output_dir.resolve() / 'sysroot':
+        errors.append(f'M1 host-gcc invalid sysroot location: {sysroot}')
+    if not public_key.is_file():
+        errors.append(f'M1 host-gcc missing public key: {public_key}')
+    elif any(record.get('public_key_sha256') != sha256_file(public_key)
+             for record in manifests.values()):
+        errors.append(f'M1 host-gcc signing identity mismatch: {public_key}')
+    driver = output_dir / 'stage1-driver'
+    for file in (sysroot / 'usr/lib/Scrt1.o', sysroot / 'usr/lib/libc_nonshared.a',
+                 sysroot / 'usr/include/linux/version.h', driver / 'bin/gcc', driver / 'bin/g++'):
+        if not file.is_file():
+            errors.append(f'M1 host-gcc missing required file: {file}')
+    for name in ('gcc', 'g++'):
+        if (sysroot / 'usr/bin' / name).exists() or (sysroot / 'usr/bin' / name).is_symlink():
+            errors.append(f'M1 host-gcc unexpected packaged compiler: {name}')
+
+    scaffold = manifests[HOST_GCC_M3_MANIFEST]
+    m2 = manifests[HOST_GCC_M2_MANIFEST]
+    repository = output_dir / REPO_DIR_NAME
+    index = repository / 'packages.adb'
+    files = sorted(repository.glob('*.apk'))
+    apks = scaffold.get('apks')
+    if not isinstance(apks, dict) or not files or set(apks) != {p.name for p in files}:
+        errors.append(f'M1 host-gcc scaffold APK set mismatch: {repository}')
+    elif check_payload:
+        for path in files:
+            if sha256_file(path) != apks[path.name]:
+                errors.append(f'M1 host-gcc scaffold APK digest mismatch: {path}')
+    if not index.is_file() or sha256_file(index) != scaffold.get('index_sha256'):
+        errors.append(f'M1 host-gcc scaffold index digest mismatch: {index}')
+    scaffold_digest = scaffold.get('index_sha256')
+    if m2.get('scaffold_index_sha256') != scaffold_digest:
+        errors.append('M1 host-gcc sysroot and scaffold manifests describe different builds')
+    if formal_libc and not (output_dir / 'm2-tools-root/usr/bin/make').is_file():
+        errors.append(f'M1 host-gcc tools layer missing: {output_dir / "m2-tools-root"}')
+
+    identity = m2.get('build_input_identity') or {}
+    sources = m2.get('sources') or {}
+    recipes = {src.partition(':')[2] for src in sources if ':' in src}
+    archive_names = {src for src in sources if ':' not in src}
+    if (not all(identity.get(key) for key in ('tools', 'revisions', 'bootstrap_script_sha256'))
+            or not all(any(name.startswith(prefix) for name in archive_names)
+                       for prefix in ('linux-', 'gcc-', 'glibc-', 'binutils-', 'Python-', 'zlib-', 'zstd-'))
+            or not all(re.fullmatch('[0-9a-f]{64}', rec.get('source_sha256', '')) for rec in sources.values())):
+        errors.append('M1 host-gcc missing locked source or host tool identities')
+    closures = output_dir / 'scaffold-closures.json'
+    if not closures.is_file() or sha256_file(closures) != m2.get('scaffold_closures_sha256'):
+        errors.append('M1 host-gcc missing or invalid recipe dependency closures')
+    elif set(json.loads(closures.read_text())) != recipes or not recipes:
+        errors.append('M1 host-gcc recipe sources do not match dependency closures')
+    if not m2.get('host_tool_mounts'):
+        errors.append('M1 host-gcc missing host tool and runtime mount identities')
+    elif check_payload:
+        try:
+            if host_tool_mount_receipt(output_dir) != m2['host_tool_mounts']:
+                errors.append('M1 host tool mount identity mismatch')
+        except (OSError, ValueError) as error:
+            errors.append(f'Invalid M1 host tool mount receipt: {error}')
+    if not m2.get('file_inventory_sha256'):
+        errors.append('M1 host-gcc missing input file inventory identity')
+    if check_payload and not errors:
+        if 'file_inventory_sha256' in m2:
+            inventory = output_dir / 'm2-input-files.json'
+            if not inventory.is_file() or sha256_file(inventory) != m2['file_inventory_sha256']:
+                errors.append(f'M1 host-gcc file inventory digest mismatch: {inventory}')
+        if not errors:
+            expected = json.loads(inventory.read_text())
+            for name, tree in (('stage1_sysroot', sysroot), ('stage1_host_driver', driver),
+                               ('formal_libc_build_tools', output_dir / 'm2-tools-root')):
+                actual = {str(path.relative_to(tree)): ({'link': str(path.readlink())} if path.is_symlink()
+                          else {'sha256': sha256_file(path)}) for path in tree.rglob('*')
+                          if path.is_symlink() or path.is_file()}
+                if actual != expected.get(name):
+                    errors.append(f'M1 host-gcc per-file inventory mismatch: {name}')
+        for path, field in ((sysroot, 'root_tree_sha256'), (driver, 'stage1_driver_tree_sha256')):
+            if compute_tree_sha256(path) != m2.get(field):
+                errors.append(f'M1 host-gcc tree digest mismatch: {path}')
+        if compute_tree_sha256(output_dir / 'm2-tools-root') != m2.get('m2_tools_tree_sha256'):
+            errors.append(f'M1 host-gcc tools layer identity mismatch: {output_dir / "m2-tools-root"}')
+        if _scan_for_private_keys(sysroot):
+            errors.append(f'M1 host-gcc misplaced private key in {sysroot}')
+        apk = output_dir / TOPDIR_NAME / 'staging_dir/host/bin/apk'
+        if not apk.is_file():
+            errors.append(f'M1 host-gcc missing APK verifier: {apk}')
+        else:
+            completed = subprocess.run([str(apk), 'verify', '--keys-dir', str(key_dir),
+                                        str(index), *map(str, files)], capture_output=True, text=True)
+            if completed.returncode:
+                errors.append(f'M1 host-gcc scaffold signature verification failed: {completed.stderr}')
     return errors
 
 

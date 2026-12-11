@@ -131,7 +131,6 @@ define Build/Configure
 	rm -rf $(NATIVE_BUILD_DIR)
 	mkdir -p $(NATIVE_BUILD_DIR)
 	$(NATIVE_PKG_RUN) --script ' \
-		$(BINUTILS_VARS) \
 		/work/src/configure \
 			--build=x86_64-openwrt-linux-gnu \
 			--host=x86_64-openwrt-linux-gnu \
@@ -166,13 +165,13 @@ define Build/Configure
 endef
 
 define Build/Compile
-	$(NATIVE_PKG_RUN) -- /usr/bin/make -j$(NATIVE_JOBS) $(BINUTILS_VARS)
+	$(NATIVE_PKG_RUN) -- /usr/bin/make -j$(NATIVE_JOBS)
 endef
 
 define Build/Install
 	rm -rf $(PKG_INSTALL_DIR)
 	mkdir -p $(PKG_INSTALL_DIR)
-	$(NATIVE_PKG_RUN) -- /usr/bin/make DESTDIR=/work/destdir $(BINUTILS_VARS) install
+	$(NATIVE_PKG_RUN) -- /usr/bin/make DESTDIR=/work/destdir install
 	$(NATIVE_PKG_RUN) -- /usr/bin/make -C /work/build/libiberty \
 		target_header_dir=libiberty \
 		DESTDIR=/work/destdir \

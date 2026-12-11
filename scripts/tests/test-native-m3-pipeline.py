@@ -748,9 +748,11 @@ class TestNativeM3Helpers(unittest.TestCase):
             self.assertFalse(native_root._is_m3_forbidden('cmake'))
 
     def test_m3_refresh_rolls_back_snapshot_and_retries(self) -> None:
-        m2_dir = REPO_ROOT / 'build_dir/native-m2'
-        source = REPO_ROOT / 'build_dir/native-m3/repo'
+        m2_dir = Path(os.environ.get('NATIVE_M2_DIR', REPO_ROOT / 'build_dir/native-m2'))
+        source = Path(os.environ.get('NATIVE_REPO_DIR', REPO_ROOT / 'bin/systemd/packages/x86_64'))
         if not (source / 'packages.adb').is_file() or not (m2_dir / 'm2-manifest.json').is_file():
+            if os.environ.get('NATIVE_REPO_DIR') or os.environ.get('NATIVE_M2_DIR'):
+                self.fail(f'Missing selected signed M2/M3 repositories: {m2_dir}, {source}')
             self.skipTest('Need signed M2 and M3 repositories for refresh transaction test')
         with tempfile.TemporaryDirectory() as td:
             out_dir = Path(td)
@@ -763,6 +765,14 @@ class TestNativeM3Helpers(unittest.TestCase):
             (repo / 'old-repo').touch()
             manifest.write_text('{}\n')
 
+            tools = out_dir / 'signed-tool-inputs'
+            tools.mkdir()
+            m2_names = {native_root.native_seed.apk_package_name(filename)
+                        for filename in json.loads((m2_dir / 'm2-manifest.json').read_text())['apks']}
+            for package in source.glob('*.apk'):
+                if native_root.native_seed.apk_package_name(package.name) not in m2_names:
+                    (tools / package.name).symlink_to(package.resolve())
+            source = tools
             real_replace = os.replace
             for failed_step in ('backup-root', 'promote-manifest'):
                 with self.subTest(failed_step=failed_step):

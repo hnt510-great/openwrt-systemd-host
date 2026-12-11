@@ -16,7 +16,6 @@ import sys
 import tempfile
 
 SCRIPTS = Path(__file__).resolve().parent
-M1_COMMIT = 'c676f188223ea4ac3700ac84ec79eaba10f9cddc'
 
 
 def load(name):
@@ -41,11 +40,6 @@ def checked(cmd, cwd, *, env=None, capture=False):
                           stdout=subprocess.PIPE if capture else None, close_fds=False).stdout
 
 
-def checkout_history(source: Path, path: Path, commit: str) -> None:
-    checked(['git', 'clone', '--quiet', '--shared', '--no-checkout', str(source), str(path)], source)
-    checked(['git', 'checkout', '--quiet', '--detach', commit], path)
-
-
 @contextmanager
 def candidate_directory(parent):
     path = Path(tempfile.mkdtemp(dir=parent, prefix='.native-bootstrap.'))
@@ -58,49 +52,15 @@ def candidate_directory(parent):
         root._rm_tree(path)
 
 
-def build_m1(repo: Path, scratch: Path, key_dir: Path | None, jobs: int) -> Path:
-    """Use the historical recipes, with an optional existing signing identity."""
-    history = scratch / 'm1-source'
-    target = scratch / 'm1'
-    checkout_history(repo, history, M1_COMMIT)
-    snapshot = json.loads((history / 'configs/feed-mirrors-snapshot.json').read_text())
-    feed_lines = []
-    for name, record in snapshot.items():
-        dest = history / 'feeds' / name
-        checkout_history(repo / 'feeds' / name, dest, record['commit'])
-        tree = checked(['git', 'rev-parse', 'HEAD^{tree}'], dest, capture=True).strip()
-        if tree != record['tree']:
-            raise RuntimeError(f'Historical feed {name} has wrong tree {tree}')
-        upstream = record['upstream'].removeprefix('origin/')
-        checked(['git', 'update-ref', f'refs/remotes/origin/{upstream}', record['base']], dest)
-        feed_lines.append(f'src-git {name} {record["url"]}')
-    (history / 'feeds.conf').write_text('\n'.join(feed_lines) + '\nsrc-link custom ../package/custom\n')
-    (history / 'feeds/custom').symlink_to('../package/custom', target_is_directory=True)
-    downloads = (repo / 'dl').resolve()
-    downloads.mkdir(parents=True, exist_ok=True)
-    (history / 'dl').symlink_to(downloads, target_is_directory=True)
-    env = seed._clean_make_env()
-    env['PATH'] = '/usr/bin:/bin'
-    checked(['./scripts/feeds', 'update', '-i', '-a'], history, env=env)
-    checked(['./scripts/feeds', 'install', '-a'], history, env=env)
-    checked([sys.executable, 'scripts/audit-feed-mirrors.py', '--root', str(history)], history, env=env)
-    script = history / 'scripts/native-seed.py'
-    if key_dir is not None:
-        # The historical script has no key import option. This checkout is disposable.
-        code = script.read_text()
-        first = code.index('    _run_logged(\n', code.index('    # 3. Generate isolated ECDSA'))
-        last = code.index('    # 4. Explicitly compile', first)
-        code = code[:first] + (
-            f'    shutil.copyfile({str(key_dir / "private-key.pem")!r}, priv_key)\n'
-            f'    shutil.copyfile({str(key_dir / "public-key.pem")!r}, pub_key)\n'
-            '    os.chmod(priv_key, 0o600)\n\n'
-        ) + code[last:]
-        script.write_text(code)
-    checked([sys.executable, str(script), '--repo', str(history), '--output-dir', str(target),
-             '--jobs', str(jobs)], history, env=env)
-    checked([sys.executable, str(script), '--repo', str(history), '--output-dir', str(target),
-             '--verify'], history, env=env)
-    return target
+def build_m1(repo, config, candidate, host_dir, packageinfo, jobs):
+    output = candidate / 'm1'
+    builder = load('native-host-gcc').Bootstrap(repo, config, output, jobs)
+    for step in ('headers', 'binutils', 'glibc', 'compiler', 'runtime', 'compression', 'probe'):
+        getattr(builder, step)()
+    builder.scaffold(packageinfo, host_dir)
+    builder.stage1_driver()
+    builder.seal(host_dir)
+    return output
 
 
 def package_entries(repo_dir, track):
@@ -161,10 +121,10 @@ def build_uapi(repo, config, work, repo_dir, m2_dir, root_dir, manifest, keys):
 
 
 def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir, jobs):
-    """Use just the two historical tool sets with the current package dependency graph."""
+    """Build both tool waves from their declared package dependencies."""
     tool_work = scratch / 'tools-work'
     tmp = tool_work / 'tmp'
-    tmp.mkdir(parents=True)
+    tmp.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(packageinfo, tmp / '.packageinfo')
     sources = root._lookup_packageinfo_sources(packageinfo)
     host_apk = root.find_host_apk(repo)
@@ -183,13 +143,14 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
         recipes[name] = source.split(':')[0]
 
     env = seed._clean_make_env()
-    env.update(OPENWRT_BUILD='1', NATIVE_M2_DIR=str(m2_dir), NATIVE_BUILD='1')
+    env.update(OPENWRT_BUILD='1', NATIVE_M2_DIR=str(m2_dir), NATIVE_BUILD='1',
+               NATIVE_HOST_ROOT=str(root.native_host_root(repo)))
     tools_repo = scratch / 'tool-apks'
     perl_repo = scratch / 'perl-apks'
     root.assemble_bootstrap_root(repo, m2_dir, seed_dir, scratch)
 
-    def make_batch(stage, recipe_names, repo_dir, flags=()):
-        cfg = scratch / f'{repo_dir.name}.config'
+    def make_batch(stage, recipe_names, repo_dir, label, flags=()):
+        cfg = scratch / f'{label}.config'
         config_lines = configuration.read_text().splitlines()
         selected_recipes = set(recipe_names)
         config_lines = [line for line in config_lines
@@ -205,19 +166,19 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
         aux = checked(['perl', str(SCRIPTS / 'package-metadata.pl'), 'pkgaux', str(packageinfo)],
                       repo, capture=True)
         (tmp / '.packageauxvars').write_text(aux)
-        cmd = ['make', '-r', f'-j{jobs}', f'NATIVE_CONFIG={cfg}', f'NATIVE_WORK_DIR={tool_work}',
+        cmd = ['make', '-r', f'-j{jobs}', f'NATIVE_CONFIG={configuration}', f'NATIVE_WORK_DIR={tool_work}',
                f'NATIVE_REPO_DIR={repo_dir}', f'NATIVE_BOOTSTRAP_STAGE={stage}',
                f'NATIVE_BOOTSTRAP_SEED={scratch}', f'NATIVE_M2_DIR={m2_dir}',
                f'NATIVE_JOBS={jobs}', 'NATIVE_BUILD_ALL_SUBPKGS=1', *flags,
                *(name + '/compile' for name in sorted(selected_recipes))]
-        checked(cmd, repo, env=env)
+        m2._run_logged(cmd, repo, scratch / 'logs' / f'{label}.log', repo=repo, env=env)
 
     # Populate the OpenWrt ELF provider metadata for the M2 libraries.
     root.seed_m2_baseline(repo, m2_dir, tool_work)
     first = {recipes[name] for name in wave1}
     second = {recipes[name] for name in wave2}
-    make_batch('m3-wave1-bootstrap', first, tools_repo,
-               ['NATIVE_BOOTSTRAP_SATISFIED=devel/linux-uapi-headers'])
+    satisfied = ['NATIVE_BOOTSTRAP_SATISFIED=devel/linux-uapi-headers']
+    make_batch('m3-wave1-bootstrap', first, tools_repo, 'm3-wave1', satisfied)
     root.assemble_wave1_root(repo, m2_dir, tools_repo, scratch)
 
     # Compile the temporary Perl separately so none of its stamps or APKs can
@@ -230,12 +191,15 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
                 f'NATIVE_BOOTSTRAP_SEED={scratch}', f'NATIVE_JOBS={jobs}', 'compile']
     root.seed_m2_baseline(repo, m2_dir, scratch / 'perl-work')
     root.seed_wave1_baseline(repo, scratch, scratch / 'perl-work')
-    checked(perl_cmd, repo, env=env)
+    m2._run_logged(perl_cmd, repo, scratch / 'logs/m3-temporary-perl.log', repo=repo, env=env)
     perl_info = json.loads((scratch / root.WAVE1_MANIFEST_NAME).read_text())
-    perl_info['installed_packages']['perl'] = 'bootstrap'
-    fake_manifest = scratch / 'tools-available.json'
-    fake_manifest.write_text(json.dumps(perl_info))
-    make_batch('m3-wave1', second, tools_repo,
+    perl_file, = m2.select_stage_apks(perl_repo, ('perl',))
+    root._verify_apk_files_signed(host_apk, m2_dir / m2.M2_ROOT_NAME / 'etc/apk/keys/public-key.pem', [perl_file])
+    info = root._adbdump_json(host_apk, perl_file)['info']
+    perl_info['overlay_tools'] = {'perl': {'version': info['version'], 'filename': perl_file.name,
+                                           'sha256': seed.sha256_file(perl_file)}}
+    (scratch / 'tools-available.json').write_text(json.dumps(perl_info))
+    make_batch('m3-wave1', second, tools_repo, 'm3-wave2',
                [f'NATIVE_BOOTSTRAP_TOOL_REPO={perl_repo}',
                 'NATIVE_BOOTSTRAP_SATISFIED=devel/linux-uapi-headers '
                 + ' '.join(name.removeprefix('package/') for name in sorted(first))])
@@ -380,6 +344,7 @@ def write_compiler_inputs(work: Path, toolchain: Path) -> None:
     root._write_text_atomic(output, json.dumps(inputs, sort_keys=True) + '\n')
     root._write_text_atomic(cache, identity)
 
+
 def ensure(args):
     repo, config, work = args.repo, args.config, args.work_dir
     m2_dir, host_dir, repo_dir = args.m2_dir, args.host_dir, args.repo_dir
@@ -421,21 +386,21 @@ def ensure(args):
         selected_m2 = m2_dir
 
         def get_m1():
-            m1_dir = args.seed_dir
-            if m1_dir is None or seed.verify_seed_root(m1_dir):
-                return build_m1(repo, candidate, keys if (keys / 'private-key.pem').is_file() else None,
-                                args.jobs)
-            if (keys / 'public-key.pem').is_file():
-                m1_key = m1_dir / seed.TOPDIR_NAME / 'public-key.pem'
-                if seed.sha256_file(m1_key) != seed.sha256_file(keys / 'public-key.pem'):
-                    raise RuntimeError('The existing M1 uses a different signing identity')
+            m1_dir = args.seed_dir or build_m1(repo, config, candidate, host_dir, args.packageinfo, args.jobs)
+            errors = seed.verify_host_gcc_seed(m1_dir, config)
+            if errors:
+                raise RuntimeError('Invalid M1 seed: ' + ', '.join(errors))
+            if seed.sha256_file(m1_dir / seed.TOPDIR_NAME / 'public-key.pem') != seed.sha256_file(keys / 'public-key.pem'):
+                raise RuntimeError('The M1 seed uses a different signing key')
             return m1_dir
 
-        m1_dir = get_m1() if rebuild or host_errors else None
         if host_errors:
+            key_source = keys if (keys / 'public-key.pem').is_file() else (
+                args.seed_dir / seed.TOPDIR_NAME if args.seed_dir else None)
             host.build_native_host(repo=repo, output_dir=host_dir, mode='bootstrap-from-source',
-                                   seed_dir=m1_dir, m2_dir=m2_dir,
-                                   key_dir=m1_dir / seed.TOPDIR_NAME, jobs=args.jobs)
+                                   seed_dir=args.seed_dir or candidate / 'm1', m2_dir=m2_dir,
+                                   key_dir=key_source, generate_new_keys=key_source is None, jobs=args.jobs)
+        m1_dir = get_m1() if rebuild else None
         if rebuild:
             selected_m2 = candidate / 'm2'
             gcc_version = inputs['packages']['package/feeds/packages/gcc']['version']
@@ -451,7 +416,7 @@ def ensure(args):
         extras = json.loads(manifest.read_text()).get('extra_root_packages', []) if manifest.is_file() else []
         candidate_root, candidate_manifest = candidate / 'root', candidate / 'root.json'
         ready = False
-        if copy_core_tools(repo, repo_dir, staging_repo, keys, extras):
+        if not rebuild and copy_core_tools(repo, repo_dir, staging_repo, keys, extras):
             try:
                 root.assemble_native_root(repo, selected_m2, staging_repo, candidate_root,
                                           candidate_manifest, extra_root_packages=extras)
@@ -465,6 +430,14 @@ def ensure(args):
             tools = build_core_tools(repo, config, args.packageinfo, candidate, m1_dir,
                                      selected_m2, args.jobs)
             import_packages(repo, staging_repo, 'userspace', package_entries(tools, 'userspace'), keys)
+            if extras:
+                previous = json.loads(manifest.read_text())['installed_apks']
+                missing = previous.keys() - root._read_producers_ledger(staging_repo).keys()
+                ledger = root._read_producers_ledger(repo_dir)
+                for track in ('userspace', 'kernel'):
+                    entries = [(name, repo_dir / ledger[name]['filename'], ledger[name].get('source', ''))
+                               for name in sorted(missing) if ledger.get(name, {}).get('track') == track]
+                    import_packages(repo, staging_repo, track, entries, keys)
             root.assemble_native_root(repo, selected_m2, staging_repo, candidate_root,
                                       candidate_manifest, extra_root_packages=extras)
             smoke_root(repo, selected_m2, candidate_root, candidate_manifest, config)
@@ -472,18 +445,11 @@ def ensure(args):
                    candidate_root, candidate_manifest, keys)
         root.assemble_native_root(repo, selected_m2, staging_repo, candidate_root, candidate_manifest,
                                   extra_root_packages=extras, force=True)
+        report = load('native-batch-audit').audit(repo, selected_m2, staging_repo, candidate_manifest)
+        for stage, batch in report.items():
+            if batch['problems']:
+                raise RuntimeError(f'{stage} package audit failed:\n' + '\n'.join(batch['problems']))
         if rebuild:
-            selected_root = m2_dir if (m2_dir / m2.M2_ROOT_NAME).is_dir() else selected_m2
-            report = load('native-batch-audit').audit(argparse.Namespace(
-                repo=repo, m2_dir=selected_m2, repo_dir=staging_repo,
-                root_dir=candidate_root, root_manifest=candidate_manifest, config=config,
-                previous_m2=selected_root, previous_root=root_dir if not root_errors else candidate_root,
-            ))
-            os.environ['NATIVE_M2_DIR'] = str(m2_dir)
-            receipt = selected_m2 / 'batch-audit.json'
-            receipt.write_text(json.dumps(report, indent=2, sort_keys=True) + '\n')
-            if not report['passed']:
-                raise RuntimeError(f'Candidate M2/M3 ABI or host isolation audit failed. See {receipt}')
             if bootstrap_uapi != m2.effective_build_inputs(repo, config, uapi_spec):
                 raise RuntimeError('Bootstrap UAPI inputs changed while preparing the candidate')
         if inputs != m2.effective_build_inputs(repo, config):

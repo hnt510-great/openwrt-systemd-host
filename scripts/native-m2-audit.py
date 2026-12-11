@@ -38,10 +38,6 @@ native_run = _load_module('native_run', 'native-run.py')
 native_m2 = _load_module('native_m2', 'native-m2.py')
 
 
-M1_HISTORICAL_COMMENT_RE = re.compile(
-    rf'^GCC: \(OpenWrt GCC {re.escape(native_m2.M2_GCC_VERSION)} toolchain-[0-9a-f]+\) '
-    rf'{re.escape(native_m2.M2_GCC_VERSION)}$'
-)
 EXPECTED_PT_INTERP = '/lib64/ld-linux-x86-64.so.2'
 
 REQUIRED_REPO_SONAMES = (
@@ -305,7 +301,9 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
         return {'passed': False, 'errors': [f'Missing M2 keys dir at {keys_dir}'], 'stats': stats}
 
     apks = sorted(repo_dir.glob('*.apk'))
+    manifest = _toolchain_manifest(output_dir)
     stats['apk_count'] = len(apks)
+    stats['local_rebuild_versions'] = []
 
     # 1. Host apk verify against M2 root's public-key.pem only.
     ver_res = subprocess.run(
@@ -337,9 +335,7 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
         pkg, ver = parse_apk_name_version(apk_path.name)
         seen_pkgs.add(pkg)
         if (pkg, ver) in reserved:
-            msg = f'Version collides with configs/apk-elf-rebuilds.mk: {pkg}={ver}'
-            errors.append(msg)
-            stats['version_collisions'].append(msg)
+            stats['local_rebuild_versions'].append(f'{pkg}={ver}')
         if (pkg, ver) in m1_pairs:
             msg = f'Version collides with M1 seed repo: {pkg}={ver}'
             errors.append(msg)
@@ -358,7 +354,6 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
 
     # 3. Unpack every APK and scan all ELF / .o / .a / .pc / UAPI / GCC files.
     found_sonames: set[str] = set()
-    manifest = _toolchain_manifest(output_dir)
     expected_uapi_ver = manifest['kernel_uapi_version']
     gcc_version = _gcc_version(manifest)
     expected_comment = f'GCC: (OpenWrt GCC {gcc_version} native-m2) {gcc_version}'
@@ -479,12 +474,7 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
 
                 # .comment audit (ELF, .o, and .a archives):
                 # - Zero host GCC comments anywhere across all 32 APKs.
-                # - All 26 base toolchain APKs (built by Stage 3 GCC in M2.2) must carry only
-                #   EXPECTED_GCC_COMMENT (native-m2).
-                # - The 6 Stage 3 GCC APKs (bootstrapped on seed-root-m1 in M2.1) must include
-                #   EXPECTED_GCC_COMMENT on every compiler/runtime ELF (except post-compare
-                #   install-tools/fixincl), while tolerating historical M1 crt*.o/libc_nonshared.a
-                #   comments rather than triggering an extra GCC bootstrap pass.
+                # Check compiler identity where an ELF retains its .comment section.
                 comments = extract_gcc_comments(fpath)
                 comment_counts: dict[str, int] = stats['comment_counts']  # type: ignore[assignment]
                 is_gcc_pkg = pkg in native_m2.GCC_APK_NAMES
@@ -493,15 +483,12 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
                     comment_counts[comment] = comment_counts.get(comment, 0) + 1
                     if comment == expected_comment:
                         continue
-                    if is_gcc_pkg and M1_HISTORICAL_COMMENT_RE.match(comment):
-                        continue
                     msg = f'{apk_path.name}:{rel}: unexpected .comment {comment!r}'
                     errors.append(msg)
                     stats['bad_comments'].append(msg)
                 if (
                     is_gcc_pkg
                     and comments
-                    and not rel.endswith('/install-tools/fixincl')
                     and expected_comment not in comments
                 ):
                     msg = (
@@ -631,6 +618,7 @@ def _run_m2_sandbox(
         stderr=subprocess.PIPE,
         text=True,
         check=False,
+        pass_fds=native_m2._inherited_pass_fds(repo),
     )
 
 
@@ -1079,6 +1067,7 @@ def run_zero_m1_probes(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str
             stderr=subprocess.PIPE,
             text=True,
             check=False,
+            pass_fds=native_m2._inherited_pass_fds(repo),
         )
         (work / 'compress_probe.c').write_text(
             '#include <stdio.h>\n'

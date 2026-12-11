@@ -379,7 +379,7 @@ index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25
  $(eval $(call BuildPackage,flex))
 +$(eval $(call BuildPackage,flex-dev))
 diff --git a/devel/gcc/Makefile b/devel/gcc/Makefile
-index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb5687a693bc8 100644
+index 44516b60d26f356806d58ccc7c75acbe89b1b241..93d2b504a22f16350cf64aa9edd9672a20177ea8 100644
 --- a/devel/gcc/Makefile
 +++ b/devel/gcc/Makefile
 @@ -21,42 +21,28 @@
@@ -434,7 +434,7 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
    MENU:=1
  endef
  
-@@ -86,163 +72,259 @@ BUGURL=https://dev.openwrt.org/
+@@ -86,163 +72,276 @@ BUGURL=https://dev.openwrt.org/
  PKGVERSION=OpenWrt GCC $(PKG_VERSION)
  TARGET_CPPFLAGS += -D_GLIBCXX_INCLUDE_NEXT_C_HEADERS
  
@@ -458,6 +458,18 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
 +NATIVE_RO_SRC:=1
 +NATIVE_GCC_BOOTSTRAP?=1
 +NATIVE_GCC_PKGVERSION?=OpenWrt GCC $(PKG_VERSION) native-m2
++NATIVE_GCC_STAGE1_RUN = $(NATIVE_PKG_RUN) --extra-ro-bind "$(NATIVE_BOOTSTRAP_SEED)/stage1-driver:/work/host-gcc"
++NATIVE_GCC_CONFIGURE_RUN = $(if $(filter m1,$(NATIVE_BOOTSTRAP_STAGE)),$(NATIVE_GCC_STAGE1_RUN),$(NATIVE_PKG_RUN))
++NATIVE_GCC_FLAG_NAMES := STAGE1_CFLAGS BOOT_CFLAGS BOOT_LDFLAGS CFLAGS_FOR_TARGET CXXFLAGS_FOR_TARGET LDFLAGS_FOR_TARGET
++NATIVE_GCC_MAKE_FLAGS = $(foreach flag,$(NATIVE_GCC_FLAG_NAMES),$(flag)="$$$${$(flag)}")
++ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1)
++NATIVE_INPUT_FILES += $(CURDIR)/host-gcc-handoff.patch $(SCRIPT_DIR)/native-stage1-handoff.py
++NATIVE_GCC_HANDOFF_ARGS = --extra-ro-bind "$(NATIVE_WORK_DIR)/../../layers/m2-stage1-crt/inputs.json:/work/stage1.json" --extra-ro-bind "$(SCRIPT_DIR)/native-stage1-handoff.py:/work/verify-stage1.py"
++define Native/Gcc/PrepareHostGcc
++	patch -d $(PKG_BUILD_DIR) -p1 < $(CURDIR)/host-gcc-handoff.patch
++	sed -i "s,extra_mpfr_configure_flags='--with,extra_mpfr_configure_flags='--disable-lto --with," $(PKG_BUILD_DIR)/configure
++endef
++endif
  
 +GMPSRC:=gmp-6.3.0
  define Download/gmp
@@ -565,6 +577,7 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
 +	$(SED) 's,^MULTILIB_OSDIRNAMES,# MULTILIB_OSDIRNAMES,' $(PKG_BUILD_DIR)/gcc/config/*/t-*
 +	$(SED) 'd' $(PKG_BUILD_DIR)/gcc/DEV-PHASE
 +	$(SED) 's, DATESTAMP,,' $(PKG_BUILD_DIR)/gcc/genversion.cc
++	$(Native/Gcc/PrepareHostGcc)
  endef
  
 -CONFIGURE_ARGS += CXXFLAGS_FOR_TARGET="-g -O2 -D_GLIBCXX_INCLUDE_NEXT_C_HEADERS"
@@ -583,8 +596,9 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
 -			--with-pkgversion="$(PKGVERSION)" \
 +	rm -rf $(NATIVE_BUILD_DIR)
 +	mkdir -p $(NATIVE_BUILD_DIR)
-+	$(NATIVE_PKG_RUN) --script ' \
-+		/work/src/configure \
++	$(NATIVE_GCC_CONFIGURE_RUN) --script ' \
++		$(if $(filter m1,$(NATIVE_BOOTSTRAP_STAGE)),export CC=/work/host-gcc/bin/gcc CXX=/work/host-gcc/bin/g++;) \
++		../src/configure \
 +			--build=x86_64-openwrt-linux-gnu \
 +			--host=x86_64-openwrt-linux-gnu \
 +			--target=x86_64-openwrt-linux-gnu \
@@ -654,6 +668,10 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
  endef
  
 +ifeq ($(NATIVE_GCC_BOOTSTRAP),1)
++define Build/Compile
++	$(NATIVE_PKG_RUN) $(NATIVE_GCC_HANDOFF_ARGS) --script '/usr/bin/make -j$(NATIVE_JOBS) $(NATIVE_GCC_MAKE_FLAGS) bootstrap'
++endef
++else
  define Build/Compile
 -	export SHELL="$(BASH)"; $(MAKE_VARS) $(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
 -			DESTDIR="$(PKG_INSTALL_DIR)" $(MAKE_ARGS) all
@@ -668,18 +686,6 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
 -    else
 -	ENVCFLAGS+= -msoft-float
 -    endif
-+	$(NATIVE_PKG_RUN) --script ' \
-+		/usr/bin/make -j$(NATIVE_JOBS) \
-+			STAGE1_CFLAGS="$$$${STAGE1_CFLAGS}" \
-+			BOOT_CFLAGS="$$$${BOOT_CFLAGS}" \
-+			BOOT_LDFLAGS="$$$${BOOT_LDFLAGS}" \
-+			CFLAGS_FOR_TARGET="$$$${CFLAGS_FOR_TARGET}" \
-+			CXXFLAGS_FOR_TARGET="$$$${CXXFLAGS_FOR_TARGET}" \
-+			LDFLAGS_FOR_TARGET="$$$${LDFLAGS_FOR_TARGET}" \
-+			bootstrap'
-+endef
-+else
-+define Build/Compile
 +	$(NATIVE_PKG_RUN) --script ' \
 +		/usr/bin/make -j$(NATIVE_JOBS) \
 +			CFLAGS="$$$${BOOT_CFLAGS}" \
@@ -698,7 +704,12 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
 +define Build/Install
 +	rm -rf $(PKG_INSTALL_DIR)
 +	mkdir -p $(PKG_INSTALL_DIR)
-+	$(NATIVE_PKG_RUN) -- /usr/bin/make DESTDIR=/work/destdir install
++	$(NATIVE_PKG_RUN) $(NATIVE_GCC_HANDOFF_ARGS) -- /usr/bin/make DESTDIR=/work/destdir install
++	$(INSTALL_DATA) $(NATIVE_BUILD_DIR)/gmp/gmp.h $(PKG_BUILD_DIR)/mpfr/src/mpfr.h $(PKG_BUILD_DIR)/mpc/src/mpc.h \
++		$(PKG_INSTALL_DIR)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/plugin/include/
++	plugin="$(PKG_INSTALL_DIR)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/plugin"; \
++		sed -i 's|/work/src/|/usr/src/gcc-$(PKG_VERSION)/|g' "$$$$plugin/gtype.state" "$$$$plugin/include/tm-preds.h" && \
++		sed -i '/^#define __GMP_C/s|/work\([/=]\)|/usr/src/gcc-$(PKG_VERSION)\1|g' "$$$$plugin/include/gmp.h"
 +endef
  
 -define Package/gcc/install
@@ -805,6 +816,40 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
 +$(eval $(call BuildPackage,libgomp))
  
  $(eval $(call BuildPackage,gcc))
++
++ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1)
++.PHONY: native-gcc-stage1
++native-gcc-stage1: $(STAMP_CONFIGURED)
++	$(NATIVE_GCC_STAGE1_RUN) --script '/usr/bin/make OPENWRT_BUILD_STAGE1=1 -j$(NATIVE_JOBS) $(foreach flag,$(NATIVE_GCC_FLAG_NAMES),$(flag)="$${$(flag)}") stage1-bubble'
++endif
+diff --git a/devel/gcc/host-gcc-handoff.patch b/devel/gcc/host-gcc-handoff.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..8463285824d9b0b87e535db2b7e28725826bc84a
+--- /dev/null
++++ b/devel/gcc/host-gcc-handoff.patch
+@@ -0,0 +1,22 @@
++--- a/Makefile.in
+++++ b/Makefile.in
++@@ -64671,6 +64671,7 @@
++ # remade, but not reconfigured.  The next stage (if any) will not be
++ # reconfigured either.
++ .PHONY: stage1-bubble
+++ifeq ($(OPENWRT_BUILD_STAGE1),1)
++ stage1-bubble:: 
++ 	@r=`${PWD_COMMAND}`; export r; \
++ 	s=`cd $(srcdir); ${PWD_COMMAND}`; export s; \
++@@ -64680,6 +64681,11 @@
++ 	  $(MAKE) stage1-start; \
++ 	  $(MAKE) $(RECURSE_FLAGS_TO_PASS) all-stage1; \
++ 	fi
+++else
+++stage1-bubble::
+++	/usr/bin/python3 /work/verify-stage1.py /work/stage1.json
+++configure-fixincludes all-fixincludes: private CC = $(CURDIR)/gcc/xgcc -B$(CURDIR)/gcc/
+++endif
++ 
++ .PHONY: all-stage1 clean-stage1
++ do-clean: clean-stage1
 diff --git a/devel/gcc/patches-15.x/850-use_shared_libgcc.patch b/devel/gcc/patches-15.x/850-use_shared_libgcc.patch
 index 210c790d254c45864ede13b592a1218584d12c92..520a944b3d05beea42951b73640df6f74d3b2585 100644
 --- a/devel/gcc/patches-15.x/850-use_shared_libgcc.patch
@@ -877,6 +922,23 @@ index 0000000000000000000000000000000000000000..65e285f94a6a255905dcb85e8643426f
 + 	~_Disable_exceptions()
 + 	{ _M_os._M_exception = _M_exception; }
 + 
+diff --git a/devel/gcc/patches-15.x/991-remap-lto-compilation-directory.patch b/devel/gcc/patches-15.x/991-remap-lto-compilation-directory.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..a72f0a0266e287aa46302596a9db031d78c7c57e
+--- /dev/null
++++ b/devel/gcc/patches-15.x/991-remap-lto-compilation-directory.patch
+@@ -0,0 +1,11 @@
++--- a/gcc/lto-streamer-out.cc
+++++ b/gcc/lto-streamer-out.cc
++@@ -231,7 +231,7 @@
++ 	    }
++ 	  bp_pack_value (bp, stream_pwd, 1);
++ 	  if (stream_pwd)
++-	    bp_pack_string (ob, bp, get_src_pwd (), true);
+++	    bp_pack_string (ob, bp, remap_debug_filename (get_src_pwd ()), true);
++ 	  bp_pack_string (ob, bp, remapped, true);
++ 	  bp_pack_value (bp, xloc.sysp, 1);
++ 	}
 diff --git a/devel/m4/Makefile b/devel/m4/Makefile
 index 3c850e5461352e19dba6d3dd00a35881ff3bdc15..fd30659506d8de2bdaba49fa46c5435c2d6e5ee4 100644
 --- a/devel/m4/Makefile
@@ -1619,7 +1681,7 @@ index ac7311acfdba8c1f2a04650e9e424ad30058550c..02a437a0ecf36e99bb327ac3cf5bc8ee
  
  define Package/lyaml/install
 diff --git a/lang/perl/Makefile b/lang/perl/Makefile
-index c7abfd4bc64d628d67904025cd466c4519840152..3d58fc14bf62ccb0f0042a1ec4c408dc54a177ec 100644
+index c7abfd4bc64d628d67904025cd466c4519840152..14fd26a7df9fb203a9548c27fac278308b8b3662 100644
 --- a/lang/perl/Makefile
 +++ b/lang/perl/Makefile
 @@ -11,7 +11,7 @@ include perlver.mk
@@ -1675,7 +1737,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..3d58fc14bf62ccb0f0042a1ec4c408dc
  endef
  
  define Package/perl/description
-@@ -75,132 +79,55 @@ define Package/perl/config
+@@ -75,132 +79,56 @@ define Package/perl/config
  endef
  
  # Static host perl
@@ -1754,6 +1816,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..3d58fc14bf62ccb0f0042a1ec4c408dc
 +			-Dldflags="$$$${LDFLAGS}" \
 +			-Dlddlflags="-shared $$$${LDFLAGS}" \
 +			-Dnoextensions="$(NATIVE_PERL_NOEXTENSIONS)" \
++			$(if $(filter m1-host-tools,$(NATIVE_BOOTSTRAP_STAGE)),-Dlibs="-lpthread -ldl -lm -lc" -Dlibpth=/bootstrap/sysroot/usr/lib) \
 +			$(if $(NATIVE_BOOTSTRAP_PERL),-Ud_crypt) \
 +	'
  endef
@@ -3538,18 +3601,9 @@ index 968c3472cf4f9db5093c9a4375f5c5cc60456533..4c8f281ea592ef008f0f68e13bbc91de
 +
  endmenu
 diff --git a/lang/python/python3/Makefile b/lang/python/python3/Makefile
-index fd2686a46c8732e664a899c9a8703d174844c2df..5c3ac2d203792848306289ec188cdae8e6dedd8d 100644
+index fd2686a46c8732e664a899c9a8703d174844c2df..ebdeba5c047434a7654f9b7d116a88b652c4f2e3 100644
 --- a/lang/python/python3/Makefile
 +++ b/lang/python/python3/Makefile
-@@ -11,7 +11,7 @@ include $(TOPDIR)/rules.mk
- include ../python3-version.mk
- 
- PKG_NAME:=python3
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- PKG_VERSION:=$(PYTHON3_VERSION).$(PYTHON3_VERSION_MICRO)
- 
- PKG_SOURCE:=Python-$(PKG_VERSION).tar.xz
 @@ -24,26 +24,29 @@ PKG_LICENSE_FILES:=LICENSE Doc/copyright.rst Doc/license.rst Modules/_ctypes/dar
  PKG_CPE_ID:=cpe:/a:python:python
  
@@ -3628,7 +3682,7 @@ index fd2686a46c8732e664a899c9a8703d174844c2df..5c3ac2d203792848306289ec188cdae8
  define Py3BasePackage
    PYTHON3_PACKAGES+=$(1)
    ifeq ($(3),)
-@@ -132,245 +101,100 @@ define Py3BasePackage
+@@ -132,245 +101,103 @@ define Py3BasePackage
    Py3Package/$(1)/install?=:
  endef
  
@@ -3675,7 +3729,11 @@ index fd2686a46c8732e664a899c9a8703d174844c2df..5c3ac2d203792848306289ec188cdae8
 -CONFIGURE_VARS += \
 -	py_cv_module__tkinter=n/a \
 -	py_cv_module_nis=n/a
--
++NATIVE_DEV_DEPENDS:= \
++	zlib-dev libzstd-dev libbz2-dev liblzma-dev libffi-dev libexpat-dev \
++	libncurses-dev libreadline-dev libcrypt-compat-dev libopenssl-dev \
++	libsqlite3-dev libgdbm-dev util-linux-dev
+ 
 -# Workaround for hardfloat mips
 -# https://bugs.python.org/issue46265
 -ifneq ($(findstring mips,$(CONFIG_ARCH)),)
@@ -3684,14 +3742,12 @@ index fd2686a46c8732e664a899c9a8703d174844c2df..5c3ac2d203792848306289ec188cdae8
 -	ax_cv_check_cflags___fno_semantic_interposition=no
 -endif
 -endif
--
++# GAS also emits DWARF directory tables for the fat LTO objects in libpython.a.
++NATIVE_EXTRA_CFLAGS += -Wa,--debug-prefix-map=/work=/usr/src/python3-$(PKG_VERSION)
+ 
 -MAKE_VARS += \
 -	PYTHONSTRICTEXTENSIONBUILD=1
-+NATIVE_DEV_DEPENDS:= \
-+	zlib-dev libzstd-dev libbz2-dev liblzma-dev libffi-dev libexpat-dev \
-+	libncurses-dev libreadline-dev libcrypt-compat-dev libopenssl-dev \
-+	libsqlite3-dev libgdbm-dev util-linux-dev
- 
+-
 -CONFIGURE_ARGS += \
 -	--enable-optimizations \
 +NATIVE_CONFIGURE_ARGS:= \
@@ -16026,7 +16082,7 @@ index 65c620bd67bff47c5f32b0c9252208c9dac1895f..8dcd88422fdecf8099aa2ec97b210078
  
  define Package/conmon/description
 diff --git a/utils/coreutils/Makefile b/utils/coreutils/Makefile
-index 61b850032f965f8437bbbb909590ce70f6b78ff1..490c963ca9e2ee51020dd70dc1f78c4fcd93af10 100644
+index 61b850032f965f8437bbbb909590ce70f6b78ff1..3aeccd589376ff6e2c734e6dbf8bcac101627bff 100644
 --- a/utils/coreutils/Makefile
 +++ b/utils/coreutils/Makefile
 @@ -9,7 +9,8 @@ include $(TOPDIR)/rules.mk
@@ -16062,14 +16118,17 @@ index 61b850032f965f8437bbbb909590ce70f6b78ff1..490c963ca9e2ee51020dd70dc1f78c4f
  CONFIGURE_VARS += \
  	gl_cv_func_mbrtowc_incomplete_state=yes \
  	gl_cv_func_mbrtowc_retval=yes \
-@@ -133,8 +137,34 @@ CONFIGURE_ARGS += \
+@@ -133,8 +137,37 @@ CONFIGURE_ARGS += \
  
  TARGET_CFLAGS += -std=gnu17
  
 +NATIVE_DEV_DEPENDS:=libacl-dev libcap-dev libgmp-dev
 +NATIVE_EXTRA_CFLAGS := -std=gnu17
-+NATIVE_MAKE_FLAGS += MAKEINFO=true
-+NATIVE_MAKE_INSTALL_FLAGS += MAKEINFO=true
++# The APK ships the executable targets and libstdbuf. Omit the manual targets.
++NATIVE_MAKE_FLAGS += INFO_DEPS= MANS=
++define Build/Install
++	$(call Build/Install/Default,install-exec)
++endef
 +NATIVE_CONFIGURE_ARGS += \
 +	--enable-threads=posix \
 +	--enable-acl \
@@ -16098,7 +16157,7 @@ index 61b850032f965f8437bbbb909590ce70f6b78ff1..490c963ca9e2ee51020dd70dc1f78c4f
  endef
  
  define BuildPlugin
-@@ -151,5 +181,3 @@ define BuildPlugin
+@@ -151,5 +184,3 @@ define BuildPlugin
  endef
  
  $(eval $(call BuildPackage,coreutils))
@@ -16379,7 +16438,7 @@ index d0a0413f9c7b83f99496113fd67f41bf0b4aae68..4ea388035e9d2ef87273c78305142565
  
  define Package/exfatprogs/Default
 diff --git a/utils/findutils/Makefile b/utils/findutils/Makefile
-index 121b0f91772f9aaa2b45a854eaa904ae6668848d..9b163d95b6a68afb57d605a7d52a11b70b01f35f 100644
+index 121b0f91772f9aaa2b45a854eaa904ae6668848d..e2c6f800c7ce8f77fa476b8be7a9f8431ad80911 100644
 --- a/utils/findutils/Makefile
 +++ b/utils/findutils/Makefile
 @@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
@@ -16424,7 +16483,7 @@ index 121b0f91772f9aaa2b45a854eaa904ae6668848d..9b163d95b6a68afb57d605a7d52a11b7
  endef
  
  define Package/findutils-find/install
-@@ -83,13 +89,16 @@ define Package/findutils-xargs/install
+@@ -83,13 +89,21 @@ define Package/findutils-xargs/install
  endef
  
  define Package/findutils-locate/install
@@ -16441,10 +16500,15 @@ index 121b0f91772f9aaa2b45a854eaa904ae6668848d..9b163d95b6a68afb57d605a7d52a11b7
 +	fi
  endef
  
- $(eval $(call BuildPackage,findutils))
--$(eval $(call BuildPackage,findutils-find))
- $(eval $(call BuildPackage,findutils-locate))
--$(eval $(call BuildPackage,findutils-xargs))
+-$(eval $(call BuildPackage,findutils))
++ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1-host-tools)
+ $(eval $(call BuildPackage,findutils-find))
+-$(eval $(call BuildPackage,findutils-locate))
+ $(eval $(call BuildPackage,findutils-xargs))
++else
++$(eval $(call BuildPackage,findutils))
++endif
++$(eval $(call BuildPackage,findutils-locate))
 diff --git a/utils/fontconfig/Makefile b/utils/fontconfig/Makefile
 index 982ae367598147ac95d6bf641aed4ea8890c7cdd..2fcfefe5566425a65f8b1aa8ff1fea5ad4a4e8d7 100644
 --- a/utils/fontconfig/Makefile
@@ -16602,7 +16666,7 @@ index 626d10dba726b883daac71c08c791f140caba555..29806997b8897d68441280aeef9aae11
 +$(eval $(call BuildPackage,libfuse3-dev))
  $(eval $(call BuildPackage,fuse3-utils))
 diff --git a/utils/gawk/Makefile b/utils/gawk/Makefile
-index f98a04cf832b6865613d55de60eb028c7188e650..1c7c4037cf32f1d3e5d930de8e52b9115458a4b2 100644
+index f98a04cf832b6865613d55de60eb028c7188e650..2682f93738cd330e1be51313ece50548c7dae5c6 100644
 --- a/utils/gawk/Makefile
 +++ b/utils/gawk/Makefile
 @@ -5,12 +5,13 @@
@@ -16627,14 +16691,14 @@ index f98a04cf832b6865613d55de60eb028c7188e650..1c7c4037cf32f1d3e5d930de8e52b911
    URL:=https://www.gnu.org/software/gawk/
    TITLE:=GNU awk
 -  DEPENDS:=+libncursesw +libreadline
-+DEPENDS:=+libncursesw +libreadline +libmpfr +libgmp
++  DEPENDS:=+libreadline $(if $(filter m1-host-tools,$(NATIVE_BOOTSTRAP_STAGE)),+libncurses,+libncursesw +libmpfr +libgmp)
    ALTERNATIVES:=200:/usr/bin/awk:/usr/bin/gawk
  endef
  
-+NATIVE_DEV_DEPENDS:=libncurses-dev libreadline-dev libmpfr-dev libgmp-dev
++NATIVE_DEV_DEPENDS:=libncurses-dev libreadline-dev $(if $(filter-out m1-host-tools,$(or $(NATIVE_BOOTSTRAP_STAGE),native)),libmpfr-dev libgmp-dev)
 +NATIVE_CONFIGURE_ARGS += \
 +	--libexecdir=/usr/lib \
-+	--with-mpfr \
++	$(if $(filter m1-host-tools,$(NATIVE_BOOTSTRAP_STAGE)),--without-mpfr,--with-mpfr) \
 +	--disable-nls
 +
  CONFIGURE_ARGS+= --disable-mpfr
@@ -19534,7 +19598,7 @@ index 21e22ec4ba1357fcf00306053e3384e8a282c56f..a5baa378f0e5df2fa4f1cc329aae360f
 +$(eval $(call BuildPackage,libxxhash-dev))
  $(eval $(call BuildPackage,xxhash))
 diff --git a/utils/xz/Makefile b/utils/xz/Makefile
-index fdbeddff15b0dac97271cb50d9472ed07943c2f8..3963e6ed58e2663244e9a9aaf2a6ed7fa79c1ea8 100644
+index fdbeddff15b0dac97271cb50d9472ed07943c2f8..bbc90147011fbbaeae5482fccef84268cacd32d7 100644
 --- a/utils/xz/Makefile
 +++ b/utils/xz/Makefile
 @@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
@@ -19617,6 +19681,14 @@ index fdbeddff15b0dac97271cb50d9472ed07943c2f8..3963e6ed58e2663244e9a9aaf2a6ed7f
  $(eval $(call BuildSubPackage,lzmadec, +liblzma,))
  $(eval $(call BuildSubPackage,lzmainfo, +liblzma,))
  $(eval $(call BuildSubPackage,xz, +liblzma, lzcat lzma unlzma unxz xzcat))
+@@ -128,3 +136,7 @@ $(eval $(call BuildSubPackage,xzdiff, +xz, lzcmp lzdiff xzcmp))
+ $(eval $(call BuildSubPackage,xzgrep, +xz, lzegrep lzfgrep lzgrep xzegrep xzfgrep))
+ $(eval $(call BuildSubPackage,xzless, +xz, lzless))
+ $(eval $(call BuildSubPackage,xzmore, +xz, lzmore))
++
++ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1-host-tools)
++$(eval $(call BuildPackage,xz-utils))
++endif
 diff --git a/utils/yq/Makefile b/utils/yq/Makefile
 index aff1c79baa10e5511a73e103fa57ec047b6db40c..cfd96d0da68e25687056747c6d1a9a5ab83dbac7 100644
 --- a/utils/yq/Makefile
@@ -19790,7 +19862,7 @@ index d47c48376eb87a083e4cf37a3956450dc05a254f..4ef2028083c95f94054553d54d758bdc
  	$(CP) $(PKG_INSTALL_DIR)/$(CONFIGURE_PREFIX)/lib/zsh/$(PKG_VERSION)/zsh/net/* $(1)/$(CONFIGURE_PREFIX)/lib/zsh/$(PKG_VERSION)/zsh/net/
  	$(CP) $(PKG_INSTALL_DIR)/$(CONFIGURE_PREFIX)/lib/zsh/$(PKG_VERSION)/zsh/param/* $(1)/$(CONFIGURE_PREFIX)/lib/zsh/$(PKG_VERSION)/zsh/param/
 diff --git a/utils/zstd/Makefile b/utils/zstd/Makefile
-index c839ac299155ce46b34428e6cf04a187577134ac..a2f38b63802302525d20a16cb20db129c11f1481 100644
+index c839ac299155ce46b34428e6cf04a187577134ac..944a095c3a127f417170ba3be48ab12f20be828f 100644
 --- a/utils/zstd/Makefile
 +++ b/utils/zstd/Makefile
 @@ -2,7 +2,13 @@ include $(TOPDIR)/rules.mk
@@ -19799,7 +19871,7 @@ index c839ac299155ce46b34428e6cf04a187577134ac..a2f38b63802302525d20a16cb20db129
  PKG_VERSION:=1.6.0
 -PKG_RELEASE:=1
 +ZSTD_LIB_RELEASE:=1
-+ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1)
++ifneq ($(filter m1 m2-base,$(NATIVE_BOOTSTRAP_STAGE)),)
 +PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),$(ZSTD_LIB_RELEASE))
 +else
 +PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
@@ -19856,7 +19928,7 @@ index c839ac299155ce46b34428e6cf04a187577134ac..a2f38b63802302525d20a16cb20db129
 -	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
 -	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libzstd.pc $(1)/usr/lib/pkgconfig
 +NATIVE_FLAGS_PROFILE:=opt-o3
-+ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1)
++ifneq ($(filter m1 m2-base,$(NATIVE_BOOTSTRAP_STAGE)),)
 +include $(CURDIR)/bootstrap.mk
 +NATIVE_INPUT_FILES += $(CURDIR)/bootstrap.mk
 +else
@@ -19900,7 +19972,7 @@ index c839ac299155ce46b34428e6cf04a187577134ac..a2f38b63802302525d20a16cb20db129
  $(eval $(call BuildPackage,libzstd))
 +$(eval $(call BuildPackage,libzstd-dev))
  $(eval $(call BuildPackage,zstd))
-+else ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1)
++else ifneq ($(filter m1 m2-base,$(NATIVE_BOOTSTRAP_STAGE)),)
 +$(eval $(call BuildPackage,libzstd))
 +$(eval $(call BuildPackage,libzstd-dev))
 +else

@@ -346,9 +346,10 @@ class TestNativePkg(unittest.TestCase):
             self.assertIn('hash mismatch', joined2)
 
     def test_checkout_lock_inheritance_no_deadlock(self):
-        seed_root = REPO_ROOT / native_seed.DEFAULT_OUTPUT_REL / native_seed.SEED_ROOT_NAME
-        if not seed_root.is_dir():
-            self.skipTest('seed-root-m1 not present')
+        root = Path(os.environ.get('NATIVE_ROOT_DIR', REPO_ROOT / 'build_dir/native-root'))
+        manifest = Path(os.environ.get('NATIVE_ROOT_MANIFEST', REPO_ROOT / 'build_dir/native-root.manifest.json'))
+        if not root.is_dir():
+            self.skipTest('Native build root is not installed')
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / 'src'
             src.mkdir()
@@ -357,8 +358,8 @@ class TestNativePkg(unittest.TestCase):
                     sys.executable, str(SCRIPTS_DIR / 'checkout-lock.py'),
                     '--tree', str(REPO_ROOT), '--',
                     sys.executable, str(SCRIPTS_DIR / 'native-pkg.py'),
-                    '--repo', str(REPO_ROOT), '--stage', 'm1',
-                    '--src-dir', str(src), '--nonblocking', '--', '/usr/bin/true',
+                    '--repo', str(REPO_ROOT), '--root-dir', str(root), '--root-manifest', str(manifest),
+                    '--src-dir', str(src), '--nonblocking', '--', '/usr/bin/gcc', '-dumpmachine',
                 ],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -367,11 +368,12 @@ class TestNativePkg(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(res.stdout.strip(), 'x86_64-openwrt-linux-gnu')
 
     def test_native_package_mk_pkginfo_abi_and_guards(self):
         with tempfile.TemporaryDirectory() as tmp:
             stage = f'm2-test-abi-{os.getpid()}'
-            stage_dir = REPO_ROOT / 'build_dir/native-m2/stages' / stage
+            stage_dir = Path(tmp) / stage
             try:
                 pkginfo_dir = stage_dir / 'staging_dir/pkginfo'
                 pkginfo_dir.mkdir(parents=True, exist_ok=True)
@@ -391,7 +393,7 @@ class TestNativePkg(unittest.TestCase):
                 res = subprocess.run(
                     [
                         'make', '-s', '-f', str(makefile), 'show',
-                        'NATIVE_BUILD=1', f'NATIVE_STAGE={stage}', 'NATIVE_RO_SRC=0',
+                        'NATIVE_BUILD=1', f'NATIVE_WORK_DIR={stage_dir}', 'NATIVE_RO_SRC=0',
                     ],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
@@ -407,7 +409,7 @@ class TestNativePkg(unittest.TestCase):
                 res_bad = subprocess.run(
                     [
                         'make', '-s', '-f', str(makefile), 'show',
-                        'NATIVE_BUILD=1', f'NATIVE_STAGE={stage}',
+                        'NATIVE_BUILD=1', f'NATIVE_WORK_DIR={stage_dir}',
                         'NATIVE_ELF_ABI_BOOTSTRAP_ROOT=/tmp/staging_dir/toolchain-x86_64',
                     ],
                     stdout=subprocess.PIPE,

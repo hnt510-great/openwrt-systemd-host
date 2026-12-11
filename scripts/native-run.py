@@ -33,7 +33,9 @@ M3_ROOT_NAME = 'seed-root-m3'
 NATIVE_ROOT_REL = 'build_dir/native-root'
 NATIVE_ROOT_MANIFEST_REL = 'build_dir/native-root.manifest.json'
 UNIFIED_REPO_REL = 'bin/systemd/packages/x86_64'
-SUPPORTED_STAGES = ('native', 'm1', 'm2', 'm3-wave1-bootstrap', 'm3-wave1', 'm3')
+M1_STAGES = ('m1', 'm2-base')
+SUPPORTED_STAGES = ('native', 'm1-host-tools', *M1_STAGES,
+                    'm2', 'm3-wave1-bootstrap', 'm3-wave1', 'm3')
 SANDBOX_JOBSERVER_FIFO = '/work/.jobserver-fifo'
 ALLOWED_INTERACTIVE_TERMS = {
     'dumb', 'linux', 'vt100', 'vt220',
@@ -331,9 +333,15 @@ def resolve_stage_root(
         rdir = (root_dir or (repo / NATIVE_ROOT_REL)).resolve()
         rman = (root_manifest or (repo / NATIVE_ROOT_MANIFEST_REL)).resolve()
         return stage, rman, rdir
-    if stage == 'm1':
+    if stage == 'm1-host-tools':
+        if seed_dir is None:
+            raise ValueError('M1 host tools require an explicit --seed-dir')
+        base = seed_dir.resolve()
+        return stage, base, base / 'sysroot'
+    if stage in M1_STAGES:
         base = (seed_dir or (repo / native_seed.DEFAULT_OUTPUT_REL)).resolve()
-        return stage, base, base / native_seed.SEED_ROOT_NAME
+        root_name = 'm2-tools-root' if stage == 'm2-base' else native_seed.SEED_ROOT_NAME
+        return stage, base, base / root_name
     if stage == 'm2':
         base = (seed_dir or (repo / M2_DEFAULT_OUTPUT_REL)).resolve()
         return stage, base, base / M2_ROOT_NAME
@@ -578,10 +586,25 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         with lock_ctx:
+            if stage == 'm1-host-tools':
+                if not cmd or args.work is None or args.config is None:
+                    raise ValueError('M1 host tools require a command, workspace and effective configuration')
+                if args.apk_overlay_install or not args.overlay_upper or args.overlay_pkg:
+                    raise ValueError('M1 host tools use the temporary sysroot for dependencies')
+                host_gcc = _load_module('native_host_gcc', 'native-host-gcc.py')
+                sandbox_env = build_sandbox_env(args.config, args.profile, args.prefix_map_pkg, extra_env)
+                return subprocess.run(host_gcc.package_sandbox(
+                    seed_dir, args.work, sandbox_env, cmd, ro_binds=ro_binds,
+                    rw_binds=rw_binds, chdir=chdir_norm, sysroot=args.overlay_upper,
+                )).returncode
             if stage == 'native':
                 errors = verify_unified_native_root(seed_root, seed_dir, repo=repo, check_tree_hash=verify_root_payload)
-            elif stage == 'm1':
-                errors = native_seed.verify_seed_root(seed_dir, check_apk_verify=True)
+            elif stage in M1_STAGES:
+                if args.config is None:
+                    raise ValueError('M1 host-gcc requires the effective configuration')
+                errors = native_seed.verify_host_gcc_seed(seed_dir, args.config,
+                                                          check_payload=verify_root_payload,
+                                                          formal_libc=stage == 'm2-base')
             elif stage == 'm2':
                 errors = verify_m2_root(seed_dir, check_apk_verify=True, repo=repo)
             elif stage == 'm3-wave1':
@@ -673,7 +696,6 @@ def main(argv: list[str] | None = None) -> int:
                 prefix_map_pkg=args.prefix_map_pkg,
                 extra_env=extra_env,
             )
-
             eff_uid = args.uid if args.uid is not None else (
                 1000 if stage in ('native', 'm3-wave1-bootstrap', 'm3-wave1', 'm3') else None
             )
@@ -724,6 +746,7 @@ def main(argv: list[str] | None = None) -> int:
                     packages=args.overlay_pkg,
                     extra_repo_dirs=repo_candidates[1:],
                     apk_upgrade=True,
+                    apk_force_reinstall=args.apk_force_reinstall,
                 )
                 repo_lock = repo_candidates[0] / '.repo-index.flock'
                 with repo_lock.open('a') as rlf:
@@ -783,7 +806,7 @@ def main(argv: list[str] | None = None) -> int:
     except FileNotFoundError as exc:
         print(f'native-run ERROR: {exc}', file=sys.stderr)
         return 1
-    except ValueError as exc:
+    except (ValueError, RuntimeError) as exc:
         print(f'native-run ERROR: {exc}', file=sys.stderr)
         return 2
 

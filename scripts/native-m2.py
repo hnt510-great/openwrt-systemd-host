@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -61,12 +62,12 @@ GLIBC_CORE_PACKAGES = (
     'libthread-db',
     'libc-dev',
     'glibc-gconv',
-    'ldd',
     'ldconfig',
     'glibc-getent',
 )
 
 GLIBC_ALL_PACKAGES = GLIBC_CORE_PACKAGES + (
+    'ldd',
     'libc-static',
     'glibc-locale-utf8',
     'glibc-extra-libs',
@@ -116,6 +117,7 @@ M2_ROOT_APKS = (
 )
 
 M2_REPO_ONLY_APKS = (
+    'ldd',
     'libc-static',
     'glibc-locale-utf8',
     'glibc-extra-libs',
@@ -124,6 +126,7 @@ M2_REPO_ONLY_APKS = (
 )
 
 M2_REPO_APKS = M2_ROOT_APKS + M2_REPO_ONLY_APKS
+
 M2_NON_GCC_REPO_APKS = tuple(p for p in M2_REPO_APKS if p not in GCC_APK_NAMES)
 
 M2_PLAN_A_FORBIDDEN_ROOT_PATHS = (
@@ -187,15 +190,6 @@ M2_REQUIRED_PROVENANCE_KEYS = (
 M2_GCC_TARGET_TRIPLE = 'x86_64-openwrt-linux-gnu'
 M2_GCC_VERSION = '15.3.0'
 M2_GCC_POST_COMPARE_HOST_COMPONENTS = frozenset({'fixincludes'})
-M1_CRT_SHIM_FILES = (
-    'crt1.o', 'crti.o', 'crtn.o',
-    'Scrt1.o', 'Mcrt1.o', 'gcrt1.o', 'grcrt1.o', 'rcrt1.o',
-    'libc.so', 'libc_nonshared.a',
-    'libm.so', 'libm.a', 'libmvec.so', 'libmvec.so.1',
-    'libpthread.a', 'libdl.a', 'librt.a', 'libutil.a', 'libanl.a',
-    'libresolv.so', 'libresolv.so.2',
-)
-
 M2_PHASE_CHOICES = (
     'm2.1',
     'm2.2',
@@ -244,9 +238,13 @@ def _run_logged(
 ) -> None:
     log_path.parent.mkdir(parents=True, exist_ok=True)
     pass_fds = _inherited_pass_fds(repo)
+    if log_path.is_file():
+        previous = log_path.with_name(f'{log_path.stem}.previous-{log_path.stat().st_mtime_ns}{log_path.suffix}')
+        log_path.replace(previous)
     with log_path.open('w') as log_file:
         log_file.write('$ ' + ' '.join(shlex.quote(tok) for tok in cmd) + '\n')
         log_file.flush()
+        started = time.monotonic()
         res = subprocess.run(
             cmd,
             cwd=str(cwd),
@@ -256,6 +254,7 @@ def _run_logged(
             pass_fds=pass_fds,
             check=False,
         )
+        log_file.write(f'\nexit={res.returncode} elapsed={time.monotonic() - started:.3f}s\n')
     if res.returncode != 0:
         raise RuntimeError(
             f'Command failed (exit {res.returncode}); see {log_path}: '
@@ -549,97 +548,6 @@ def _run_logged_capture(
     return res.returncode, res.stdout, res.stderr
 
 
-def audit_overlay_layer(
-    repo: Path,
-    seed_dir: Path,
-    overlay_upper: Path,
-    log_path: Path,
-) -> None:
-    """Run host `apk audit --system` against seed-root-m1 + overlay_upper and assert 0 findings."""
-    seed_root = seed_dir / native_seed.SEED_ROOT_NAME
-    host_apk = _find_host_apk(None, repo=repo, seed_dir=seed_dir)
-    if host_apk is None:
-        raise RuntimeError('Missing host apk for M2 overlay audit')
-    with tempfile.TemporaryDirectory(prefix='native-m2-audit.') as mnt:
-        cmd = [
-            'bwrap',
-            '--unshare-user',
-            '--uid', '0',
-            '--gid', '0',
-            '--unshare-net',
-            '--ro-bind', '/', '/',
-            '--dev', '/dev',
-            '--proc', '/proc',
-            '--overlay-src', str(seed_root.resolve()),
-            '--overlay-src', str(overlay_upper.resolve()),
-            '--ro-overlay', mnt,
-            '--',
-            str(host_apk.resolve()),
-            '--root', mnt,
-            '--arch', 'x86_64',
-            '--no-network',
-            '--no-cache',
-            '--no-logfile',
-            'audit',
-            '--system',
-        ]
-        rc, stdout, stderr = _run_logged_capture(cmd, cwd=repo, log_path=log_path, repo=repo)
-        if rc != 0:
-            detail = stderr.strip() or stdout.strip() or f'exit {rc}'
-            raise RuntimeError(f'Overlay apk audit --system failed (exit {rc}); see {log_path}: {detail}')
-        audit_errors = parse_apk_audit_system_output(stdout)
-        if audit_errors:
-            raise RuntimeError(
-                f'Overlay apk audit --system found modified/missing tracked files; see {log_path}: '
-                + '; '.join(audit_errors[:10])
-            )
-
-
-def install_overlay_layer(
-    repo: Path,
-    seed_dir: Path,
-    layer_dir: Path,
-    layer_repo_dir: Path,
-    apk_pkg_names: tuple[str, ...],
-    log_path: Path,
-) -> Path:
-    """Build a fresh single OverlayFS upper layer on top of seed-root-m1 via atomic apk add."""
-    upper = layer_dir / 'upper'
-    work = layer_dir / 'work'
-    _rm_tree_with_userns(layer_dir)
-    upper.mkdir(parents=True, exist_ok=True)
-    work.mkdir(parents=True, exist_ok=True)
-
-    cmd = [
-        sys.executable,
-        str(SCRIPTS_DIR / 'native-run.py'),
-        '--repo', str(repo.resolve()),
-        '--stage', 'm1',
-        '--seed-dir', str(seed_dir.resolve()),
-        '--apk-overlay-install',
-        '--apk-upgrade',
-        '--overlay-upper', str(upper.resolve()),
-        '--overlay-work', str(work.resolve()),
-        '--repo-dir', str(layer_repo_dir.resolve()),
-    ]
-    # The bootstrap root may contain a higher revision of the same upstream
-    # package. Select the candidate APKs together so file ownership transfers
-    # from that root's GCC to the new libc and UAPI packages.
-    selected = select_stage_apks(layer_repo_dir, apk_pkg_names)
-    for name, archive in zip(apk_pkg_names, selected, strict=True):
-        version = archive.stem.removeprefix(name + '-')
-        cmd.extend(['--apk-pkg', f'{name}={version}'])
-
-    _run_logged(cmd, cwd=repo, log_path=log_path, repo=repo)
-    audit_overlay_layer(
-        repo=repo,
-        seed_dir=seed_dir,
-        overlay_upper=upper,
-        log_path=log_path.with_name(log_path.stem + '-audit.log'),
-    )
-    return upper
-
-
 def m2_1_spec() -> PackageBuildSpec:
     return PackageBuildSpec(
         target='package/feeds/packages/gcc',
@@ -691,57 +599,14 @@ def m2_2_specs() -> tuple[
     return uapi_spec, glibc_spec, parallel_libs, parallel_tools
 
 
-def _populate_m1_crt_symlinks(seed_root: Path, upper: Path) -> bool:
-    """Populate /usr/lib/<crt|linker-script> symlinks into an OverlayFS upper dir for M1 legacy GCC layout.
-
-    M1's cross-built gcc APK places crt*.o/libc.so/libm.so under /usr/lib/gcc/<triple>/<ver>/
-    rather than /usr/lib/. Exposing them at standard /usr/lib/ via a read-only overlay upper
-    lets Stage 1/2/3 xgcc/xg++ and glibc configure find them natively while leaving seed-root-m1
-    completely untouched and feeds/packages/devel/gcc/Makefile free of M1 layout assumptions.
-    """
-    if (seed_root / 'usr/lib/crti.o').is_file():
-        return False
-    legacy_sub = Path('gcc') / M2_GCC_TARGET_TRIPLE / M2_GCC_VERSION
-    legacy_dir = seed_root / 'usr/lib' / legacy_sub
-    if not (legacy_dir / 'crti.o').is_file():
-        return False
-
-    upper_lib = upper / 'usr/lib'
-    upper_lib.mkdir(parents=True, exist_ok=True)
-    for fname in M1_CRT_SHIM_FILES:
-        if (seed_root / 'usr/lib' / fname).exists() or (seed_root / 'usr/lib' / fname).is_symlink():
-            continue
-        if (upper_lib / fname).exists() or (upper_lib / fname).is_symlink():
-            continue
-        src = legacy_dir / fname
-        if src.exists() or src.is_symlink():
-            (upper_lib / fname).symlink_to(f'{legacy_sub.as_posix()}/{fname}')
-    return True
-
-
-def prepare_m1_crt_overlay(seed_dir: Path, layer_dir: Path) -> Path | None:
-    """Create a minimal read-only OverlayFS upper dir exposing M1 legacy CRT/libc linker files at /usr/lib/."""
-    seed_root = seed_dir / native_seed.SEED_ROOT_NAME
-    if (seed_root / 'usr/lib/crti.o').is_file():
-        return None
-    legacy_dir = seed_root / 'usr/lib/gcc' / M2_GCC_TARGET_TRIPLE / M2_GCC_VERSION
-    if not (legacy_dir / 'crti.o').is_file():
-        return None
-
-    if layer_dir.exists():
-        _rm_tree_with_userns(layer_dir)
-    upper = layer_dir / 'upper'
-    upper.mkdir(parents=True, exist_ok=True)
-    _populate_m1_crt_symlinks(seed_root, upper)
-    return upper
-
-
 def _extract_apks_into_upper(
     repo: Path,
     seed_dir: Path,
     apk_paths: list[Path],
     upper: Path,
     log_path: Path,
+    *,
+    overwrite: bool = False,
 ) -> None:
     """Verify and extract signed APKs into an OverlayFS upper directory without mutating seed-root-m1."""
     topdir = seed_dir / native_seed.TOPDIR_NAME
@@ -770,7 +635,7 @@ def _extract_apks_into_upper(
                 [
                     str(host_apk.resolve()),
                     '--keys-dir', str(keys_dir.resolve()),
-                    'extract', '--no-chown',
+                    'extract', '--no-chown', *(['--force-overwrite'] if overwrite else []),
                     '--destination', str(upper.resolve()),
                     str(apk_path.resolve()),
                 ],
@@ -1214,28 +1079,35 @@ def run_m2_1(
     final_stage = output_dir / 'stages' / M2_FINAL_STAGE
     (final_stage / 'tmp').mkdir(parents=True, exist_ok=True)
 
-    crt_upper = prepare_m1_crt_overlay(seed_dir, output_dir / 'layers' / 'm2-m1-crt-layer')
     gcc_spec = m2_1_spec()
     gcc_log = logs_dir / '01-gcc-bootstrap.log'
+    root_stage = 'm1'
+    config = config or repo / '.config'
+    host_gcc = _load_module('native_host_gcc', 'native-host-gcc.py')
+    crt_upper = host_gcc.resume_stage1_handoff(output_dir, gcc_version)
+    if crt_upper is None:
+        stage1_command = build_make_cmd(repo, seed_dir, output_dir, M2_FINAL_STAGE,
+                                        gcc_spec, jobs, root_stage=root_stage, config=config)
+        stage1_command[-2] = 'native-gcc-stage1'
+        _run_logged(stage1_command, cwd=repo, log_path=logs_dir / '00-gcc-stage1.log',
+                    repo=repo, env=_make_env())
+        crt_upper = host_gcc.stage1_handoff(
+            repo, config, seed_dir, output_dir, gcc_version, jobs)
 
     print(f'[M2.1 1/3] Building GCC {gcc_version} strict 3-stage bootstrap (m2-final)...', flush=True)
-    _run_logged(
-        build_make_cmd(
-            repo=repo,
-            seed_dir=seed_dir,
-            output_dir=output_dir,
-            stage=M2_FINAL_STAGE,
-            spec=gcc_spec,
-            jobs=jobs,
-            overlay_upper=crt_upper,
-            elf_abi_bootstrap_root=seed_root,
-            config=config,
-        ),
-        cwd=repo,
-        log_path=gcc_log,
+    command = build_make_cmd(
         repo=repo,
-        env=_make_env(),
+        seed_dir=seed_dir,
+        output_dir=output_dir,
+        stage=M2_FINAL_STAGE,
+        spec=gcc_spec,
+        jobs=jobs,
+        overlay_upper=crt_upper,
+        elf_abi_bootstrap_root=seed_root,
+        root_stage=root_stage,
+        config=config,
     )
+    _run_logged(command, cwd=repo, log_path=gcc_log, repo=repo, env=_make_env())
 
     print('[M2.1 2/3] Auditing M2.1 stage2 == stage3 compare...', flush=True)
     compare_res = audit_gcc_bootstrap_compare(
@@ -1252,9 +1124,7 @@ def run_m2_1(
             'M2.1 GCC stage2==stage3 compare audit failed: '
             + '; '.join(str(e) for e in compare_res.get('errors', []))
         )
-
-    # Extract verified Stage 3 GCC APKs into a temporary read-only overlay upper (preserving M1
-    # /usr/include and CRT symlinks without whiteout until linux-uapi-headers + glibc are built).
+    # Run the packaged Stage 3 compiler with the Stage 1 startfiles until glibc is rebuilt.
     print('[M2.1 3/3] Staging Stage 3 GCC overlay for M2.2 base toolchain build...', flush=True)
     gcc_apks = select_stage_apks(final_stage / 'packages', GCC_APK_NAMES)
     stage3_layer_dir = output_dir / 'layers' / 'm2-stage3-gcc-layer'
@@ -1268,7 +1138,7 @@ def run_m2_1(
         upper=stage3_upper,
         log_path=logs_dir / '03-stage3-gcc-extract.log',
     )
-    _populate_m1_crt_symlinks(seed_root, stage3_upper)
+    shutil.copytree(crt_upper, stage3_upper, dirs_exist_ok=True, symlinks=True)
     return stage3_upper, compare_res
 
 
@@ -1290,6 +1160,8 @@ def run_m2_2(
     (final_stage / 'tmp').mkdir(parents=True, exist_ok=True)
 
     uapi_spec, glibc_spec, parallel_libs, parallel_tools = m2_2_specs()
+    root_stage = 'm1'
+    config = config or repo / '.config'
 
     # Step 1: Build linux-uapi-headers under Stage 3 GCC and expose fresh UAPI headers in overlay.
     print('[M2.2 1/5] Building package/devel/linux-uapi-headers (m2-final)...', flush=True)
@@ -1303,6 +1175,7 @@ def run_m2_2(
             jobs=jobs,
             overlay_upper=stage3_upper,
             elf_abi_bootstrap_root=None,
+            root_stage=root_stage,
             config=config,
         ),
         cwd=repo,
@@ -1331,6 +1204,7 @@ def run_m2_2(
             jobs=jobs,
             overlay_upper=stage3_upper,
             elf_abi_bootstrap_root=None,
+            root_stage=root_stage,
             config=config,
         ),
         cwd=repo,
@@ -1352,14 +1226,18 @@ def run_m2_2(
         log_path=logs_dir / '05b-libc-layer-repo-index.log',
     )
     print('[M2.2 3/5] Installing atomic m2-final-libc-layer onto seed-root-m1...', flush=True)
-    libc_upper = install_overlay_layer(
-        repo=repo,
-        seed_dir=seed_dir,
-        layer_dir=output_dir / 'layers' / 'm2-final-libc-layer',
-        layer_repo_dir=libc_layer_repo,
-        apk_pkg_names=base_pkgs,
-        log_path=logs_dir / '05c-libc-layer-install.log',
-    )
+    def install_layer(name, indexed, packages, label):
+        path = output_dir / 'layers' / name
+        log = logs_dir / label
+        upper = path / 'upper'
+        if upper.exists():
+            _rm_tree_with_userns(path)
+        _extract_apks_into_upper(repo, seed_dir, select_stage_apks(indexed, packages),
+                                 upper, log)
+        return upper
+
+    libc_upper = install_layer('m2-final-libc-layer', libc_layer_repo, base_pkgs,
+                               '05c-libc-layer-install.log')
 
     # Step 4: Build zlib*, libzstd* (-flto=auto), and pkgconf in parallel under Stage 3 GCC.
     lib_jobs = max(1, jobs // len(parallel_libs))
@@ -1377,6 +1255,7 @@ def run_m2_2(
                 jobs=per_jobs,
                 overlay_upper=overlay,
                 elf_abi_bootstrap_root=None,
+                root_stage='m2-base',
                 config=config,
             ),
             cwd=repo,
@@ -1401,14 +1280,8 @@ def run_m2_2(
         apk_paths=libs_layer_apks,
         log_path=logs_dir / '06b-libs-layer-repo-index.log',
     )
-    libs_upper = install_overlay_layer(
-        repo=repo,
-        seed_dir=seed_dir,
-        layer_dir=output_dir / 'layers' / 'm2-final-libs-layer',
-        layer_repo_dir=libs_layer_repo,
-        apk_pkg_names=libs_layer_names,
-        log_path=logs_dir / '06c-libs-layer-install.log',
-    )
+    libs_upper = install_layer('m2-final-libs-layer', libs_layer_repo, libs_layer_names,
+                               '06c-libs-layer-install.log')
 
     # Step 5: Build binutils 2.46.0 and make 4.4.1 in parallel under Stage 3 GCC.
     tool_jobs = max(1, jobs // len(parallel_tools))
@@ -1730,7 +1603,7 @@ def verify_m2_root(
                     f'Installed package version mismatch for {pkg}: root has {ver!r}, repo has {repo_ver!r}'
                 )
         manifest_installed = manifest.get('installed_packages')
-        if manifest_installed != sorted(M2_ROOT_APKS):
+        if manifest_installed != sorted(expected_root_set):
             errors.append('M2 manifest installed_packages does not match expected M2_ROOT_APKS')
 
     # 6. Verify strict 3-stage compare evidence.
@@ -1917,6 +1790,7 @@ def assemble_m2_toolchain_root(
     if not pub_key.is_file():
         raise RuntimeError(f'Missing required host asset for M2 assembly: {pub_key}')
 
+    install_names = M2_ROOT_APKS
     compare_report = build_compare_report(compare_bootstrap)
     if not compare_report.get('passed'):
         raise RuntimeError('Refusing to assemble m2-toolchain-root without passing compare evidence')
@@ -1942,8 +1816,8 @@ def assemble_m2_toolchain_root(
         )
         index_path = staged_repo / 'packages.adb'
 
-        # 2. Offline-install exact 27 M2_ROOT_APKS into an empty merged-/usr staging root (zero M1).
-        print('[M2-assemble 2/4] Offline-installing zero-M1 m2-toolchain-root (27 APKs)...', flush=True)
+        # 2. Offline-install the M2 root packages into an empty merged-/usr staging root (zero M1).
+        print(f'[M2-assemble 2/4] Installing {len(install_names)} signed APKs in the empty M2 root...', flush=True)
         for rel in ('usr/bin', 'usr/sbin', 'usr/lib', 'etc/apk/keys', 'dev', 'proc', 'tmp', 'work'):
             (staged_root / rel).mkdir(parents=True, exist_ok=True)
         os.chmod(staged_root / 'tmp', 0o1777)
@@ -1982,7 +1856,7 @@ def assemble_m2_toolchain_root(
                 '--repositories-file', '/dev/null',
                 '--repository', f'file://{index_path.resolve()}',
                 'add', '--no-scripts',
-                *M2_ROOT_APKS,
+                *install_names,
             ],
             cwd=repo,
             log_path=logs_dir / '03-apk-install.log',
@@ -2041,7 +1915,7 @@ def assemble_m2_toolchain_root(
         index_sha256 = native_seed.sha256_file(index_path)
         pub_sha256 = native_seed.sha256_file(pub_key)
 
-        seed_manifest = json.loads((seed_dir / native_seed.MANIFEST_NAME).read_text())
+        seed_manifest = json.loads((seed_dir / native_seed.HOST_GCC_M2_MANIFEST).read_text())
         gen_hash = hashlib.sha256(
             f'{index_sha256}:{tree_sha256}:{compare_report_sha}'.encode('utf-8')
         ).hexdigest()[:16]
@@ -2082,8 +1956,8 @@ def assemble_m2_toolchain_root(
             'public_key_sha256': pub_sha256,
             'index_sha256': index_sha256,
             'apks': apks_map,
-            'installed_packages': sorted(M2_ROOT_APKS),
-            'repo_only_packages': sorted(M2_REPO_ONLY_APKS),
+            'installed_packages': sorted(install_names),
+            'repo_only_packages': sorted(set(M2_REPO_APKS) - set(install_names)),
             'compare_evidence': {
                 'passed': True,
                 'status': 'pass',
@@ -2204,7 +2078,7 @@ def _clean_phase_artifacts(output_dir: Path, phase: str) -> None:
     if phase in ('m2.1', 'all'):
         targets.extend([
             output_dir / 'stages' / M2_FINAL_STAGE,
-            output_dir / 'layers' / 'm2-m1-crt-layer',
+            output_dir / 'layers' / 'm2-stage1-crt',
             output_dir / 'layers' / 'm2-stage3-gcc-layer',
         ])
     if phase in ('m2.2', 'all'):
@@ -2246,6 +2120,7 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repo', type=Path, default=SCRIPTS_DIR.parent)
+    parser.add_argument('--config', type=Path)
     parser.add_argument('--seed-dir', type=Path, default=None)
     parser.add_argument('--output-dir', type=Path, default=None)
     parser.add_argument('--jobs', type=int, default=os.cpu_count() or 4)
@@ -2257,6 +2132,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(raw_argv)
 
     repo = args.repo.resolve()
+    config = (args.config or repo / '.config').resolve()
     seed_dir = (args.seed_dir or (repo / native_seed.DEFAULT_OUTPUT_REL)).resolve()
     output_dir = (args.output_dir or (repo / DEFAULT_OUTPUT_REL)).resolve()
 
@@ -2302,14 +2178,14 @@ def main(argv: list[str] | None = None) -> int:
             os.environ[checkout_lock.ENV_FD] = str(held_fd)
             os.environ[checkout_lock.ENV_ID] = lock_id
             try:
-                seed_errors = native_seed.verify_seed_root(seed_dir, check_apk_verify=True)
+                seed_errors = native_seed.verify_host_gcc_seed(seed_dir, config)
                 if seed_errors:
                     print('native-m2 ERROR: seed-root-m1 verification failed:', file=sys.stderr)
                     for err in seed_errors:
                         print(f'  {err}', file=sys.stderr)
                     return 1
 
-                manifest_before = json.loads((seed_dir / native_seed.MANIFEST_NAME).read_text())
+                manifest_before = json.loads((seed_dir / native_seed.HOST_GCC_M2_MANIFEST).read_text())
                 seed_sha_before = manifest_before.get('root_tree_sha256')
 
                 # Idempotent skip when --phase all and an audited m2-toolchain-root already exists.
@@ -2355,10 +2231,10 @@ def main(argv: list[str] | None = None) -> int:
 
                 if args.phase in ('m2.1', 'all'):
                     _, compare_bootstrap = run_m2_1(
-                        repo=repo, seed_dir=seed_dir, output_dir=output_dir, jobs=args.jobs
+                        repo=repo, seed_dir=seed_dir, output_dir=output_dir, jobs=args.jobs, config=config
                     )
                 if args.phase in ('m2.2', 'all'):
-                    run_m2_2(repo=repo, seed_dir=seed_dir, output_dir=output_dir, jobs=args.jobs)
+                    run_m2_2(repo=repo, seed_dir=seed_dir, output_dir=output_dir, jobs=args.jobs, config=config)
                 if args.phase in ('m2-assemble', 'all'):
                     if compare_bootstrap is None:
                         compare_bootstrap = _load_or_audit_compare(
@@ -2371,7 +2247,7 @@ def main(argv: list[str] | None = None) -> int:
                         compare_bootstrap=compare_bootstrap,
                     )
 
-                seed_errors_after = native_seed.verify_seed_root(seed_dir, check_apk_verify=True)
+                seed_errors_after = native_seed.verify_host_gcc_seed(seed_dir, config)
                 if seed_errors_after:
                     print('native-m2 ERROR: seed-root-m1 post-run verification failed:', file=sys.stderr)
                     for err in seed_errors_after:

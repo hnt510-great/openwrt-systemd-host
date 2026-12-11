@@ -61,6 +61,11 @@ sub load_root_manifest_pkgs($) {
 			$pkgs{$name} = $data->{installed_packages}{$name};
 		}
 	}
+	for my $name (keys %{$data->{overlay_tools} // {}}) {
+		my $tool = $data->{overlay_tools}{$name};
+		die "Invalid overlay tool $name in $path\n" unless $tool->{version} && $tool->{sha256} =~ /^[0-9a-f]{64}$/;
+		$pkgs{$name} = $tool->{version};
+	}
 	return %pkgs;
 }
 

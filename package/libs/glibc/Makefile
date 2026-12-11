@@ -99,7 +99,7 @@ $(call Package/glibc/Default)
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=LDD trace utility
-  DEPENDS:=+libc
+  DEPENDS:=+libc +bash
   EXTRA_DEPENDS:=libc (=$(GLIBC_RUNTIME_VERSION))
 endef
 

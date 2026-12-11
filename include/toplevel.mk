@@ -352,7 +352,7 @@ native-seed: FORCE
 
 native-m2: FORCE
 	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-m2.py" \
-		--repo "$(TOPDIR)" \
+		--repo "$(TOPDIR)" $(if $(NATIVE_CONFIG),--config "$(NATIVE_CONFIG)") \
 		$(if $(NATIVE_SEED_DIR),--seed-dir "$(NATIVE_SEED_DIR)") \
 		$(if $(NATIVE_M2_DIR),--output-dir "$(NATIVE_M2_DIR)") \
 		$(if $(NATIVE_JOBS),--jobs "$(NATIVE_JOBS)") \
@@ -422,7 +422,7 @@ CHECKOUT_LOCK := python3 "$(TOPDIR)/scripts/checkout-lock.py" --tree "$(TOPDIR)"
 
 .PHONY: FORCE help defconfig menuconfig oldconfig nconfig config config-clean \
 	prepare-mk \
-	native-host native-root-refresh kernel-tree images native-shell \
+	native-host native-bootstrap native-root-refresh kernel-tree images native-shell \
 	package/symlinks package/symlinks-install package/symlinks-clean \
 	clean dirclean distclean
 FORCE: ;
@@ -432,7 +432,7 @@ help:
 	@echo "  make defconfig | menuconfig | oldconfig | nconfig"
 	@echo "  make -j16 [world]"
 	@echo "  make package/<path>/{compile,clean,prepare,refresh}"
-	@echo "  make native-host | native-root-refresh | kernel-tree | images | native-shell"
+	@echo "  make native-host | native-bootstrap | native-root-refresh | kernel-tree | images | native-shell"
 	@echo "  Add V=s to show recipe commands and dependency diagnostics."
 
 NATIVE_DRY_RUN := $(if $(filter-out -%,$(firstword $(MAKEFLAGS))),$(if $(findstring n,$(firstword $(MAKEFLAGS))),1))
@@ -473,6 +473,13 @@ native-root-refresh: FORCE
 		$(if $(filter 1,$(NATIVE_ROOT_FORCE)),--force) \
 		$(if $(filter 1,$(NATIVE_LOCK_NONBLOCKING)),--nonblocking) \
 		$(foreach p,$(NATIVE_REFRESH_PKGS),--add-pkg "$(p)")
+
+native-bootstrap: FORCE
+ifeq ($(NATIVE_DRY_RUN),1)
+	@echo "native: native-prep-bootstrap"
+else
+	+@$(CHECKOUT_LOCK) -- env $(NATIVE_PREP_ENV) $(MAKE) -r -s NATIVE_PREP_MODE=1 $(NATIVE_PREP_VARS) native-prep-bootstrap
+endif
 
 .PHONY: kernel-tools
 kernel-tools: KERNEL_PREP_TARGET=native-prep-kernel-tools
@@ -540,7 +547,7 @@ else
 endif
 
 NATIVE_EXPLICIT_TOPLEVEL := help defconfig menuconfig oldconfig nconfig config config-clean \
-	prepare-mk prepare-tmpinfo kernel-tools native-host native-root-refresh kernel-tree images native-shell \
+	prepare-mk prepare-tmpinfo kernel-tools native-host native-bootstrap native-root-refresh kernel-tree images native-shell \
 	package/symlinks package/symlinks-install package/symlinks-clean \
 	clean dirclean distclean
 

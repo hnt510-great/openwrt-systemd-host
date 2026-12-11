@@ -536,6 +536,11 @@ def _apply_bootstrap_base_files(staging: Path) -> list[tuple[str, str]]:
     return applied
 
 
+def builder_m2_packages(manifest):
+    # The builder has bash for ldd and uses the UTF-8 locale for package builds.
+    return sorted(set(manifest['installed_packages']) | {'glibc-locale-utf8', 'ldd'})
+
+
 def assemble_bootstrap_root(
     repo: Path,
     m2_dir: Path,
@@ -560,7 +565,7 @@ def assemble_bootstrap_root(
     m2_manifest_path = m2_dir / 'm2-manifest.json'
     m2_root_dir = m2_dir / 'm2-toolchain-root'
     m2_repo_dir = m2_dir / 'repo'
-    m1_manifest_path = m1_dir / native_seed.MANIFEST_NAME
+    m1_manifest_path = m1_dir / native_seed.HOST_GCC_M3_MANIFEST
     m1_repo_dir = m1_dir / native_seed.REPO_DIR_NAME
     for req in (m2_manifest_path, m2_root_dir, m2_repo_dir / 'packages.adb',
                 m1_manifest_path, m1_repo_dir / 'packages.adb'):
@@ -577,7 +582,7 @@ def assemble_bootstrap_root(
     # 1. Exact version-pinned M2 package set: 27 root packages + glibc-locale-utf8.
     m2_versions = _repo_pkg_versions(host_apk, m2_repo_dir)
 
-    m2_install_names = sorted(set(m2_manifest.get('installed_packages', [])) | {'glibc-locale-utf8'})
+    m2_install_names = builder_m2_packages(m2_manifest)
     m2_pinned: list[str] = []
     for pkg in m2_install_names:
         ver = m2_versions.get(pkg)
@@ -1006,7 +1011,7 @@ def _assemble_wave1_snapshot(
     m2_versions = _repo_pkg_versions(host_apk, m2_repo_dir)
     w1_versions = _repo_pkg_versions(host_apk, repo_staging)
 
-    m2_install_names = sorted(set(m2_manifest.get('installed_packages', [])) | {'glibc-locale-utf8'})
+    m2_install_names = builder_m2_packages(m2_manifest)
     m2_pinned: list[str] = []
     for pkg in m2_install_names:
         ver = m2_versions.get(pkg)
@@ -1379,7 +1384,7 @@ def assemble_m3_root(
     m2_manifest_path = m2_dir / 'm2-manifest.json'
     m2_root_dir = m2_dir / 'm2-toolchain-root'
     m2_repo_dir = m2_dir / 'repo'
-    host_dir = repo / 'build_dir/native-host'
+    host_dir = native_host_root(repo)
     sign_key = host_dir / 'keys/private-key.pem'
     pub_key = host_dir / 'keys/public-key.pem'
     for req in (m2_manifest_path, m2_root_dir, m2_repo_dir / 'packages.adb', sign_key, pub_key):
@@ -1403,7 +1408,7 @@ def assemble_m3_root(
     try:
         m3_versions = _merge_and_index_m3_repo(host_apk, sign_key, pub_key, source_repo_dirs, repo_staging)
 
-        m2_install_names = sorted(set(m2_manifest.get('installed_packages', [])) | {'glibc-locale-utf8'})
+        m2_install_names = builder_m2_packages(m2_manifest)
         m2_pinned: list[str] = []
         for pkg in m2_install_names:
             ver = m2_versions.get(pkg)
@@ -3394,7 +3399,7 @@ def assemble_native_root(
             prev_extras = []
     merged_extras = sorted(set(prev_extras) | {p for p in (extra_root_packages or []) if p})
 
-    m2_install_names = sorted(set(m2_manifest.get('installed_packages', [])) | {'glibc-locale-utf8'})
+    m2_install_names = builder_m2_packages(m2_manifest)
     core_install_names = sorted(set(CORE_ROOT_PACKAGES) | set(merged_extras))
     all_root_names = sorted(set(m2_install_names) | set(core_install_names))
     for pkg in core_install_names:
