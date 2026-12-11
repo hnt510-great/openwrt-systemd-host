@@ -91,7 +91,10 @@ define Package/dropbearconvert
   DEPENDS:= +DROPBEAR_ZLIB:zlib
 endef
 
-CONFIGURE_ARGS += \
+NATIVE_TOOL_DEPENDS:=autoconf automake
+NATIVE_DEV_DEPENDS:=libcrypt-compat-dev DROPBEAR_ZLIB:zlib-dev
+
+NATIVE_CONFIGURE_ARGS += \
 	--disable-pam \
 	--disable-pututxline \
 	--disable-utmpx \
@@ -212,7 +215,8 @@ DB_OPT_CONFIG = \
 	LOG_COMMANDS,CONFIG_DROPBEAR_LOG_COMMANDS,1,0 \
 
 
-TARGET_CFLAGS += -DARGTYPE=3
+NATIVE_EXTRA_CPPFLAGS += -DARGTYPE=3
+NATIVE_MAKE_FLAGS += IGNORE_SPEED=1
 
 xsedx:=$(shell printf '\027')
 
@@ -244,20 +248,13 @@ define Build/Configure
 
 	# Enforce rebuild
 	rm -rf $(PKG_BUILD_DIR)/obj
-	+$(MAKE) -C $(PKG_BUILD_DIR)/libtomcrypt clean
-	+$(MAKE) -C $(PKG_BUILD_DIR)/libtommath clean
+	$(call Build/Compile/Default,-C libtomcrypt clean)
+	$(call Build/Compile/Default,-C libtommath clean)
 endef
 
 define Build/Compile
-	+$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
-		$(TARGET_CONFIGURE_OPTS) \
-		IGNORE_SPEED=1 \
-		PROGRAMS="dropbear $(if $(CONFIG_DROPBEAR_DBCLIENT),dbclient,) dropbearkey $(if $(CONFIG_DROPBEAR_SCP),scp,)" \
-		MULTI=1 SCPPROGRESS=1
-	+$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
-		$(TARGET_CONFIGURE_OPTS) \
-		IGNORE_SPEED=1 \
-		PROGRAMS="dropbearconvert"
+	$(call Build/Compile/Default,PROGRAMS="dropbear $(if $(CONFIG_DROPBEAR_DBCLIENT),dbclient) dropbearkey $(if $(CONFIG_DROPBEAR_SCP),scp)" MULTI=1 SCPPROGRESS=1)
+	$(call Build/Compile/Default,PROGRAMS=dropbearconvert)
 endef
 
 define Package/dropbear/install
