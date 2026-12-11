@@ -1,6 +1,6 @@
 # APK release reservations for native userspace.
 # ELF_REBUILD_<package>_<recipe-version>:=<allocated-version>
-ELF_REBUILD_wifi-scripts_1.0-r1:=1.0-r2
+ELF_REBUILD_wifi-scripts_1.0-r1:=1.0-r3
 ELF_REBUILD_csstidy_2021.06.13~707feaec-r1:=2021.06.13~707feaec-r2
 ELF_REBUILD_firewall4_2026.11.08~3722eadc-r1:=2026.11.08~3722eadc-r2
 ELF_REBUILD_gettext-tools_0.24.2-r1:=0.24.2-r2
