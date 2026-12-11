@@ -424,7 +424,21 @@ int main(void) {
         dest.mkdir()
         self.run(build, ['make', f'DESTDIR={self.path(dest)}', 'install'], env,
                  log=self.logs / 'm1-python.log')
-        shutil.copytree(dest / 'usr', self.sysroot / 'usr', dirs_exist_ok=True, symlinks=True)
+        self.install_python_runtime(self.sysroot)
+
+    def install_python_runtime(self, root: Path):
+        source = self.output / 'python-install/usr'
+        launcher = source / 'bin/python3'
+        executable = launcher.resolve(strict=True)
+        # GCC's fixincludes scans /usr/include. Keep the temporary Python
+        # development files out of both roots used to build GCC and glibc.
+        bindir = root / 'usr/bin'
+        bindir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(executable, bindir / executable.name)
+        shutil.copy2(launcher, bindir / launcher.name, follow_symlinks=False)
+        runtime = source / 'lib' / executable.name
+        shutil.copytree(runtime, root / 'usr/lib' / runtime.name, symlinks=True,
+                        ignore=shutil.ignore_patterns('config-*'))
 
     def stage1_driver(self):
         island = self.output / 'stage1-driver'
@@ -749,11 +763,7 @@ int main(void) {
             (staging / name).symlink_to(target)
         for library in sorted(self.libdir.glob('libz*.so.*')):
             shutil.copy2(library, staging / 'usr/lib' / library.name, follow_symlinks=False)
-        for path in sorted((self.output / 'python-install/usr/bin').glob('python3*')):
-            shutil.copy2(path, staging / 'usr/bin' / path.name, follow_symlinks=False)
-        for path in sorted((self.output / 'python-install/usr/lib').glob('python3*')):
-            if path.is_dir():
-                shutil.copytree(path, staging / 'usr/lib' / path.name, symlinks=True)
+        self.install_python_runtime(staging)
         seed.apply_openwrt_alternatives(staging)
 
 

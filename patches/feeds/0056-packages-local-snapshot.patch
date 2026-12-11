@@ -379,7 +379,7 @@ index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25
  $(eval $(call BuildPackage,flex))
 +$(eval $(call BuildPackage,flex-dev))
 diff --git a/devel/gcc/Makefile b/devel/gcc/Makefile
-index 44516b60d26f356806d58ccc7c75acbe89b1b241..93d2b504a22f16350cf64aa9edd9672a20177ea8 100644
+index 44516b60d26f356806d58ccc7c75acbe89b1b241..dadef2d1502d9e5aacf046b7ab8d701f276b9e63 100644
 --- a/devel/gcc/Makefile
 +++ b/devel/gcc/Makefile
 @@ -21,42 +21,28 @@
@@ -463,7 +463,7 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..93d2b504a22f16350cf64aa9edd9672a
 +NATIVE_GCC_FLAG_NAMES := STAGE1_CFLAGS BOOT_CFLAGS BOOT_LDFLAGS CFLAGS_FOR_TARGET CXXFLAGS_FOR_TARGET LDFLAGS_FOR_TARGET
 +NATIVE_GCC_MAKE_FLAGS = $(foreach flag,$(NATIVE_GCC_FLAG_NAMES),$(flag)="$$$${$(flag)}")
 +ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1)
-+NATIVE_INPUT_FILES += $(CURDIR)/host-gcc-handoff.patch $(SCRIPT_DIR)/native-stage1-handoff.py
++NATIVE_INPUT_FILES += $(CURDIR)/host-gcc-handoff.patch $(SCRIPT_DIR)/native-stage1-handoff.py $(SCRIPT_DIR)/native-host-gcc.py
 +NATIVE_GCC_HANDOFF_ARGS = --extra-ro-bind "$(NATIVE_WORK_DIR)/../../layers/m2-stage1-crt/inputs.json:/work/stage1.json" --extra-ro-bind "$(SCRIPT_DIR)/native-stage1-handoff.py:/work/verify-stage1.py"
 +define Native/Gcc/PrepareHostGcc
 +	patch -d $(PKG_BUILD_DIR) -p1 < $(CURDIR)/host-gcc-handoff.patch
@@ -6038,7 +6038,7 @@ index 0000000000000000000000000000000000000000..e450a474a7d6f2d92a0e394348fbf167
 + ;
 + int const gdbm_version_number[3] = {
 diff --git a/libs/giflib/Makefile b/libs/giflib/Makefile
-index c5b396cbac465433bd8d9659a23326102054b110..75bcb9e07142a9e1a2dcab5a6214dfe1af62ee35 100644
+index c5b396cbac465433bd8d9659a23326102054b110..80458d5c6ed0492586d3a80f1fa2ad4457102278 100644
 --- a/libs/giflib/Makefile
 +++ b/libs/giflib/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -6050,24 +6050,30 @@ index c5b396cbac465433bd8d9659a23326102054b110..75bcb9e07142a9e1a2dcab5a6214dfe1
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=@SF/giflib
-@@ -49,13 +49,8 @@ define Package/giflib-utils/description
+@@ -49,30 +49,26 @@ define Package/giflib-utils/description
    These are the utilities that come with giflib.
  endef
  
 -TARGET_CFLAGS += $(FPIC)
 -TARGET_LDFLAGS += -Wl,--as-needed
--
++NATIVE_EXTRA_LDFLAGS += -Wl,--as-needed
++NATIVE_MAKE_INSTALL_FLAGS += PREFIX=/usr
+ 
 -MAKE_FLAGS += \
 -	CFLAGS="$(TARGET_CFLAGS)" \
 -	LDFLAGS="$(TARGET_LDFLAGS)" \
 -	PREFIX=$(CONFIGURE_PREFIX)
-+NATIVE_EXTRA_LDFLAGS += -Wl,--as-needed
-+NATIVE_MAKE_INSTALL_FLAGS += PREFIX=/usr
- 
- ## Avoid 'convert' invocation during the build
- define Build/Prepare
-@@ -63,16 +58,23 @@ define Build/Prepare
- 	touch $(PKG_BUILD_DIR)/doc/giflib-logo.gif
+-
+-## Avoid 'convert' invocation during the build
+-define Build/Prepare
+-	$(call Build/Prepare/Default)
+-	touch $(PKG_BUILD_DIR)/doc/giflib-logo.gif
++define Package/giflib-dev
++  SECTION:=devel
++  CATEGORY:=Development
++  SUBMENU:=Libraries
++  TITLE:=Development files for giflib
++  DEPENDS:=+giflib
  endef
  
 -define Build/InstallDev
@@ -6075,14 +6081,6 @@ index c5b396cbac465433bd8d9659a23326102054b110..75bcb9e07142a9e1a2dcab5a6214dfe1
 -	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgif.so* $(1)/usr/lib
 -	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/libgif.a $(1)/usr/lib
 -	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/include/*.h $(1)/usr/include
-+define Package/giflib-dev
-+  SECTION:=devel
-+  CATEGORY:=Development
-+  SUBMENU:=Libraries
-+  TITLE:=Development files for giflib
-+  DEPENDS:=+giflib
-+endef
-+
 +define Package/giflib-dev/install
 +	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 +	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,gif_lib.h) $(1)/usr/include/
@@ -6096,12 +6094,46 @@ index c5b396cbac465433bd8d9659a23326102054b110..75bcb9e07142a9e1a2dcab5a6214dfe1
  endef
  
  define Package/giflib-utils/install
-@@ -81,4 +83,5 @@ define Package/giflib-utils/install
+@@ -81,4 +77,5 @@ define Package/giflib-utils/install
  endef
  
  $(eval $(call BuildPackage,giflib))
 +$(eval $(call BuildPackage,giflib-dev))
  $(eval $(call BuildPackage,giflib-utils))
+diff --git a/libs/giflib/patches/210-skip-unpackaged-manuals.patch b/libs/giflib/patches/210-skip-unpackaged-manuals.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..43121fe035218738654d0c334b949e0739d0e0c6
+--- /dev/null
++++ b/libs/giflib/patches/210-skip-unpackaged-manuals.patch
+@@ -0,0 +1,28 @@
++OpenWrt packages only the GIF library, headers and tools.
++Skip the manual targets so the build needs no xmlto or ImageMagick.
++
++--- a/Makefile
+++++ b/Makefile
++@@ -88,10 +88,6 @@
++ endif
++ 
++ all: $(LIBGIFSO) libgif.a $(LIBUTILSO) libutil.a $(UTILS)
++-ifeq ($(UNAME), Darwin)
++-else
++-	$(MAKE) -C doc
++-endif
++ 
++ $(UTILS):: libgif.a libutil.a
++ 
++@@ -129,11 +125,7 @@
++ 
++ # Installation/uninstallation
++ 
++-ifeq ($(UNAME), Darwin)
++ install: all install-bin install-include install-lib
++-else
++-install: all install-bin install-include install-lib install-man
++-endif
++ 
++ install-bin: $(INSTALLABLE)
++ 	$(INSTALL) -d "$(DESTDIR)$(BINDIR)"
 diff --git a/libs/glib-networking/Makefile b/libs/glib-networking/Makefile
 index 7fb32d82ef4a21488f1958944b9bc6342c703793..5feb47c32121b6ed47808a5594da522d80a872d1 100644
 --- a/libs/glib-networking/Makefile

@@ -24,6 +24,28 @@ class HostGccAuditTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
 
+    def test_m1_copies_only_build_python_runtime(self):
+        bootstrap_type = import_module('native-host-gcc').Bootstrap
+        builder = bootstrap_type.__new__(bootstrap_type)
+        builder.output = self.root
+        source = self.root / 'python-install/usr'
+        for path in ('bin/python3.14', 'bin/python3-config', 'include/python3.14/Python.h',
+                     'lib/libpython3.14.a', 'lib/python3.14/json/__init__.py',
+                     'lib/python3.14/lib-dynload/_hashlib.so',
+                     'lib/python3.14/config-3.14/Makefile', 'share/man/man1/python3.14.1'):
+            file = source / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+        (source / 'bin/python3').symlink_to('python3.14')
+        for name in ('sysroot', 'm2-tools-root'):
+            target = self.root / name
+            builder.install_python_runtime(target)
+            installed = {file.relative_to(target).as_posix() for file in target.rglob('*') if file.is_file()}
+            self.assertEqual(installed, {'usr/bin/python3', 'usr/bin/python3.14',
+                                         'usr/lib/python3.14/json/__init__.py',
+                                         'usr/lib/python3.14/lib-dynload/_hashlib.so'})
+            self.assertEqual((target / 'usr/bin/python3').readlink(), Path('python3.14'))
+
     def test_stage1_handoff_rejects_missing_or_replaced_runtime(self):
         handoff = import_module('native-stage1-handoff')
         (self.root / 'stage_current').write_text('stage1')
