@@ -295,6 +295,7 @@ def is_track1_allowed_package(pkg_name: str, km_packages: dict) -> bool:
         or pkg_name.startswith('kmod-')
         or (producer == 'boot/grub2' and package.get('variant') in ('pc', 'efi'))
         or (producer == 'custom/kernel-dev-headers' and pkg_name == 'kernel-dev-headers')
+        or (producer == 'kernel/mac80211' and pkg_name == 'mac80211-uapi-headers')
         or (producer == 'kernel/linux'
             and (pkg_name == 'kernel' or pkg_name.startswith(('linux-image-', 'linux-headers-'))))
     )

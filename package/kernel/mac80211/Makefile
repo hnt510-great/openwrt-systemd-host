@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
 
 PKG_SOURCE_VERSION:=7.2
 PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
-PKG_RELEASE:=1
+PKG_RELEASE:=21
 PKG_LICENSE:=GPL-2.0-only
 PKG_LICENSE_FILES:=COPYING
 
@@ -133,7 +133,7 @@ define KernelPackage/mac80211
   $(call KernelPackage/mac80211/Default)
   TITLE:=Linux 802.11 Wireless Networking Stack
   # +kmod-crypto-cmac is a runtime only dependency of net/mac80211/aes_cmac.c
-  DEPENDS+= +kmod-cfg80211 +kmod-crypto-cmac +kmod-crypto-ccm +kmod-crypto-gcm +hostapd-common
+  DEPENDS+= +kmod-cfg80211 +kmod-crypto-cmac +kmod-crypto-ccm +kmod-crypto-gcm
   FILES:= $(PKG_BUILD_DIR)/net/mac80211/mac80211.ko
   ABI_VERSION:=$(PKG_VERSION)-$(PKG_RELEASE)
   MENU:=1
@@ -395,7 +395,22 @@ define Build/InstallDev
 	rm -f $(1)/usr/include/mac80211-backport/linux/module.h
 endef
 
+define Package/mac80211-uapi-headers
+  SECTION:=devel
+  CATEGORY:=Development
+  TITLE:=Wireless backports nl80211 UAPI header
+  DEPENDS:=@TARGET_x86_64 @OPENWRT_SYSTEMD
+  DEFAULT:=m if PACKAGE_kmod-cfg80211 || PACKAGE_hostapd-common
+  PKGARCH:=all
+endef
+
+define Package/mac80211-uapi-headers/install
+	$(INSTALL_DIR) $(1)/usr/include/mac80211/uapi/linux
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/include/uapi/linux/nl80211.h $(1)/usr/include/mac80211/uapi/linux/
+endef
+
 
 $(eval $(foreach drv,$(PKG_DRIVERS),$(call KernelPackage,$(drv))))
 $(eval $(call KernelPackage,cfg80211))
 $(eval $(call KernelPackage,mac80211))
+$(eval $(call BuildPackage,mac80211-uapi-headers))

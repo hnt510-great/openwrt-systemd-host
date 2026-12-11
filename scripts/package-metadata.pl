@@ -654,6 +654,7 @@ sub is_kernel_track_package {
 	return $name =~ /^kmod-/
 		|| $path =~ m{^firmware/}
 		|| $path eq 'custom/kernel-dev-headers'
+		|| ($path eq 'kernel/mac80211' && $name eq 'mac80211-uapi-headers')
 		|| ($path eq 'boot/grub2' && $pkg->{variant} && $pkg->{variant} =~ /^(?:pc|efi)$/);
 }
 
@@ -669,7 +670,7 @@ sub gen_kernel_selection {
 		next unless $cfg{$key} =~ /^[ym]$/;
 		my $pkg = $package{$name};
 		if (!defined $pkg) {
-			push @missing, $name if $name =~ /^(?:kmod-.+|grub2(?:-efi)?|kernel-dev-headers)$/;
+			push @missing, $name if $name =~ /^(?:kmod-.+|grub2(?:-efi)?|kernel-dev-headers|mac80211-uapi-headers)$/;
 			next;
 		}
 		next unless is_kernel_track_package($pkg);
