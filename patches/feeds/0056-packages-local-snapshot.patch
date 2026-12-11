@@ -12094,7 +12094,7 @@ index 62c00aa8d4577e701e7b30ffe26bcacfa9aac329..f2be2695fe4a0cdffd3eced4775e3fc5
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-download
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-backup
 diff --git a/net/curl/Makefile b/net/curl/Makefile
-index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..7e0a9c05138346053b976bbc5cf87eb4dfa95336 100644
+index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..2ddc053eb486f2964f88f060952013d0cd70dfd8 100644
 --- a/net/curl/Makefile
 +++ b/net/curl/Makefile
 @@ -6,7 +6,6 @@
@@ -12105,21 +12105,22 @@ index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..7e0a9c05138346053b976bbc5cf87eb4
  
  PKG_NAME:=curl
  PKG_VERSION:=8.24.0
-@@ -74,6 +73,13 @@ PKG_CONFIG_DEPENDS:= \
+@@ -74,6 +73,14 @@ PKG_CONFIG_DEPENDS:= \
  
  include $(INCLUDE_DIR)/package.mk
  
 +NATIVE_TOOL_DEPENDS:=autoconf automake libtool pkgconf
-+NATIVE_DEV_DEPENDS:= \
++NATIVE_DEV_DEPENDS/default:= \
 +	LIBCURL_OPENSSL:libopenssl-dev \
 +	LIBCURL_ZLIB:zlib-dev \
 +	LIBCURL_ZSTD:libzstd-dev \
 +	LIBCURL_HTTP2:libnghttp2-dev
++NATIVE_DEV_DEPENDS/gnutls:=libgnutls-dev libidn2-dev zlib-dev
 +
  define Package/curl/Default
    SECTION:=net
    CATEGORY:=Network
-@@ -108,6 +114,16 @@ define Package/libcurl/config
+@@ -108,6 +115,16 @@ define Package/libcurl/config
    source "$(SOURCE)/Config.in"
  endef
  
@@ -12136,7 +12137,7 @@ index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..7e0a9c05138346053b976bbc5cf87eb4
  define Package/libcurl-gnutls
    $(call Package/curl/Default)
    SECTION:=libs
-@@ -118,20 +134,19 @@ define Package/libcurl-gnutls
+@@ -118,20 +135,17 @@ define Package/libcurl-gnutls
    VARIANT:=gnutls
  endef
  
@@ -12145,8 +12146,6 @@ index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..7e0a9c05138346053b976bbc5cf87eb4
 -
  ifeq ($(BUILD_VARIANT),gnutls)
  
-+NATIVE_DEV_DEPENDS:=libgnutls-dev libidn2-dev zlib-dev
-+
  # libcurl-gnutls has a fixed feature set, the LIBCURL_* options do not apply
 -CONFIGURE_ARGS += \
 +NATIVE_CONFIGURE_ARGS += \
@@ -12164,7 +12163,7 @@ index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..7e0a9c05138346053b976bbc5cf87eb4
  	--without-brotli \
  	--without-libssh2 \
  	--without-winidn \
-@@ -142,6 +157,7 @@ CONFIGURE_ARGS += \
+@@ -142,6 +156,7 @@ CONFIGURE_ARGS += \
  	--without-openssl \
  	--without-schannel \
  	--without-zstd \
@@ -12172,7 +12171,7 @@ index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..7e0a9c05138346053b976bbc5cf87eb4
  	--disable-libcurl-option \
  	--disable-ares \
  	--disable-sspi \
-@@ -168,58 +184,44 @@ CONFIGURE_ARGS += \
+@@ -168,58 +183,44 @@ CONFIGURE_ARGS += \
  	--disable-manual \
  	--disable-verbose
  
@@ -12248,7 +12247,7 @@ index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..7e0a9c05138346053b976bbc5cf87eb4
  	\
  	$(call autoconf_bool,CONFIG_LIBCURL_DICT,dict) \
  	$(call autoconf_bool,CONFIG_LIBCURL_FILE,file) \
-@@ -243,20 +245,7 @@ CONFIGURE_ARGS += \
+@@ -243,20 +244,7 @@ CONFIGURE_ARGS += \
  	$(call autoconf_bool,CONFIG_LIBCURL_PROXY,proxy) \
  	$(call autoconf_bool,CONFIG_LIBCURL_THREADED_RESOLVER,threaded-resolver) \
  	$(call autoconf_bool,CONFIG_LIBCURL_UNIX_SOCKETS,unix-sockets) \
@@ -12270,7 +12269,7 @@ index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..7e0a9c05138346053b976bbc5cf87eb4
  
  define Package/curl/install
  	$(INSTALL_DIR) $(1)/usr/bin
-@@ -268,12 +257,17 @@ define Package/libcurl/install
+@@ -268,12 +256,17 @@ define Package/libcurl/install
  	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcurl.so.* $(1)/usr/lib/
  endef
  
