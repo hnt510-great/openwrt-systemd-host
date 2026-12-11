@@ -293,6 +293,9 @@ G6-1–G6-8 已通过。M7 以 M6.5 的桌面镜像、有效配置、同代 Trac
   并验证 hostapd、WireGuard 看门狗启停以及 WirePlumber、curl、SQLite、
   pip 和 lxml。WireGuard 用来宾内的回环端点验证。
   [内核审查](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-28cabc6858-2026-12-11)
+  正式批次 `native-gs2ebmiv` 已发布第 97 代内核及 52 个新用户态 APK 身份，
+  沿用 164 个同版本包已发布的签名字节。冻结镜像通过 QEMU 测试，路由器升级预演
+  及线上索引验签通过。[发布记录](lan-apk-feeds.md#native-generation-97-publication-on-2026-12-11)
 
 ### 实施步骤
 

@@ -101,6 +101,22 @@ Passwall and the rebuilt userspace packages. The router passed the
 coordinated upgrade simulation while running generation 95. Both HTTP
 indexes verified against the signing key and matched the promoted hashes.
 
+### Native generation 97 publication on 2026-12-11
+
+Batch `native-gs2ebmiv` published the OpenWrt and feed sync with
+`7.3.8-97-openwrt` and 52 new userspace APK identities. The candidate
+retained the published bytes of 164 same-version APKs, including seven M2
+outputs from the separate host GCC build validation. The updated upstream
+Wi-Fi scripts shipped as `wifi-scripts 1.0-r3`.
+
+UEFI QEMU booted the exact frozen disk image and verified systemd, PAM
+OpenSSH, mac80211 and Realtek module loading, hostapd, and WireGuard watchdog
+start and stop. The installer ISO was built from the same signed index.
+The physical router passed both publication simulations while running
+generation 96. Both HTTP indexes verified against the signing key and
+matched the promoted hashes. The router still ran generation 96 after
+publication.
+
 ## Legacy per-feed layout
 
 The remaining examples describe the legacy per-feed layout and its historical
