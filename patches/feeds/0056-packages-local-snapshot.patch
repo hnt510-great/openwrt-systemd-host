@@ -1203,15 +1203,15 @@ index 512837a97c39384bb5720b5ea201bcbdcaa90bd4..12cf4c1a32c592b80053b42f374d67ea
  endif
  
 diff --git a/lang/golang/golang1.27/Makefile b/lang/golang/golang1.27/Makefile
-index da8f8694f920805a04e40bd0c15140d966a86b6d..4da5a0da2ae30db824fd51358e5eb01ffeb61aa2 100644
+index 769a62cb3a196e5942a65f7e2e2ee6526b543e40..c90605e22f43fa18611c865cded6efc25f5fcd6a 100644
 --- a/lang/golang/golang1.27/Makefile
 +++ b/lang/golang/golang1.27/Makefile
 @@ -10,7 +10,6 @@ PKG_NAME:=golang1.27
  GO_VERSION_MAJOR_MINOR:=1.27
- GO_VERSION_PATCH:=4
+ GO_VERSION_PATCH:=5
  GO_VERSION_RC:=
 -GO_BOOTSTRAP_VERSION:=bootstrap
- PKG_HASH:=73cfb8571aec0c01177687db87163d46aa20e9779672772891aa17654d9a6099
+ PKG_HASH:=72b8bac669666b1a72706f0703babf8936f316183afd4cdc479adb2a59b34779
  
  PKG_VERSION:=$(GO_VERSION_MAJOR_MINOR)$(if $(GO_VERSION_RC),.0)$(if $(GO_VERSION_PATCH),.$(GO_VERSION_PATCH))
 @@ -30,73 +29,179 @@ PKG_LICENSE:=BSD-3-Clause
@@ -2750,7 +2750,7 @@ index c3a34a111663accbf17254c2b90d08a395e29ec6..78d47f4665e6e3c7f868180cd1947f7c
 -$(eval $(call BuildPackage,python3-jinja2-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python-lxml/Makefile b/lang/python/python-lxml/Makefile
-index 56495eeeb703e513ea01f4bb0208ba24b2914398..205b5fb7ec393ddad7fed2753dd62f3a947faeca 100644
+index a072c71f676ff258377734b44ed3782028eabcc2..7c91f40a7522ffb6134aebd26bbeab37bcc484db 100644
 --- a/lang/python/python-lxml/Makefile
 +++ b/lang/python/python-lxml/Makefile
 @@ -19,7 +19,8 @@ PKG_LICENSE_FILES:=LICENSES.txt
@@ -2767,7 +2767,7 @@ index 56495eeeb703e513ea01f4bb0208ba24b2914398..205b5fb7ec393ddad7fed2753dd62f3a
    SUBMENU:=Python
    TITLE:=Pythonic XML processing library
    URL:=https://lxml.de
--  DEPENDS:=+libxml2 +libxslt +libexslt +python3-light
+-  DEPENDS:=+libxml2 +libxslt +libexslt +python3-light +python3-urllib
 +  DEPENDS:=+libxml2 +libxslt +libexslt +python3
  endef
  
@@ -2951,7 +2951,7 @@ index 6ff818568e2aff8c9710d81ed483fdbc2a23cf11..7747bb3eae7990e342b00c1f2b487d3b
  $(eval $(call BuildPackage,python3-pathspec-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python-pip/Makefile b/lang/python/python-pip/Makefile
-index 4c3a21751005476177606f9419f36ad520a3990e..74c6c813d79ece397e8cfa2c523d949399dbd5a9 100644
+index 546a63fac4a58ecfe538337f05c3c0bff102e9c6..1c7e63a8ec29b31d6f1d8e7e6ea2816312d7a3b0 100644
 --- a/lang/python/python-pip/Makefile
 +++ b/lang/python/python-pip/Makefile
 @@ -19,9 +19,10 @@ PKG_LICENSE_FILES:=LICENSE.txt
@@ -11015,13 +11015,13 @@ index c8b06daeec86a71a48f925fc09af6320c2045341..b03d5b2020f942b4662d0f0543a0e3ec
  $(eval $(call BuildPackage,libspice-server))
 +$(eval $(call BuildPackage,libspice-server-dev))
 diff --git a/libs/sqlite3/Makefile b/libs/sqlite3/Makefile
-index 1f2925a05bd7597d4db2a37b1b24a7be817be976..2f856b80267009a54b97032061c35e21e65d1827 100644
+index 89b2060baca124de8d459b0cdbf763945616c170..491b9dccdd9255847ece4127f5032b269cdff94b 100644
 --- a/libs/sqlite3/Makefile
 +++ b/libs/sqlite3/Makefile
 @@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
  PKG_NAME:=sqlite
- PKG_VERSION:=3.54.1
- PKG_SRC_VERSION:=3540100
+ PKG_VERSION:=3.55.0
+ PKG_SRC_VERSION:=3550000
 -PKG_RELEASE:=1
 +PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
  
@@ -12094,7 +12094,7 @@ index 62c00aa8d4577e701e7b30ffe26bcacfa9aac329..f2be2695fe4a0cdffd3eced4775e3fc5
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-download
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-backup
 diff --git a/net/curl/Makefile b/net/curl/Makefile
-index 68c984ea77bffc149b8305f4f44c35ef7d008eff..a5bc81ee4797270037e52b6eded68a6bbd24cb22 100644
+index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..7e0a9c05138346053b976bbc5cf87eb4dfa95336 100644
 --- a/net/curl/Makefile
 +++ b/net/curl/Makefile
 @@ -6,7 +6,6 @@
@@ -12104,8 +12104,8 @@ index 68c984ea77bffc149b8305f4f44c35ef7d008eff..a5bc81ee4797270037e52b6eded68a6b
 -include $(INCLUDE_DIR)/nls.mk
  
  PKG_NAME:=curl
- PKG_VERSION:=8.23.0
-@@ -75,6 +74,13 @@ PKG_CONFIG_DEPENDS:= \
+ PKG_VERSION:=8.24.0
+@@ -74,6 +73,13 @@ PKG_CONFIG_DEPENDS:= \
  
  include $(INCLUDE_DIR)/package.mk
  
@@ -12119,72 +12119,63 @@ index 68c984ea77bffc149b8305f4f44c35ef7d008eff..a5bc81ee4797270037e52b6eded68a6b
  define Package/curl/Default
    SECTION:=net
    CATEGORY:=Network
-@@ -109,121 +115,47 @@ define Package/libcurl/config
+@@ -108,6 +114,16 @@ define Package/libcurl/config
    source "$(SOURCE)/Config.in"
  endef
  
--define Package/libcurl-gnutls
 +define Package/libcurl-dev
++  $(call Package/curl/Default)
++  SECTION:=devel
++  CATEGORY:=Development
++  SUBMENU:=Libraries
++  TITLE+= development files
++  DEPENDS:=+libcurl +LIBCURL_OPENSSL:libopenssl-dev +LIBCURL_ZLIB:zlib-dev +LIBCURL_ZSTD:libzstd-dev +LIBCURL_HTTP2:libnghttp2-dev
++  VARIANT:=default
++endef
++
+ define Package/libcurl-gnutls
    $(call Package/curl/Default)
--  SECTION:=libs
--  CATEGORY:=Libraries
--  DEPENDS:=+libgnutls +libidn2 +zlib
--  TITLE+= library (GnuTLS)
--  ABI_VERSION:=$(PKG_ABI_VERSION)
--  VARIANT:=gnutls
--endef
--
+   SECTION:=libs
+@@ -118,20 +134,19 @@ define Package/libcurl-gnutls
+   VARIANT:=gnutls
+ endef
+ 
 -TARGET_CFLAGS += $(FPIC)
 -TARGET_LDFLAGS += -Wl,--gc-sections
 -
--ifeq ($(BUILD_VARIANT),gnutls)
--
--# libcurl-gnutls has a fixed feature set, the LIBCURL_* options do not apply
+ ifeq ($(BUILD_VARIANT),gnutls)
+ 
++NATIVE_DEV_DEPENDS:=libgnutls-dev libidn2-dev zlib-dev
++
+ # libcurl-gnutls has a fixed feature set, the LIBCURL_* options do not apply
 -CONFIGURE_ARGS += \
--	$(call autoconf_bool,CONFIG_IPV6,ipv6) \
++NATIVE_CONFIGURE_ARGS += \
+ 	$(call autoconf_bool,CONFIG_IPV6,ipv6) \
 -	--with-gnutls="$(STAGING_DIR)/usr" \
 -	--with-libidn2="$(STAGING_DIR)/usr" \
 -	--with-zlib="$(STAGING_DIR)/usr" \
--	--with-ca-path="/etc/ssl/certs/" \
--	--enable-shared \
++	--with-gnutls \
++	--with-libidn2 \
++	--with-zlib \
+ 	--with-ca-path="/etc/ssl/certs/" \
+ 	--enable-shared \
 -	--enable-static \
--	--without-brotli \
--	--without-libssh2 \
--	--without-winidn \
--	--without-nghttp2 \
--	--without-nghttp3 \
--	--without-wolfssl \
--	--without-libpsl \
--	--without-openssl \
--	--without-schannel \
--	--without-zstd \
--	--disable-libcurl-option \
--	--disable-ares \
--	--disable-sspi \
--	--disable-basic-auth \
--	--disable-bearer-auth \
--	--disable-digest-auth \
--	--disable-kerberos-auth \
--	--disable-negotiate-auth \
--	--disable-aws \
--	--disable-ntlm \
--	--disable-ldap \
--	--disable-ldaps \
--	--disable-mqtt \
--	--disable-rtsp \
--	--disable-dict \
--	--disable-telnet \
--	--disable-tftp \
--	--disable-pop3 \
--	--disable-imap \
--	--disable-smtp \
--	--disable-gopher \
--	--disable-file \
--	--disable-ftp \
--	--disable-debug \
--	--disable-manual \
--	--disable-verbose
--
++	--disable-static \
+ 	--without-brotli \
+ 	--without-libssh2 \
+ 	--without-winidn \
+@@ -142,6 +157,7 @@ CONFIGURE_ARGS += \
+ 	--without-openssl \
+ 	--without-schannel \
+ 	--without-zstd \
++	--without-gssapi \
+ 	--disable-libcurl-option \
+ 	--disable-ares \
+ 	--disable-sspi \
+@@ -168,58 +184,44 @@ CONFIGURE_ARGS += \
+ 	--disable-manual \
+ 	--disable-verbose
+ 
 -define Build/Compile
 -	$(call Build/Compile/Default)
 -	patchelf --set-soname 'libcurl-gnutls.so.$(PKG_ABI_VERSION)' $(PKG_BUILD_DIR)/lib/.libs/libcurl.so.$(PKG_ABI_VERSION).*
@@ -12202,19 +12193,14 @@ index 68c984ea77bffc149b8305f4f44c35ef7d008eff..a5bc81ee4797270037e52b6eded68a6b
 -	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
 -	$(CP) $(PKG_INSTALL_DIR)/usr/include/curl $(1)/usr/include/
 -	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcurl.so.$(PKG_ABI_VERSION).* $(1)/usr/lib/libcurl-gnutls.so.$(PKG_ABI_VERSION)
--	$(LN) libcurl-gnutls.so.$(PKG_ABI_VERSION) $(1)/usr/lib/libcurl-gnutls.so
-+  SECTION:=devel
-+  CATEGORY:=Development
-+  SUBMENU:=Libraries
-+  TITLE+= development files
-+  DEPENDS:=+libcurl +LIBCURL_OPENSSL:libopenssl-dev +LIBCURL_ZLIB:zlib-dev +LIBCURL_ZSTD:libzstd-dev +LIBCURL_HTTP2:libnghttp2-dev
-+  VARIANT:=default
++define Package/libcurl-gnutls/install
++	$(INSTALL_DIR) $(1)/usr/lib
++	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/libcurl.so.$(PKG_ABI_VERSION).* $(1)/usr/lib/libcurl-gnutls.so.$(PKG_ABI_VERSION)
++	$(STAGING_DIR_HOST)/bin/patchelf --set-soname libcurl-gnutls.so.$(PKG_ABI_VERSION) $(1)/usr/lib/libcurl-gnutls.so.$(PKG_ABI_VERSION)
+ 	$(LN) libcurl-gnutls.so.$(PKG_ABI_VERSION) $(1)/usr/lib/libcurl-gnutls.so
  endef
  
--else
--
--TARGET_CPPFLAGS += $(if $(CONFIG_LIBCURL_NTLM),,-DCURL_DISABLE_NTLM)
-+NATIVE_EXTRA_CPPFLAGS += $(if $(CONFIG_LIBCURL_NTLM),,-DCURL_DISABLE_NTLM)
+ else
  
 -CONFIGURE_ARGS += \
 +NATIVE_CONFIGURE_ARGS += \
@@ -12262,7 +12248,7 @@ index 68c984ea77bffc149b8305f4f44c35ef7d008eff..a5bc81ee4797270037e52b6eded68a6b
  	\
  	$(call autoconf_bool,CONFIG_LIBCURL_DICT,dict) \
  	$(call autoconf_bool,CONFIG_LIBCURL_FILE,file) \
-@@ -247,20 +179,7 @@ CONFIGURE_ARGS += \
+@@ -243,20 +245,7 @@ CONFIGURE_ARGS += \
  	$(call autoconf_bool,CONFIG_LIBCURL_PROXY,proxy) \
  	$(call autoconf_bool,CONFIG_LIBCURL_THREADED_RESOLVER,threaded-resolver) \
  	$(call autoconf_bool,CONFIG_LIBCURL_UNIX_SOCKETS,unix-sockets) \
@@ -12284,7 +12270,7 @@ index 68c984ea77bffc149b8305f4f44c35ef7d008eff..a5bc81ee4797270037e52b6eded68a6b
  
  define Package/curl/install
  	$(INSTALL_DIR) $(1)/usr/bin
-@@ -272,12 +191,14 @@ define Package/libcurl/install
+@@ -268,12 +257,17 @@ define Package/libcurl/install
  	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcurl.so.* $(1)/usr/lib/
  endef
  
@@ -12300,10 +12286,12 @@ index 68c984ea77bffc149b8305f4f44c35ef7d008eff..a5bc81ee4797270037e52b6eded68a6b
 +	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libcurl.pc $(1)/usr/lib/pkgconfig/
  endef
  
++endif
++
  $(eval $(call BuildPackage,libcurl))
  $(eval $(call BuildPackage,curl))
--$(eval $(call BuildPackage,libcurl-gnutls))
 +$(eval $(call BuildPackage,libcurl-dev))
+ $(eval $(call BuildPackage,libcurl-gnutls))
 diff --git a/net/git/Makefile b/net/git/Makefile
 index 0c11f7de164afa3479ff0381acc9b1d9be72978f..a2150f4e808c96cf7046a80aeabe01463f6ab230 100644
 --- a/net/git/Makefile

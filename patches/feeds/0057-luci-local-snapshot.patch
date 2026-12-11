@@ -55,10 +55,10 @@ index 90be877727e22b746c5f2b4a89bb8f234c853df4..a02b59ef74fd285ad9efeb434d987379
  #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/rules.js:229
  #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/snats.js:213
 diff --git a/applications/luci-app-firewall/po/zh_Hans/firewall.po b/applications/luci-app-firewall/po/zh_Hans/firewall.po
-index f2cb840e5930e92e10c7cc23e77eed610f63b0dc..f99ab1545de3ee44de1dc1af8b8fa0eb09c45673 100644
+index ec827b02c3abd0bf51b0df65bf8d0bd4f6aa0e11..42d85ae6ca7850153c377593c0ce94059b9b4bb9 100644
 --- a/applications/luci-app-firewall/po/zh_Hans/firewall.po
 +++ b/applications/luci-app-firewall/po/zh_Hans/firewall.po
-@@ -316,6 +316,18 @@ msgstr ""
+@@ -317,6 +317,18 @@ msgstr ""
  msgid "Drop invalid packets"
  msgstr "丢弃无效数据包"
  
@@ -78,7 +78,7 @@ index f2cb840e5930e92e10c7cc23e77eed610f63b0dc..f99ab1545de3ee44de1dc1af8b8fa0eb
  #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/rules.js:229
  #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/snats.js:213
 diff --git a/applications/luci-app-firewall/po/zh_Hant/firewall.po b/applications/luci-app-firewall/po/zh_Hant/firewall.po
-index 9e3b75d7345b24c9b576da3181a47dd353fef45c..459e1ca3bbd12f1d8dbf1463744307133339d655 100644
+index d99662d07acf7dbb11b1bd07495bcba3588a3b82..335b6ef875114d15d49ba0f02166ad51c55b7307 100644
 --- a/applications/luci-app-firewall/po/zh_Hant/firewall.po
 +++ b/applications/luci-app-firewall/po/zh_Hant/firewall.po
 @@ -315,6 +315,18 @@ msgstr "允許轉送連線追蹤狀態無效的流量。對於複雜的不對稱
@@ -677,10 +677,10 @@ index d0ec4e31163b0dc7db5e459fd20c044539ab59c6..f3c86b98b72474d69e2b6914a83894e1
  msgid "CPU usage (%)"
  msgstr ""
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index 58cbcb8a4d6352b5eef7ecca881a1d652c6c4561..836be6aa9627a8de0c55bd110ebecf5c1db2e9a3 100644
+index 2e440156fd90b561bd586188e25a5150200e8041..d6d21970e3e8c5000e3e540aca58216a0d07e968 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
-@@ -2239,6 +2239,14 @@ msgstr "CNAME"
+@@ -2241,6 +2241,14 @@ msgstr "CNAME"
  msgid "CNAME or fqdn"
  msgstr "CNAME 或 fqdn"
  
@@ -695,7 +695,7 @@ index 58cbcb8a4d6352b5eef7ecca881a1d652c6c4561..836be6aa9627a8de0c55bd110ebecf5c
  #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/processes.js:68
  msgid "CPU usage (%)"
  msgstr "CPU 使用率（%）"
-@@ -17047,3 +17055,43 @@ msgstr "… 及另外 %d 个。"
+@@ -17063,3 +17071,43 @@ msgstr "… 及另外 %d 个。"
  
  #~ msgid "Set Static"
  #~ msgstr "设为静态"

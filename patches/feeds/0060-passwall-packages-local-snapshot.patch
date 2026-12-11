@@ -262,7 +262,7 @@ index 0000000000000000000000000000000000000000..302bdd07da5d6400a3b46f76f7eff00b
 +             label_len = next_dot - label;
 + 
 diff --git a/sing-box/Makefile b/sing-box/Makefile
-index 95bafd23092d7aefef15463e6afdea59a7579dac..effa42c11666356a5cf20c13a94c9467e781ae88 100644
+index 0bb02f3ca073661cef1139e997b46d66ab5c938a..60d7964e669accd6955e1c7968fcbc24e6584d7a 100644
 --- a/sing-box/Makefile
 +++ b/sing-box/Makefile
 @@ -29,7 +29,6 @@ PKG_CONFIG_DEPENDS:= \

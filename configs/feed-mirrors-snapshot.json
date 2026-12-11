@@ -2,17 +2,17 @@
   "packages": {
     "url": "https://github.com/openwrt/packages.git",
     "upstream": "upstream/master",
-    "base": "be4b2e1074c43ad2a383e06b823df313d813e933",
-    "commit": "42a7d94da5da0138640499cb200cc18579013e1a",
-    "tree": "69c86b9cc283ed0c80e597f6811d84e640731ad6",
+    "base": "5c8ae217e44c9e4303bfbce48f7b26dda0f21454",
+    "commit": "66bca07bc30451e550190125d81a037d2399cea5",
+    "tree": "4cfe5ff5921cf5637210b61d7c254cf2f1bc7e94",
     "patch": "patches/feeds/0056-packages-local-snapshot.patch"
   },
   "luci": {
     "url": "https://github.com/openwrt/luci.git",
     "upstream": "upstream/master",
-    "base": "26137045e85716b06bc19d75acf1a2b3cd26ac05",
-    "commit": "29809900a19342532b5ffc47160dc11da06ab247",
-    "tree": "8be899a6f3e001232b3fe8df12d192c5bb67cb29",
+    "base": "7ff2e3ba0f16ca52aa3aedad4eed0dcf5fc2d67a",
+    "commit": "96c6e6c06f8fd0d87d032001473263db386db2e5",
+    "tree": "8058af98b1d8829174764a76ae8575677aa42a62",
     "patch": "patches/feeds/0057-luci-local-snapshot.patch"
   },
   "video": {
@@ -34,17 +34,17 @@
   "passwall_packages": {
     "url": "https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git",
     "upstream": "upstream/main",
-    "base": "009e8168cbbe1262f6cb65a385a28c9b1d82ae66",
-    "commit": "b2a4a7ccb58fff6d044018aae9ba3379880805f7",
-    "tree": "827d5625869d6998af25ace0a733944dce4bb6d2",
+    "base": "21737c8705fee0f8deaf95acc024fce5038b68cd",
+    "commit": "6a6078a034170cf6d931c182187ec0f0eed9efcf",
+    "tree": "a173916fd373a4d4661d6250797f1df82bfbfd96",
     "patch": "patches/feeds/0060-passwall-packages-local-snapshot.patch"
   },
   "passwall_luci": {
     "url": "https://github.com/Openwrt-Passwall/openwrt-passwall.git",
     "upstream": "upstream/main",
-    "base": "9024cd96808dab1f973deae029cedcd1b5c78d5a",
-    "commit": "2ac8b7d9cd90510aa3059fcdcc61872b16dc949f",
-    "tree": "0047129a89474f10b06763fe47224d08ab531d6b",
+    "base": "799bda6099787b38b7978e959b98128ef2695978",
+    "commit": "01d388f555d933753db16d78ed5b3014901f5701",
+    "tree": "58822a2fd578a7615ef3177d6f5acf504db37d61",
     "patch": "patches/feeds/0061-passwall-luci-local-snapshot.patch"
   }
 }
