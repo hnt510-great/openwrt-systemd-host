@@ -3,8 +3,8 @@
     "url": "https://github.com/openwrt/packages.git",
     "upstream": "upstream/master",
     "base": "be4b2e1074c43ad2a383e06b823df313d813e933",
-    "commit": "eb099450e8e7b0569d67efb0cd57ba3dbacc4b89",
-    "tree": "0d842b05ac3844c63e0575f0d85311ed777e0895",
+    "commit": "42a7d94da5da0138640499cb200cc18579013e1a",
+    "tree": "69c86b9cc283ed0c80e597f6811d84e640731ad6",
     "patch": "patches/feeds/0056-packages-local-snapshot.patch"
   },
   "luci": {

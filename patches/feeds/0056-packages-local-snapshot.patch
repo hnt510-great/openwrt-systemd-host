@@ -17705,6 +17705,35 @@ index 06878e306291e6a490111dbc13de829fa67da6c3..40961f4218a053400860a6bed5643716
  include $(INCLUDE_DIR)/package.mk
  
  define Package/nano/Default
+diff --git a/utils/nano/patches/210-skip-unpackaged-documentation.patch b/utils/nano/patches/210-skip-unpackaged-documentation.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..d17aaa6f878c19de33416e822a6ed8a7db5dbf58
+--- /dev/null
++++ b/utils/nano/patches/210-skip-unpackaged-documentation.patch
+@@ -0,0 +1,23 @@
++Nano APKs include the editor and selected syntax files. Skip the manuals.
++
++--- a/Makefile.am
+++++ b/Makefile.am
++@@ -1,6 +1,6 @@
++ AUTOMAKE_OPTIONS = gnu no-dependencies
++ 
++-SUBDIRS = doc lib m4 po src
+++SUBDIRS = lib m4 po src
++ 
++ if USE_COLOR
++ SUBDIRS += syntax
++--- a/Makefile.in
+++++ b/Makefile.in
++@@ -2266,7 +2266,7 @@
++ top_builddir = @top_builddir@
++ top_srcdir = @top_srcdir@
++ AUTOMAKE_OPTIONS = gnu no-dependencies
++-SUBDIRS = doc lib m4 po src $(am__append_1)
+++SUBDIRS = lib m4 po src $(am__append_1)
++ EXTRA_DIST = IMPROVEMENTS
++ ACLOCAL_AMFLAGS = -I m4
++ all: config.h
 diff --git a/utils/nvme-cli/Makefile b/utils/nvme-cli/Makefile
 index 810817728bfad11a839fbb3579d2d1b7e6394850..66cc57cee67e116de9c5b33ede423b43f1b6b939 100644
 --- a/utils/nvme-cli/Makefile
