@@ -95,3 +95,45 @@ df -B1 .
 router 根代次 root-ceef7802ebe13fb4。内核 7.3.8-1-openwrt，vermagic d6a262c1198c6fd2522f40a480fe92db。bzImage SHA-256 为 c0225cb4535e310386c0f3043c9c1157995229fe3b0ffe9d1c8b4e21125d4ea8，输入为 b9f410ec7ffa8f3b1751b4cc4c9f2412a4e81e0fb708ed725084bb963ef9951c。9 项覆盖 systemd、路由服务、WAN/LAN DHCP、DNS、NAT、LuCI 登录及 HTTP、ubus。重组镜像的摘要分别以 8056d6b17b5a、3da5810d6ec0 开头，不沿用首次 VM 结论。采样曾因构建期间文件消失而中断，报告的首次占用仅为采样下界，未包含自举临时目录。同盘存在并发写入。
 
 原 router 配置没有选中用户态 iptables，直接 make package/network/utils/iptables/compile 返回成功但不产生该包。该命令不计入单包验收。内核清理原先认领整个板级目录，滚动构建暴露了两个用户态消费者。该批数据保留为修正前对照。
+
+## 目录隔离修正与路由配置复验
+
+7a4262611a 将内核对象限制到 work/build_dir/linux-x86_64/kernel-phase，沿用父 Make 的 FIFO，补充旧清单路径透传。09160ea454 拒绝发布和根准备读取未提交的批次，冻结前重新验证 v2。router-dev 从 af61aaa75a 启动，M1 已封存后应用上述修改，内核和用户态实际在修正后构建，父 Make 未重新启动。router 从 09160ea454 干净重跑，独立目录改为 build_dir/m11/replay/router。两者均使用 host2、原 M2 和 -j16 V=s。采样峰值为候选目录内 du 的最大值，不含工作区外的临时自举目录。df 为同盘读数。测试时无正式发布或物理设备操作。
+
+|版本|profile|场景及命令|前后占用|用时|重编目标|产物摘要与结论|源码|构建|VM|物理机|
+|---|---|---|---|---|---|---|---|---|---|---|
+|09160ea454|两配置|test-native-prune、test-native-kernel-layout 带 M11_TEST_V1、test-kernel-build-inputs、test-native-release|临时|未合计|无|7、6、14、10 项通过，含 FIFO、首次提交中断与旧清单恢复模拟、pending 阻断|通过|未运行|未运行|未运行|
+|09160ea454|router|make|4096 → 峰值 21632741376，df 627217571840 → 620156416000|1531.989 s|完整批次|699 APK，226 个装入镜像|固定|通过|见下行|未运行|
+|09160ea454|router|test-image-network.py|临时盘已释放|85.441 s|无|8bcd6980229049d0736e64975b43b747e29c67bc4b7f494cc04ff96486aec8f4|固定|首次 EFI|9 项通过|未运行|
+|09160ea454|router|连续 make 两次|未单计|51.880、45.784 s|重打包一次、无|overlay 安装 1、0，所有 APK 与清单摘要不变|固定|通过|未重复|未运行|
+|09160ea454|router|native-prune-kernel、images、rolling-packages|回收 14005829632，复跑 0|制镜 12.698 s，滚动 32.803 s|无内核编译|仅内核子目录和独立缓存，base-files 和 grub-none 的 .built inode 及时间不变|固定|通过|未重复|未运行|
+|09160ea454|router|独立配置 CONFIG_PACKAGE_libxtables=m，独立工作区和仓副本，package/network/utils/iptables/compile|未单计|66.140 s|iptables 及依赖|没有 Linux 编译树，产出 libxtables12-1.8.10-r1.apk|固定|通过|未运行|未运行|
+|09160ea454|router|native-prune-deep、images|另回收 5465755648，复跑 0|5.233、12.702 s|无|预览与执行相同，离线制镜通过|固定|通过|未重复|未运行|
+|af61 → 09160|router-dev|make|4096 → 峰值 25733066752，df 629912195072 → 620465246208|1844.575 s|完整批次|712 APK，379 个装入镜像|自举后改动|通过|见下行|未运行|
+|09160ea454|router-dev|test-image-network.py 传 --kernel-manifest|临时盘已释放|96.363 s|客体外部模块|199dfa275fd709065a752c77e1fff5c56d7cae0b929b9fc7d5e62e6e2ac36769|已核对|首次 EFI|9 项及 BTF、头文件、objtool、模块编译和加载卸载通过|未运行|
+|09160ea454|router-dev|连续 make 两次|未单计|68.841、58.910 s|重打包一次、无|overlay 安装 1、0，所有 APK 与清单摘要不变|固定|通过|未重复|未运行|
+|09160ea454|router-dev|native-prune-kernel、images、rolling-packages|回收 14005866496，复跑 0|制镜 23.609 s，滚动 35.286 s|无内核编译|用户态对象戳不变，滚动未安装覆盖层|固定|通过|未重复|未运行|
+|09160ea454|router-dev|native-prune-deep、images|另回收 8695513088，复跑 0|7.558、23.918 s|无|预览与执行相同，离线制镜通过|固定|通过|未重复|未运行|
+|09160ea454|两配置|native-release.py build-only --explain-kernel，临时目的地，freeze 和 verify_bundle|冻结副本已释放|冻结及复核 router 12.934 s，dev 14.399 s|无|均计划序号 1，缺失输入为空，篡改冻结包被拒绝|通过|无介质冻结通过|升级未运行|未运行|
+
+两配置均从清理后的持久资产复验并同步到空测试仓，305 个 APK 中有 278 个 kmod。两份实际 Linux 配置摘要及 vermagic 相同。工具闭包的 73 个记录仅 rsync 不同。按真实输入分别保留两份指纹，不可互换。router 的输入为 9453ba62ad4185d9192d48de26838df9909248d22a5d43d238350040cf10ae17，bzImage 为 f608656410bac7b58ad48f2e2a70b05544f7b2e3ab6af5e94753cf07716ebadf。router-dev 的输入为 cca2a442c81078ee9a125504abf9e6430d0ddad837af08583d2163841883e047，bzImage 与首轮 router 一致。重组后的镜像不沿用首次 VM 回执。
+
+## 桌面冷构建、虚拟机与升级模拟
+
+本轮共用 09160ea454 和各 feed 基线。输出 build_dir/m11/accept/desktop。安装器宿主检查使用系统 unsquashfs，OVMF 由网络测试的同一查找函数提供。安装盘和 combined EFI 的测试均在本机临时 KVM 磁盘进行。首次安装后因 QEMU 串口套接字路径过长未能启动，缩短 TMPDIR 后从空盘重跑。
+
+|版本|profile|场景及命令|前后占用|用时|重编目标|产物摘要与结论|源码|构建|VM|物理机|
+|---|---|---|---|---|---|---|---|---|---|---|
+|09160ea454|desktop|make -j16 V=s|4096 → 122211065856，峰值 126593101824，df 625960570880 → 587711033344|6809.991 s|完整批次|7.3.8-92-openwrt，1907 个 APK，1529 个装入镜像，0 个普通 upper|通过|通过|见下行|未运行|
+|09160ea454|desktop|test-image-network.py|临时盘|311.616 s|无|3f6e4749a7df554864798bb9316c63c075a5821ef4fd0f40a4a7378623d783d4|通过|首次 EFI|双机 9 项通过|未运行|
+|09160ea454|desktop|test-installer-components-vm.py --offline-only --case full_desktop，追加 --check-session-switch|空盘，XFS|188.167、232.77 s|无|bfc093d19d2a1ee74e0f81681043c8d5b11b2ca7bd23dbe06a78f22303e57588|测试器更新|首次 ISO|安装、首次启动、1529 包版本、GNOME、虚拟化、LAN、Plasma 切入切回通过|未运行|
+|09160ea454|desktop|test-daed-vm.py|临时盘|465.24 s|无|同上 EFI|通过|首次 EFI|28 项通过，含 BTF|未运行|
+|09160ea454|desktop|freeze(include_media=True)、verify_bundle|临时副本已释放|62.92 s 用户 CPU|无|两项介质与 1907 个包通过，破坏 APK 后被拒绝|通过|通过|未运行|未运行|
+|09160ea454|desktop|连续 make 两次|未单计|320.676、217.200 s|首次安装 9 层，第二次 0 层，仍有 Lua 与地理数据重编|全仓 APK 摘要一致，增量条件未通过|需修复|产物通过|未重复|未运行|
+|09160ea454|desktop|native-prune-kernel，空仓恢复、images、rolling-packages|回收 14005891072，复跑 0|制镜 125.281 s|无内核重编|305 个包可独立恢复，用户态板级对象戳未变，滚动未制镜|通过|通过|未重复|未运行|
+|09160ea454|router|临时 active 和冻结仓，plan_kernel、prepare_generation，客体 apk --simulate upgrade|临时盘及冻结仓已释放|52.922 s|无|538d8b4fe987ca92150e48593dc527a76903317f2b5498fd4197daefe334cf18，识别 699 项，保留 226 个安装包|通过|拒绝同序号不同内核|同代模拟通过|未运行|
+|09160ea454|router|真实仓库副本，切入另一批次后模拟进程中断，recover_assets|临时副本已释放|8.495 s|无|pending 阻断读取，恢复上次清单的 699 条生产者及包摘要|通过|通过|未运行|未运行|
+
+screen 生成文档时缺 makeinfo，上游忽略了 screen.info 生成失败。M8 专用 Plasma 测试要求没有 GNOME，在双桌面镜像上未通过。改用同用户完整安装场景验证切换，不计 M8 单桌面、Qt SDK、RDP 专项。升级模拟最初缺少索引文件名和 LAN，后使用隔离网卡、只读签名仓的 packages.adb 及客体 kernelctl migrate、kernelctl check。没有执行真实发布预检或修改生产配置。
+
+ea95de57c9 改为按配方目录及变体区分状态，避免 Lua 5.1 和 5.4 同名冲突。passwall_packages 的 openwrt_native_build 分支 29b9bc21a9d940da9b35207399acd1e1647138d1 把 v2ray-geodata 的 Download 定义移出 Build/Prepare，确保准备戳写入。其他 feed 提交见基线。旧的冲突状态在桌面试验目录单独保留。
