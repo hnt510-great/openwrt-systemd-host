@@ -8,8 +8,8 @@ This tree supports **KDE Plasma 6.8.4 (Wayland)** alongside GNOME 51 on x86_64/g
   - Upgraded from 6.9.3 to 6.11.3. Following Qt 6.11's upstream Wayland consolidation, `qt6waylandclient` and `qt6waylandclient-dev` are built and packaged by `qt6base` (with `wayland-scanner` supplied by a signed native APK), while `package/custom/qt6wayland` provides optional `qt6wayland-extras`.
   - `qt6base-core` enables `-DFEATURE_glib=ON` (required by `pulseaudio-qt` / `plasma-pa`) and `qt6tools` packages `libQt6UiTools.so.*` (required by `aurorae` and `kwin`).
   - Added `qt65compat`, `qt6positioning`, `qt6location`, `polkit-qt6` (0.201.1), `qcoro6` (0.13.0), `qtkeychain-qt6` (0.18.0 with `libsecret`), `kirigami-addons` (1.16.2), and `pulseaudio-qt` (1.9.0).
-- **KDE Frameworks 6.32.0 (`package/custom/extra-cmake-modules`, `package/custom/kf6-*`)**:
-  - Upgraded all 35 existing KF6 recipes to 6.32.0 and added 20 new KF6 recipes (`kf6-kauth`, `kf6-kidletime`, `kf6-ksvg`, `kf6-krunner`, `kf6-kdeclarative`, `kf6-kded`, `kf6-kfilemetadata`, `kf6-kholidays`, `kf6-kitemmodels`, `kf6-kquickcharts`, `kf6-kstatusnotifieritem`, `kf6-kunitconversion`, `kf6-kwallet`, `kf6-syntax-highlighting`, `kf6-ktexteditor`, `kf6-prison`, `kf6-frameworkintegration`, `kf6-qqc2-desktop-style`, `kf6-kimageformats`, `kf6-kuserfeedback`).
+- **KDE Frameworks 6.33.0 (`package/custom/extra-cmake-modules`, `package/custom/kf6-*`)**:
+  - Build Extra CMake Modules and all 54 KF6 recipes together. The [custom package updater](custom-package-updates.md) tracks them as the `extra-cmake-modules` group. Rebuild KWin, Plasma Workspace, and Dolphin against the updated development APKs.
   - `kf6-kwallet` builds only the client library (`-DBUILD_KSECRETD=OFF -DBUILD_KWALLETD=OFF -DBUILD_KWALLET_QUERY=OFF`) so KWallet never contends with `gnome-keyring-daemon` over `org.freedesktop.secrets`.
 - **KDE Plasma 6.8.4 & Dolphin 26.08.3 (`package/custom/*`)**:
   - 32 Plasma 6.8.4 packages plus `dolphin` 26.08.3 and `konsole` 26.08.3 (with optional Fcitx integration).

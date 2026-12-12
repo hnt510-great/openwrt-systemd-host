@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kiconthemes
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kiconthemes-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=1bd4fe3246af5527c136afc650703e5231b8b2de32ca1eac48fa310adece8db8
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=02a08e602b9107030af9343a7e9d55e977d977e10952cde8ec6767ff44126484
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=Icon Themes

@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kded
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kded-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=eade144d1e197b883529f7e262035134d7ff46b859d0beff34ab778cb5ef683b
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=76a458e8b554707e0b327c65757dabf4183602847ab895df20e530922a29fc1c
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=KDED

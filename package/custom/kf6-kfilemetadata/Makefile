@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kfilemetadata
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kfilemetadata-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=f74fcb857e52613095d9b264ac6e8ddf0eca326c884e8c83fd536e70b111241a
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=39c4087d3f81be2864aa592a8a43309e1d0cc5c5795d0d4492ab89b9a35526b3
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_SUBMENU:=KDE Frameworks 6

@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kwindowsystem
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kwindowsystem-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=43a32eb940c740f5acc917ce24c4939ba08b9e08c26091dbb5577ad0ef74f3a0
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=1ca3494a26ef7dd0a77e71739bd08393b526c750749373ef2bfaaea24e0a4946
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=Window System

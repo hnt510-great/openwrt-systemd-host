@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kservice
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kservice-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=495545ac7120305e3c13d5d1c7760c5607527db5816c6ceedf8c9a623b051e2e
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=193c2c8840c6384e7d947dff473a8f7e5a681b2b8484e72182d7705758198104
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=Service

@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kdeclarative
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kdeclarative-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=9e187056b3e1d49ecde29b30e4a4f5f2633639b622dd596369eac86c45c7f167
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=c563595255ad2625d60f686c72b73c8b9c91eff6ff66c0b78f7fca4dfdb103b8
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=KDeclarative

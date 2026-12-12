@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kwallet
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kwallet-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=d68f74617519d1ebc88f152c29d51333f600b9f0aa8757c0a4fe49a40a5107fa
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=be54f39d49e885dfae3edca9bd9beb1f38e728c1d635a40492692cc59a11b56c
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=KWallet (client library)

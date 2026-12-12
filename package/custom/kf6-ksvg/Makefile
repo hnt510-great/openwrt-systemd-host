@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-ksvg
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=ksvg-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=8299498d46373a84811d29415f9e5a115f491bd7b5fa11c1648fc36ca9374ad6
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=464193c28bcb92a575441eff1d6c7a942b3514d44b381161456bb0dd217398e3
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=KSvg

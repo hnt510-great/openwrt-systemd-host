@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-syntax-highlighting
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=syntax-highlighting-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=561d01001509299ad0578a02365e6bc714f2799724ac5980bc021c1ec2a44a67
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=1bfcf28c6a6b9db5258dca807f0ba927cfc87701ca5df40c307196822ba6e4de
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=Syntax Highlighting

@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kcmutils
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kcmutils-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=473395787e6921d37298e191cc1718f8818f630b98bdf312583ad25606f6a09e
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=49772d52e36318d9de8a65eab3f55da13d49f2371cd527ef7278bbd8a493ba38
 PKG_LICENSE:=GPL-2.0-or-later LGPL-2.0-or-later LGPL-3.0-only
 
 KF6_TITLE:=KCM Utilities
