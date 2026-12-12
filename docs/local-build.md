@@ -7,6 +7,8 @@
 整机安装使用安装介质或离线写盘。 [六组件架构](native-userspace-m5/m5.0-architecture-convergence.md) ·
 [systemd 单 init](systemd-only-plan.md)
 
+[M11 构建统一与空间回收计划](native-build-m11-plan.md)及[验收记录](native-build-m11-validation.md)列出三种配置的验证范围。
+
 ## 选择配置并构建
 
 | 配置 | 用途 |
