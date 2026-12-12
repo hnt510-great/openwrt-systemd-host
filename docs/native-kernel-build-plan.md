@@ -82,9 +82,11 @@
 
 ## 2026-12-10 实施验证
 
-router 使用独立的工作区、空统一仓、单独的 Track 1 目录以及已有可信根的副本。构建记录位于本机 `build_dir/native-kernel-validation/router/`。
+本轮验证的临时工作区、日志和回执已清理。下文保留验证结果和镜像摘要。
 
-- 工具批次从签名 M2 和基础根启动，定向 Make 构建了 pahole、elfutils-dev、rsync、cpio 和 kmod。工具 overlay 成功安装，记录见 `work/kernel-tools/overlay/tool-sources.json`。
+router 使用独立的工作区、空统一仓、单独的 Track 1 目录以及已有可信根的副本。
+
+- 工具批次从签名 M2 和基础根启动，定向 Make 构建了 pahole、elfutils-dev、rsync、cpio 和 kmod。工具 overlay 成功安装。
 - Kbuild 生成的 Linux 7.3.8 配置记录 `CONFIG_CC_IS_GCC=y`、`gcc (OpenWrt GCC 15.3.0 native-m2) 15.3.0` 和模块 BTF。GCC 目标为 `x86_64-openwrt-linux-gnu`。本轮 vmlinux 的 .BTF 大小为 0x587bfa，暂存的 button-hotplug.ko 经剥离后仍有 0x33a 字节 BTF。
 - 把本轮编出的 12 个 helper 放入独立签名测试 APK，从实际 ELF 解析出 libc、libelf1 和 libgcc1。使用隔离仓中的签名 provider 检查 helper 的解释器、直接依赖、符号版本和构建路径，12 项通过。
 - router 的 Track 1 已验签并同步到隔离仓，共 303 个 APK，含 277 个 kmod。内核 release 为 `7.3.8-1-openwrt`，bzImage 与包中 vmlinuz 的 SHA-256 均为 `017346bf0236f55666ed74b4e0fe2d51760c106948ab1dd6643ce62098cedc12`。签名的 linux-image 中 button-hotplug、cfg80211、mac80211 和 iwlwifi 均保留非空 BTF，vermagic 均与 release 一致。
@@ -95,18 +97,18 @@ router 使用独立的工作区、空统一仓、单独的 Track 1 目录以及�
 - 源码回归通过内核输入（14 项）、bundle（8 项）、沙箱（6 项）、镜像审计（12 项）及发布（9 项）共 49 项测试。
 - desktop 独立冷工具仓的 Track 1 已构建并通过独立验签。release 为 `7.3.8-92-openwrt`，共 303 个 APK、277 个 kmod，bzImage 的 SHA-256 为 `4bfb62ff815752919f6ea3b2da64586cea253b361e495024eb07915927b784f2`。统一仓的镜像审计检查了 387 个内核模块 ELF、541 个 GRUB 模块 ELF 和 12 个 headers helper。
 - desktop 用本轮签名 headers 生成用户态 Make 依赖图时，首次遇到 libelf1 无法定位配方。生成器现复用 ABI-Version 对应关系，将签名依赖解析为实际生产配方。签名包本身保留 libc、libelf1、libgcc1 三项依赖。真实 desktop 元数据已成功生成构建图，包含 ABI 包名和虚拟 provider 的元数据回归共 6 项通过。
-- router-dev 首轮从空仓运行默认 make，已生成 bzImage 和模块。编译期间上项生成器发生变更，Track 1 校验按设计拒绝为该次构建写入 manifest。以修正后的输入从同一默认入口重新构建，记录在本机 `build_dir/native-kernel-validation/router-dev/world-abi.log`。
+- router-dev 首轮从空仓运行默认 make，已生成 bzImage 和模块。编译期间上项生成器发生变更，Track 1 校验按设计拒绝为该次构建写入 manifest。以修正后的输入从同一默认入口重新构建。
 - router-dev 镜像生成后，网络和模块探针可在同一次 VM 启动中运行：`python3 scripts/test-image-network.py --image <efi.img.gz> --work-dir <新测试目录> --kernel-manifest <kernel-manifest.json>`。测试回执在模块完成编译、加载和卸载后记录对应 release。
 - router-dev 默认 make 的重试已完成 Track 1 并导入签名 APK，随后开始用户态包编译。独立 --verify-only 通过，release 为 `7.3.8-1-openwrt`，303 个 APK、277 个 kmod，bzImage SHA-256 与 router 相同。desktop 离线仓另外从源码生成了缺少的 swig 和 openwrt-build-deps 两个签名 APK，并完成了它们的配方依赖构建。
 - desktop 的独立 `make images` 通过。隔离 checkout 使用与主树相同提交的 luci-theme-argon 子模块。镜像配置 SHA-256 为 `4e9d1913585e8a51f659be7a6d8aa92a1437630227e5d94515508122d8f9dd9d`，共安装 1528 个包。EFI 镜像与安装 ISO 文件均独立复算 SHA-256，与镜像 manifest 一致。ISO 的 /boot/vmlinuz 实际提取后 SHA-256 为 `4bfb62ff815752919f6ea3b2da64586cea253b361e495024eb07915927b784f2`，与第 92 代 bzImage 完全一致。用户态使用已有签名仓副本及本轮配方构建产物。
-- router-dev 从空仓启动的默认 make 已完成用户态构建和 EFI 制镜，安装 379 个包，内核为 `7.3.8-1-openwrt`。另用独立仓副本和本轮签名内核制作的 router-dev 镜像（SHA-256 为 `5e535855aaf1d35a64bb4a0fa11272f93e310fa6c320b88feb141421ad50a8f9`）已在 QEMU/KVM 启动。客体通过 kernelctl、运行内核 BTF、同代 headers 编译及 objtool 检查，成功加载、卸载模块。双虚拟机的 9 项网络与服务检查均通过，回执见本机 `build_dir/native-kernel-validation/router-dev/offline/vm/validation.json`。
-- 默认空仓构建完成后，再从该次有效配置和该次签名仓执行独立 make images。产物 SHA-256 为 `631daf81e098ff2ead984fbeb29263351e4a38fce8b3933907a380c3e391b783`，配置 SHA-256 为 `83e6e04e2a0c0c2f521b88ed15070fa82ab7fbbc244eab7ec874cf4b4c2caa60`。用这个确切镜像重复双 VM 验证，9 项网络及服务检查、内核模块编译加载卸载均通过。回执位于本机 `build_dir/native-kernel-validation/router-dev/vm-module-network/validation.json`。
+- router-dev 从空仓启动的默认 make 已完成用户态构建和 EFI 制镜，安装 379 个包，内核为 `7.3.8-1-openwrt`。另用独立仓副本和本轮签名内核制作的 router-dev 镜像（SHA-256 为 `5e535855aaf1d35a64bb4a0fa11272f93e310fa6c320b88feb141421ad50a8f9`）已在 QEMU/KVM 启动。客体通过 kernelctl、运行内核 BTF、同代 headers 编译及 objtool 检查，成功加载、卸载模块。双虚拟机的 9 项网络与服务检查均通过。
+- 默认空仓构建完成后，再从该次有效配置和该次签名仓执行独立 make images。产物 SHA-256 为 `631daf81e098ff2ead984fbeb29263351e4a38fce8b3933907a380c3e391b783`，配置 SHA-256 为 `83e6e04e2a0c0c2f521b88ed15070fa82ab7fbbc244eab7ec874cf4b4c2caa60`。用这个确切镜像重复双 VM 验证，9 项网络及服务检查、内核模块编译加载卸载均通过。
 - 以真实 router-dev 第 1 代 manifest 作为隔离的已发布基线，仅修改 `CONFIG_KERNEL_CFLAGS` 为 `-fno-tree-vectorize`。正式选代函数预判第 2 代；将已验证的第 1 代树迁移到独立目录后从 make kernel-tree 重编。产物 release 为 `7.3.8-2-openwrt`、bzImage SHA-256 为 `0694797593618264b95e8efd938ac1342792cfda57a196a3800ec9bb75b88c66`。实际代次和预判一致。
-- 实际协调发布 dry-run 通过，使用 desktop 隔离仓、临时发布目录和仅指向一次性 KVM 客体的 SSH 配置。客体从临时候选目录读取两份签名索引。安装可解性、升级模拟、预检前后基线复核均通过，结果为 `simulation=passed`、`sequence=92`、`active=null`。日志为本机 `build_dir/native-kernel-validation/desktop/offline/vm-release-final.log`。新镜像首次事务前可能尚无 APK 锁文件，预检现在按 kernelctl 的方式打开同一把可创建的锁，取得共享锁后才读取数据库。预检回归 43 项通过。
+- 实际协调发布 dry-run 通过，使用 desktop 隔离仓、临时发布目录和仅指向一次性 KVM 客体的 SSH 配置。客体从临时候选目录读取两份签名索引。安装可解性、升级模拟、预检前后基线复核均通过，结果为 `simulation=passed`、`sequence=92`、`active=null`。新镜像首次事务前可能尚无 APK 锁文件，预检现在按 kernelctl 的方式打开同一把可创建的锁，取得共享锁后才读取数据库。预检回归 43 项通过。
 - 使用实际配方和开发签名构建 xz 5.8.5-r2 和 pahole 1.31-r2，分别与 r1 对照。xz 的两份基础根各装 121 个包，仅 xz 身份不同；pahole 组的 overlay 也只有 pahole 身份变化。分别用这两组实际工具记录预判第 2 代并执行增量重编，两轮均通过 Track 1 验签：release 均为 `7.3.8-2-openwrt`，各有 303 个 APK、277 个 kmod。它们是隔离的独立实验，正式仓没有分配该代次。GCC 包身份改变另有选代回归。
 - 原 router-dev 仓完成全部用户态构建后，再对同一配置执行 make kernel-tree，命中复用。303 个已验签 APK 和完整 manifest 与复跑前逐字节一致。最终源码回归覆盖内核输入、bundle、沙箱、镜像、选代、元数据和升级预检，共 98 项通过。
 - 在含实际 xz r2 的基础根副本中仅加入与 Kbuild 无关的签名 swig 包，根从 121 个包变为 122 个。工具输入记录逐字节相同，make kernel-tree 实际复用了第 2 代的 303 个签名 APK。router-dev 的 rolling-packages 也通过同一准备入口复用了已验签的第 1 代，并完成滚动构建清单。
-- desktop daed 专项在本轮 EFI 镜像的 KVM 客体上运行，28 项全部通过，覆盖内核 BTF、TCX 挂载、直连和代理流量、清理、重启恢复。回执为本机 `build_dir/native-kernel-validation/desktop/offline/vm-daed/validation.json`。
+- desktop daed 专项在本轮 EFI 镜像的 KVM 客体上运行，28 项全部通过，覆盖内核 BTF、TCX 挂载、直连和代理流量、清理、重启恢复。
 - router 独立 make images 通过；用户态使用空仓 router-dev 构建所得的签名包副本，并导入 router 本轮签名 Track 1。镜像安装 225 个包，release 为 `7.3.8-1-openwrt`，镜像 SHA-256 为 `ff71d3e6b47b9454ac15eba3df504d73d6d1707b9a8f3334be655cd201386e08`。镜像、有效配置的实际摘要均与 manifest 一致。
 
 ## 第 95 代正式发布与实机启动（2026-12-10）

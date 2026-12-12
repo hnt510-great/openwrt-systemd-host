@@ -81,6 +81,8 @@ M3 的 sed 实际需要 `libacl.so.1` 和 `libattr.so.1`，grep 实际需要 `li
 4. **扩大二进制和 ABI 门禁。** 对 APK 的 ELF 节、所有归档成员、GCC 插件 SDK、脚本解释器和配置正文分类检查。修正 GCC 配置记录与插件生成路径，处理 Python 静态库的调试/LTO 路径映射，保留符号与插件实际功能。区分构建目录、有效搜索目录、诊断信息和上游文档样例。旧 ABI 从冻结签名仓中属于本批的包枚举，逐个验证实际加载者与提供者、版本默认性和对象大小；运行旧工具时维持安装路径。
 5. **完成一次有判别力的冷验收。** 修复上述负例及空输出、错误命令、错误旧基线和失败后重试的断言。冻结最终主仓与 feeds，在新的私有输出和签名身份下从顶层入口启动，起点没有 seed、目标 APK、M2/M3 根或可复用的戳。保留原始阶段记录、同一批输入输出摘要、M2/M3 的独立扫描报告和新的 which 消费结果。以这次实际产物重跑全套验证，再判定计划完成。
 
-本机独立取证的[扫描结果](../build_dir/hostgcc-review-20261211/audit.log)、[完整对象比较](../build_dir/hostgcc-review-20261211/stage-compare.log)、[占位工具和交接探针](../build_dir/hostgcc-review-20261211/shim-probes.log)、[UAPI 与硬化探针](../build_dir/hostgcc-review-20261211/uapi.log)、[签名负例脚本](../build_dir/hostgcc-review-20261211/signed-negative.py)、[负例输出](../build_dir/hostgcc-review-20261211/signed-negative.log)、[旧库导出对比](../build_dir/hostgcc-review-20261211/oldabi.log)、[加载检查](../build_dir/hostgcc-review-20261211/closure.log)与[旧 CMake 实际构建记录](../build_dir/hostgcc-review-20261211/cmake-old.log)保存在原工作区的本地构建目录。负例脚本可从实施 checkout 用 Python 直接运行，自行创建并销毁测试密钥及临时 APK。
+## 复核说明
 
-[独立探针源码归档](../build_dir/hostgcc-review-20261211/review-probes.tar.gz)可解到新的临时目录。以实施 checkout 为当前目录，先运行归档中的 `audit.py` 解包；在探针目录内建立 `solver/`，用测试 APK 工具的 `--root <solver目录> --usermode --initdb --arch x86_64 --repositories-file /dev/null --no-network --no-scripts add` 初始化空数据库，即可运行 `solver.py` 和 `closure.py`。这些目录仅用于复核。
+本次审查的临时工作区、原始日志和探针源码归档已清理。复核时需按上文的检查项重新准备探针，使用对应版本的源码和签名包，在独立临时目录中解包并比较阶段产物。
+
+检查依赖闭包时，先建立空的 `solver/` 目录，用测试 APK 工具执行 `apk --root <solver目录> --usermode --initdb --arch x86_64 --repositories-file /dev/null --no-network --no-scripts add` 初始化数据库。签名负例使用一次性测试密钥和临时 APK，复核后清理。
