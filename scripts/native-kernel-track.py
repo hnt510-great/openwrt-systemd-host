@@ -784,7 +784,24 @@ def kbuild_tool_record(work, root_manifest, tools):
     return {'packages': selected, 'compiler_inputs_sha256': sha256_file(work / 'tmp/.compiler-inputs')}
 
 
+def kernel_host_inputs(host_root):
+    host = _load_module('native_host', 'native-host.py')
+    expected = json.loads((host_root / host.MANIFEST_NAME).read_text())['tools']
+    result = {}
+    for name in (*host.KERNEL_HOST_BINS, 'apk', 'mkhash', 'tar', 'patch', 'quilt', 'sed',
+                 'fakeroot', 'patchelf', 'xz', 'zstd'):
+        path = host_root / 'staging_dir/host/bin' / name
+        if not path.is_file() or not os.access(path, os.X_OK):
+            raise RuntimeError(f'Missing kernel host tool {path}')
+        result[name] = sha256_file(path)
+        if result[name] != expected.get('bin/' + name):
+            raise RuntimeError(f'Kernel host digest mismatch: {path}')
+    return result
+
+
 def prepare_kernel_tools(repo, config, packageinfo, work, m2, root, manifest, apk_repo, jobs):
+    host_inputs = (kernel_host_inputs(native_root.native_host_root(repo))
+                   if os.environ.get('NATIVE_KERNEL_BACKEND') == 'unified' else None)
     tools = ['rsync', 'cpio', 'kmod', 'elfutils-dev']
     if 'CONFIG_KERNEL_DEBUG_INFO_BTF=y' in config.read_text().splitlines():
         tools.append('pahole')
@@ -829,6 +846,8 @@ def prepare_kernel_tools(repo, config, packageinfo, work, m2, root, manifest, ap
                'gcc --version && gcc -dumpmachine']
     identity = subprocess.check_output(command, text=True, pass_fds=(fd,) if fd is not None else ()).splitlines()
     record.update(compiler=identity[0], target=identity[-1])
+    if host_inputs:
+        record['host'] = host_inputs
     native_root._write_text_atomic(work / 'kbuild-inputs.json', json.dumps(record, sort_keys=True) + '\n')
     return record
 

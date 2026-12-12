@@ -36,3 +36,7 @@ df -B1 .
 |M11.1|临时工作区|python3 scripts/tests/test-native-prune.py|未计|0.76 s|无|4 项通过，含并发、失败、保留、幂等、链接及摘要|通过|未运行|未运行|未运行|
 
 首轮计划内原有测试通过 195 项。kernel-apk-policy 缺独立 KERNEL_POLICY_APK 跳过 15 项，build-and-publish 按传统 staging_dir/host/bin/apk 路径跳过 78 项。完整重打包及三配置矩阵待验。
+
+## M11.2 工具来源
+
+覆盖层实现提交 78c843365c。三个配置共用原生根中的 GCC、binutils、make、bc、bison、flex 和签名批次中的 rsync、cpio、kmod、elfutils-dev。启用 BTF 时加入 pahole。native-host 提供 tar、xz、zstd、patch、quilt、sed、mkhash、apk、fakeroot、patchelf、grub-mkimage 和 iucode_tool。制镜沿用原有 squashfs、FAT、mtools、ptgen 和 grub-bios-setup。旧树两个新增命令的 ldd 只列出 libc、加载器及 vDSO。逐配置动态执行证据待补。

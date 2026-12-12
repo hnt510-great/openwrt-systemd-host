@@ -49,6 +49,7 @@ exec "$bindir/openssl.bin" "$@"
 """
 
 # Minimal host packaging and image assembly binaries copied from staging_dir/host/bin.
+KERNEL_HOST_BINS = ('grub-mkimage', 'iucode_tool')
 REQUIRED_HOST_BINS = (
     'apk',
     'cpio',
@@ -232,7 +233,7 @@ def _copy_host_toolset(src_host_dir: Path, dst_host_dir: Path, repo: Path) -> di
         d.mkdir(parents=True, exist_ok=True)
 
     tool_hashes: dict[str, str] = {}
-    for name in REQUIRED_HOST_BINS:
+    for name in REQUIRED_HOST_BINS + KERNEL_HOST_BINS:
         src = src_bin / name
         if not src.is_file():
             raise FileNotFoundError(f'Missing required host tool in source tree: {src}')
@@ -483,6 +484,7 @@ def _bootstrap_host_tools_from_source(repo: Path, jobs: int, verbose: bool) -> P
             'make', '-C', str(topdir), f'-j{jobs}', *track_args, *v_args,
             'TARGET_RANLIB=ranlib',
             'package/boot/grub2/host/compile',
+            'package/system/iucode-tool/host/compile',
         ],
         env=env,
         check=True,
@@ -589,7 +591,12 @@ def build_native_host(
                 os.replace(output_dir, backup)
             try:
                 os.replace(staging, output_dir)
+                errors = verify_native_host(repo, output_dir, m2_dir)
+                if errors:
+                    raise RuntimeError('native-host verification failed: ' + ', '.join(errors))
             except BaseException:
+                if output_dir.exists() and not staging.exists():
+                    os.replace(output_dir, staging)
                 if backup.exists() and not output_dir.exists():
                     os.replace(backup, output_dir)
                 raise
@@ -635,7 +642,10 @@ def verify_native_host(repo: Path, output_dir: Path, m2_dir: Path | None = None)
     elif sha256_file(base_cfg) != manifest.get('config_sha256'):
         errors.append('native-base.config SHA-256 mismatch against manifest')
 
-    for name in REQUIRED_HOST_BINS:
+    # A legacy host remains usable while the unified backend is opt-in.
+    kernel_bins = KERNEL_HOST_BINS if (os.environ.get('NATIVE_KERNEL_BACKEND') == 'unified'
+                                      or any(f'bin/{n}' in manifest.get('tools', {}) for n in KERNEL_HOST_BINS)) else ()
+    for name in REQUIRED_HOST_BINS + kernel_bins:
         p = staging_host / 'bin' / name
         if not p.is_file() or p.is_symlink():
             errors.append(f'missing required host binary: {p}')
@@ -654,7 +664,7 @@ def verify_native_host(repo: Path, output_dir: Path, m2_dir: Path | None = None)
         errors.append('missing staging_dir/host/share/quilt')
 
     tools = manifest.get('tools') or {}
-    required = {f'bin/{name}' for name in REQUIRED_HOST_BINS}
+    required = {f'bin/{name}' for name in REQUIRED_HOST_BINS + kernel_bins}
     required.update(('bin/openssl.bin', 'etc/ssl/openssl.cnf', 'etc/quilt.quiltrc'))
     if missing := sorted(required - tools.keys()):
         errors.append(f'missing required tool digests: {", ".join(missing)}')
@@ -713,6 +723,7 @@ def verify_native_host(repo: Path, output_dir: Path, m2_dir: Path | None = None)
             [str(staging_host / 'bin/openssl'), 'req', '-new', '-key', str(priv_key),
              '-subj', '/CN=native-host verification', '-out', '/dev/null'],
         ]
+        smoke_cmds.extend([str(staging_host / 'bin' / name), '--version'] for name in kernel_bins)
         for cmd in smoke_cmds:
             res = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)
             if res.returncode != 0:
