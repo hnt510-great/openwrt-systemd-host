@@ -811,7 +811,7 @@ def prepare_kernel_tools(repo, config, packageinfo, work, m2, root, manifest, ap
     sources = native_root._lookup_packageinfo_sources(packageinfo)
     targets = sorted({sources[name].split(':')[0] + '/compile' for name in tools})
     env = native_seed._clean_make_env()
-    env.update(OPENWRT_BUILD='1', NATIVE_BUILD='1')
+    env.update(OPENWRT_BUILD='1', NATIVE_BUILD='1', NATIVE_KERNEL_TOOLS='1')
     run_logged(['make', '-r', f'-j{jobs}', f'NATIVE_CONFIG={batch}', f'NATIVE_WORK_DIR={work}',
                 f'NATIVE_ROOT_DIR={root}', f'NATIVE_ROOT_MANIFEST={manifest}', f'NATIVE_M2_DIR={m2}',
                 f'NATIVE_JOBS={jobs}', f'NATIVE_REPO_DIR={apk_repo}', *targets], repo, work / 'tools.log', env)

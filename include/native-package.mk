@@ -228,6 +228,12 @@ endef
 define Native/RefreshOverlayForBuild
 	$$(if $$(and $$(NATIVE_DAILY_USERSPACE),$$(strip $$(NATIVE_RESOLVED_DEV_DEPENDS) $$(NATIVE_RESOLVED_TOOL_DEPENDS))),$$(if $$(native_overlay_started),,$$(eval native_overlay_started := 1)$$(Native/InstallOverlay)))
 endef
+# LuCI minification and translation run during split-package installation.
+# Inspect the same payload expansion as the pack key, defer installation until
+# an actual recipe runs, and share the build-phase guard across split packages.
+define Native/RefreshOverlayForPack
+$(if $(and $(NATIVE_DAILY_USERSPACE),$(findstring native-pkg.py,$(call Package/$(1)/install,/payload) $(call Package/$(1)/install_lib,/payload) $(call Package/$(1)/install-overlay,/payload))),$(Native/RefreshOverlayForBuild))
+endef
 Hooks/Configure/Pre += Native/CleanBeforeReconfigure
 Hooks/Configure/Post += Native/MarkConfiguredOnce
 

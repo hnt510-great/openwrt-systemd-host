@@ -3867,7 +3867,21 @@ def write_overlay_tool_inputs(repo: Path, root_dir: Path, repo_dir: Path,
     _write_text_atomic(output, json.dumps(inputs, indent=2, sort_keys=True) + '\n')
 
 
-def overlay_install_unified(
+def overlay_install_unified(*args, **kwargs):
+    if not os.environ.get('NATIVE_OVERLAY_TICKET') or not kwargs.get('build_only'):
+        return _overlay_install_unified(*args, **kwargs)
+    import native_overlay
+    state = kwargs['state_dir'].resolve()
+    overlay = state / 'overlay'
+    overlay.mkdir(parents=True, exist_ok=True)
+    with native_overlay.locked(overlay):
+        native_overlay.checked_paths(state.parent.parent, overlay)
+        generation = native_overlay.read(kwargs['root_manifest'])['generation_id']
+        native_overlay.begin(state, kwargs['repo_dir'].resolve(), generation)
+        return _overlay_install_unified(*args, **kwargs)
+
+
+def _overlay_install_unified(
     repo: Path,
     root_dir: Path,
     root_manifest: Path,

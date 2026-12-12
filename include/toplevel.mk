@@ -546,7 +546,13 @@ else
 	@$(CHECKOUT_LOCK) -- /bin/sh -ec 'rm -rf "$(NATIVE_WORK_DIR)" "$(NATIVE_IMAGES_DIR)" "$(NATIVE_REPO_DIR)" "$(NATIVE_ROOT_DIR)" "$(NATIVE_ROOT_MANIFEST)" && $(MAKE) -C "$(TOPDIR)/scripts/config" clean'
 endif
 
-NATIVE_EXPLICIT_TOPLEVEL := help defconfig menuconfig oldconfig nconfig config config-clean \
+.PHONY: native-disk-usage native-prune
+native-disk-usage native-prune: FORCE
+	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-prune.py" \
+		--work "$(NATIVE_WORK_DIR)" --repo "$(NATIVE_REPO_DIR)" \
+		$(if $(filter native-prune,$@),$(if $(filter 1,$(NATIVE_DRY_RUN)),,--apply))
+
+NATIVE_EXPLICIT_TOPLEVEL := native-disk-usage native-prune help defconfig menuconfig oldconfig nconfig config config-clean \
 	prepare-mk prepare-tmpinfo kernel-tools native-host native-bootstrap native-root-refresh kernel-tree images native-shell \
 	package/symlinks package/symlinks-install package/symlinks-clean \
 	clean dirclean distclean

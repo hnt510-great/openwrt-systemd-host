@@ -24,3 +24,15 @@ df -B1 .
 ```
 
 依次执行三次 `make -j16 V=s "${args[@]}"`、同参数单包重编、清理与 images。每次用 time 计时，从启动起每 30 秒采集 df 和候选目录 du，结束补采一次，记录并发写入和采样峰值。可用时补充 compsize -x。对照详细日志中的实际编译、overlay-install、签名仓索引及 APK 的 SHA-256，分别记录逻辑回收量和 df 差值。VM 使用对应镜像 SHA-256。未完成三批验收前保持 legacy 默认，禁止发布。
+
+## M11.1 覆盖层
+
+基线提交 d823283bc7。prepare、configure、compile 和 Build/Install 在 package.mk 的原刷新范围内。package-pack.mk 的 .pkgdir 和 APK 规则还会调用 feeds/luci/luci.mk 的 JsMin、翻译等安装钩子。两个入口共享首次执行标志。subdir_make 外层在所有分包、publish-apks 和 LLVM 缓存回执处理返回后才释放。失败标记保留，NATIVE_KEEP_OVERLAYS=1 保留成功现场。内核工具批次、自举、quilt 与 M2 实验不自动回收。
+
+|版本|profile|场景及命令|前后占用|用时|重编目标|产物摘要与结论|源码|构建|VM|物理机|
+|---|---|---|---|---|---|---|---|---|---|---|
+|M11.1|本地桌面|make native-prune NATIVE_DRY_RUN=1|候选 97854345216，实际未删|未计时|无|495 个候选，未确认项跳过|通过|未运行|未运行|未运行|
+|M11.1|临时工作区|native_overlay.py 包装 overlay-install --build-only --dev-depends libattr-dev，模拟发布戳|872448 → 0|未计时|无|两次 tool-sources 摘要均为 45bae059b561ab0474578213f7856d6176c266b7a14beca2f598ac0d0ef64051|通过|仅依赖安装|未运行|未运行|
+|M11.1|临时工作区|python3 scripts/tests/test-native-prune.py|未计|0.76 s|无|4 项通过，含并发、失败、保留、幂等、链接及摘要|通过|未运行|未运行|未运行|
+
+首轮计划内原有测试通过 195 项。kernel-apk-policy 缺独立 KERNEL_POLICY_APK 跳过 15 项，build-and-publish 按传统 staging_dir/host/bin/apk 路径跳过 78 项。完整重打包及三配置矩阵待验。
