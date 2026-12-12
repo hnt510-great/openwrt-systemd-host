@@ -69,7 +69,7 @@ def build_local_feed(work_feed, port):
     if work_feed.exists():
         shutil.rmtree(work_feed)
     work_feed.mkdir(parents=True, exist_ok=True)
-    apk = ROOT / 'staging_dir/host/bin/apk'
+    apk = ROOT / os.environ.get('NATIVE_HOST_ROOT', 'build_dir/native-host') / 'staging_dir/host/bin/apk'
     stage = work_feed / 'stage'
     stage.mkdir()
     userspace, channel, abi, _ = bap.project(ROOT, stage, apk)
@@ -140,9 +140,7 @@ def static_checks(iso, work):
     if network.sha256(repo_index) != manifest['repo_index_sha256']:
         raise ValueError('repo_index_sha256 mismatch in manifest')
     catalog = json.loads(comp_json.read_text())
-    apk = ROOT / 'build_dir/native-host/staging_dir/host/bin/apk'
-    if not apk.is_file():
-        apk = ROOT / 'staging_dir/host/bin/apk'
+    apk = ROOT / os.environ.get('NATIVE_HOST_ROOT', 'build_dir/native-host') / 'staging_dir/host/bin/apk'
     subprocess.run([str(apk), 'verify', '--keys-dir', str(comp_dir / 'keys'), str(repo_index)],
                    capture_output=True, check=True)
 

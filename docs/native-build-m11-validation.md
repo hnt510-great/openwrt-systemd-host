@@ -40,3 +40,17 @@ df -B1 .
 ## M11.2 工具来源
 
 覆盖层实现提交 78c843365c。三个配置共用原生根中的 GCC、binutils、make、bc、bison、flex 和签名批次中的 rsync、cpio、kmod、elfutils-dev。启用 BTF 时加入 pahole。native-host 提供 tar、xz、zstd、patch、quilt、sed、mkhash、apk、fakeroot、patchelf、grub-mkimage 和 iucode_tool。制镜沿用原有 squashfs、FAT、mtools、ptgen 和 grub-bios-setup。旧树两个新增命令的 ldd 只列出 libc、加载器及 vDSO。逐配置动态执行证据待补。
+
+## M11.3 ～ M11.5 隔离验证
+
+工具提交 c5d709fa90。候选路径为 build_dir/m11。初次源码自举完成后临时 TOPDIR 已释放。第一次重跑 native-pkg 与宿主自举争用 checkout 锁，15 秒超时。锁释放后 13 项全部通过。下列选包比较针对有效配置和阶段配置的 kernel-selection 全量映射，含来源与变体。尚未完成相同配置的独立旧树实编。
+
+|版本|profile|场景及命令|前后占用|用时|重编目标|产物摘要与结论|源码|构建|VM|物理机|
+|---|---|---|---|---|---|---|---|---|---|---|
+|c5d709fa90|共用|python3 scripts/native-host.py --bootstrap-from-source --output-dir build_dir/m11/host --key-dir build_dir/native-host/keys --jobs 16|空 → 28 个摘要|未计时|宿主工具|公钥 81702d53112ccbb8…，校验通过|通过|通过|未运行|未运行|
+|候选|router|native-effective-config 和 normalize_phase|独立工作区|未计时|无|302 项一致，阶段配置 638ffcf472f8b8b0c01dd2af52b506e135f2fc85b813c3d65f3a2fbd0ed10c17|通过|待验|未运行|未运行|
+|候选|router-dev|同上|独立工作区|未计时|无|302 项一致，阶段配置 f48ceec8f3f71979f94f1234abb1a4d6220b385058cfe838e59a3b5007a38648|通过|未运行|未运行|未运行|
+|候选|desktop|同上|独立工作区|未计时|无|302 项一致，阶段配置 b805b9160b5e0d659b48d1e66f90028fb4f146617d3787d248d634063bd9489b|通过|未运行|未运行|未运行|
+|候选|本地桌面|M11_TEST_V1=build_dir/kernel-tree python3 scripts/tests/test-native-kernel-layout.py|独立资产约 476 MiB|23.7 s|无|4 项通过，覆盖重复迁移、越界、缺工具、破坏两个配置、release、BTF、GRUB、bzImage、索引与 APK|通过|仅验签|未运行|未运行|
+
+复验命令为 `python3 scripts/native-kernel-track.py --verify-only --output-dir build_dir/m11/migration`。迁移的 305 个包含 278 个 kmod，仍使用原始输入指纹。该结果不代表新规则与旧指纹相同。正式选代和三批切换仍待验。

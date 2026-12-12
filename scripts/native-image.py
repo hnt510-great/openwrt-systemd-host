@@ -8,6 +8,7 @@ from contextlib import ExitStack
 import datetime
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -488,11 +489,20 @@ def load_and_verify_kernel_manifest(
     public_key_path: Path,
     *,
     installer_enabled: bool = False,
+    host_apk: Path | None = None,
 ) -> dict:
     """Verify Track 1 kernel manifest, bzImage, and bare-metal GRUB assets (zero reads of kernel host/bin)."""
     if not kernel_manifest_path.is_file():
         raise FileNotFoundError(f'Missing Track 1 kernel manifest: {kernel_manifest_path}')
     km = json.loads(kernel_manifest_path.read_text(encoding='utf-8'))
+    if kernel_manifest_path.with_name(kernel_manifest_path.name + '.pending').exists():
+        raise RuntimeError('Incomplete kernel transaction')
+    if km.get('schema_version') == 2:
+        spec = importlib.util.spec_from_file_location('native_kernel_track', SCRIPTS_DIR / 'native-kernel-track.py')
+        track = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(track)
+        km = track.verify_assets(REPO_ROOT, kernel_manifest_path, public_key_path,
+                                 host_apk or track.native_root.find_host_apk(REPO_ROOT))
 
     pub_sha = sha256_file(public_key_path)
     if km.get('public_key_sha256') != pub_sha:
@@ -1199,7 +1209,7 @@ def build_image(
         if xorriso is None:
             raise FileNotFoundError('xorriso is required for CONFIG_INSTALLER_ISO_IMAGES=y')
         host_tools['xorriso'] = xorriso
-    km = load_and_verify_kernel_manifest(kernel_manifest_path, public_key, installer_enabled=installer_enabled)
+    km = load_and_verify_kernel_manifest(kernel_manifest_path, public_key, installer_enabled=installer_enabled, host_apk=host_apk)
     if kernel_upgrade_enabled and config.get('CONFIG_OPENWRT_KERNEL_SEQUENCE') != str(km['sequence']):
         raise RuntimeError('Image configuration and Track 1 kernel sequence differ (run "make kernel-tree")')
     kernel_release = km['kernel_release']
@@ -1654,13 +1664,19 @@ def main() -> int:
     repo_root = args.repo.resolve()
 
     if args.cmd == 'build':
-        config_path = (args.config or (repo_root / '.config')).resolve()
-        repo_dir = (args.repo_dir or (repo_root / DEFAULT_REPO_DIR_REL)).resolve()
-        work_dir = (args.work_dir or (repo_root / DEFAULT_WORK_DIR_REL)).resolve()
-        kernel_manifest = (args.kernel_manifest or (repo_root / DEFAULT_KERNEL_MANIFEST_REL)).resolve()
-        host_dir = (args.host_dir or (repo_root / DEFAULT_HOST_DIR_REL)).resolve()
-        keys_dir = (args.keys_dir or (repo_root / DEFAULT_KEYS_DIR_REL)).resolve()
-        output_dir = (args.output_dir or (repo_root / DEFAULT_IMAGES_DIR_REL)).resolve()
+        def path(value, key, default):
+            return (repo_root / (value or os.environ.get(key, default))).resolve()
+
+        work_dir = path(args.work_dir, 'NATIVE_WORK_DIR', DEFAULT_WORK_DIR_REL)
+        unified = os.environ.get('NATIVE_KERNEL_BACKEND') == 'unified'
+        kernel = path(None, 'NATIVE_KERNEL_DIR', work_dir / 'kernel' if unified else 'build_dir/kernel-tree')
+        host = path(None, 'NATIVE_HOST_ROOT', 'build_dir/native-host')
+        config_path = path(args.config, 'NATIVE_CONFIG', work_dir / 'tmp/.effective.config' if unified else '.config')
+        repo_dir = path(args.repo_dir, 'NATIVE_REPO_DIR', DEFAULT_REPO_DIR_REL)
+        kernel_manifest = path(args.kernel_manifest, 'NATIVE_KERNEL_MANIFEST', kernel / 'kernel-manifest.json')
+        host_dir = path(args.host_dir, 'NATIVE_HOST_DIR', host / 'staging_dir/host')
+        keys_dir = path(args.keys_dir, 'NATIVE_KEYS_DIR', host / 'keys')
+        output_dir = path(args.output_dir, 'NATIVE_IMAGES_DIR', DEFAULT_IMAGES_DIR_REL)
 
         try:
             manifest = build_image(

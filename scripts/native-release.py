@@ -51,13 +51,15 @@ def layout(tree, make_args=()):
         return (tree / overrides.get(key, os.environ.get(key, default))).resolve()
 
     host = path('NATIVE_HOST_ROOT', 'build_dir/native-host')
-    kernel = path('NATIVE_KERNEL_DIR', 'build_dir/kernel-tree')
+    backend = overrides.get('NATIVE_KERNEL_BACKEND', os.environ.get('NATIVE_KERNEL_BACKEND', 'legacy'))
+    work = path('NATIVE_WORK_DIR', 'build_dir/native')
+    kernel = path('NATIVE_KERNEL_DIR', work / 'kernel' if backend == 'unified' else 'build_dir/kernel-tree')
     images = path('NATIVE_IMAGES_DIR', 'bin/systemd/targets/x86/64-glibc')
     return argparse.Namespace(
         repo=path('NATIVE_REPO_DIR', 'bin/systemd/packages/x86_64'),
         apk=path('NATIVE_HOST_DIR', host / 'staging_dir/host') / 'bin/apk',
         keys=host / 'keys',
-        work=path('NATIVE_WORK_DIR', 'build_dir/native'),
+        work=work,
         m2=path('NATIVE_M2_DIR', 'build_dir/native-m2'),
         kernel=path('NATIVE_KERNEL_MANIFEST', kernel / 'kernel-manifest.json'),
         config=path('NATIVE_CONFIG', '.config'),
@@ -453,6 +455,8 @@ def plan_kernel(tree, data, paths, temporary, *, config_path=None):
     set_sequence(intended)
     wanted = TRACK.select_packages(tree, result, paths.work / 'tmp/.packageinfo')
     tools = read_json(paths.work / "kernel-tools/kbuild-inputs.json")
+    if 'host' in tools:
+        tools['host'] = TRACK.kernel_host_inputs(paths.keys.parent)
     fingerprint = TRACK.compute_kernel_build_inputs_sha256(tree, result, wanted, tools)
     history = {record['sequence']: record for path in (public / 'releases').glob('*/kernel-manifest.json')
                for record in [read_json(path)]}
