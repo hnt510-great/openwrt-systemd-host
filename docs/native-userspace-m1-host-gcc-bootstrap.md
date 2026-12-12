@@ -1,6 +1,6 @@
 # M1 宿主 GCC 自举实施与验收方案（x86_64/glibc）
 
-日常入口为 `make native-bootstrap`。旧签名批次的 ABI 对照和普通包实编属于手动迁移验收。
+日常入口为 `make native-bootstrap`。旧签名批次的 ABI 对照和普通包实编属于手动迁移验收。本轮改动和验证范围见[修复记录](native-userspace-m1-host-gcc-repair.md)。
 
 M1 从锁定源码生成 M2 的临时编译环境和 M3 第一批需要的目标版工具。宿主 GCC/G++ 直接启动 M2 的三阶段自举，省去历史 M1 中的交叉 GCC 和安装进 seed 的临时 GCC。Stage 3 GCC 构建正式基础工具链，M3 用正式 M2 编齐构建工具。冷启动的输入为宿主工具和源码，旧 M2/M3 仅在构建完成后用于 ABI 兼容性验证。
 
