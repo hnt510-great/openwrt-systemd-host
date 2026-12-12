@@ -27,6 +27,18 @@ class NativeReleaseTests(unittest.TestCase):
         self.native = argparse.Namespace(apk=self.root / 'apk', keys=self.root / 'keys')
         self.baseline = {'model': 'packages'}
 
+    def test_pending_batch_blocks_readers(self):
+        paths = argparse.Namespace(kernel=self.root / 'custom.json')
+        pending = self.root / 'custom.json.pending'
+        pending.touch()
+        with self.assertRaisesRegex(RuntimeError, 'Incomplete kernel transaction'):
+            RELEASE.workspace_kernel(paths)
+        RELEASE.write_json(paths.kernel, self.kernel)
+        with self.assertRaisesRegex(RuntimeError, 'Incomplete kernel transaction'):
+            RELEASE.TRACK.native_root.seed_kernel_baseline(ROOT, paths.kernel, self.root)
+        pending.unlink()
+        self.assertEqual(RELEASE.workspace_kernel(paths), self.kernel)
+
     def make_views(self):
         def user_publish(_):
             view = Path(tempfile.mkdtemp(dir=self.public))

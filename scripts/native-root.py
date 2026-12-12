@@ -1720,6 +1720,8 @@ def seed_kernel_baseline(repo: Path, kernel_manifest_path: Path, stage_dir: Path
     if not kernel_manifest_path.is_file():
         raise RuntimeError(f'Missing Track 1 kernel manifest: {kernel_manifest_path}')
 
+    if kernel_manifest_path.with_name(kernel_manifest_path.name + '.pending').exists():
+        raise RuntimeError('Incomplete kernel transaction')
     manifest_sha = native_seed.sha256_file(kernel_manifest_path)
     stamp_path = stage_dir / '.kernel-baseline.stamp'
     stamp_val = f"{kernel_manifest_path}\t{manifest_sha}\n"
@@ -1738,7 +1740,7 @@ def seed_kernel_baseline(repo: Path, kernel_manifest_path: Path, stage_dir: Path
         raise RuntimeError(f'Kernel manifest has no packages: {kernel_manifest_path}')
 
     host_apk = find_host_apk(repo)
-    pub_key = repo / 'build_dir/native-host/keys/public-key.pem'
+    pub_key = native_host_root(repo) / 'keys/public-key.pem'
     if native_seed.sha256_file(pub_key) != data.get('public_key_sha256'):
         raise RuntimeError(f'Track 1 public key mismatch: {pub_key}')
     index = pkg_dir / 'packages.adb'

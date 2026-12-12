@@ -76,6 +76,12 @@ def copy_checked(source, target, digest):
         raise ValueError(f'Artifact changed during capture: {source}')
 
 
+def workspace_kernel(paths):
+    if paths.kernel.with_name(paths.kernel.name + '.pending').exists():
+        raise RuntimeError('Incomplete kernel transaction')
+    return read_json(paths.kernel) if paths.kernel.is_file() else {}
+
+
 def freeze(paths, output, *, include_media=False, inventory=None):
     """Read the signed APK index, Track 1 and media under the workspace locks."""
     if output.exists() or output.is_symlink():
@@ -88,7 +94,9 @@ def freeze(paths, output, *, include_media=False, inventory=None):
         with (paths.repo / '.repo-index.flock').open('rb') as lock:
             fcntl.flock(lock, fcntl.LOCK_SH)
             kernel_sha = LAN.sha256(paths.kernel)
-            kernel = read_json(paths.kernel)
+            kernel = workspace_kernel(paths)
+            if kernel.get('schema_version') == 2:
+                TRACK.verify_assets(TREE, paths.kernel, paths.keys / 'public-key.pem', paths.apk)
             verified = IMAGE.load_and_verify_unified_repo(
                 host_apk=paths.apk, pub_keys_dir=paths.keys, repo_dir=paths.repo, kernel_manifest=kernel)
             if inventory is not None:
@@ -440,7 +448,7 @@ def rollback(data, paths, release):
 def plan_kernel(tree, data, paths, temporary, *, config_path=None):
     public = data['destination'] / 'public'
     published = public / 'active/kernel-manifest.json'
-    existing = read_json(paths.kernel) if paths.kernel.is_file() else {}
+    existing = workspace_kernel(paths)
     active = read_json(published) if published.is_file() else {}
     config = (config_path or paths.config).read_text()
     match = re.search(r'^CONFIG_OPENWRT_KERNEL_SEQUENCE=(\d+)$', config, re.MULTILINE)
