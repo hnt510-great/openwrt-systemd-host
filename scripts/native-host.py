@@ -424,9 +424,8 @@ def _check_symlinks(staging_host: Path) -> list[str]:
     return errors
 
 
-def _bootstrap_host_tools_from_source(repo: Path, jobs: int, verbose: bool) -> Path:
+def _bootstrap_host_tools_from_source(repo: Path, jobs: int, verbose: bool, work_root: Path) -> None:
     """Build OpenWrt host packaging and image assembly tool subset in a temporary topdir."""
-    work_root = Path(tempfile.mkdtemp(prefix='openwrt-native-host-bootstrap-'))
     topdir = work_root / 'topdir'
     topdir.mkdir(parents=True, exist_ok=True)
     for entry in repo.iterdir():
@@ -489,7 +488,6 @@ def _bootstrap_host_tools_from_source(repo: Path, jobs: int, verbose: bool) -> P
         env=env,
         check=True,
     )
-    return work_root
 
 
 def build_native_host(
@@ -522,7 +520,8 @@ def build_native_host(
             priv_src = key_dir / 'private-key.pem' if key_dir else src_topdir / 'private-key.pem'
             pub_src = key_dir / 'public-key.pem' if key_dir else src_topdir / 'public-key.pem'
         elif mode == 'bootstrap-from-source':
-            bootstrap_tmp = _bootstrap_host_tools_from_source(repo, jobs=jobs, verbose=verbose)
+            bootstrap_tmp = Path(tempfile.mkdtemp(prefix='openwrt-native-host-bootstrap-'))
+            _bootstrap_host_tools_from_source(repo, jobs, verbose, bootstrap_tmp)
             src_topdir = bootstrap_tmp / 'topdir'
             src_host_dir = src_topdir / 'staging_dir/host'
             src_config = src_topdir / '.config'

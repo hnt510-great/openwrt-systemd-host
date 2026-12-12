@@ -54,3 +54,16 @@ df -B1 .
 |候选|本地桌面|M11_TEST_V1=build_dir/kernel-tree python3 scripts/tests/test-native-kernel-layout.py|独立资产约 476 MiB|23.7 s|无|4 项通过，覆盖重复迁移、越界、缺工具、破坏两个配置、release、BTF、GRUB、bzImage、索引与 APK|通过|仅验签|未运行|未运行|
 
 复验命令为 `python3 scripts/native-kernel-track.py --verify-only --output-dir build_dir/m11/migration`。迁移的 305 个包含 278 个 kmod，仍使用原始输入指纹。该结果不代表新规则与旧指纹相同。正式选代和三批切换仍待验。
+
+## M11.6 空间管理与 M11.7 首轮回归
+
+主仓内核调度和构建批次共用驱动，提交 22b15c8b29 合并了调度、批次入口及清单写入。409a2be741 接入消费者及迁移测试。两者一起回退。内核编译目录与分包缓存登记设备、inode 和清单摘要。普通包按实际 Make 路径登记，深度清理保留 staging_root、仓库、ABI 和签名回执。未登记的编译目录不删。
+
+|版本|profile|场景及命令|前后占用|用时|重编目标|产物摘要与结论|源码|构建|VM|物理机|
+|---|---|---|---|---|---|---|---|---|---|---|
+|409a2be741 前后|router|make -j16 V=s，独立 batch/router|工作区 4096 → 93978624，另有 M1 临时目录|约 287 s|M1|构建期间修改主树，M1 身份检查正确拦截，未激活|有变动|失败，需固定源码重试|未运行|未运行|
+|M11.6|临时目录|python3 scripts/tests/test-native-prune.py|测试后释放|1.34 s|无|6 项，含旧版本、深度清理及独立清单保护|通过|未运行|未运行|未运行|
+|M11.7|临时 chroot|KERNEL_POLICY_APK 指向独立解包的 apk-openssl，LIBRARY_PATH 指向独立 libc-static，运行 test-kernel-apk-policy.py|测试后释放|1.66 s|测试辅助程序|15 项通过，测试副本设置 libuclient 和 libubox 的搜索路径|通过|仅测试工具|未运行|未运行|
+|M11.7|隔离历史测试树|test-build-and-publish.py，映射 native-host 到历史工具与密钥路径|测试后释放|13.66 s|测试夹具|78 项通过。补全 openwrt-kernel-upgrade 依赖并显式使用 --legacy|通过|仅测试夹具|未运行|未运行|
+
+锁冲突或测试前置条件缺失时的首次失败不计入通过次数。未触及 LAN 正式发布指针。

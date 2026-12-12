@@ -1058,7 +1058,13 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
     output = phase / 'bin/systemd'
     objects = work / 'build_dir'
     linux = objects / 'linux-x86_64'
-    for path in [objects, staging / 'stamp', staging / 'pkginfo', staging / 'image',
+    registry = directory / 'objects.json'
+    ownership = {'work': str(work), 'linux': str(linux), 'cache': str(phase)}
+    if linux.exists() and (not registry.is_file() or any(
+            json.loads(registry.read_text()).get(k) != v for k, v in ownership.items())):
+        raise RuntimeError(f'Unmanaged kernel objects: {linux}')
+    native_root._write_text_atomic(registry, json.dumps(ownership))
+    for path in [linux / 'objects', staging / 'stamp', staging / 'pkginfo', staging / 'image',
                  staging / 'usr/include', staging / 'usr/lib', output / 'targets/x86/64/packages']:
         path.mkdir(parents=True, exist_ok=True)
     env = clean_host_env()
@@ -1067,7 +1073,7 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
     options = ['NATIVE_BUILD=1', 'NATIVE_KERNEL_PHASE=1', 'NATIVE_KERNEL_BACKEND=unified',
                'NATIVE_KERNEL_RECIPES=' + ' '.join(recipes), f'NATIVE_CONFIG={config}',
                f'NATIVE_WORK_DIR={work}', f'PACKAGE_DEPS_FILE={deps_path}', f'TMP_DIR={tmp}',
-               f'BUILD_DIR={objects}', f'KERNEL_BUILD_DIR={linux}', f'STAGING_DIR={staging}',
+               f'BUILD_DIR={linux}/objects', f'KERNEL_BUILD_DIR={linux}', f'STAGING_DIR={staging}',
                f'STAGING_DIR_HOST={host}', f'STAGING_DIR_HOSTPKG={phase}/hostpkg',
                f'OUTPUT_DIR={output}', f'BIN_DIR={output}/targets/x86/64',
                f'PACKAGE_DIR_ALL={phase}/packages', 'TOOLCHAIN_DIR=', 'TARGET_CROSS=',
@@ -1248,6 +1254,11 @@ def main(argv: list[str] | None = None) -> int:
             build_inputs_sha256=build_inputs_sha256, kernel_config_signature=config_signature,
             tools=tools, linux_dir=linux, phase_config=topdir / 'config')
         install_assets(repo, manifest_path, manifest, priv_key, pub_key, host_apk, args.sync_repo)
+        registry = topdir / 'objects.json'
+        record = json.loads(registry.read_text())
+        record['manifest'] = sha256_file(manifest_path)
+        record['inodes'] = {str(p): [p.stat().st_dev, p.stat().st_ino] for p in (phase, linux)}
+        native_root._write_text_atomic(registry, json.dumps(record))
         return 0
 
     # 1. Normalize kernel-tree .config

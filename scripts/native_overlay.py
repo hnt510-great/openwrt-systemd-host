@@ -76,6 +76,38 @@ def remove(paths):
             subprocess.run(['unshare', '--user', '--map-root-user', '--', 'rm', '-rf', '--', str(path)], check=True)
 
 
+def register(ticket, source, success):
+    """Record the exact directories seen by the child Make, never infer versions from filenames."""
+    spec = ticket / 'objects'
+    if not spec.is_file():
+        return
+    work = ticket.parent.parent
+    name, version, state_name, pkg, native, install, external, packages = spec.read_text().splitlines()
+    state = Path(state_name)
+    if state.parent != work / 'pkg-state' or state.resolve() != state:
+        raise ValueError(f'unmanaged state: {state}')
+    with locked(state):
+        path = state / 'objects.json'
+        data = read(path) if path.is_file() else {'work': str(work), 'source': source, 'old': []}
+        if data['work'] != str(work) or data['source'] != source:
+            raise ValueError(f'conflicting owner: {state}')
+        paths = {}
+        for item in (Path(pkg), Path(native)):
+            if item.exists():
+                st = item.stat()
+                paths[str(item)] = [st.st_dev, st.st_ino]
+        complete = bool(success and packages and (state / 'published.stamp').is_file()
+                        and (Path(pkg) / '.built').is_file())
+        entry = dict(name=name, version=version, pkg=pkg, native=native, install=install,
+                     external=bool(external), paths=paths, complete=complete, packages=packages.split())
+        current = data.get('current')
+        if complete and current and current['complete'] and current['version'] != version:
+            data['old'].append(current)
+        data['current'] = entry
+        if not path.is_file() or read(path) != data:
+            write(path, data)
+
+
 def finish(ticket, keep):
     if not (ticket / 'state').is_file():
         return
@@ -114,11 +146,12 @@ def main():
     with tempfile.TemporaryDirectory(dir=tmp, prefix='.overlay-') as name, locked(name):
         env = dict(os.environ, NATIVE_OVERLAY_TICKET=name, NATIVE_OVERLAY_SOURCE=args.source)
         result = subprocess.run(args.command, env=env, close_fds=False)
-        if result.returncode == 0:
-            try:
+        try:
+            register(Path(name), args.source, result.returncode == 0)
+            if result.returncode == 0:
                 finish(Path(name), env.get('NATIVE_KEEP_OVERLAYS') == '1')
-            except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
-                print(f'{args.source}: overlay cleanup failed, retry make native-prune in {args.work}: {exc}', file=sys.stderr)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
+            print(f'{args.source}: overlay cleanup failed, retry make native-prune in {args.work}: {exc}', file=sys.stderr)
         return result.returncode
 
 

@@ -34,6 +34,7 @@ class TestOverlay(unittest.TestCase):
         layer.write(self.overlay / 'tool-sources.json', dict(mode='ro-overlay', root_generation_id='A'))
         for name in ('published.stamp', 'flags.stamp', 'configured.seen', 'signed-build.json'):
             (self.state / name).touch()
+        (self.state / 'flags.stamp').write_text('profile=default')
 
     def begin(self, ticket):
         with patch.dict(os.environ, NATIVE_OVERLAY_SOURCE=self.source, NATIVE_OVERLAY_TICKET=str(ticket)):
@@ -55,13 +56,16 @@ class TestOverlay(unittest.TestCase):
 
     def test_failure_keep_and_retry(self):
         self.begin(self.ticket)
-        self.prune()
+        with layer.locked(self.ticket):
+            self.assertIn('active task', self.prune())
         self.assertTrue(self.upper.exists())
         layer.finish(self.ticket, True)
         self.prune()
         self.assertTrue(self.upper.exists())
-        self.begin(self.ticket)
-        layer.finish(self.ticket, False)
+        retry = self.ticket.with_name('.overlay-retry')
+        retry.mkdir()
+        self.begin(retry)
+        layer.finish(retry, False)
         self.assertFalse(self.upper.exists())
         self.assertTrue((self.overlay / 'tool-sources.json').is_file())
 
@@ -76,6 +80,54 @@ class TestOverlay(unittest.TestCase):
         with self.assertRaises(ValueError):
             layer.finish(self.ticket, False)
         self.assertTrue(self.upper.exists())
+
+    def test_deep_requires_owned_objects_and_preserves_ledger(self):
+        install = self.work / 'staging_dir/pkginfo/acl.default.install'
+        install.parent.mkdir(parents=True)
+        install.touch()
+        for version in ('1', '2'):
+            pkg = self.work / 'build_dir' / ('acl-' + version)
+            pkg.mkdir(parents=True)
+            (pkg / '.built').touch()
+            (self.ticket / 'objects').write_text(
+                f'acl\n{version}\n{self.state}\n{pkg}\n{pkg}\n{install}\n\nacl\n')
+            layer.register(self.ticket, self.source, True)
+        unknown = self.work / 'build_dir/acl-0'
+        unknown.mkdir()
+        self.prune()
+        self.assertFalse((self.work / 'build_dir/acl-1').exists())
+        self.assertTrue(pkg.is_dir())
+        cmd = ['make', 'native-prune-deep', f'NATIVE_WORK_DIR={self.work}', f'NATIVE_REPO_DIR={self.repo}']
+        preview = subprocess.check_output(cmd + ['NATIVE_DRY_RUN=1'], cwd=ROOT)
+        self.assertTrue(pkg.is_dir())
+        self.assertEqual(preview, subprocess.check_output(cmd, cwd=ROOT))
+        self.assertFalse(pkg.exists())
+        self.assertFalse(install.exists())
+        self.assertTrue(unknown.is_dir())
+        self.assertTrue((self.repo / 'one.apk').exists())
+        self.assertTrue((self.state / 'signed-build.json').exists())
+        self.assertIn(b'candidate bytes 0', subprocess.check_output(cmd, cwd=ROOT))
+
+    def test_clean_protects_nested_and_separate_assets(self):
+        kernel = self.work / 'kernel'
+        kernel.mkdir()
+        manifest = self.work / 'other/active.json'
+        manifest.parent.mkdir()
+        manifest.touch()
+        assets = manifest.parent / 'assets'
+        assets.mkdir()
+        (kernel / 'config').touch()
+        images = self.work.parent / self.work.name / 'images'
+        images.mkdir()
+        cmd = ['make', 'clean', f'NATIVE_WORK_DIR={self.work}', f'NATIVE_KERNEL_DIR={kernel}',
+               f'NATIVE_IMAGES_DIR={images}', f'NATIVE_KERNEL_MANIFEST={manifest}']
+        subprocess.check_output(cmd + ['-n'], cwd=ROOT)
+        self.assertTrue(images.exists())
+        subprocess.check_output(cmd, cwd=ROOT)
+        self.assertFalse(images.exists())
+        self.assertTrue(manifest.exists())
+        self.assertTrue(assets.exists())
+        self.assertTrue((kernel / 'config').exists())
 
     def test_wrong_producer_and_symlink(self):
         (self.repo / 'one.apk').write_bytes(b'changed')

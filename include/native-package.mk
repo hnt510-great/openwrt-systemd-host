@@ -312,6 +312,7 @@ define Native/CoreTargets
   $(NATIVE_FLAGS_STAMP) : export NATIVE_FLAGS_KEY=$$(NATIVE_FLAGS_KEY_VALUE)
   $(NATIVE_FLAGS_STAMP): FORCE
 	@mkdir -p $$(@D)
+	$$(if $$(NATIVE_OVERLAY_TICKET),@printf '%s\n' "$(PKG_NAME)" "$(PKG_VERSION)" "$(NATIVE_PKG_STATE_DIR)" "$(PKG_BUILD_DIR)" "$(NATIVE_BUILD_DIR)" "$(PKG_INSTALL_STAMP)" "$(PKG_SKIP_DOWNLOAD)$(QUILT)" "$$(NATIVE_PUBLISH_PKGS)" > "$$(NATIVE_OVERLAY_TICKET)/objects")
 	@tmp=$$$$(mktemp "$$@.XXXXXX"); \
 	printf '%s\n' "$$$$NATIVE_FLAGS_KEY" > "$$$$tmp"; \
 	if [ ! -f "$$@" ] || ! cmp -s "$$$$tmp" "$$@"; then \

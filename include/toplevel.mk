@@ -531,8 +531,15 @@ package/symlinks-clean:
 # scripts/feeds scans recipe metadata before the native host tools exist.
 prepare-mk: ;
 
+NATIVE_MAINTENANCE = $(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-prune.py" \
+	--work "$(NATIVE_WORK_DIR)" --repo "$(NATIVE_REPO_DIR)" --mode "$@" \
+	--kernel "$(NATIVE_KERNEL_DIR)" --manifest "$(NATIVE_KERNEL_MANIFEST)" \
+	--protect "$(NATIVE_HOST_ROOT)" --protect "$(NATIVE_M2_DIR)" \
+	$(if $(filter native-%,$@),--protect "$(NATIVE_IMAGES_DIR)" --protect "$(NATIVE_ROOT_DIR)" --protect "$(NATIVE_ROOT_MANIFEST)") \
+	$(if $(filter 1,$(NATIVE_DRY_RUN)),,$(if $(filter native-disk-usage,$@),,--apply))
+
 clean: FORCE
-	@$(CHECKOUT_LOCK) -- /bin/sh -ec 'rm -rf "$(NATIVE_WORK_DIR)" "$(NATIVE_IMAGES_DIR)"'
+	@$(NATIVE_MAINTENANCE) --clean "$(NATIVE_IMAGES_DIR)"
 
 dirclean: clean
 ifeq ($(NATIVE_DRY_RUN),1)
@@ -545,16 +552,16 @@ distclean: FORCE
 ifeq ($(NATIVE_DRY_RUN),1)
 	@echo "native: distclean"
 else
-	@$(CHECKOUT_LOCK) -- /bin/sh -ec 'rm -rf "$(NATIVE_WORK_DIR)" "$(NATIVE_IMAGES_DIR)" "$(NATIVE_REPO_DIR)" "$(NATIVE_ROOT_DIR)" "$(NATIVE_ROOT_MANIFEST)" && $(MAKE) -C "$(TOPDIR)/scripts/config" clean'
+	@$(NATIVE_MAINTENANCE) --clean "$(NATIVE_IMAGES_DIR)" --clean "$(NATIVE_REPO_DIR)" --clean "$(NATIVE_ROOT_DIR)" --clean "$(NATIVE_ROOT_MANIFEST)"
+	@$(_SINGLE)$(NO_TRACE_MAKE) -C scripts/config clean
 endif
 
-.PHONY: native-disk-usage native-prune
-native-disk-usage native-prune: FORCE
-	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-prune.py" \
-		--work "$(NATIVE_WORK_DIR)" --repo "$(NATIVE_REPO_DIR)" \
-		$(if $(filter native-prune,$@),$(if $(filter 1,$(NATIVE_DRY_RUN)),,--apply))
+NATIVE_PRUNE_TARGETS := native-disk-usage native-prune native-prune-kernel native-prune-deep
+.PHONY: $(NATIVE_PRUNE_TARGETS)
+$(NATIVE_PRUNE_TARGETS): FORCE
+	@$(NATIVE_MAINTENANCE)
 
-NATIVE_EXPLICIT_TOPLEVEL := native-disk-usage native-prune help defconfig menuconfig oldconfig nconfig config config-clean \
+NATIVE_EXPLICIT_TOPLEVEL := $(NATIVE_PRUNE_TARGETS) help defconfig menuconfig oldconfig nconfig config config-clean \
 	prepare-mk prepare-tmpinfo kernel-tools native-host native-bootstrap native-root-refresh native-kernel kernel-tree images native-shell \
 	package/symlinks package/symlinks-install package/symlinks-clean \
 	clean dirclean distclean
