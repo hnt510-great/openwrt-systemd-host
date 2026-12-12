@@ -69,6 +69,13 @@ existing cache first. Applications installed into a running session, such as
 `google-chrome-bin`, then show their icons without logging out. Its host
 test is `scripts/tests/test-desktop-icon-theme-hook.py`.
 
+The native desktop profile includes `xdg-utils` and the `gio` command from
+the packages feed (commit `290097b30665d81757211497a7b8c71b5b6242f3`).
+On an existing desktop, install both with `sudo apk add xdg-utils gio`.
+Run `gio mime x-scheme-handler/https` in the desktop session to inspect
+the browser selection. A process started over SSH may lack access to the
+graphical session even if it can find `xdg-open`.
+
 GNOME Shell depends on `libgio-gnutls` (built by the `glib-networking`
 recipe) and `ca-bundle` for HTTPS extension downloads. Extension Manager
 delegates installation to Shell, so installing a TLS-capable browser alone

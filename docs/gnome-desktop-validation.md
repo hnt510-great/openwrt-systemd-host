@@ -6,6 +6,21 @@ Physical-router deployment and hardware acceptance remain separate.
 Subsequent signed publication, physical installation, hardware checks and
 Weston removal completed on 2026-10-28.
 
+## Desktop URL handling (2026-12-13)
+
+Built `gio-2.90.1-r1` and `xdg-utils-1.2.1-r1` for the native desktop.
+The initial dry run flagged 134 unrelated same-version rebuilds. An isolated
+signed repository reused the published userspace APKs and kernel generation
+98. The coordinated router preflight passed. Batch `native-ignxb8j7` added
+only these two APKs and preserved every existing userspace APK hash.
+
+On the physical router, `scripts/tests/test-xdg-utils-guest.sh` passed both
+with the extracted signed APKs before publication and after installation.
+With `BROWSER` unset, the temporary HTTPS handler received the entire URL.
+The GNOME session reported `com.google.Chrome.desktop` through `gio mime`,
+`xdg-settings` and `xdg-mime`. No browser window or Codex click was tested.
+The physical desktop covered this userspace change, so no VM was run.
+
 ## Recorded run: 2026-10-28
 
 Private artifacts are under
