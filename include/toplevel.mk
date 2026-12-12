@@ -393,7 +393,7 @@ NATIVE_ROOT_MANIFEST ?= $(TOPDIR)/build_dir/native-root.manifest.json
 NATIVE_HOST_ROOT ?= $(TOPDIR)/build_dir/native-host
 export STAGING_DIR_HOST := $(NATIVE_HOST_ROOT)/staging_dir/host
 NATIVE_M2_DIR ?= $(TOPDIR)/build_dir/native-m2
-NATIVE_KERNEL_DIR ?= $(TOPDIR)/build_dir/kernel-tree
+NATIVE_KERNEL_DIR ?= $(NATIVE_WORK_DIR)/kernel
 NATIVE_KERNEL_MANIFEST ?= $(NATIVE_KERNEL_DIR)/kernel-manifest.json
 NATIVE_REPO_DIR ?= $(TOPDIR)/bin/systemd/packages/x86_64
 NATIVE_IMAGES_DIR ?= $(TOPDIR)/bin/systemd/targets/x86/64-glibc
@@ -405,7 +405,6 @@ NATIVE_EFFECTIVE_JOBS := $(or $(NATIVE_JOBS),$(filter-out -j,$(NATIVE_MAKE_J)),$
 # without inheriting command-line variables from the parent Make.
 NATIVE_PREP_ENV = MAKEFLAGS= OPENWRT_VERBOSE="$(OPENWRT_VERBOSE)" NATIVE_KERNEL_JOBSERVER="$(filter --jobserver-auth=fifo:%,$(MAKEFLAGS))"
 NATIVE_PREP_VARS := \
-	NATIVE_KERNEL_BACKEND="$(NATIVE_KERNEL_BACKEND)" \
 	NATIVE_WORK_DIR="$(NATIVE_WORK_DIR)" \
 	NATIVE_ROOT_DIR="$(NATIVE_ROOT_DIR)" \
 	NATIVE_ROOT_MANIFEST="$(NATIVE_ROOT_MANIFEST)" \
@@ -497,7 +496,7 @@ endif
 images: FORCE
 	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-image.py" build \
 		--repo "$(TOPDIR)" \
-		--config "$(if $(filter unified,$(NATIVE_KERNEL_BACKEND)),$(NATIVE_WORK_DIR)/tmp/.effective.config,$(or $(NATIVE_CONFIG),$(TOPDIR)/.config))" \
+		--config "$(NATIVE_WORK_DIR)/tmp/.effective.config" \
 		--repo-dir "$(NATIVE_REPO_DIR)" \
 		--work-dir "$(NATIVE_WORK_DIR)" \
 		--kernel-manifest "$(NATIVE_KERNEL_MANIFEST)" \

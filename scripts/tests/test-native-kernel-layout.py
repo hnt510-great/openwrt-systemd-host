@@ -18,13 +18,12 @@ SPEC.loader.exec_module(TRACK)
 
 class LayoutTests(unittest.TestCase):
     def test_backend_and_manifest_precedence(self):
-        for backend, expected in [('legacy', 'build_dir/kernel-tree'), ('unified', 'isolated/kernel')]:
-            cmd = ['make', '-n', 'images', 'NATIVE_WORK_DIR=isolated', 'NATIVE_KERNEL_BACKEND=' + backend]
-            result = subprocess.check_output(cmd, cwd=ROOT, text=True)
-            self.assertIn(str(ROOT / expected / TRACK.MANIFEST_NAME), result)
-            result = subprocess.check_output(cmd + ['NATIVE_KERNEL_MANIFEST=outside/custom.json'], cwd=ROOT,
-                                             env=dict(os.environ, NATIVE_KERNEL_MANIFEST='env.json'), text=True)
-            self.assertIn(str(ROOT / 'outside/custom.json'), result)
+        cmd = ['make', '-n', 'images', 'NATIVE_WORK_DIR=isolated']
+        result = subprocess.check_output(cmd, cwd=ROOT, text=True)
+        self.assertIn(str(ROOT / 'isolated/kernel' / TRACK.MANIFEST_NAME), result)
+        result = subprocess.check_output(cmd + ['NATIVE_KERNEL_MANIFEST=outside/custom.json'], cwd=ROOT,
+                                         env=dict(os.environ, NATIVE_KERNEL_MANIFEST='env.json'), text=True)
+        self.assertIn(str(ROOT / 'outside/custom.json'), result)
         self.assertNotEqual(subprocess.run(['make', '-n', 'images', 'NATIVE_KERNEL_BACKEND=other'],
                                           cwd=ROOT, capture_output=True).returncode, 0)
 
@@ -78,7 +77,7 @@ class LayoutTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT / 'build_dir') as td:
             out = Path(td)
             path = out / TRACK.MANIFEST_NAME
-            args = ['--backend', 'unified', '--migrate-from', str(old), '--output-dir', td]
+            args = ['--migrate-from', str(old), '--output-dir', td]
             with self.assertRaisesRegex(ValueError, 'overlap'):
                 TRACK.main(args + ['--output-dir', str(old / 'test-overlap')])
             TRACK.main(args)

@@ -183,7 +183,7 @@ endif
 
 else ifeq ($(NATIVE_KERNEL_PHASE),1)
 
-ifneq ($(NATIVE_KERNEL_BACKEND):$(NATIVE_BUILD),unified:1)
+ifneq ($(NATIVE_BUILD),1)
   $(error kernel phase requires the unified native backend)
 endif
 include rules.mk
@@ -261,7 +261,7 @@ endif
 package/devel/linux-uapi-headers/compile: export NATIVE_SELECT_PACKAGES := linux-uapi-headers
 
 NATIVE_IMAGES_DIR ?= $(TOPDIR)/bin/systemd/targets/x86/64-glibc
-NATIVE_KERNEL_DIR ?= $(TOPDIR)/build_dir/kernel-tree
+NATIVE_KERNEL_DIR ?= $(NATIVE_WORK_DIR)/kernel
 NATIVE_KERNEL_MANIFEST ?= $(NATIVE_KERNEL_DIR)/kernel-manifest.json
 
 world: $(curdir)/compile

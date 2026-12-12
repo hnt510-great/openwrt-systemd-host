@@ -29,7 +29,7 @@ NATIVE_DEV_DEPENDS += libmnl-dev libnfnetlink-dev libnftnl-dev IPTABLES_CONNLABE
 
 include $(INCLUDE_DIR)/package.mk
 ifeq ($(DUMP),)
-  NATIVE_KERNEL_DIR ?= $(TOPDIR)/build_dir/kernel-tree
+  NATIVE_KERNEL_DIR ?= $(NATIVE_WORK_DIR)/kernel
   NATIVE_KERNEL_MANIFEST ?= $(NATIVE_KERNEL_DIR)/kernel-manifest.json
   IPTABLES_KERNEL_CONFIG := $(shell python3 "$(SCRIPT_DIR)/native-kernel-track.py" --manifest "$(NATIVE_KERNEL_MANIFEST)" --print-linux-config)
   ifeq ($(IPTABLES_KERNEL_CONFIG),)

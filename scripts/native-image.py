@@ -1667,10 +1667,9 @@ def main() -> int:
             return (repo_root / (value or os.environ.get(key, default))).resolve()
 
         work_dir = path(args.work_dir, 'NATIVE_WORK_DIR', DEFAULT_WORK_DIR_REL)
-        unified = os.environ.get('NATIVE_KERNEL_BACKEND', 'unified') == 'unified'
-        kernel = path(None, 'NATIVE_KERNEL_DIR', work_dir / 'kernel' if unified else 'build_dir/kernel-tree')
+        kernel = path(None, 'NATIVE_KERNEL_DIR', work_dir / 'kernel')
         host = path(None, 'NATIVE_HOST_ROOT', 'build_dir/native-host')
-        config_path = path(args.config, 'NATIVE_CONFIG', work_dir / 'tmp/.effective.config' if unified else '.config')
+        config_path = path(args.config, 'NATIVE_CONFIG', work_dir / 'tmp/.effective.config')
         repo_dir = path(args.repo_dir, 'NATIVE_REPO_DIR', DEFAULT_REPO_DIR_REL)
         kernel_manifest = path(args.kernel_manifest, 'NATIVE_KERNEL_MANIFEST', kernel / 'kernel-manifest.json')
         host_dir = path(args.host_dir, 'NATIVE_HOST_DIR', host / 'staging_dir/host')

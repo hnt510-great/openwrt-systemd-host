@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build, relocate, verify, and sync Track 1 (kernel, kmods, kernel-bundle, GRUB2 PC/EFI, firmware)."""
+"""Build, migrate, verify, and sync Track 1 (kernel, kmods, kernel-bundle, GRUB2 PC/EFI, firmware)."""
 
 from __future__ import annotations
 
@@ -306,50 +306,6 @@ def run_logged(cmd: list[str], cwd: Path, log_path: Path, env: dict[str, str]) -
         raise RuntimeError(f'Command failed (exit {rc}): {" ".join(cmd)} (see {log_path})')
 
 
-def ensure_kernel_topdir(
-    repo: Path,
-    topdir: Path,
-    config_text: str,
-    *,
-    reset: bool = False,
-    force_write_config: bool = False,
-) -> None:
-    """Create or update isolated kernel-tree TOPDIR referencing repo read-only and sharing dl/."""
-    if reset and topdir.exists():
-        native_seed.make_tree_writable(topdir)
-        shutil.rmtree(topdir)
-
-    topdir.mkdir(parents=True, exist_ok=True)
-    for entry in native_seed.TOPDIR_SYMLINK_ENTRIES:
-        src = repo / entry
-        dst = topdir / entry
-        if src.exists() and not dst.exists() and not dst.is_symlink():
-            os.symlink(src, dst)
-
-    dl_dir = repo / 'dl'
-    dl_dir.mkdir(parents=True, exist_ok=True)
-    dst_dl = topdir / 'dl'
-    if not dst_dl.exists() and not dst_dl.is_symlink():
-        os.symlink(dl_dir, dst_dl)
-
-    scripts_dir = topdir / 'scripts'
-    scripts_dir.mkdir(parents=True, exist_ok=True)
-    for item in sorted((repo / 'scripts').iterdir()):
-        dst = scripts_dir / item.name
-        if item.name == 'config':
-            if not dst.exists():
-                shutil.copytree(item, dst)
-        elif not dst.exists() and not dst.is_symlink():
-            os.symlink(item, dst)
-
-    for sub in ('tmp', 'build_dir', 'staging_dir', 'bin', 'logs'):
-        (topdir / sub).mkdir(parents=True, exist_ok=True)
-
-    cfg_path = topdir / '.config'
-    if force_write_config or not cfg_path.is_file() or reset or 'CONFIG_NATIVE_TOOLCHAIN=y' not in cfg_path.read_text():
-        cfg_path.write_text(config_text)
-
-
 def require_btf(path: Path) -> None:
     sections = subprocess.check_output(['readelf', '-SW', path], text=True)
     match = re.search(r'\] \.BTF\s+PROGBITS\s+\w+\s+\w+\s+(\w+)', sections)
@@ -640,73 +596,6 @@ def collect_and_verify_track1(
     return manifest
 
 
-def relocate_kernel_tree(
-    repo: Path,
-    src_dir: Path,
-    dst_dir: Path,
-    priv_key: Path,
-    pub_key: Path,
-    host_apk: Path,
-) -> dict:
-    """Copy/relocate an existing verified Track 1 kernel-tree into dst_dir and rewrite manifest paths."""
-    repo = repo.resolve()
-    src_dir = src_dir.resolve()
-    dst_dir = dst_dir.resolve()
-    if not (src_dir / MANIFEST_NAME).is_file():
-        raise FileNotFoundError(f'Missing source kernel manifest: {src_dir / MANIFEST_NAME}')
-    if src_dir == dst_dir:
-        raise ValueError('Source and destination kernel-tree directories must differ')
-
-    dst_dir.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(dir=dst_dir.parent, prefix='.kernel-tree-relocate.'))
-    staging_target = staging / 'tree'
-    try:
-        subprocess.run(
-            ['cp', '-a', '--reflink=auto', str(src_dir), str(staging_target)],
-            check=True,
-        )
-        # Retarget internal host tool symlinks (e.g. staging_dir/host/bin/xxd).
-        host_bin = staging_target / 'staging_dir/host/bin'
-        if host_bin.is_dir():
-            for entry in host_bin.iterdir():
-                if entry.is_symlink():
-                    target = Path(os.readlink(entry))
-                    if target.is_relative_to(src_dir):
-                        entry.unlink()
-                        os.symlink(dst_dir / target.relative_to(src_dir), entry)
-
-        # Verify the copy before replacing any existing destination. Retain the
-        # original build provenance, including its absence on older manifests.
-        manifest_path = staging_target / MANIFEST_NAME
-        saved = json.loads(manifest_path.read_text())
-        relocated_paths = {}
-        for key in ('bzimage_path', 'config_path', 'grub_image_dir', 'host_bin_dir', 'packages_dir'):
-            rel = Path(saved[key]).relative_to(src_dir)
-            saved[key] = str(staging_target / rel)
-            relocated_paths[key] = str(dst_dir / rel)
-        native_root._write_text_atomic(manifest_path, json.dumps(saved, indent=2, sort_keys=True) + '\n')
-        collect_and_verify_track1(repo, staging_target, priv_key, pub_key, host_apk, build_index=False)
-        saved.update(relocated_paths)
-        native_root._write_text_atomic(manifest_path, json.dumps(saved, indent=2, sort_keys=True) + '\n')
-
-        backup = dst_dir.with_name(f'.{dst_dir.name}.old.{os.getpid()}')
-        if dst_dir.exists():
-            os.replace(dst_dir, backup)
-        try:
-            os.replace(staging_target, dst_dir)
-        except BaseException:
-            if backup.exists() and not dst_dir.exists():
-                os.replace(backup, dst_dir)
-            raise
-        if backup.exists():
-            native_root._rm_tree(backup)
-    finally:
-        if staging.exists():
-            native_root._rm_tree(staging)
-
-    return saved
-
-
 def check_kernel_reuse(
     repo: Path,
     topdir: Path,
@@ -861,8 +750,7 @@ def kernel_host_inputs(host_root):
 
 
 def prepare_kernel_tools(repo, config, packageinfo, work, m2, root, manifest, apk_repo, jobs):
-    host_inputs = (kernel_host_inputs(native_root.native_host_root(repo))
-                   if os.environ.get('NATIVE_KERNEL_BACKEND') == 'unified' else None)
+    host_inputs = kernel_host_inputs(native_root.native_host_root(repo))
     tools = ['rsync', 'cpio', 'kmod', 'elfutils-dev']
     if 'CONFIG_KERNEL_DEBUG_INFO_BTF=y' in config.read_text().splitlines():
         tools.append('pahole')
@@ -907,8 +795,7 @@ def prepare_kernel_tools(repo, config, packageinfo, work, m2, root, manifest, ap
                'gcc --version && gcc -dumpmachine']
     identity = subprocess.check_output(command, text=True, pass_fds=(fd,) if fd is not None else ()).splitlines()
     record.update(compiler=identity[0], target=identity[-1])
-    if host_inputs:
-        record['host'] = host_inputs
+    record['host'] = host_inputs
     native_root._write_text_atomic(work / 'kbuild-inputs.json', json.dumps(record, sort_keys=True) + '\n')
     return record
 
@@ -1098,7 +985,7 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
     env = clean_host_env()
     env.update(OPENWRT_BUILD='1', NATIVE_KERNEL_CHECKOUT=str(repo), TOPDIR=str(repo),
                PATH=f'{host}/bin:/usr/bin:/bin', TMPDIR=str(tmp))
-    options = ['NATIVE_BUILD=1', 'NATIVE_KERNEL_PHASE=1', 'NATIVE_KERNEL_BACKEND=unified',
+    options = ['NATIVE_BUILD=1', 'NATIVE_KERNEL_PHASE=1',
                'NATIVE_KERNEL_RECIPES=' + ' '.join(recipes), f'NATIVE_CONFIG={config}',
                f'NATIVE_WORK_DIR={work}', f'PACKAGE_DEPS_FILE={deps_path}', f'TMP_DIR={tmp}',
                f'BUILD_DIR={linux}/objects', f'KERNEL_BUILD_DIR={linux}', f'STAGING_DIR={staging}',
@@ -1123,8 +1010,6 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repo', type=Path, default=SCRIPTS_DIR.parent)
     parser.add_argument('--manifest', type=Path)
-    parser.add_argument('--backend', choices=['legacy', 'unified'],
-                        default=os.environ.get('NATIVE_KERNEL_BACKEND', 'unified'))
     parser.add_argument('--output-dir', type=Path, default=None)
     parser.add_argument('--config', '--router-config', dest='config', type=Path, default=None)
     parser.add_argument('--m2-dir', type=Path)
@@ -1141,13 +1026,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     repo = args.repo.resolve()
-    unified = args.backend == 'unified'
-    os.environ['NATIVE_KERNEL_BACKEND'] = args.backend
     workspace = (repo / os.environ.get('NATIVE_WORK_DIR', 'build_dir/native')).resolve()
-    default = workspace / 'kernel' if unified else repo / DEFAULT_KERNEL_TREE_REL
+    default = workspace / 'kernel'
     topdir = (repo / (args.output_dir or os.environ.get('NATIVE_KERNEL_DIR', default))).resolve()
     manifest_path = (repo / (args.manifest or os.environ.get('NATIVE_KERNEL_MANIFEST', topdir / MANIFEST_NAME))).resolve()
-    cfg_path = (repo / (args.config or os.environ.get('NATIVE_CONFIG', DEFAULT_CONFIG_REL))).resolve()
+    effective = workspace / 'tmp/.effective.config'
+    cfg_path = (repo / (args.config or os.environ.get('NATIVE_CONFIG', effective if effective.is_file() else DEFAULT_CONFIG_REL))).resolve()
     if args.print_linux_config:
         if not manifest_path.is_file() or manifest_path.with_name(manifest_path.name + '.pending').exists():
             return 1
@@ -1160,10 +1044,8 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             print(actual)
         return 0
-    if unified and not args.verify_only and ((topdir / 'Makefile').exists() or topdir == repo / DEFAULT_KERNEL_TREE_REL):
+    if not args.verify_only and ((topdir / 'Makefile').exists() or topdir == repo / DEFAULT_KERNEL_TREE_REL):
         raise ValueError('Unified kernel output overlaps a legacy TOPDIR')
-    if not unified and not args.verify_only and ((topdir / 'assets').exists() or (topdir / 'cache').exists()):
-        raise ValueError('Legacy kernel output overlaps a unified workspace')
     host_apk = native_root.find_host_apk(repo)
     host_root = native_root.native_host_root(repo)
     priv_key = host_root / 'keys/private-key.pem'
@@ -1171,9 +1053,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.sync_repo:
         args.sync_repo = (repo / args.sync_repo).resolve()
-    if unified and not args.verify_only:
+    if not args.verify_only:
         recover_assets(repo, manifest_path, priv_key, pub_key, host_apk, args.sync_repo)
-    if args.migrate_from is not None and unified:
+    if args.migrate_from is not None:
         old = (repo / args.migrate_from).resolve()
         for dest in (topdir, manifest_path.parent):
             if dest.is_relative_to(old) or old.is_relative_to(dest):
@@ -1184,17 +1066,6 @@ def main(argv: list[str] | None = None) -> int:
         install_assets(repo, manifest_path, source, priv_key, pub_key, host_apk, args.sync_repo)
         print(f'Verified migrated kernel {source["kernel_release"]}: {manifest_path}')
         return 0
-    if args.migrate_from is not None:
-        manifest = relocate_kernel_tree(repo, args.migrate_from, topdir, priv_key, pub_key, host_apk)
-        if args.sync_repo is not None:
-            sync_track1_to_unified_repo(repo, manifest, args.sync_repo.resolve(), priv_key, pub_key)
-        print(
-            f"Track 1 relocate & verify OK: {topdir} release={manifest['kernel_release']} "
-            f"pkgs={len(manifest['packages'])} kmods={len(manifest['kmods'])} "
-            f"bzImage={manifest['bzimage_sha256'][:16]}..."
-        )
-        return 0
-
     for p in (host_apk, pub_key, *((cfg_path, priv_key) if not args.verify_only else ())):
         if not p.is_file():
             raise FileNotFoundError(f'Missing prerequisite: {p}')
@@ -1232,7 +1103,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.prepare_tools_only:
         return 0
 
-    if unified and manifest_path.is_file() and not args.reset:
+    if manifest_path.is_file() and not args.reset:
         existing = verify_assets(repo, manifest_path, pub_key, host_apk)
         if (existing['kernel_config_signature'] == extract_kernel_config_signature(cfg_path)
                 and existing['kernel_inputs_sha256'] == compute_kernel_build_inputs_sha256(repo, cfg_path, wanted, tools)):
@@ -1240,30 +1111,9 @@ def main(argv: list[str] | None = None) -> int:
                 sync_track1_to_unified_repo(repo, existing, args.sync_repo, priv_key, pub_key)
             print(f"Verified kernel reuse: {existing['kernel_release']}")
             return 0
-    if not unified and not args.reset:
-        reusable, reason, existing_manifest = check_kernel_reuse(
-            repo, topdir, cfg_path, priv_key, pub_key, host_apk, wanted, tools, manifest_path)
-        if reusable and existing_manifest is not None:
-            if args.sync_repo is not None:
-                sync_track1_to_unified_repo(repo, existing_manifest, args.sync_repo.resolve(), priv_key, pub_key)
-            print(
-                f"Track 1 reuse OK ({reason}): release={existing_manifest['kernel_release']} "
-                f"pkgs={len(existing_manifest['packages'])} kmods={len(existing_manifest['kmods'])} "
-                f"bzImage={existing_manifest['bzimage_sha256'][:16]}..."
-            )
-            return 0
-        print(f'Track 1 incremental build required: {reason}')
-
     build_inputs_sha256 = compute_kernel_build_inputs_sha256(repo, cfg_path, wanted, tools)
     config_signature = extract_kernel_config_signature(cfg_path)
-    cfg_text = build_kernel_config_text(cfg_path)
-    if not unified:
-        ensure_kernel_topdir(repo, topdir, cfg_text, reset=args.reset, force_write_config=True)
-    env = clean_host_env()
-    env['NATIVE_KERNEL_CHECKOUT'] = str(repo)
-    logs_dir = topdir / 'logs'
     common_make_vars = [
-        'NATIVE_KERNEL_TRACK=1',
         f'NATIVE_KERNEL_CHECKOUT={repo}', f'KBUILD_NATIVE_ROOT={root}',
         f'KBUILD_NATIVE_MANIFEST={root_manifest}', f'KBUILD_NATIVE_OVERLAY={work}/overlay/upper',
         f'KBUILD_NATIVE_JOBS={args.jobs}', f'KBUILD_NATIVE_REPO={apk_repo}',
@@ -1275,128 +1125,18 @@ def main(argv: list[str] | None = None) -> int:
         'ROLLING_APK_DIR=',
     ]
 
-    if unified:
-        phase, linux = build_unified(repo, topdir, cfg_path, outer_packageinfo, tools,
-                                     common_make_vars[1:], args.jobs, build_inputs_sha256)
-        manifest = collect_and_verify_track1(
-            repo, phase, priv_key, pub_key, host_apk, build_index=True,
-            build_inputs_sha256=build_inputs_sha256, kernel_config_signature=config_signature,
-            tools=tools, linux_dir=linux, phase_config=topdir / 'config')
-        install_assets(repo, manifest_path, manifest, priv_key, pub_key, host_apk, args.sync_repo)
-        registry = topdir / 'objects.json'
-        record = json.loads(registry.read_text())
-        record['manifest'] = sha256_file(manifest_path)
-        record['inodes'] = {str(p): [p.stat().st_dev, p.stat().st_ino] for p in (phase, linux)}
-        native_root._write_text_atomic(registry, json.dumps(record))
-        return 0
-
-    # 1. Normalize kernel-tree .config
-    run_logged(['make', 'defconfig', *common_make_vars], topdir, logs_dir / '01-defconfig.log', env)
-    config = topdir / '.config'
-    if 'CONFIG_NATIVE_TOOLCHAIN=y' not in config.read_text().splitlines():
-        raise RuntimeError(f'Host native toolchain is missing from {config}')
-    packageinfo = topdir / 'tmp/.packageinfo'
-    selected = select_packages(repo, config, packageinfo)
-    if selected != wanted:
-        changed = sorted(name for name in selected.keys() | wanted.keys()
-                         if selected.get(name) != wanted.get(name))
-        raise RuntimeError(f'Track 1 defconfig changed package selection: {", ".join(changed)}')
-
-    deps_path = topdir / 'tmp/.track1-packagedeps'
-    deps = subprocess.check_output(
-        [str(repo / 'scripts/package-metadata.pl'), '--selective', '--kernel-track', '--config',
-         str(config), 'mk', str(packageinfo)], cwd=topdir, env=env, text=True,
-    )
-    native_root._write_text_atomic(deps_path, deps)
-    common_make_vars.append(f'PACKAGE_DEPS_FILE={deps_path}')
-
-    # 2. Build and install OpenWrt host tools and initialize the native toolchain.
-    run_logged(['make', f'-j{args.jobs}', 'tools/install', *common_make_vars], topdir, logs_dir / '02-tools.log', env)
-    run_logged(['make', f'-j{args.jobs}', 'toolchain/install', *common_make_vars], topdir, logs_dir / '03-toolchain.log', env)
-
-    # Bind verified native-host apk into kernel-tree staging_dir/host/bin/apk
-    dst_apk = topdir / 'staging_dir/host/bin/apk'
-    dst_apk.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(host_apk, dst_apk)
-
-    # 3. Build Linux 7.3 kernel + selected kmods + kernel-bundle
-    run_logged(
-        ['make', f'-j{args.jobs}', 'target/linux/compile', *common_make_vars],
-        topdir, logs_dir / '04-target-linux.log', env,
-    )
-
-    try:
-        previous = json.loads(manifest_path.read_text())
-    except (OSError, ValueError):
-        previous = {}
-    previous_packages = previous.get('packages', {})
-
-    # Retire known outputs from the previous selection. Leave any unexpected
-    # new packages for collect_and_verify_track1() to report.
-    base_dir = topdir / 'bin/systemd/packages/x86_64/base'
-    for pkg_out_dir in sorted(topdir.glob('bin/systemd/targets/x86/64*/packages')):
-        for pattern in ('linux-image-*.apk', 'linux-headers-*.apk'):
-            for path in pkg_out_dir.glob(pattern):
-                path.unlink()
-        for name, entry in previous_packages.items():
-            # Shared packages are copied from base again after building.
-            filename = entry['filename']
-            if name not in selected or (base_dir / filename).is_file():
-                (pkg_out_dir / filename).unlink(missing_ok=True)
-
-    targets = sorted({
-        f"package/{entry['source_path']}/compile" for entry in selected.values()
-        if entry['source_path'] != 'boot/grub2'
-    })
-    run_logged(
-        ['make', f'-j{args.jobs}', *targets, *common_make_vars],
-        topdir, logs_dir / '05-kmods-and-firmware.log', env,
-    )
-    run_logged(
-        ['make', '-j1', 'package/kernel-bundle', *common_make_vars],
-        topdir, logs_dir / '06-kernel-bundle.log', env,
-    )
-
-    # 4. Build GRUB2 PC/EFI assets; their prerequisite builds the host tools.
-    staged_grub = sorted(topdir.glob('staging_dir/target-*/image/grub2'))
-    recorded_digests = previous.get('grub_image_sha256', {})
-    cached_grub = staged_grub or any(topdir.glob('bin/systemd/targets/x86/64*/packages/grub2-*.apk'))
-    if cached_grub and any(
-        not staged_grub
-        or not (staged_grub[0] / name).is_file()
-        or sha256_file(staged_grub[0] / name) != recorded_digests.get(name)
-        for name in REQUIRED_GRUB_IMAGE_FILES
-    ):
-        # Regenerate the unverified assets instead of recording their current bytes.
-        for grub_variant in ('pc', 'efi'):
-            run_logged(
-                ['make', 'package/boot/grub2/clean', f'BUILD_VARIANT={grub_variant}', *common_make_vars],
-                topdir, logs_dir / f'07a-grub2-clean-{grub_variant}.log', env,
-            )
-        for directory in staged_grub:
-            for name in REQUIRED_GRUB_IMAGE_FILES:
-                (directory / name).unlink(missing_ok=True)
-    for grub_variant in ('pc', 'efi'):
-        run_logged(
-            ['make', f'-j{args.jobs}', 'package/boot/grub2/compile', f'BUILD_VARIANT={grub_variant}', *common_make_vars],
-            topdir, logs_dir / f'07b-grub2-{grub_variant}.log', env,
-        )
-
-    # 5. Collect, sign index, verify signatures & bzImage==vmlinuz, emit kernel-manifest.json
-    if build_inputs_sha256 != compute_kernel_build_inputs_sha256(repo, cfg_path, wanted, tools):
-        raise RuntimeError('Track 1 source inputs changed during the build')
+    phase, linux = build_unified(repo, topdir, cfg_path, outer_packageinfo, tools,
+                                 common_make_vars, args.jobs, build_inputs_sha256)
     manifest = collect_and_verify_track1(
-        repo, topdir, priv_key, pub_key, host_apk, build_index=True,
-        build_inputs_sha256=build_inputs_sha256, kernel_config_signature=config_signature, tools=tools,
-        manifest_path=manifest_path,
-    )
-    if args.sync_repo is not None:
-        sync_track1_to_unified_repo(repo, manifest, args.sync_repo.resolve(), priv_key, pub_key)
-    print(
-        f"Track 1 build OK: release={manifest['kernel_release']} "
-        f"pkgs={len(manifest['packages'])} kmods={len(manifest['kmods'])} "
-        f"bzImage={manifest['bzimage_sha256'][:16]}..."
-    )
+        repo, phase, priv_key, pub_key, host_apk, build_index=True,
+        build_inputs_sha256=build_inputs_sha256, kernel_config_signature=config_signature,
+        tools=tools, linux_dir=linux, phase_config=topdir / 'config')
+    install_assets(repo, manifest_path, manifest, priv_key, pub_key, host_apk, args.sync_repo)
+    registry = topdir / 'objects.json'
+    record = json.loads(registry.read_text())
+    record['manifest'] = sha256_file(manifest_path)
+    record['inodes'] = {str(p): [p.stat().st_dev, p.stat().st_ino] for p in (phase, linux)}
+    native_root._write_text_atomic(registry, json.dumps(record))
     return 0
 
 
