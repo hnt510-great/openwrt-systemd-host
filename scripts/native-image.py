@@ -27,7 +27,6 @@ REPO_ROOT = SCRIPTS_DIR.parent
 DEFAULT_REPO_DIR_REL = 'bin/systemd/packages/x86_64'
 DEFAULT_IMAGES_DIR_REL = 'bin/systemd/targets/x86/64-glibc'
 DEFAULT_WORK_DIR_REL = 'build_dir/native'
-DEFAULT_KERNEL_MANIFEST_REL = 'build_dir/kernel-tree/kernel-manifest.json'
 DEFAULT_HOST_DIR_REL = 'build_dir/native-host/staging_dir/host'
 DEFAULT_KEYS_DIR_REL = 'build_dir/native-host/keys'
 DEFAULT_IMAGE_FILENAME = 'openwrt-x86-64-generic-squashfs-combined-efi.img.gz'
@@ -1668,7 +1667,7 @@ def main() -> int:
             return (repo_root / (value or os.environ.get(key, default))).resolve()
 
         work_dir = path(args.work_dir, 'NATIVE_WORK_DIR', DEFAULT_WORK_DIR_REL)
-        unified = os.environ.get('NATIVE_KERNEL_BACKEND') == 'unified'
+        unified = os.environ.get('NATIVE_KERNEL_BACKEND', 'unified') == 'unified'
         kernel = path(None, 'NATIVE_KERNEL_DIR', work_dir / 'kernel' if unified else 'build_dir/kernel-tree')
         host = path(None, 'NATIVE_HOST_ROOT', 'build_dir/native-host')
         config_path = path(args.config, 'NATIVE_CONFIG', work_dir / 'tmp/.effective.config' if unified else '.config')

@@ -1124,7 +1124,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--repo', type=Path, default=SCRIPTS_DIR.parent)
     parser.add_argument('--manifest', type=Path)
     parser.add_argument('--backend', choices=['legacy', 'unified'],
-                        default=os.environ.get('NATIVE_KERNEL_BACKEND', 'legacy'))
+                        default=os.environ.get('NATIVE_KERNEL_BACKEND', 'unified'))
     parser.add_argument('--output-dir', type=Path, default=None)
     parser.add_argument('--config', '--router-config', dest='config', type=Path, default=None)
     parser.add_argument('--m2-dir', type=Path)
@@ -1160,13 +1160,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             print(actual)
         return 0
-    if unified and not args.verify_only and not args.migrate_from:
-        if (workspace == repo / 'build_dir/native' and not args.packageinfo
-                or args.packageinfo and (repo / args.packageinfo).resolve().parent.parent == repo / 'build_dir/native'):
-            raise ValueError('During migration use an isolated NATIVE_WORK_DIR for unified builds')
-        if not args.sync_repo or (repo / args.sync_repo).resolve() == repo / native_root.DEFAULT_UNIFIED_REPO_REL:
-            raise ValueError('During migration use an isolated --sync-repo for unified builds')
-    if unified and ((topdir / 'Makefile').exists() or topdir == repo / DEFAULT_KERNEL_TREE_REL):
+    if unified and not args.verify_only and ((topdir / 'Makefile').exists() or topdir == repo / DEFAULT_KERNEL_TREE_REL):
         raise ValueError('Unified kernel output overlaps a legacy TOPDIR')
     if not unified and not args.verify_only and ((topdir / 'assets').exists() or (topdir / 'cache').exists()):
         raise ValueError('Legacy kernel output overlaps a unified workspace')

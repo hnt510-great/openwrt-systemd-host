@@ -264,14 +264,6 @@ native-effective-config: native-prep-kconfig
 native-prep-world: NATIVE_WORLD_PREP=1
 .PHONY: native-prep-kernel native-prep-bootstrap
 native-prep-bootstrap: native-effective-config
-ifeq ($(NATIVE_KERNEL_BACKEND),unified)
-	@if [ "$(NATIVE_WORK_DIR)" = "$(TOPDIR)/build_dir/native" ] || \
-	    [ "$(NATIVE_REPO_DIR)" = "$(TOPDIR)/bin/systemd/packages/x86_64" ] || \
-	    [ "$(NATIVE_ROOT_DIR)" = "$(TOPDIR)/build_dir/native-root" ] || \
-	    [ "$(NATIVE_ROOT_MANIFEST)" = "$(TOPDIR)/build_dir/native-root.manifest.json" ]; then \
-		echo 'The unified candidate requires isolated work, repository, root and root manifest paths' >&2; exit 1; \
-	fi
-endif
 	@if [ "$(NATIVE_WORLD_PREP):$(NATIVE_ALLOW_M2_EXPERIMENTAL)" = "1:1" ]; then \
 		echo "ERROR: M2 experiments require an isolated single-package target" >&2; exit 1; \
 	fi

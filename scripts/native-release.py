@@ -51,7 +51,7 @@ def layout(tree, make_args=()):
         return (tree / overrides.get(key, os.environ.get(key, default))).resolve()
 
     host = path('NATIVE_HOST_ROOT', 'build_dir/native-host')
-    backend = overrides.get('NATIVE_KERNEL_BACKEND', os.environ.get('NATIVE_KERNEL_BACKEND', 'legacy'))
+    backend = overrides.get('NATIVE_KERNEL_BACKEND', os.environ.get('NATIVE_KERNEL_BACKEND', 'unified'))
     work = path('NATIVE_WORK_DIR', 'build_dir/native')
     kernel = path('NATIVE_KERNEL_DIR', work / 'kernel' if backend == 'unified' else 'build_dir/kernel-tree')
     images = path('NATIVE_IMAGES_DIR', 'bin/systemd/targets/x86/64-glibc')

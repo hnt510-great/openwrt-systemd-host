@@ -1,5 +1,5 @@
 # Resolve overrides here, before any recursive Make changes directory.
-NATIVE_KERNEL_BACKEND ?= legacy
+NATIVE_KERNEL_BACKEND ?= unified
 ifneq ($(NATIVE_KERNEL_BACKEND),legacy)
   ifneq ($(NATIVE_KERNEL_BACKEND),unified)
     $(error NATIVE_KERNEL_BACKEND must be legacy or unified)
