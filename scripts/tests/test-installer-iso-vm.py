@@ -10,6 +10,7 @@ import hashlib
 import gzip
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import secrets
@@ -30,10 +31,11 @@ ovmf_files = network.ovmf_files
 
 
 def unsquashfs_tool():
-    for rel in ('build_dir/kernel-tree/staging_dir/host/bin/unsquashfs4',
-                'staging_dir/host/bin/unsquashfs4'):
-        path = ROOT / rel
-        if path.is_file():
+    host = ROOT / os.environ.get('NATIVE_HOST_ROOT', 'build_dir/native-host')
+    staging = ROOT / os.environ.get('NATIVE_HOST_DIR', host / 'staging_dir/host')
+    for name in ('unsquashfs4', 'unsquashfs'):
+        path = staging / 'bin' / name
+        if path.is_file() and os.access(path, os.X_OK):
             return path
     tool = shutil.which('unsquashfs')
     if tool:

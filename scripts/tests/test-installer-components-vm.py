@@ -28,6 +28,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import secrets
 import shlex
 import shutil
@@ -350,6 +351,8 @@ def main():
     p.add_argument('--static-only', action='store_true')
     p.add_argument('--offline-only', action='store_true', help='Test installation and first boot with no external WAN or upgrade feed')
     p.add_argument('--combined', type=Path)
+    p.add_argument('--check-session-switch', action='store_true',
+                   help='In full_desktop, switch the same user to Plasma and back to GNOME')
     a = p.parse_args()
     a.iso = a.iso.resolve()
     a.work = a.work.resolve()
@@ -496,6 +499,16 @@ def main():
                         )
                         installed.run('virsh --connect qemu:///system list --all >/dev/null && podman --version >/dev/null && flatpak --version >/dev/null')
                         installed.screenshot('gnome.png')
+                        if a.check_session_switch:
+                            plasma = runpy.run_path(str(ROOT / 'scripts/tests/test-kde-plasma-vm.py'))
+                            sessions = []
+                            for session, process in (('plasma', 'plasmashell'), ('gnome', 'gnome-shell')):
+                                installed.run(f'desktop-ctl switch --session {session}', timeout=120)
+                                plasma['wait_desktop_ready'](installed, session)
+                                installed.run(f'pgrep -u alice -x {process}')
+                                installed.screenshot(f'switch-{session}.png')
+                                sessions.append(session)
+                            receipt['cases'][name]['session_switch'] = sessions
                     elif name == 'headless_virt_containers':
                         req = base_req + ['libvirt-daemon', 'qemu-x86_64-softmmu', 'virsh', 'virt-install', 'luci-app-qemu', 'podman', 'openwrt-podman-rootless', 'distrobox', 'luci-app-podman']
                         forb = ['openwrt-desktop-core', 'gnome-shell', 'virt-manager', 'flatpak', 'openwrt-flatpak', 'openwrt-desktop-audio', 'openwrt-desktop-ime', 'sunshine', 'openwrt-appimage']

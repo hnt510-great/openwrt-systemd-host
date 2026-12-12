@@ -73,7 +73,8 @@ class DesktopGuest(iso_vm.Guest):
         serial = runtime / (name + '.serial')
         self.qmp = runtime / (name + '.qmp')
         variables = work / (name + '.vars.fd')
-        shutil.copyfile('/usr/share/OVMF/OVMF_VARS_4M.fd', variables)
+        code, template = network.ovmf_files()
+        shutil.copyfile(template, variables)
         render_node = '/dev/dri/renderD128'
         gpu_args = (
             ['-display', f'egl-headless,rendernode={render_node}', '-device', 'virtio-vga-gl']
@@ -87,7 +88,7 @@ class DesktopGuest(iso_vm.Guest):
             '-monitor', 'none', '-qmp', f'unix:{self.qmp},server=on,wait=off', '-no-reboot',
             '-chardev', f'socket,id=serial,path={serial},server=on,wait=off,logfile={work / (name + ".serial.log")},logappend=on',
             '-serial', 'chardev:serial',
-            '-drive', 'if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd',
+            '-drive', 'if=pflash,format=raw,readonly=on,file=' + str(code),
             '-drive', 'if=pflash,format=raw,file=' + str(variables),
             '-drive', f'if=none,id=target,format=qcow2,file={disk}',
             '-device', 'virtio-blk-pci,drive=target,bootindex=1',

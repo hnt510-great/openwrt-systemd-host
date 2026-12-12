@@ -130,7 +130,10 @@ else # __native_package_pre already loaded -> post-phase after package-defaults/
 NATIVE_DAILY_USERSPACE = $(if $(NATIVE_BOOTSTRAP_STAGE),,$(if $(filter 1,$(NATIVE_ALLOW_M2_EXPERIMENTAL)),,1))
 NATIVE_BUILD_DIR ?= $(PKG_BUILD_DIR)
 NATIVE_PREFIX_MAP_PKG ?= $(PKG_NAME)$(if $(PKG_VERSION),-$(PKG_VERSION))
-NATIVE_PKG_STATE_DIR := $(NATIVE_WORK_DIR)/pkg-state/$(PKG_NAME)$(if $(BUILD_VARIANT),-$(BUILD_VARIANT))
+# Match PKG_INSTALL_STAMP. Different recipes can share the upstream PKG_NAME
+# (for example Lua 5.1 and 5.4), but must never share flags or overlays.
+NATIVE_STATE_NAME := $(if $(NATIVE_DAILY_USERSPACE),$(or $(PKG_DIR_NAME),$(PKG_NAME)),$(PKG_NAME))
+NATIVE_PKG_STATE_DIR := $(NATIVE_WORK_DIR)/pkg-state/$(NATIVE_STATE_NAME)$(if $(BUILD_VARIANT),-$(BUILD_VARIANT))
 NATIVE_OVERLAY_DIR := $(NATIVE_PKG_STATE_DIR)/overlay
 NATIVE_OVERLAY_SYNCED := $(NATIVE_OVERLAY_DIR)/.synced
 NATIVE_OVERLAY_INSTALLED := $(NATIVE_OVERLAY_DIR)/.installed
