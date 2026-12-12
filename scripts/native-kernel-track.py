@@ -836,6 +836,16 @@ def kernel_host_inputs(host_root):
         result[name] = sha256_file(path)
         if result[name] != expected.get('bin/' + name):
             raise RuntimeError(f'Kernel host digest mismatch: {path}')
+    for name in ('gcc', 'g++', 'ld', 'objcopy', 'strip', 'as', 'ar'):
+        command = shutil.which(name, path=f'{host_root}/staging_dir/host/bin:/usr/bin:/bin')
+        if not command:
+            raise RuntimeError(f'Missing bare-metal GRUB tool: {name}')
+        result[name] = sha256_file(Path(command))
+    for rel, digest in expected.items():
+        if rel.startswith('share/bison/'):
+            if sha256_file(host_root / 'staging_dir/host' / rel) != digest:
+                raise RuntimeError(f'Kernel host digest mismatch: {rel}')
+            result[rel] = digest
     return result
 
 
@@ -1040,6 +1050,19 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
     config = directory / 'config'
     selected = normalize_phase(repo, effective, packageinfo, config)
     recipes = sorted({entry['source_path'] for entry in selected.values()})
+    registry = directory / 'objects.json'
+    linux = work / 'build_dir/linux-x86_64'
+    ownership = {'work': str(work), 'linux': str(linux), 'cache': str(phase)}
+    prior = json.loads(registry.read_text()) if registry.is_file() else {}
+    for item in (linux, phase):
+        if item.resolve() != item or (item.exists() and any(prior.get(k) != v for k, v in ownership.items())):
+            raise RuntimeError(f'Unmanaged kernel objects: {item}')
+    ownership['batch'] = next(v for v in common if v.startswith('KBUILD_INPUT_KEY='))
+    if phase.exists() and prior.get('batch') != ownership['batch']:
+        # A new selection cannot inherit old APKs or provider stamps. Keep the
+        # old cache intact until the new assets have passed verification.
+        os.rename(phase, directory / ('.previous-' + os.urandom(8).hex()))
+    native_root._write_text_atomic(registry, json.dumps(ownership))
     tmp = phase / 'tmp'
     tmp.mkdir(parents=True, exist_ok=True)
     metadata = tmp / '.packageinfo'
@@ -1056,14 +1079,6 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
     host = native_root.native_host_root(repo) / 'staging_dir/host'
     staging = phase / 'staging_dir/target-x86_64'
     output = phase / 'bin/systemd'
-    objects = work / 'build_dir'
-    linux = objects / 'linux-x86_64'
-    registry = directory / 'objects.json'
-    ownership = {'work': str(work), 'linux': str(linux), 'cache': str(phase)}
-    if linux.exists() and (not registry.is_file() or any(
-            json.loads(registry.read_text()).get(k) != v for k, v in ownership.items())):
-        raise RuntimeError(f'Unmanaged kernel objects: {linux}')
-    native_root._write_text_atomic(registry, json.dumps(ownership))
     for path in [linux / 'objects', staging / 'stamp', staging / 'pkginfo', staging / 'image',
                  staging / 'usr/include', staging / 'usr/lib', output / 'targets/x86/64/packages']:
         path.mkdir(parents=True, exist_ok=True)
@@ -1132,6 +1147,11 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             print(actual)
         return 0
+    if unified and not args.verify_only and not args.migrate_from:
+        if workspace == repo / 'build_dir/native' and not args.packageinfo:
+            raise ValueError('During migration use an isolated NATIVE_WORK_DIR for unified builds')
+        if not args.sync_repo or args.sync_repo.resolve() == repo / native_root.DEFAULT_UNIFIED_REPO_REL:
+            raise ValueError('During migration use an isolated --sync-repo for unified builds')
     if unified and ((topdir / 'Makefile').exists() or topdir == repo / DEFAULT_KERNEL_TREE_REL):
         raise ValueError('Unified kernel output overlaps a legacy TOPDIR')
     if not unified and not args.verify_only and ((topdir / 'assets').exists() or (topdir / 'cache').exists()):
@@ -1371,7 +1391,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == '__main__':
-    if '--verify-only' in sys.argv and '--sync-repo' not in sys.argv or '--print-linux-config' in sys.argv:
+    if ('--verify-only' in sys.argv and not any(a.startswith('--sync-repo') for a in sys.argv)
+            or '--print-linux-config' in sys.argv):
         sys.exit(main())
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument('--repo', type=Path, default=SCRIPTS_DIR.parent)

@@ -49,7 +49,7 @@ exec "$bindir/openssl.bin" "$@"
 """
 
 # Minimal host packaging and image assembly binaries copied from staging_dir/host/bin.
-KERNEL_HOST_BINS = ('grub-mkimage', 'iucode_tool')
+KERNEL_HOST_BINS = ('grub-mkimage', 'iucode_tool', 'bison', 'flex', 'm4', 'pkg-config', 'pkg-config.real')
 REQUIRED_HOST_BINS = (
     'apk',
     'cpio',
@@ -278,6 +278,12 @@ def _copy_host_toolset(src_host_dir: Path, dst_host_dir: Path, repo: Path) -> di
     for rel in ('bin/openssl', 'bin/openssl.bin', 'etc/ssl/openssl.cnf'):
         tool_hashes[rel] = sha256_file(dst_host_dir / rel)
 
+    # GRUB generates its parser outside Kbuild. rules.mk exports M4 and
+    # BISON_PKGDATADIR relative to this relocated host staging directory.
+    shutil.copytree(src_share / 'bison', dst_share / 'bison')
+    for item in (dst_share / 'bison').rglob('*'):
+        if item.is_file():
+            tool_hashes[item.relative_to(dst_host_dir).as_posix()] = sha256_file(item)
     quilt_share = src_share / 'quilt'
     if not quilt_share.is_dir():
         raise FileNotFoundError(f'Missing quilt share directory: {quilt_share}')
@@ -464,6 +470,8 @@ def _bootstrap_host_tools_from_source(repo: Path, jobs: int, verbose: bool, work
         'tools/quilt/compile',
         'tools/libressl/compile',
         'tools/bison/compile',
+        'tools/m4/compile',
+        'tools/pkgconf/compile',
         'tools/flex/compile',
         'tools/squashfs4/compile',
         'tools/firmware-utils/compile',
@@ -664,6 +672,8 @@ def verify_native_host(repo: Path, output_dir: Path, m2_dir: Path | None = None)
 
     tools = manifest.get('tools') or {}
     required = {f'bin/{name}' for name in REQUIRED_HOST_BINS + kernel_bins}
+    if kernel_bins:
+        required.update(('share/bison/m4sugar/m4sugar.m4', 'share/bison/skeletons/yacc.c'))
     required.update(('bin/openssl.bin', 'etc/ssl/openssl.cnf', 'etc/quilt.quiltrc'))
     if missing := sorted(required - tools.keys()):
         errors.append(f'missing required tool digests: {", ".join(missing)}')
