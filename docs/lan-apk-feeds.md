@@ -1,5 +1,14 @@
 # Local LAN APK feeds
 
+## M11 kernel inputs
+
+Use the signed kernel batch under `$(NATIVE_WORK_DIR)/kernel` by default.
+An explicit `NATIVE_KERNEL_MANIFEST` takes precedence. Keep the complete
+adjacent `assets/` directory with a v2 manifest for offline verification.
+Run `scripts/native-release.py build-only --explain-kernel` before allocation.
+Migrating v1 preserves the recorded fingerprint. Changed phase rules or tool
+digests can require a new sequence. Never edit the published manifest to force reuse.
+
 ## Native M10 publishing
 
 M10 is complete. Subsequent upstream OpenWrt and feed merges will show whether

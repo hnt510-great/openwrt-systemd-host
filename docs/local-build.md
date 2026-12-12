@@ -3,7 +3,7 @@
 `openwrt_native_build` 使用顶层 `Makefile` 构建 x86_64/glibc、APK 和原生 systemd
 镜像。用户态在只读原生构建根中编译。配方通过 `NATIVE_DEV_DEPENDS` 和
 `NATIVE_TOOL_DEPENDS` 声明构建所需的签名 APK。内核、kmod、固件和裸机 GRUB
-由隔离的 Track 1 构建。系统使用 `failsafe=true` 进入原生预初始化控制台，
+由主仓库内独立的 Track 1 阶段构建。系统使用 `failsafe=true` 进入原生预初始化控制台，
 整机安装使用安装介质或离线写盘。 [六组件架构](native-userspace-m5/m5.0-architecture-convergence.md) ·
 [systemd 单 init](systemd-only-plan.md)
 
@@ -37,7 +37,8 @@ Git 跟踪的覆盖文件。 [安装器](installer-iso.md)
 | 宿主打包与制镜工具、签名材料 | `build_dir/native-host/` |
 | GCC 三阶段自举工具链 | `build_dir/native-m2/` |
 | 原生构建根和清单 | `build_dir/native-root/`、`build_dir/native-root.manifest.json` |
-| Track 1 内核资产 | `build_dir/kernel-tree/` |
+| Track 1 内核清单与资产 | `build_dir/native/kernel/kernel-manifest.json`、同级 `assets/` |
+| 可回收的内核对象 | `build_dir/native/build_dir/linux-x86_64/kernel-phase/`、`build_dir/native/kernel/cache/` |
 | 统一签名 APK、索引及生产者清单 | `bin/systemd/packages/x86_64/` |
 | combined EFI 镜像、镜像清单及可选 ISO | `bin/systemd/targets/x86/64-glibc/` |
 
@@ -52,6 +53,21 @@ Git 跟踪的覆盖文件。 [安装器](installer-iso.md)
 `make native-host NATIVE_KEY_DIR=/path/to/private-key-directory` 引用已有密钥对。
 生产私钥留在宿主侧。发布和实际设备安装各走独立步骤。 [原生 APK 发布](lan-apk-feeds.md) ·
 [在 OpenWrt 上构建 OpenWrt](openwrt-self-host.md) · [可复用的设备配置](openwrt-runtime-settings.md)
+
+## 内核准备与空间回收
+
+`make native-kernel` 和 `make kernel-tree` 使用同一入口，`make kernel-tools` 只准备工具。
+路径相对仓库根解析，命令行优先于环境变量。`NATIVE_KERNEL_DIR` 默认为
+`$(NATIVE_WORK_DIR)/kernel`，显式 `NATIVE_KERNEL_MANIFEST` 优先。旧版目录可用
+`python3 scripts/native-kernel-track.py --migrate-from build_dir/kernel-tree`
+验签并提取资产，旧目录保持只读。保留原输入摘要，规则变化时按新输入重新选代。
+
+普通包成功归仓后自动释放依赖覆盖层。调试时传 `NATIVE_KEEP_OVERLAYS=1`。
+用 `make native-disk-usage` 统计，`make native-prune NATIVE_DRY_RUN=1` 预览。
+去掉预览参数后，`native-prune` 清理已核实的闲置层和过期对象，
+`native-prune-kernel` 复验清单后清理内核对象，`native-prune-deep` 还会清理
+登记的当前用户态对象。三者均保留签名仓及持久资产，后两者会增加下次重编开销。
+深度清理后可继续用 `make images` 从上次有效配置组装介质。
 
 ## Feed 来源
 

@@ -137,3 +137,30 @@ router 根代次 root-ceef7802ebe13fb4。内核 7.3.8-1-openwrt，vermagic d6a26
 screen 生成文档时缺 makeinfo，上游忽略了 screen.info 生成失败。M8 专用 Plasma 测试要求没有 GNOME，在双桌面镜像上未通过。改用同用户完整安装场景验证切换，不计 M8 单桌面、Qt SDK、RDP 专项。升级模拟最初缺少索引文件名和 LAN，后使用隔离网卡、只读签名仓的 packages.adb 及客体 kernelctl migrate、kernelctl check。没有执行真实发布预检或修改生产配置。
 
 ea95de57c9 改为按配方目录及变体区分状态，避免 Lua 5.1 和 5.4 同名冲突。passwall_packages 的 openwrt_native_build 分支 29b9bc21a9d940da9b35207399acd1e1647138d1 把 v2ray-geodata 的 Download 定义移出 Build/Prepare，确保准备戳写入。其他 feed 提交见基线。旧的冲突状态在桌面试验目录单独保留。
+
+## M11.7 增量复测、切换和回退
+
+修复后的桌面测试使用 84411253ac 和 passwall_packages 的 29b9bc21a9d940da9b35207399acd1e1647138d1。首次转换状态路径时 LLVM、Qt Quick 等配方重新编译。与修复前相比，base-files 随 Git 版本更名，另有 26 个 Qt 包重新构建后字节不同。均为独立测试仓，未作为同版本更新发布。以下连续两次使用修复后新基线。
+
+|版本|profile|场景及命令|前后占用|用时|重编目标|产物摘要与结论|源码|构建|VM|物理机|
+|---|---|---|---|---|---|---|---|---|---|---|
+|84411253ac|desktop|make -j16 V=s|原测试树内|1553.053 s|一次性状态切换|复用内核，桌面包及镜像完成|通过|通过|见下行|未运行|
+|84411253ac|desktop|test-installer-components-vm.py --offline-only --case full_desktop --check-session-switch|临时盘已释放|234.86 s|无|ISO 6f8ee64c74f1f4eb22540a2e6db56dab71613a9ed3f2e6df37b919b78dbc57f0|通过|通过|离线安装、GNOME → Plasma → GNOME 通过|未运行|
+|84411253ac|desktop|连续两次 make -j16 V=s|同工作区|226.283、218.641 s|均无|普通 overlay 安装 0、0，1907 项 SHA-256 和内核清单不变|通过|通过|未重复|未运行|
+|276101ae14|本地桌面|native-host.py --from-seed，--migrate-from build_dir/kernel-tree，--verify-only|新 v2 保留原输入|未计时|无|62 个宿主摘要通过，原公钥，7.3.8-98-openwrt，305 个包，278 个 kmod|通过|迁移通过|未运行|未运行|
+|708621f4d1|本地桌面|git archive 提取切换前脚本，--repo 指向原仓，--verify-only 指向 v1|只读|约 5.5 s|无|切换前后均可用旧驱动验签，回退读取演练通过|通过|仅验签|未运行|未运行|
+|8b6cb9059a|本地桌面|默认 make native-prune，先预览再执行两次|upper 99875450880 → 2021105664，df 576408092672 → 617176592384|首次执行 28.914 s|无|495 项，预览与执行一致，复跑 0，逻辑下降 97.98%，同盘可用量增加 40768499712 字节|通过|无需编译|未运行|未运行|
+|8b6cb9059a|本地桌面|make images，仅覆盖 NATIVE_IMAGES_DIR|临时制镜目录已释放|127.304 s|无|EFI a337e683ed722984101d180e739465f34340d7b36be6d8f6a2723848a076cee6，ISO 85af70f5ba78e74d0bbb00f24bbcd6d7b965c6545eef9b945a065c10b8024ccb|通过|从默认 v2 成功制镜|未重复|未运行|
+
+旧版回退点为 708621f4d1，feed 取基线版本。用独立历史 checkout 和对应 v1 工作树，不能把 v2 目录当作传统 TOPDIR。日常入口在 276101ae14 切换，8b6cb9059a 移除旧驱动的 TOPDIR 初始化、重复工具安装和双后端分支，保留 native-host 源码自举与旧资产读取。改动后重跑 kernel-build-inputs、kernel-bundle、native-image、native-release 和带真实 v1 的 native-kernel-layout，分别通过 14、8、12、10、6 项。对照文件 12 项哈希复核一致。验证副本回收不算入架构节省数字。物理机、正式发布、生产预检和调度变更均未执行。
+
+### 退役清单
+
+- 旧构建入口已退役。默认 v2 清单及其资产独立于旧树。
+- 暂留 `build_dir/kernel-tree`。原有 `bin/systemd/targets/x86/64-glibc/openwrt-x86-64-generic-squashfs-combined-efi.manifest.json` 的 `kernel_manifest_path` 仍明确指向该目录的 v1 清单。此次未覆盖这份既有镜像及回执。下次正常生成替代介质后重新检查引用，再回收旧目录。不把该目录计入已回收量。
+
+### 退役后最终检查
+
+在原 router 候选目录传入独立路径，使用默认 native-host 和单后端代码 8b6cb9059a。先运行 `make -j16 V=s native-kernel`，用时 592.285 s（含等待另一个制镜命令释放锁）。构建规则变化后重新生成 305 个包，输入 b72579752699e2d609084231690791c3bb10378028a9ca6116568abd2e3fbd2e。随后 `make -j16 V=s kernel-tree` 用时 21.671 s，报告复用 7.3.8-1-openwrt。多目标 `package/utils/lua/compile package/feeds/packages/lua5.4/compile` 用时 20.102 s，验证调度返回成功，未把未选中的包计作实编。回收测试目录后再次独立验签默认 98 代成功。
+
+退役后另复跑 native-prune、native-pkg、native-m2、parallel-build-staging、native-run，分别通过 7、13、22、17、6 项。合计退役后复跑 115 项。主仓和 passwall_packages 的 diff --check 通过。最终同盘可用量抽样 678930571264 字节，含其他写入，不能作为单项回收量。验收工作区保留日志、回执和初次失败诊断，已释放成功批次的可再生对象、临时仓、虚拟盘和介质。三批 VM 对应上文列出的镜像，未在最终移除过渡分支后重新冷构建三份配置并重跑所有 VM。
