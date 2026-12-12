@@ -136,7 +136,8 @@ def package_objects(work, repo, records, deep):
             pkg = Path(entry['pkg'])
             native = Path(entry['native'])
             if (pkg not in owners or not pkg.is_relative_to(work / 'build_dir')
-                    or pkg == work / 'build_dir' or pkg.is_relative_to(work / 'build_dir/linux-x86_64')
+                    or pkg == work / 'build_dir' or protected(
+                        pkg, [work / 'build_dir/linux-x86_64/kernel-phase'])
                     or not native.is_relative_to(pkg) or set(entry['paths']) - {str(pkg), str(native)}):
                 print('skip', pkg, 'unmanaged build layout')
                 continue
@@ -167,7 +168,11 @@ def kernel_objects(work, kernel, manifest):
         raise ValueError('kernel build incomplete or manifest changed')
     host = track['native_root'].native_host_root(Path.cwd())
     track['verify_assets'](Path.cwd(), manifest, host / 'keys/public-key.pem', host / 'staging_dir/host/bin/apk')
-    for path in (work / 'build_dir/linux-x86_64', kernel / 'cache'):
+    linux = work / 'build_dir/linux-x86_64/kernel-phase'
+    cache = kernel / 'cache'
+    if record.get('linux') != str(linux) or record.get('cache') != str(cache):
+        raise ValueError('unrecognized kernel object layout')
+    for path in (linux, cache):
         if path.exists():
             yield path, record['inodes'][str(path)], []
 

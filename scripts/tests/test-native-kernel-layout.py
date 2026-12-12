@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('native_kernel_track', ROOT / 'scripts/native-kernel-track.py')
@@ -26,6 +27,36 @@ class LayoutTests(unittest.TestCase):
             self.assertIn(str(ROOT / 'outside/custom.json'), result)
         self.assertNotEqual(subprocess.run(['make', '-n', 'images', 'NATIVE_KERNEL_BACKEND=other'],
                                           cwd=ROOT, capture_output=True).returncode, 0)
+
+    def test_phase_uses_parent_fifo(self):
+        with tempfile.TemporaryDirectory() as td:
+            fifo = Path(td) / 'jobs'
+            auth = '--jobserver-auth=fifo:' + str(fifo)
+            env = {}
+            with patch.dict(os.environ, NATIVE_KERNEL_JOBSERVER=auth):
+                self.assertEqual(TRACK.phase_parallelism(env, 4), ['-j4'])
+                os.mkfifo(fifo)
+                self.assertEqual(TRACK.phase_parallelism(env, 4), [])
+                self.assertEqual(env['MAKEFLAGS'], '-j ' + auth)
+
+    def test_interrupted_batch_restores_committed_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            path = root / TRACK.MANIFEST_NAME
+            pending = path.with_name(path.name + '.pending')
+            candidate = path.with_name(path.name + '.candidate')
+            repo = root / 'repo'
+            for first in (True, False):
+                pending.write_text(json.dumps({'repo': str(repo)}))
+                candidate.write_text('first' if first else 'second')
+                with patch.object(TRACK, 'verify_assets', side_effect=lambda r, p, *a: p.read_text()), \
+                        patch.object(TRACK, 'sync_track1_to_unified_repo') as sync:
+                    with self.assertRaisesRegex(RuntimeError, 'Resume'):
+                        TRACK.recover_assets(ROOT, path, None, None, None, root)
+                    TRACK.recover_assets(ROOT, path, None, None, None, repo)
+                    sync.assert_called_once_with(ROOT, 'first', repo, None, None)
+                self.assertEqual(path.read_text(), 'first')
+                self.assertFalse(pending.exists())
 
     def test_missing_host_tool(self):
         with tempfile.TemporaryDirectory() as td:

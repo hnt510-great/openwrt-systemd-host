@@ -35,7 +35,7 @@ df -B1 .
 |M11.1|临时工作区|native_overlay.py 包装 overlay-install --build-only --dev-depends libattr-dev，模拟发布戳|872448 → 0|未计时|无|两次 tool-sources 摘要均为 45bae059b561ab0474578213f7856d6176c266b7a14beca2f598ac0d0ef64051|通过|仅依赖安装|未运行|未运行|
 |M11.1|临时工作区|python3 scripts/tests/test-native-prune.py|未计|0.76 s|无|4 项通过，含并发、失败、保留、幂等、链接及摘要|通过|未运行|未运行|未运行|
 
-首轮计划内原有测试通过 195 项。kernel-apk-policy 缺独立 KERNEL_POLICY_APK 跳过 15 项，build-and-publish 按传统 staging_dir/host/bin/apk 路径跳过 78 项。完整重打包及三配置矩阵待验。
+首轮计划内原有测试通过 117 项。kernel-apk-policy 缺独立 KERNEL_POLICY_APK 跳过 15 项，build-and-publish 按传统 staging_dir/host/bin/apk 路径跳过 78 项。完整重打包及三配置矩阵待验。
 
 ## M11.2 工具来源
 
@@ -79,3 +79,19 @@ df -B1 .
 |9523f72d43|router|独立 build_unified 复用已验证只读根及工具批次|空 → 编译树|未计时|Linux、模块、固件、headers|7.3.8-1-openwrt，M2 GCC 15.3.0，BTF 存在，vermagic d6a262c1198c6fd2522f40a480fe92db|通过|分段通过|未运行|未运行|
 
 单独调用 kernel-bundle 时初次没有工具仓索引，指定只读已签名索引后通过。PC GRUB 初次因缺少 Bison 的 m4sugar 数据失败。补充分发 Bison、Flex、M4、pkg-config 及运行数据，使用已验证的旧宿主构建结果在独立 host2 目录重建工具集，PC 和 EFI 两个变体都能生成启动文件。这些分段结果没有用于签发完整新批次的输入证明。
+
+## 首轮顶层构建
+
+使用上文参数，后端 unified，改用 `out="$PWD/build_dir/m11/accept/$profile"` 和 `NATIVE_HOST_ROOT="$PWD/build_dir/m11/host2"`。host2 从本地已验证的旧宿主输出重定位，包含解析器数据，共 62 个工具和运行文件摘要。使用已有签名身份。根和统一仓从空目录启动，共用已验证 M2。下表的增量次数只计实际构建或打包，跳过 stamp 检查。VM 命令的 image 为该批首次生成的 combined EFI，work-dir 取该批独立临时目录。
+
+|版本|profile|场景及命令|前后占用|用时|重编目标|产物摘要与结论|源码|构建|VM|物理机|
+|---|---|---|---|---|---|---|---|---|---|---|
+|af61aaa75a|router|make -j16 V=s|4096 → 21617647616，df 空闲 632701710336 → 625551417344|1551.777 s|完整批次|699 个 APK，镜像安装 226 个，内核仓 305 个含 278 个 kmod|通过|通过|见下行|未运行|
+|af61aaa75a|router|python3 scripts/test-image-network.py --image IMAGE --work-dir WORK|已释放临时盘|未计时|无|58c2659d3f3ea639414316b243fcdd3149e0cd1b3b4222311ddaf77a66ef45d4|通过|首次镜像|双机 9 项通过|未运行|
+|af61aaa75a|router|连续两次 make -j16 V=s|未单计|53.316 和 46.089 s|首次 luci-app-firewall 重打包，第二次无|overlay 安装 1、0，699 个 APK 及内核清单 SHA-256 不变|通过|通过|未重复|未运行|
+|af61aaa75a|router|native-prune-kernel 两次，--verify-only --sync-repo 至空仓，images|移除 14108004352，第二次 0|首次回收 4.058 s，制镜 12.767 s|无内核重编|预览一致，恢复 305 个 APK，离线制镜成功|发现边界问题|通过|未运行|未运行|
+|af61aaa75a|router|rolling-packages|未单计|47.171 s|base-files、GRUB none|复用内核，无镜像，仓库摘要保持，误清用户态对象须修复|待复测|完成|未运行|未运行|
+
+router 根代次 root-ceef7802ebe13fb4。内核 7.3.8-1-openwrt，vermagic d6a262c1198c6fd2522f40a480fe92db。bzImage SHA-256 为 c0225cb4535e310386c0f3043c9c1157995229fe3b0ffe9d1c8b4e21125d4ea8，输入为 b9f410ec7ffa8f3b1751b4cc4c9f2412a4e81e0fb708ed725084bb963ef9951c。9 项覆盖 systemd、路由服务、WAN/LAN DHCP、DNS、NAT、LuCI 登录及 HTTP、ubus。重组镜像的摘要分别以 8056d6b17b5a、3da5810d6ec0 开头，不沿用首次 VM 结论。采样曾因构建期间文件消失而中断，报告的首次占用仅为采样下界，未包含自举临时目录。同盘存在并发写入。
+
+原 router 配置没有选中用户态 iptables，直接 make package/network/utils/iptables/compile 返回成功但不产生该包。该命令不计入单包验收。内核清理原先认领整个板级目录，滚动构建暴露了两个用户态消费者。该批数据保留为修正前对照。

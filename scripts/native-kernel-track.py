@@ -271,6 +271,15 @@ def clean_host_env() -> dict[str, str]:
     return env
 
 
+def phase_parallelism(env, jobs):
+    auth = os.environ.get('NATIVE_KERNEL_JOBSERVER', '')
+    prefix = '--jobserver-auth=fifo:'
+    if auth.startswith(prefix) and Path(auth[len(prefix):]).is_fifo():
+        env['MAKEFLAGS'] = '-j ' + auth
+        return []
+    return [f'-j{jobs}']
+
+
 def run_logged(cmd: list[str], cwd: Path, log_path: Path, env: dict[str, str]) -> None:
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open('wb') as lf:
@@ -707,9 +716,10 @@ def check_kernel_reuse(
     host_apk: Path,
     selection: dict | None = None,
     tools: dict | None = None,
+    manifest_path: Path | None = None,
 ) -> tuple[bool, str, dict | None]:
     """Determine if existing Track 1 assets in topdir can be reused directly for config_path."""
-    manifest_path = topdir / MANIFEST_NAME
+    manifest_path = manifest_path or topdir / MANIFEST_NAME
     kt_cfg = topdir / '.config'
     if not manifest_path.is_file() or not kt_cfg.is_file():
         return False, 'missing existing kernel-tree manifest or .config', None
@@ -748,7 +758,8 @@ def check_kernel_reuse(
         return False, 'existing Track 1 assets lack GRUB image digests', None
 
     try:
-        manifest = collect_and_verify_track1(repo, topdir, priv_key, pub_key, host_apk, build_index=False)
+        manifest = collect_and_verify_track1(repo, topdir, priv_key, pub_key, host_apk, build_index=False,
+                                             manifest_path=manifest_path)
     except Exception as exc:
         return False, f'existing kernel-tree verification failed: {exc}', None
 
@@ -879,7 +890,7 @@ def prepare_kernel_tools(repo, config, packageinfo, work, m2, root, manifest, ap
     targets = sorted({sources[name].split(':')[0] + '/compile' for name in tools})
     env = native_seed._clean_make_env()
     env.update(OPENWRT_BUILD='1', NATIVE_BUILD='1', NATIVE_KERNEL_TOOLS='1')
-    run_logged(['make', '-r', f'-j{jobs}', f'NATIVE_CONFIG={batch}', f'NATIVE_WORK_DIR={work}',
+    run_logged(['make', '-r', *phase_parallelism(env, jobs), f'NATIVE_CONFIG={batch}', f'NATIVE_WORK_DIR={work}',
                 f'NATIVE_ROOT_DIR={root}', f'NATIVE_ROOT_MANIFEST={manifest}', f'NATIVE_M2_DIR={m2}',
                 f'NATIVE_JOBS={jobs}', f'NATIVE_REPO_DIR={apk_repo}', *targets], repo, work / 'tools.log', env)
     inputs = work / 'tool-inputs.json'
@@ -1051,7 +1062,9 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
     selected = normalize_phase(repo, effective, packageinfo, config)
     recipes = sorted({entry['source_path'] for entry in selected.values()})
     registry = directory / 'objects.json'
-    linux = work / 'build_dir/linux-x86_64'
+    # base-files and grub-none use the board directory even in userspace.
+    # Never claim or prune that shared parent as part of a kernel batch.
+    linux = work / 'build_dir/linux-x86_64/kernel-phase'
     ownership = {'work': str(work), 'linux': str(linux), 'cache': str(phase)}
     prior = json.loads(registry.read_text()) if registry.is_file() else {}
     for item in (linux, phase):
@@ -1094,7 +1107,7 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
                f'PACKAGE_DIR_ALL={phase}/packages', 'TOOLCHAIN_DIR=', 'TARGET_CROSS=',
                'CONFIG_AUTOREMOVE=', 'CONFIG_CCACHE=', *common]
     def run(log, *goals):
-        run_logged(['make', '-r', f'-j{jobs}', *goals, *options], repo, directory / 'logs' / log, env)
+        run_logged(['make', '-r', *phase_parallelism(env, jobs), *goals, *options], repo, directory / 'logs' / log, env)
     run('04-target-linux.log', 'target/linux/compile')
     run('05-kmods-and-firmware.log', *(f'package/{r}/compile' for r in recipes if r != 'boot/grub2'))
     run('06-kernel-bundle.log', 'package/kernel-bundle')
@@ -1148,9 +1161,10 @@ def main(argv: list[str] | None = None) -> int:
             print(actual)
         return 0
     if unified and not args.verify_only and not args.migrate_from:
-        if workspace == repo / 'build_dir/native' and not args.packageinfo:
+        if (workspace == repo / 'build_dir/native' and not args.packageinfo
+                or args.packageinfo and (repo / args.packageinfo).resolve().parent.parent == repo / 'build_dir/native'):
             raise ValueError('During migration use an isolated NATIVE_WORK_DIR for unified builds')
-        if not args.sync_repo or args.sync_repo.resolve() == repo / native_root.DEFAULT_UNIFIED_REPO_REL:
+        if not args.sync_repo or (repo / args.sync_repo).resolve() == repo / native_root.DEFAULT_UNIFIED_REPO_REL:
             raise ValueError('During migration use an isolated --sync-repo for unified builds')
     if unified and ((topdir / 'Makefile').exists() or topdir == repo / DEFAULT_KERNEL_TREE_REL):
         raise ValueError('Unified kernel output overlaps a legacy TOPDIR')
@@ -1233,7 +1247,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Verified kernel reuse: {existing['kernel_release']}")
             return 0
     if not unified and not args.reset:
-        reusable, reason, existing_manifest = check_kernel_reuse(repo, topdir, cfg_path, priv_key, pub_key, host_apk, wanted, tools)
+        reusable, reason, existing_manifest = check_kernel_reuse(
+            repo, topdir, cfg_path, priv_key, pub_key, host_apk, wanted, tools, manifest_path)
         if reusable and existing_manifest is not None:
             if args.sync_repo is not None:
                 sync_track1_to_unified_repo(repo, existing_manifest, args.sync_repo.resolve(), priv_key, pub_key)
@@ -1317,7 +1332,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     try:
-        previous = json.loads((topdir / MANIFEST_NAME).read_text())
+        previous = json.loads(manifest_path.read_text())
     except (OSError, ValueError):
         previous = {}
     previous_packages = previous.get('packages', {})
@@ -1379,6 +1394,7 @@ def main(argv: list[str] | None = None) -> int:
     manifest = collect_and_verify_track1(
         repo, topdir, priv_key, pub_key, host_apk, build_index=True,
         build_inputs_sha256=build_inputs_sha256, kernel_config_signature=config_signature, tools=tools,
+        manifest_path=manifest_path,
     )
     if args.sync_repo is not None:
         sync_track1_to_unified_repo(repo, manifest, args.sync_repo.resolve(), priv_key, pub_key)

@@ -401,7 +401,9 @@ export NATIVE_HOST_ROOT NATIVE_M2_DIR
 
 NATIVE_MAKE_J := $(patsubst -j%,%,$(filter -j%,$(MAKEFLAGS)))
 NATIVE_EFFECTIVE_JOBS := $(or $(NATIVE_JOBS),$(filter-out -j,$(NATIVE_MAKE_J)),$(shell nproc))
-NATIVE_PREP_ENV := MAKEFLAGS= OPENWRT_VERBOSE="$(OPENWRT_VERBOSE)"
+# Preparation is sequential. Carry only the outer FIFO into the kernel batch,
+# without inheriting command-line variables from the parent Make.
+NATIVE_PREP_ENV = MAKEFLAGS= OPENWRT_VERBOSE="$(OPENWRT_VERBOSE)" NATIVE_KERNEL_JOBSERVER="$(filter --jobserver-auth=fifo:%,$(MAKEFLAGS))"
 NATIVE_PREP_VARS := \
 	NATIVE_KERNEL_BACKEND="$(NATIVE_KERNEL_BACKEND)" \
 	NATIVE_WORK_DIR="$(NATIVE_WORK_DIR)" \

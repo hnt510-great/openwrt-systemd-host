@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import hashlib
 import os
+import runpy
 from pathlib import Path
 import subprocess
 import sys
@@ -107,6 +108,29 @@ class TestOverlay(unittest.TestCase):
         self.assertTrue((self.repo / 'one.apk').exists())
         self.assertTrue((self.state / 'signed-build.json').exists())
         self.assertIn(b'candidate bytes 0', subprocess.check_output(cmd, cwd=ROOT))
+
+    def test_kernel_batch_does_not_claim_userspace_objects(self):
+        prune = runpy.run_path(str(ROOT / 'scripts/native-prune.py'))
+        board = self.work / 'build_dir/linux-x86_64'
+        linux = board / 'kernel-phase'
+        kernel = self.work / 'kernel'
+        cache = kernel / 'cache'
+        for directory in (linux, cache, board / 'base-files', board / 'grub-none'):
+            directory.mkdir(parents=True)
+        manifest = kernel / 'kernel-manifest.json'
+        record = dict(work=str(self.work), linux=str(linux), cache=str(cache), manifest='ok',
+                      inodes={str(p): [p.stat().st_dev, p.stat().st_ino] for p in (linux, cache)})
+        track = dict(sha256_file=lambda p: 'ok', verify_assets=lambda *args: None)
+        with patch('runpy.run_path', return_value=track):
+            from unittest.mock import Mock
+            track['native_root'] = Mock()
+            track['native_root'].native_host_root.return_value = self.work
+            layer.write(kernel / 'objects.json', record)
+            objects = list(prune['kernel_objects'](self.work, kernel, manifest))
+            self.assertEqual([p for p, _, _ in objects], [linux, cache])
+            layer.write(kernel / 'objects.json', dict(record, linux=str(board)))
+            with self.assertRaisesRegex(ValueError, 'layout'):
+                list(prune['kernel_objects'](self.work, kernel, manifest))
 
     def test_clean_protects_nested_and_separate_assets(self):
         kernel = self.work / 'kernel'
