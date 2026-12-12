@@ -174,6 +174,23 @@ The desktop EFI image booted under QEMU with systemd and kernel BTF.
 The Realtek and mac80211 modules loaded with matching vermagic.
 Physical ACPI EC and RTL8251B link validation remains pending.
 
+## OpenWrt upstream sync through `3859e0c008`, 2026-12-12
+
+[Kernel.org](https://www.kernel.org/) lists 7.3.8 as stable and 7.4-rc6
+as mainline. The [linux-6.18.y branch](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=linux-6.18.y)
+still points to `v6.18.67` (`18432203ad73`), reviewed on December 11.
+
+The [OpenWrt changes since 28cabc6858](https://github.com/openwrt/openwrt/compare/28cabc6858...3859e0c008)
+leave the x86 tree, 6.18 patch directories, kernel recipes and 6.18.66
+version pin unchanged. The shared MTD splitter now logs an absent EROFS
+signature at debug level. The overlay already applies to 7.3, and the
+x86/64 desktop kernel has `CONFIG_MTD` disabled. The Zyxel image changes
+are specific to the Realtek target. No additional backport is needed.
+
+All 360 patches applied with zero fuzz to the SHA-256-verified Linux 7.3.8
+source with the merged overlays. Track 1 verification passed for the
+existing `7.3.8-97-openwrt` build (305 signed APKs including 278 kmods).
+
 ## Known Optional-Config Issue
 
 - **MAP-E `ip6_tunnel.c` compilation error (`CONFIG_IPV6_TUNNEL=y`, unset in current configs)**: `target/linux/generic/pending-7.3/666-Add-support-for-MAP-E-FMRs-mesh-mode.patch` changes `HASH()` in `net/ipv6/ip6_tunnel.c` to take one argument (line 77), while two wildcard lookup calls at lines 155 and 168 still pass two arguments (`HASH(&any, local)` and `HASH(remote, &any)`). Zero-fuzz patch application does not catch this because `CONFIG_IPV6_TUNNEL` is unset.

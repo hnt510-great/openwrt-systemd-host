@@ -1,15 +1,13 @@
 # Konsole (KDE terminal emulator)
 
-Konsole is an optional package on GNOME (`configs/konsole.config`, not enabled
-in `configs/x86-64-native-desktop.config`) and is included automatically by
-KDE Plasma (`openwrt-desktop-plasma`, `configs/plasma.config`,
-`configs/plasma-packages.config`).
+The native desktop profile includes Konsole through `openwrt-desktop-plasma`.
+For a GNOME-only build, select it with `configs/konsole.config`.
 
 ## What is built
 
 | Component | Version | Notes |
 | --- | --- | --- |
-| Konsole | 26.08.3 | KDE Gear (`-r4`), built with `-DWITH_LIBSSH=OFF` |
+| Konsole | 26.08.3 | KDE Gear, built with `-DWITH_LIBSSH=OFF` |
 | KDE Frameworks 6 | 6.33.0 | Frameworks and QML modules under `package/custom/` |
 | Qt 6 | 6.11.3 | `feeds/video` `qt6base` with xcb, Wayland (`qt6waylandclient`), DBus and PrintSupport |
 | Qt Quick | 6.11.3 | `feeds/video` `qt6quick`, required by KNewStuff and KF6 I18n QML |
