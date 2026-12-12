@@ -297,6 +297,22 @@ G6-1–G6-8 已通过。M7 以 M6.5 的桌面镜像、有效配置、同代 Trac
   沿用 164 个同版本包已发布的签名字节。冻结镜像通过 QEMU 测试，路由器升级预演
   及线上索引验签通过。[发布记录](lan-apk-feeds.md#native-generation-97-publication-on-2026-12-11)
 
+- 2026-12-12 合入 OpenWrt main `d5ef2f6245`、packages `c73ff30d5`、
+  LuCI `b4afcdef6f` 和 Passwall LuCI `4c8de81e`。其余五个 Git feed
+  已包含各自的上游提交。六个[原生 feed 快照](../configs/feed-mirrors-snapshot.json)
+  均能精确重放。三个 profile 的选包与 12 月 11 日一致。
+  [内核审查](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-d5ef2f6245-2026-12-12)
+  确认保留 Linux 7.3.8，无需新增移植补丁。
+  APK 3.0.5-r5 采用上游 libuclient 修正，删除重复的本地补丁。隔离根内通过
+  回环 HTTP 下载验签和 404 测试。util-linux 升至 2.42.4，保留原生修订号覆盖。
+  ECM 和 54 个 KF6 配方升至 6.33.0，KConfig 显式依赖 Qt Concurrent。
+  桌面配置下验签了 156 个有变化的 APK，其中 KWin、Plasma Workspace 和
+  Dolphin 为同版本开发重建。隔离环境启动 KWin 虚拟输出、Plasma Shell 和
+  Dolphin，D-Bus 查询返回一块屏幕。可选包配置另验签了 15 个新增或变化的
+  APK，其中 uapi 用签名 Python 工具压缩 OpenAPI 文件，解析后内容一致。
+  旧版 APK 修订号测试使用历史 ELF 分配表，合并前后相同的 10 项断言失败。
+  本次仅验证源码、构建和隔离运行，未制镜、启动 VM、实机部署或发布。
+
 ### 实施步骤
 
 1. 在 M5 已完成顶层 `Makefile` 默认原生入口收敛的基础上，接通 `rolling-packages`、`rebuild-targets` 与正式发布/重建诊断工作流，确保同一正式批次内每个 APK 身份只有一个生产者且满足正式不可变规则。

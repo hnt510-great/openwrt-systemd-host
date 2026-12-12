@@ -174,13 +174,13 @@ The desktop EFI image booted under QEMU with systemd and kernel BTF.
 The Realtek and mac80211 modules loaded with matching vermagic.
 Physical ACPI EC and RTL8251B link validation remains pending.
 
-## OpenWrt upstream sync through `3859e0c008`, 2026-12-12
+## OpenWrt upstream sync through `d5ef2f6245`, 2026-12-12
 
 [Kernel.org](https://www.kernel.org/) lists 7.3.8 as stable and 7.4-rc6
 as mainline. The [linux-6.18.y branch](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=linux-6.18.y)
 still points to `v6.18.67` (`18432203ad73`), reviewed on December 11.
 
-The [OpenWrt changes since 28cabc6858](https://github.com/openwrt/openwrt/compare/28cabc6858...3859e0c008)
+The [OpenWrt changes since 28cabc6858](https://github.com/openwrt/openwrt/compare/28cabc6858...d5ef2f6245)
 leave the x86 tree, 6.18 patch directories, kernel recipes and 6.18.66
 version pin unchanged. The shared MTD splitter now logs an absent EROFS
 signature at debug level. The overlay already applies to 7.3, and the
