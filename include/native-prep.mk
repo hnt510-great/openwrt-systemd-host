@@ -281,7 +281,7 @@ native-prep-bootstrap: native-effective-config
 native-prep-kernel-tools: KERNEL_TOOLS_OPTION=--prepare-tools-only
 native-prep-kernel native-prep-kernel-tools: native-prep-bootstrap
 	@python3 "$(TOPDIR)/scripts/native-kernel-track.py" \
-		--repo "$(TOPDIR)" --output-dir "$(NATIVE_KERNEL_DIR)" \
+		--repo "$(TOPDIR)" --output-dir "$(NATIVE_KERNEL_DIR)" --manifest "$(NATIVE_KERNEL_MANIFEST)" \
 		--config "$(NATIVE_TMP_DIR)/.effective.config" --packageinfo "$(NATIVE_TMP_DIR)/.packageinfo" \
 		$(KERNEL_TOOLS_OPTION) --sync-repo "$(NATIVE_REPO_DIR)" --root-dir "$(NATIVE_ROOT_DIR)" \
 		--root-manifest "$(NATIVE_ROOT_MANIFEST)" --m2-dir "$(NATIVE_M2_DIR)" \

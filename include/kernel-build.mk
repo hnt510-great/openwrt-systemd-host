@@ -82,13 +82,13 @@ ifeq ($(DUMP)$(filter prereq clean refresh update,$(MAKECMDGOALS)),)
 endif
 
 KERNEL_CONFIG_CHECK:=$(LINUX_DIR)/.configured-check
-KERNEL_CONFIG_DEPENDS:=$(LINUX_KCONFIG_LIST) $(TOPDIR)/.config $(TMP_DIR)/.packageinfo \
+KERNEL_CONFIG_DEPENDS:=$(LINUX_KCONFIG_LIST) $(DOTCONFIG) $(TMP_DIR)/.packageinfo \
 	$(SCRIPT_DIR)/kconfig.pl $(SCRIPT_DIR)/package-metadata.pl $(SCRIPT_DIR)/metadata.pm \
 	$(INCLUDE_DIR)/kernel-defaults.mk $(INCLUDE_DIR)/kernel-build.mk $(CURDIR)
 
 IMAGE_INSTALL_STAMP:=$(KERNEL_BUILD_DIR)/.image_install
 IMAGE_INSTALL_INPUTS:=$(LINUX_DIR) $(STAGING_DIR)/image \
-	$(STAGING_DIR_HOST)/bin $(CURDIR) $(INCLUDE_DIR) $(SCRIPT_DIR) $(TOPDIR)/.config
+	$(STAGING_DIR_HOST)/bin $(CURDIR) $(INCLUDE_DIR) $(SCRIPT_DIR) $(DOTCONFIG)
 IMAGE_INSTALL_PRUNE:=\( -path '$(LINUX_DIR)/.*' ! -path '$(LINUX_DIR)/.config' \)
 image_install_state = ( \
 		cd $(TARGET_DIR) && \
@@ -154,7 +154,7 @@ define BuildKernel
 	) > $$@
 	$(call BuildTimeLog,end,compile)
 
-  $(KERNEL_CONFIG_CHECK): $(STAMP_PREPARED) $(LINUX_KCONFIG_LIST) $(TOPDIR)/.config FORCE
+  $(KERNEL_CONFIG_CHECK): $(STAMP_PREPARED) $(LINUX_KCONFIG_LIST) $(DOTCONFIG) FORCE
 	@mkdir -p $(LINUX_DIR)
 	@[ -f $(STAMP_CONFIGURED) ] && [ -d $(LINUX_DIR)/user_headers ] && \
 		[ -f $(LINUX_DIR)/.config.prev ] && \

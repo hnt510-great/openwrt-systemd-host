@@ -284,10 +284,10 @@ ifeq ($(BUILD_VARIANT),smallbuffers)
 endif
 
 MAKE_OPTS:= \
-	$(if $(filter 1,$(NATIVE_KERNEL_TRACK)),YACC=bison LEX=flex) \
+	$(if $(filter 1,$(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE))),YACC=bison LEX=flex) \
 	$(subst -C $(LINUX_DIR),-C "$(PKG_BUILD_DIR)",$(KERNEL_MAKEOPTS)) \
-	CFLAGS_MODULE="-I$(PKG_BUILD_DIR)/include $(if $(filter 1,$(NATIVE_KERNEL_TRACK)),$(KERNEL_REMAP_FLAGS),$(IREMAP_CFLAGS)) $(C_DEFINES)" \
-	$(if $(filter 1,$(NATIVE_KERNEL_TRACK)),,KCFLAGS="$(KCFLAGS) $(call fremap,$(PKG_BUILD_DIR),$(notdir $(PKG_BUILD_DIR)))") \
+	CFLAGS_MODULE="-I$(PKG_BUILD_DIR)/include $(if $(filter 1,$(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE))),$(KERNEL_REMAP_FLAGS),$(IREMAP_CFLAGS)) $(C_DEFINES)" \
+	$(if $(filter 1,$(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE))),,KCFLAGS="$(KCFLAGS) $(call fremap,$(PKG_BUILD_DIR),$(notdir $(PKG_BUILD_DIR)))") \
 	KLIB_BUILD="$(LINUX_DIR)" \
 	MODPROBE=true \
 	KLIB=$(TARGET_MODULES_DIR) \
@@ -329,7 +329,7 @@ endef
 ifneq ($(CONFIG_PACKAGE_kmod-cfg80211),)
  define Build/Compile/kmod
 	rm -rf $(PKG_BUILD_DIR)/modules
-	+$(KERNEL_MAKE_CMD) $(if $(filter 1,$(NATIVE_KERNEL_TRACK)),,$(PKG_JOBS)) $(MAKE_OPTS) modules
+	+$(KERNEL_MAKE_CMD) $(if $(filter 1,$(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE))),,$(PKG_JOBS)) $(MAKE_OPTS) modules
  endef
 endif
 

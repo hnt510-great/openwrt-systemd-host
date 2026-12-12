@@ -403,6 +403,7 @@ NATIVE_MAKE_J := $(patsubst -j%,%,$(filter -j%,$(MAKEFLAGS)))
 NATIVE_EFFECTIVE_JOBS := $(or $(NATIVE_JOBS),$(filter-out -j,$(NATIVE_MAKE_J)),$(shell nproc))
 NATIVE_PREP_ENV := MAKEFLAGS= OPENWRT_VERBOSE="$(OPENWRT_VERBOSE)"
 NATIVE_PREP_VARS := \
+	NATIVE_KERNEL_BACKEND="$(NATIVE_KERNEL_BACKEND)" \
 	NATIVE_WORK_DIR="$(NATIVE_WORK_DIR)" \
 	NATIVE_ROOT_DIR="$(NATIVE_ROOT_DIR)" \
 	NATIVE_ROOT_MANIFEST="$(NATIVE_ROOT_MANIFEST)" \
@@ -422,7 +423,7 @@ CHECKOUT_LOCK := python3 "$(TOPDIR)/scripts/checkout-lock.py" --tree "$(TOPDIR)"
 
 .PHONY: FORCE help defconfig menuconfig oldconfig nconfig config config-clean \
 	prepare-mk \
-	native-host native-bootstrap native-root-refresh kernel-tree images native-shell \
+	native-host native-bootstrap native-root-refresh native-kernel kernel-tree images native-shell \
 	package/symlinks package/symlinks-install package/symlinks-clean \
 	clean dirclean distclean
 FORCE: ;
@@ -432,7 +433,8 @@ help:
 	@echo "  make defconfig | menuconfig | oldconfig | nconfig"
 	@echo "  make -j16 [world]"
 	@echo "  make package/<path>/{compile,clean,prepare,refresh}"
-	@echo "  make native-host | native-bootstrap | native-root-refresh | kernel-tree | images | native-shell"
+	@echo "  make native-host | native-bootstrap | native-root-refresh | native-kernel | kernel-tree | images | native-shell"
+	@echo "  make native-disk-usage | native-prune [NATIVE_DRY_RUN=1]"
 	@echo "  Add V=s to show recipe commands and dependency diagnostics."
 
 NATIVE_DRY_RUN := $(if $(filter-out -%,$(firstword $(MAKEFLAGS))),$(if $(findstring n,$(firstword $(MAKEFLAGS))),1))
@@ -483,7 +485,7 @@ endif
 
 .PHONY: kernel-tools
 kernel-tools: KERNEL_PREP_TARGET=native-prep-kernel-tools
-kernel-tree kernel-tools: FORCE
+native-kernel kernel-tree kernel-tools: FORCE
 ifeq ($(NATIVE_DRY_RUN),1)
 	@echo "native: $@"
 else
@@ -493,7 +495,7 @@ endif
 images: FORCE
 	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-image.py" build \
 		--repo "$(TOPDIR)" \
-		--config "$(if $(NATIVE_CONFIG),$(NATIVE_CONFIG),$(TOPDIR)/.config)" \
+		--config "$(if $(filter unified,$(NATIVE_KERNEL_BACKEND)),$(NATIVE_WORK_DIR)/tmp/.effective.config,$(or $(NATIVE_CONFIG),$(TOPDIR)/.config))" \
 		--repo-dir "$(NATIVE_REPO_DIR)" \
 		--work-dir "$(NATIVE_WORK_DIR)" \
 		--kernel-manifest "$(NATIVE_KERNEL_MANIFEST)" \
@@ -553,7 +555,7 @@ native-disk-usage native-prune: FORCE
 		$(if $(filter native-prune,$@),$(if $(filter 1,$(NATIVE_DRY_RUN)),,--apply))
 
 NATIVE_EXPLICIT_TOPLEVEL := native-disk-usage native-prune help defconfig menuconfig oldconfig nconfig config config-clean \
-	prepare-mk prepare-tmpinfo kernel-tools native-host native-bootstrap native-root-refresh kernel-tree images native-shell \
+	prepare-mk prepare-tmpinfo kernel-tools native-host native-bootstrap native-root-refresh native-kernel kernel-tree images native-shell \
 	package/symlinks package/symlinks-install package/symlinks-clean \
 	clean dirclean distclean
 
@@ -593,7 +595,7 @@ else
 			elif [ ! -f "$(NATIVE_WORK_DIR)/tmp/.packagedeps" ]; then \
 				$(NATIVE_PREP_ENV) "$$0" -r -s -f "$(TOPDIR)/Makefile" NATIVE_PREP_MODE=1 $(NATIVE_PREP_VARS) native-prep-maintenance; \
 			fi; \
-			exec "$$0" -r --no-print-directory -f "$(TOPDIR)/Makefile" "$$@" $(NATIVE_GOALS) \
+			exec "$$0" -r --no-print-directory -f "$(TOPDIR)/Makefile" $(filter-out NATIVE_CONFIG=%,$(NATIVE_PREP_VARS)) "$$@" $(NATIVE_GOALS) \
 		' "$(MAKE)"
 endif
 

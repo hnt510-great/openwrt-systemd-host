@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=linux-firmware
 PKG_VERSION:=20261124
-ifeq ($(NATIVE_KERNEL_TRACK),1)
+ifeq ($(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE)),1)
   PKG_RELEASE:=1
 else
   PKG_RELEASE:=1
@@ -26,7 +26,7 @@ SCAN_DEPS = *.mk
 include $(INCLUDE_DIR)/package.mk
 
 # Firmware payloads do not link against the host C library.
-ifeq ($(NATIVE_KERNEL_TRACK),1)
+ifeq ($(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE)),1)
   PKG_DEFAULT_DEPENDS:=
 endif
 

@@ -663,7 +663,8 @@ var.%:
 		echo "$*='"'$(subst ','"'\"'\"'"',$($*))'"'" \
 	)
 
-ifeq ($(NATIVE_BUILD),1)
+NATIVE_USERSPACE_BUILD := $(if $(filter 1,$(NATIVE_KERNEL_PHASE)),,$(NATIVE_BUILD))
+ifeq ($(NATIVE_USERSPACE_BUILD),1)
   include $(INCLUDE_DIR)/native-package.mk
 endif
 

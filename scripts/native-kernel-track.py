@@ -134,6 +134,9 @@ def compute_kernel_build_inputs_sha256(
     generic = repo / 'target/linux/generic'
     target = repo / 'target/linux' / board
     roots = [repo / path for path in TRACK1_BUILD_INPUTS]
+    if tools and 'host' in tools:
+        roots += [repo / name for name in ('Makefile', 'rules.mk', 'package/Makefile', 'include/native-layout.mk',
+                                          'include/package.mk', 'scripts/native-kernel-track.py')]
     recipes = {entry['source_path'] for entry in (selection or {}).values()}
     if 'firmware/intel-microcode' in recipes:
         recipes.add('system/iucode-tool')
@@ -365,19 +368,34 @@ def collect_and_verify_track1(
     build_inputs_sha256: str | None = None,
     kernel_config_signature: dict | None = None,
     tools: dict | None = None,
+    linux_dir: Path | None = None,
+    phase_config: Path | None = None,
+    manifest_path: Path | None = None,
+    evidence: dict | None = None,
 ) -> dict:
     """Collect Track 1 APKs, sign index, verify signatures & bzImage==vmlinuz, emit manifest."""
     if build_index and not build_inputs_sha256:
         raise ValueError('Track 1 builds must record their kernel input digest')
-    manifest_path = topdir / MANIFEST_NAME
-    saved = None if build_index else json.loads(manifest_path.read_text())
+    manifest_path = manifest_path or topdir / MANIFEST_NAME
+    saved = None if build_index else evidence or json.loads(manifest_path.read_text())
+    if not build_index and not evidence and manifest_path.with_name(manifest_path.name + '.pending').exists():
+        raise RuntimeError('Incomplete kernel transaction')
+    if not build_index and not evidence and saved.get('schema_version') == 2:
+        return verify_assets(repo, manifest_path, pub_key, host_apk)
     pkg_out_matches = sorted(topdir.glob('bin/systemd/targets/x86/64*/packages'))
+    if evidence:
+        pkg_out_matches = [Path(evidence['packages_dir'])]
     if not pkg_out_matches:
         raise RuntimeError(f'Missing Track 1 target package dir under {topdir}/bin/systemd/targets/x86/64*/packages')
     pkg_out_dir = pkg_out_matches[0]
 
-    config = topdir / '.config'
-    selection = select_packages(repo, config, topdir / 'tmp/.packageinfo')
+    config = phase_config or topdir / '.config'
+    if evidence:
+        selection = {name: {k: rec[k] for k in ('source_path', 'variant')}
+                     for name, rec in evidence['packages'].items()
+                     if not name.startswith(('linux-image-', 'linux-headers-'))}
+    else:
+        selection = select_packages(repo, config, topdir / 'tmp/.packageinfo')
     kmods = sorted(name for name in selection if name.startswith('kmod-'))
     if build_index:
         # Shared packages go to base. Nonshared packages already live in the
@@ -395,7 +413,7 @@ def collect_and_verify_track1(
                 shutil.copy2(matches[0], pkg_out_dir / matches[0].name)
 
     # Build signed packages.adb using native-host keypair.
-    with tempfile.TemporaryDirectory(dir=topdir, prefix='.idx-keys.') as td:
+    with tempfile.TemporaryDirectory(prefix='.idx-keys.') as td:
         td_path = Path(td)
         keys_dir = td_path / 'etc/apk/keys'
         keys_dir.mkdir(parents=True, exist_ok=True)
@@ -488,6 +506,12 @@ def collect_and_verify_track1(
 
     # Locate bzImage and verify SHA-256 matches vmlinuz inside linux-image-<release> APK.
     bzimage_matches = sorted(topdir.glob('build_dir/target-*/linux-x86_64/bzImage'))
+    if evidence:
+        bzimage_matches = [Path(evidence['bzimage_path'])]
+    elif linux_dir:
+        bzimage_matches = list(linux_dir.glob('linux-*/arch/x86/boot/bzImage'))
+        if len(bzimage_matches) != 1:
+            raise RuntimeError(f'Ambiguous bzImage in {linux_dir}')
     if not bzimage_matches:
         bzimage_matches = sorted(topdir.glob('build_dir/target-*/linux-x86_64/linux-*/arch/x86/boot/bzImage'))
     if not bzimage_matches:
@@ -521,6 +545,12 @@ def collect_and_verify_track1(
                 require_btf(button)
                 if b'vermagic=' + kernel_release.encode() + b' ' not in button.read_bytes():
                     raise RuntimeError(f'Incorrect vermagic in {button}')
+        if evidence or linux_dir:
+            actual = Path(evidence['linux_config_path']) if evidence else bzimage.parents[3] / '.config'
+            if actual.read_bytes() != (kernel_dir / 'config').read_bytes():
+                raise RuntimeError('Linux configuration differs from signed kernel image')
+            if not kernel_release.endswith(f'-{seq}-openwrt'):
+                raise RuntimeError('Kernel release sequence mismatch')
         vmlinuz = kernel_dir / 'vmlinuz'
         if not vmlinuz.is_file():
             raise RuntimeError(f'linux-image APK {linux_image_apk.name} missing {vmlinuz.relative_to(td)}')
@@ -532,6 +562,8 @@ def collect_and_verify_track1(
 
     # Verify kernel built-in options.
     linux_cfg_matches = sorted(topdir.glob('build_dir/target-*/linux-x86_64/linux-*/.config'))
+    if evidence or linux_dir:
+        linux_cfg_matches = [actual]
     if not linux_cfg_matches:
         raise RuntimeError('Missing built Linux .config under kernel-tree')
     verify_kernel_builtins(linux_cfg_matches[0])
@@ -540,6 +572,8 @@ def collect_and_verify_track1(
 
     # Verify GRUB2 image assets.
     grub_img_matches = sorted(topdir.glob('staging_dir/target-*/image/grub2'))
+    if evidence:
+        grub_img_matches = [Path(evidence['grub_image_dir'])]
     if not grub_img_matches:
         raise RuntimeError('Missing GRUB2 image asset dir under staging_dir/target-*/image/grub2')
     grub_img_dir = grub_img_matches[0]
@@ -557,8 +591,8 @@ def collect_and_verify_track1(
         'kernel_version': kernel_version,
         'vermagic': vermagic,
         'sequence': seq,
-        'config_path': str((topdir / '.config').resolve()),
-        'config_sha256': sha256_file(topdir / '.config'),
+        'config_path': str(config.resolve()),
+        'config_sha256': sha256_file(config),
         'bzimage_path': str(bzimage.resolve()),
         'bzimage_sha256': bzimage_sha,
         'grub_image_dir': str(grub_img_dir.resolve()),
@@ -576,8 +610,14 @@ def collect_and_verify_track1(
         manifest['kernel_inputs_sha256'] = build_inputs_sha256
         manifest['kbuild_tools'] = tools
         manifest['created_at'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        native_root._write_text_atomic(manifest_path, json.dumps(manifest, indent=2, sort_keys=True) + '\n')
+        if not linux_dir:
+            native_root._write_text_atomic(manifest_path, json.dumps(manifest, indent=2, sort_keys=True) + '\n')
     else:
+        if evidence:
+            for key in manifest.keys() - {'schema_version', 'host_bin_dir'}:
+                if manifest[key] != evidence.get(key):
+                    raise RuntimeError(f'Kernel asset mismatch: {key}')
+            return evidence
         saved.pop('created_at', None)
         if 'kbuild_tools' in saved:
             manifest['kbuild_tools'] = saved['kbuild_tools']
@@ -853,9 +893,204 @@ def prepare_kernel_tools(repo, config, packageinfo, work, m2, root, manifest, ap
 
 
 
+ASSET_PATHS = {
+    'config_path': 'phase.config', 'linux_config_path': 'linux.config',
+    'release_path': 'kernel.release', 'bzimage_path': 'bzImage',
+    'grub_image_dir': 'grub', 'packages_dir': 'packages',
+}
+
+
+def asset_id(data):
+    return kernel_inputs.digest({k: v for k, v in data.items() if k != 'asset_dir'})
+
+
+def resolve_assets(path):
+    data = json.loads(path.read_text())
+    if data.get('schema_version') != 2:
+        raise ValueError(f'Expected v2 manifest: {path}')
+    if data.get('asset_dir') != 'assets/' + asset_id(data):
+        raise ValueError(f'Invalid asset identity: {path}')
+    root = path.parent.resolve() / data['asset_dir']
+    if root.resolve() != root or not root.is_dir():
+        raise ValueError(f'Missing or unsafe asset directory: {root}')
+    for key in ('kernel_inputs_sha256', 'kernel_config_signature', 'kbuild_tools', 'packages'):
+        if not data.get(key):
+            raise ValueError(f'Missing kernel evidence: {key}')
+    for key, name in ASSET_PATHS.items():
+        if data.get(key) != name:
+            raise ValueError(f'Invalid asset path: {key}')
+        data[key] = str(root / name)
+    for item in root.rglob('*'):
+        if item.is_symlink() or not (item.is_dir() or item.is_file()):
+            raise ValueError(f'Unsafe kernel asset: {item}')
+    for item in data['packages'].values():
+        name = item['filename']
+        if Path(name).name != name or not name.endswith('.apk'):
+            raise ValueError(f'Invalid APK filename: {name}')
+    for name, digest in data['files'].items():
+        if name not in ('linux.config', 'kernel.release', 'vmlinux') or sha256_file(root / name) != digest:
+            raise ValueError(f'Invalid kernel evidence: {name}')
+    if not {'linux.config', 'kernel.release'} <= data['files'].keys():
+        raise ValueError('Missing Linux evidence')
+    if (root / 'kernel.release').read_text().strip() != data['kernel_release']:
+        raise ValueError('Mismatched kernel.release')
+    if 'CONFIG_DEBUG_INFO_BTF=y' in (root / 'linux.config').read_text().splitlines():
+        if 'vmlinux' not in data['files']:
+            raise ValueError('Missing vmlinux digest')
+    return data
+
+
+def verify_assets(repo, path, pub, apk):
+    data = resolve_assets(path)
+    return collect_and_verify_track1(repo, path.parent, None, pub, apk, build_index=False,
+                                     evidence=data, phase_config=Path(data['config_path']))
+
+
+def recover_assets(repo, path, priv, pub, apk, target):
+    pending = path.with_name(path.name + '.pending')
+    if not pending.exists():
+        return
+    record = json.loads(pending.read_text())
+    if not target or record['repo'] != str(target.resolve()):
+        raise RuntimeError(f'Resume kernel transaction with --sync-repo {record["repo"]}')
+    # A previous manifest remains authoritative until the atomic switch.
+    # On first import only, finish installing the verified new batch.
+    current = path if path.is_file() else pending.with_suffix('.candidate')
+    verified = verify_assets(repo, current, pub, apk)
+    sync_track1_to_unified_repo(repo, verified, target, priv, pub)
+    if current != path:
+        os.replace(current, path)
+    pending.unlink()
+
+
+def install_assets(repo, path, source, priv, pub, apk, target):
+    linux = Path(source['bzimage_path']).parents[3]
+    files = {'linux.config': linux / '.config', 'kernel.release': linux / 'include/config/kernel.release'}
+    if 'CONFIG_DEBUG_INFO_BTF=y' in files['linux.config'].read_text().splitlines():
+        files['vmlinux'] = linux / 'vmlinux'
+    data = dict(source, schema_version=2, files={k: sha256_file(v) for k, v in files.items()}, **ASSET_PATHS)
+    data.pop('host_bin_dir', None)
+    data['asset_dir'] = 'assets/' + asset_id(data)
+    final = path.parent / data['asset_dir']
+    if final.parent.resolve() != final.parent:
+        raise ValueError('Unsafe asset destination')
+    final.parent.mkdir(parents=True, exist_ok=True)
+    if not final.exists():
+        files.update({'phase.config': Path(source['config_path']), 'bzImage': Path(source['bzimage_path'])})
+        for name in REQUIRED_GRUB_IMAGE_FILES:
+            files['grub/' + name] = Path(source['grub_image_dir']) / name
+        for name in ['packages.adb', *(p['filename'] for p in source['packages'].values())]:
+            if Path(name).name != name:
+                raise ValueError('Unsafe APK filename')
+            files['packages/' + name] = Path(source['packages_dir']) / name
+        with tempfile.TemporaryDirectory(dir=final.parent) as td:
+            candidate = Path(td) / 'batch'
+            for name, src in files.items():
+                dst = candidate / name
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                subprocess.run(['cp', '--reflink=auto', '--', src, dst], check=True)
+                if sha256_file(dst) != sha256_file(src):
+                    raise RuntimeError(f'Copy mismatch: {name}')
+            candidate.rename(final)
+    encoded = json.dumps(data, sort_keys=True, indent=2) + '\n'
+    candidate = path.with_name(path.name + '.candidate')
+    native_root._write_text_atomic(candidate, encoded)
+    verified = verify_assets(repo, candidate, pub, apk)
+    pending = path.with_name(path.name + '.pending')
+    if target:
+        native_root._write_text_atomic(pending, json.dumps({'repo': str(target.resolve())}))
+        try:
+            sync_track1_to_unified_repo(repo, verified, target, priv, pub)
+        except BaseException:
+            if path.is_file():
+                recover_assets(repo, path, priv, pub, apk, target)
+            raise
+    if path.exists() and path.read_text() == encoded:
+        candidate.unlink()
+    else:
+        os.replace(candidate, path)
+    pending.unlink(missing_ok=True)
+    return verified
+
+
+def normalize_phase(repo, effective, packageinfo, output):
+    """Use only the already scanned Kconfig inputs and compare producer variants."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        raw = Path(temp) / 'input'
+        raw.write_text(build_kernel_config_text(effective))
+        normalized = Path(temp) / 'config'
+        env = dict(clean_host_env(), KCONFIG_CONFIG=str(normalized),
+                   OPENWRT_KCONFIG_TMP_DIR=str(packageinfo.parent))
+        subprocess.run([repo / 'scripts/config/conf', '-s', '--fatalrecursive', f'--defconfig={raw}',
+                        repo / 'Config.in'], cwd=repo, env=env, check=True)
+        wanted = select_packages(repo, effective, packageinfo)
+        selected = select_packages(repo, normalized, packageinfo)
+        if selected != wanted:
+            changed = sorted(k for k in selected.keys() | wanted.keys() if selected.get(k) != wanted.get(k))
+            raise RuntimeError(f'Kernel phase selection changed: {changed}')
+        if not output.exists() or output.read_bytes() != normalized.read_bytes():
+            os.replace(normalized, output)
+    return wanted
+
+
+def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, inputs):
+    work = packageinfo.parent.parent
+    phase = directory / 'cache'
+    config = directory / 'config'
+    selected = normalize_phase(repo, effective, packageinfo, config)
+    recipes = sorted({entry['source_path'] for entry in selected.values()})
+    tmp = phase / 'tmp'
+    tmp.mkdir(parents=True, exist_ok=True)
+    metadata = tmp / '.packageinfo'
+    if not metadata.is_symlink() or metadata.resolve() != packageinfo:
+        metadata.unlink(missing_ok=True)
+        metadata.symlink_to(packageinfo)
+    deps = subprocess.check_output([repo / 'scripts/package-metadata.pl', '--selective', '--kernel-track',
+                                    '--config', config, 'mk', packageinfo], cwd=repo, text=True)
+    deps_path = packageinfo.parent / '.track1-packagedeps'
+    # The two host prerequisites are already in the verified native-host set.
+    deps = deps.replace('$(curdir)/boot/grub2/host/compile', '').replace(
+        '$(curdir)/system/iucode-tool/host/compile', '')
+    native_root._write_text_atomic(deps_path, deps)
+    host = native_root.native_host_root(repo) / 'staging_dir/host'
+    staging = phase / 'staging_dir/target-x86_64'
+    output = phase / 'bin/systemd'
+    objects = work / 'build_dir'
+    linux = objects / 'linux-x86_64'
+    for path in [objects, staging / 'stamp', staging / 'pkginfo', staging / 'image',
+                 staging / 'usr/include', staging / 'usr/lib', output / 'targets/x86/64/packages']:
+        path.mkdir(parents=True, exist_ok=True)
+    env = clean_host_env()
+    env.update(OPENWRT_BUILD='1', NATIVE_KERNEL_CHECKOUT=str(repo), TOPDIR=str(repo),
+               PATH=f'{host}/bin:/usr/bin:/bin', TMPDIR=str(tmp))
+    options = ['NATIVE_BUILD=1', 'NATIVE_KERNEL_PHASE=1', 'NATIVE_KERNEL_BACKEND=unified',
+               'NATIVE_KERNEL_RECIPES=' + ' '.join(recipes), f'NATIVE_CONFIG={config}',
+               f'NATIVE_WORK_DIR={work}', f'PACKAGE_DEPS_FILE={deps_path}', f'TMP_DIR={tmp}',
+               f'BUILD_DIR={objects}', f'KERNEL_BUILD_DIR={linux}', f'STAGING_DIR={staging}',
+               f'STAGING_DIR_HOST={host}', f'STAGING_DIR_HOSTPKG={phase}/hostpkg',
+               f'OUTPUT_DIR={output}', f'BIN_DIR={output}/targets/x86/64',
+               f'PACKAGE_DIR_ALL={phase}/packages', 'TOOLCHAIN_DIR=', 'TARGET_CROSS=',
+               'CONFIG_AUTOREMOVE=', 'CONFIG_CCACHE=', *common]
+    def run(log, *goals):
+        run_logged(['make', '-r', f'-j{jobs}', *goals, *options], repo, directory / 'logs' / log, env)
+    run('04-target-linux.log', 'target/linux/compile')
+    run('05-kmods-and-firmware.log', *(f'package/{r}/compile' for r in recipes if r != 'boot/grub2'))
+    run('06-kernel-bundle.log', 'package/kernel-bundle')
+    for variant in ('pc', 'efi'):
+        run(f'07-grub2-{variant}.log', 'package/boot/grub2/compile', f'BUILD_VARIANT={variant}')
+    if (kernel_host_inputs(native_root.native_host_root(repo)) != tools['host']
+            or inputs != compute_kernel_build_inputs_sha256(repo, effective, selected, tools)):
+        raise RuntimeError('Kernel inputs changed during build')
+    return phase, linux
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repo', type=Path, default=SCRIPTS_DIR.parent)
+    parser.add_argument('--manifest', type=Path)
+    parser.add_argument('--backend', choices=['legacy', 'unified'],
+                        default=os.environ.get('NATIVE_KERNEL_BACKEND', 'legacy'))
     parser.add_argument('--output-dir', type=Path, default=None)
     parser.add_argument('--config', '--router-config', dest='config', type=Path, default=None)
     parser.add_argument('--m2-dir', type=Path)
@@ -867,17 +1102,54 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('-j', '--jobs', type=int, default=os.cpu_count() or 8)
     parser.add_argument('--prepare-tools-only', action='store_true')
     parser.add_argument('--reset', action='store_true')
+    parser.add_argument('--print-linux-config', action='store_true')
     parser.add_argument('--verify-only', action='store_true')
     args = parser.parse_args(argv)
 
     repo = args.repo.resolve()
-    topdir = (args.output_dir or (repo / DEFAULT_KERNEL_TREE_REL)).resolve()
-    cfg_path = (args.config or (repo / DEFAULT_CONFIG_REL)).resolve()
+    unified = args.backend == 'unified'
+    os.environ['NATIVE_KERNEL_BACKEND'] = args.backend
+    workspace = (repo / os.environ.get('NATIVE_WORK_DIR', 'build_dir/native')).resolve()
+    default = workspace / 'kernel' if unified else repo / DEFAULT_KERNEL_TREE_REL
+    topdir = (repo / (args.output_dir or os.environ.get('NATIVE_KERNEL_DIR', default))).resolve()
+    manifest_path = (repo / (args.manifest or os.environ.get('NATIVE_KERNEL_MANIFEST', topdir / MANIFEST_NAME))).resolve()
+    cfg_path = (repo / (args.config or os.environ.get('NATIVE_CONFIG', DEFAULT_CONFIG_REL))).resolve()
+    if args.print_linux_config:
+        if not manifest_path.is_file() or manifest_path.with_name(manifest_path.name + '.pending').exists():
+            return 1
+        data = json.loads(manifest_path.read_text())
+        if data['schema_version'] == 2:
+            print(resolve_assets(manifest_path)['linux_config_path'])
+        else:
+            actual = Path(data['bzimage_path']).parents[3] / '.config'
+            if not actual.is_file() or not actual.resolve().is_relative_to(topdir):
+                return 1
+            print(actual)
+        return 0
+    if unified and ((topdir / 'Makefile').exists() or topdir == repo / DEFAULT_KERNEL_TREE_REL):
+        raise ValueError('Unified kernel output overlaps a legacy TOPDIR')
+    if not unified and not args.verify_only and ((topdir / 'assets').exists() or (topdir / 'cache').exists()):
+        raise ValueError('Legacy kernel output overlaps a unified workspace')
     host_apk = native_root.find_host_apk(repo)
     host_root = native_root.native_host_root(repo)
     priv_key = host_root / 'keys/private-key.pem'
     pub_key = host_root / 'keys/public-key.pem'
 
+    if args.sync_repo:
+        args.sync_repo = (repo / args.sync_repo).resolve()
+    if unified and not args.verify_only:
+        recover_assets(repo, manifest_path, priv_key, pub_key, host_apk, args.sync_repo)
+    if args.migrate_from is not None and unified:
+        old = (repo / args.migrate_from).resolve()
+        for dest in (topdir, manifest_path.parent):
+            if dest.is_relative_to(old) or old.is_relative_to(dest):
+                raise ValueError('Kernel migration source and destination overlap')
+        source = collect_and_verify_track1(repo, old, priv_key, pub_key, host_apk, build_index=False)
+        if source['schema_version'] != 1:
+            raise ValueError('Migration requires v1 evidence')
+        install_assets(repo, manifest_path, source, priv_key, pub_key, host_apk, args.sync_repo)
+        print(f'Verified migrated kernel {source["kernel_release"]}: {manifest_path}')
+        return 0
     if args.migrate_from is not None:
         manifest = relocate_kernel_tree(repo, args.migrate_from, topdir, priv_key, pub_key, host_apk)
         if args.sync_repo is not None:
@@ -894,7 +1166,10 @@ def main(argv: list[str] | None = None) -> int:
             raise FileNotFoundError(f'Missing prerequisite: {p}')
 
     if args.verify_only:
-        manifest = collect_and_verify_track1(repo, topdir, priv_key, pub_key, host_apk, build_index=False)
+        if manifest_path.with_name(manifest_path.name + '.pending').exists():
+            raise RuntimeError('Incomplete kernel transaction')
+        manifest = collect_and_verify_track1(repo, topdir, priv_key, pub_key, host_apk, build_index=False,
+                                             manifest_path=manifest_path)
         if args.sync_repo is not None:
             sync_track1_to_unified_repo(repo, manifest, args.sync_repo.resolve(), priv_key, pub_key)
         print(
@@ -905,16 +1180,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     validate_config(cfg_path)
-    outer_packageinfo = args.packageinfo or (repo / 'build_dir/native/tmp/.packageinfo')
+    outer_packageinfo = (repo / (args.packageinfo or workspace / 'tmp/.packageinfo')).resolve()
     wanted = select_packages(repo, cfg_path, outer_packageinfo)
     for name in ('grub2', 'grub2-efi'):
         if name not in wanted:
             raise RuntimeError(f'Missing Track 1 bootloader selection: {name}')
 
-    root = (args.root_dir or repo / 'build_dir/native-root').resolve()
-    root_manifest = (args.root_manifest or repo / 'build_dir/native-root.manifest.json').resolve()
+    root = (repo / (args.root_dir or os.environ.get('NATIVE_ROOT_DIR', 'build_dir/native-root'))).resolve()
+    root_manifest = (repo / (args.root_manifest or os.environ.get('NATIVE_ROOT_MANIFEST', 'build_dir/native-root.manifest.json'))).resolve()
     work = outer_packageinfo.resolve().parent.parent / 'kernel-tools'
-    apk_repo = (args.sync_repo or repo / native_root.DEFAULT_UNIFIED_REPO_REL).resolve()
+    apk_repo = (repo / (args.sync_repo or os.environ.get('NATIVE_REPO_DIR', native_root.DEFAULT_UNIFIED_REPO_REL))).resolve()
     m2_dir = (args.m2_dir or Path(os.environ.get('NATIVE_M2_DIR', repo / 'build_dir/native-m2'))).resolve()
     os.environ['NATIVE_M2_DIR'] = str(m2_dir)
     tools = prepare_kernel_tools(repo, cfg_path, outer_packageinfo, work, m2_dir,
@@ -923,7 +1198,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.prepare_tools_only:
         return 0
 
-    if not args.reset:
+    if unified and manifest_path.is_file() and not args.reset:
+        existing = verify_assets(repo, manifest_path, pub_key, host_apk)
+        if (existing['kernel_config_signature'] == extract_kernel_config_signature(cfg_path)
+                and existing['kernel_inputs_sha256'] == compute_kernel_build_inputs_sha256(repo, cfg_path, wanted, tools)):
+            if args.sync_repo:
+                sync_track1_to_unified_repo(repo, existing, args.sync_repo, priv_key, pub_key)
+            print(f"Verified kernel reuse: {existing['kernel_release']}")
+            return 0
+    if not unified and not args.reset:
         reusable, reason, existing_manifest = check_kernel_reuse(repo, topdir, cfg_path, priv_key, pub_key, host_apk, wanted, tools)
         if reusable and existing_manifest is not None:
             if args.sync_repo is not None:
@@ -939,7 +1222,8 @@ def main(argv: list[str] | None = None) -> int:
     build_inputs_sha256 = compute_kernel_build_inputs_sha256(repo, cfg_path, wanted, tools)
     config_signature = extract_kernel_config_signature(cfg_path)
     cfg_text = build_kernel_config_text(cfg_path)
-    ensure_kernel_topdir(repo, topdir, cfg_text, reset=args.reset, force_write_config=True)
+    if not unified:
+        ensure_kernel_topdir(repo, topdir, cfg_text, reset=args.reset, force_write_config=True)
     env = clean_host_env()
     env['NATIVE_KERNEL_CHECKOUT'] = str(repo)
     logs_dir = topdir / 'logs'
@@ -955,6 +1239,16 @@ def main(argv: list[str] | None = None) -> int:
         # The signed Track 1 manifest records these APKs before they enter the unified repo.
         'ROLLING_APK_DIR=',
     ]
+
+    if unified:
+        phase, linux = build_unified(repo, topdir, cfg_path, outer_packageinfo, tools,
+                                     common_make_vars[1:], args.jobs, build_inputs_sha256)
+        manifest = collect_and_verify_track1(
+            repo, phase, priv_key, pub_key, host_apk, build_index=True,
+            build_inputs_sha256=build_inputs_sha256, kernel_config_signature=config_signature,
+            tools=tools, linux_dir=linux, phase_config=topdir / 'config')
+        install_assets(repo, manifest_path, manifest, priv_key, pub_key, host_apk, args.sync_repo)
+        return 0
 
     # 1. Normalize kernel-tree .config
     run_logged(['make', 'defconfig', *common_make_vars], topdir, logs_dir / '01-defconfig.log', env)
@@ -1066,4 +1360,12 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    if '--verify-only' in sys.argv and '--sync-repo' not in sys.argv or '--print-linux-config' in sys.argv:
+        sys.exit(main())
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument('--repo', type=Path, default=SCRIPTS_DIR.parent)
+    tree = parser.parse_known_args()[0].repo.resolve()
+    lock = native_root.checkout_lock
+    with lock.acquire_checkout_lock(tree) as (fd, identity, _):
+        os.environ.update({lock.ENV_FD: str(fd), lock.ENV_ID: identity})
+        sys.exit(main())

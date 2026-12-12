@@ -7,7 +7,7 @@ include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=grub
 PKG_VERSION:=2.12
-ifeq ($(NATIVE_KERNEL_TRACK),1)
+ifeq ($(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE)),1)
   PKG_RELEASE:=1
 else
   PKG_RELEASE:=1
@@ -21,7 +21,7 @@ PKG_LICENSE:=GPL-3.0-or-later
 PKG_CPE_ID:=cpe:/a:gnu:grub2
 
 HOST_BUILD_PARALLEL:=1
-ifeq ($(NATIVE_KERNEL_TRACK),1)
+ifeq ($(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE)),1)
   PKG_BUILD_DEPENDS:=grub2/host
 endif
 
@@ -33,13 +33,13 @@ endif
 PKG_FLAGS:=nonshared
 PKG_BUILD_FLAGS:=no-gc-sections no-lto no-mold
 
-ifeq ($(NATIVE_KERNEL_TRACK),1)
+ifeq ($(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE)),1)
 include $(INCLUDE_DIR)/host-build.mk
 endif
 include $(INCLUDE_DIR)/package.mk
 
 # The firmware variants ship bare-metal modules. Linux utilities declare libc.
-ifeq ($(NATIVE_KERNEL_TRACK),1)
+ifeq ($(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE)),1)
   PKG_DEFAULT_DEPENDS:=
 endif
 
@@ -85,7 +85,7 @@ define Package/grub2-bios-setup/description
 	Set up images to bootable.
 endef
 
-ifneq ($(NATIVE_KERNEL_TRACK),1)
+ifneq ($(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE)),1)
 NATIVE_DEV_DEPENDS/none:=liblzma-dev
 NATIVE_EXTRA_ENV += grub_build_mkfont_excuse="don't want fonts"
 NATIVE_CONFIGURE_ARGS += \
@@ -252,7 +252,7 @@ define Package/grub2-bios-setup/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/grub-bios-setup $(1)/usr/sbin/
 endef
 
-ifeq ($(NATIVE_KERNEL_TRACK),1)
+ifeq ($(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE)),1)
 $(eval $(call HostBuild))
 endif
 $(eval $(call BuildPackage,grub2))

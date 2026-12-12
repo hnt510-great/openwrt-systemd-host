@@ -28,7 +28,8 @@ export ORIG_PATH:=$(if $(ORIG_PATH),$(ORIG_PATH),$(PATH))
 ifeq ($(NATIVE_KERNEL_TRACK),1)
   export PATH:=$(if $(STAGING_DIR),$(abspath $(STAGING_DIR)/../host/bin),$(TOPDIR)/staging_dir/host/bin):$(PATH)
 else
-  export PATH:=$(TOPDIR)/build_dir/native-host/staging_dir/host/bin:$(PATH)
+  include $(TOPDIR)/include/native-layout.mk
+  export PATH:=$(or $(NATIVE_HOST_ROOT),$(TOPDIR)/build_dir/native-host)/staging_dir/host/bin:$(PATH)
 endif
 
 ifneq ($(OPENWRT_BUILD),1)
@@ -179,6 +180,20 @@ ifneq ($(filter rolling-packages,$(MAKECMDGOALS)),)
 endif
 
 .PHONY: clean dirclean prereq prepare world package/symlinks package/symlinks-install package/symlinks-clean
+
+else ifeq ($(NATIVE_KERNEL_PHASE),1)
+
+ifneq ($(NATIVE_KERNEL_BACKEND):$(NATIVE_BUILD),unified:1)
+  $(error kernel phase requires the unified native backend)
+endif
+include rules.mk
+include $(INCLUDE_DIR)/depends.mk
+include $(INCLUDE_DIR)/subdir.mk
+include target/Makefile
+include package/Makefile
+$(STAGING_DIR)/.prepared $(BIN_DIR):
+	mkdir -p $(STAGING_DIR)/pkginfo $(STAGING_DIR)/stamp $(STAGING_DIR_IMAGE) $(BIN_DIR)
+	touch $(STAGING_DIR)/.prepared
 
 else ifeq ($(NATIVE_PREP_MODE),1)
 
