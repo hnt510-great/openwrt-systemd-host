@@ -109,6 +109,29 @@ index 13a5eb106d3384ba98a9ba2adecbd14ef0a95b64..d9b251d0d6db8ebfc9db8bc991f42823
  define Package/sudo/install
  	$(INSTALL_DIR) \
  		$(1)/etc/{init.d,sudoers.d} \
+diff --git a/admin/uapi/Makefile b/admin/uapi/Makefile
+index 0b00413f2585e587786ba51b11eee6292e104d47..08981dd91e1b8310ecdd71bce344d4cf225a2f91 100644
+--- a/admin/uapi/Makefile
++++ b/admin/uapi/Makefile
+@@ -12,6 +12,8 @@ PKG_MAINTAINER:=Guy Godfroy <guy.godfroy@gugod.fr>
+ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=LICENSE
+ 
++NATIVE_TOOL_DEPENDS:=python3
++
+ include $(INCLUDE_DIR)/package.mk
+ 
+ # uapi 4.x reads disabled 'true' on an interface as netifd applies it since e97e36f, which was
+@@ -43,8 +45,7 @@ endef
+ # installed without whitespace. The tool fails unless the copy parses to the
+ # same JSON value.
+ define Build/Compile
+-	$(STAGING_DIR_HOST)/bin/python3 $(PKG_BUILD_DIR)/tools/compact_json.py \
+-		$(PKG_BUILD_DIR)/build/openapi.json $(PKG_BUILD_DIR)/openapi.json
++	$(NATIVE_PKG_RUN) -- /usr/bin/python3 tools/compact_json.py build/openapi.json openapi.json
+ endef
+ 
+ define Package/uapi/install
 diff --git a/devel/autoconf/Makefile b/devel/autoconf/Makefile
 index c9208e87d957c1a73dfbcd59f6b830c883e5d7e5..ddb463c25ff40a9d700961d19989055ce1b2aa4e 100644
 --- a/devel/autoconf/Makefile
