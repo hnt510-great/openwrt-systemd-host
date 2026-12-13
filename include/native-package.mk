@@ -134,6 +134,9 @@ NATIVE_PREFIX_MAP_PKG ?= $(PKG_NAME)$(if $(PKG_VERSION),-$(PKG_VERSION))
 # (for example Lua 5.1 and 5.4), but must never share flags or overlays.
 NATIVE_STATE_NAME := $(if $(NATIVE_DAILY_USERSPACE),$(or $(PKG_DIR_NAME),$(PKG_NAME)),$(PKG_NAME))
 NATIVE_PKG_STATE_DIR := $(NATIVE_WORK_DIR)/pkg-state/$(NATIVE_STATE_NAME)$(if $(BUILD_VARIANT),-$(BUILD_VARIANT))
+ifneq ($(NATIVE_STATE_NAME),$(PKG_NAME))
+  NATIVE_LEGACY_STATE_DIR := $(NATIVE_WORK_DIR)/pkg-state/$(PKG_NAME)$(if $(BUILD_VARIANT),-$(BUILD_VARIANT))
+endif
 NATIVE_OVERLAY_DIR := $(NATIVE_PKG_STATE_DIR)/overlay
 NATIVE_OVERLAY_SYNCED := $(NATIVE_OVERLAY_DIR)/.synced
 NATIVE_OVERLAY_INSTALLED := $(NATIVE_OVERLAY_DIR)/.installed
@@ -309,6 +312,27 @@ define Native/OverlayInstallCommand
 		--tool-depends '$(NATIVE_RESOLVED_TOOL_DEPENDS)' $(1)
 endef
 
+# A new flags.stamp would force CleanBeforeReconfigure to delete a valid
+# build tree. Carry only the timestamp of identical legacy flags from a
+# completed configure/build. Never adopt another recipe's registered state,
+# overlay or publish stamp. Make still checks source, ABI and compiler inputs.
+define Native/MigrateFlags
+	old="$(NATIVE_LEGACY_STATE_DIR)"; \
+	if [ ! -e "$$@" ] && [ ! -e "$$(@D)/configured.seen" ] && \
+	   [ ! -e "$$$$old/objects.json" ] && [ -f "$$$$old/flags.stamp" ] && [ -f "$(PKG_INSTALL_STAMP)" ] && \
+	   [ -f "$(STAMP_PREPARED)" ] && [ -f "$(STAMP_CONFIGURED)" ] && [ -f "$(STAMP_BUILT)" ] && \
+	   [ -f "$$$$old/configured.seen" ] && [ -f "$$$$old/published.stamp" ] && \
+	   [ ! "$(STAMP_PREPARED)" -nt "$$$$old/configured.seen" ] && \
+	   [ ! "$$$$old/flags.stamp" -nt "$$$$old/configured.seen" ] && \
+	   [ ! "$$$$old/configured.seen" -nt "$(STAMP_CONFIGURED)" ] && \
+	   [ ! "$(STAMP_CONFIGURED)" -nt "$(STAMP_BUILT)" ] && \
+	   [ ! "$(STAMP_BUILT)" -nt "$$$$old/published.stamp" ] && \
+	   cmp -s "$$$$tmp" "$$$$old/flags.stamp"; then \
+		touch -r "$$$$old/flags.stamp" "$$$$tmp" && \
+		echo "Reusing native flags: $(PKG_NAME) -> $(NATIVE_STATE_NAME)"; \
+	fi;
+endef
+
 define Native/CoreTargets
   NATIVE_FLAGS_KEY_VALUE = profile=$$(NATIVE_FLAGS_PROFILE)|cflags=$$(NATIVE_EFFECTIVE_CFLAGS)|cxxflags=$$(NATIVE_EFFECTIVE_CXXFLAGS)|cppflags=$$(NATIVE_EFFECTIVE_CPPFLAGS)|ldflags=$$(NATIVE_EFFECTIVE_LDFLAGS)|configure=$$(NATIVE_CONFIGURE_ARGS)|make=$$(NATIVE_MAKE_FLAGS)|subdirs=$$(PKG_SUBDIRS)|gcfg=$$(foreach v,$$(NATIVE_GLOBAL_FLAG_CONFIG_VARS),$$(v)=$$($$(v)))|cfg=$$(foreach v,$$(sort $$(PKG_CONFIG_DEPENDS) $$(NATIVE_DEPENDENCY_CONFIG_VARS)),$$(v)=$$($$(v)))$$(if $$(NATIVE_EXTRA_ENV),|env=$$(NATIVE_EXTRA_ENV))$$(if $$(NATIVE_EXTRA_ENV_ARGS),|env_args=$$(NATIVE_EXTRA_ENV_ARGS))$$(if $$(NATIVE_MAKE_INSTALL_FLAGS),|install=$$(NATIVE_MAKE_INSTALL_FLAGS))$$(if $$(CMAKE_OPTIONS),|cmake=$$(CMAKE_OPTIONS))$$(if $$(MESON_ARGS),|meson=$$(MESON_ARGS))$$(if $$(MESON_VARS),|meson_vars=$$(MESON_VARS))$$(if $$(PYTHON3_PKG_BUILD_ARGS),|py3=$$(PYTHON3_PKG_BUILD_ARGS))$$(if $$(NATIVE_CARGO_FLAGS_KEY),|cargo=$$(NATIVE_CARGO_FLAGS_KEY))
 
@@ -318,6 +342,7 @@ define Native/CoreTargets
 	$$(if $$(NATIVE_OVERLAY_TICKET),@printf '%s\n' "$(PKG_NAME)" "$(PKG_VERSION)" "$(NATIVE_PKG_STATE_DIR)" "$(PKG_BUILD_DIR)" "$(NATIVE_BUILD_DIR)" "$(PKG_INSTALL_STAMP)" "$(PKG_SKIP_DOWNLOAD)$(QUILT)" "$$(NATIVE_PUBLISH_PKGS)" > "$$(NATIVE_OVERLAY_TICKET)/objects")
 	@tmp=$$$$(mktemp "$$@.XXXXXX"); \
 	printf '%s\n' "$$$$NATIVE_FLAGS_KEY" > "$$$$tmp"; \
+	$(if $(and $(NATIVE_LEGACY_STATE_DIR),$(if $(wildcard $(NATIVE_FLAGS_STAMP)),,1)),$(Native/MigrateFlags)) \
 	if [ ! -f "$$@" ] || ! cmp -s "$$$$tmp" "$$@"; then \
 		mv "$$$$tmp" "$$@"; \
 	else \
