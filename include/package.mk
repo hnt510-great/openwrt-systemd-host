@@ -205,9 +205,9 @@ ifeq ($(DUMP),)
     endif
     __pkg_source_makefile:=$(TOPDIR)/feeds/$(__pkg_feed_name)/$(__pkg_path)
   else ifeq ($(__pkg_provider_path), package)
-    # The previous kernel checkout recorded package/firmware/... in signed APKs.
-    # Keep that origin when the same firmware is packaged in the main checkout.
-    ifneq ($(filter 1:package/firmware/%,$(NATIVE_KERNEL_PHASE):$(__pkg_base_path)),)
+    # Track 1 historically used package/... in signed APKs. Firmware and
+    # the virtual kernel can keep their version across kernel generations.
+    ifeq ($(NATIVE_KERNEL_PHASE),1)
       __pkg_source_makefile:=$(CURDIR)
     else
       __pkg_source_makefile:=$(TOPDIR)/feeds/base/$(patsubst package/%,%,$(__pkg_base_path))

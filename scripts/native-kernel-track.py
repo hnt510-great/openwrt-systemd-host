@@ -962,6 +962,17 @@ def normalize_phase(repo, effective, packageinfo, output):
     return wanted
 
 
+def prepared_timestamp(linux: Path) -> str | None:
+    """Preserve the original Kbuild time across a packaging-only retry."""
+    headers = list(linux.glob('linux-*/include/generated/utsversion.h'))
+    if len(headers) != 1:
+        return None
+    # Only accept the fixed gmtime format used by include/kernel.mk.
+    match = re.search(r' ([A-Z][a-z]{2} [A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4})"$',
+                      headers[0].read_text())
+    return match[1] if match else None
+
+
 def rotate_batch(directory, phase, linux, prior, ownership, inputs):
     """Keep only a matching Linux tree. External modules and staging are batch-local."""
     ownership['linux_batch'] = ownership['batch']
@@ -1038,6 +1049,10 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
     env = clean_host_env()
     env.update(OPENWRT_BUILD='1', NATIVE_KERNEL_CHECKOUT=str(repo), TOPDIR=str(repo),
                PATH=f'{host}/bin:/usr/bin:/bin', TMPDIR=str(tmp))
+    if ownership['linux_batch'] != ownership['batch']:
+        timestamp = prepared_timestamp(linux)
+        if timestamp:
+            env.setdefault('KBUILD_BUILD_TIMESTAMP', timestamp)
     options = ['NATIVE_BUILD=1', 'NATIVE_KERNEL_PHASE=1',
                'NATIVE_KERNEL_RECIPES=' + ' '.join(recipes), f'NATIVE_CONFIG={config}',
                f'NATIVE_WORK_DIR={work}', f'PACKAGE_DEPS_FILE={deps_path}', f'TMP_DIR={tmp}',

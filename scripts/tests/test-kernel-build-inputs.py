@@ -212,6 +212,16 @@ class NarrowedFingerprintTests(unittest.TestCase):
         selection['firmware']['variant'] = 'other'
         self.assertNotEqual(original, TRACK.linux_object_inputs(inputs()))
 
+    def test_packaging_retry_timestamp(self):
+        header = self.root / 'linux-7.3.8/include/generated/utsversion.h'
+        self.assertIsNone(TRACK.prepared_timestamp(self.root))
+        header.parent.mkdir(parents=True)
+        for value in ('Sun Dec 13 15:57:52 2026', 'Fri Jan  2 01:02:03 2026'):
+            header.write_text(f'#define UTS_VERSION "#0 SMP PREEMPT_DYNAMIC {value}"\n')
+            self.assertEqual(TRACK.prepared_timestamp(self.root), value)
+        header.write_text('#define UTS_VERSION "#0 custom"\n')
+        self.assertIsNone(TRACK.prepared_timestamp(self.root))
+
     def test_linux_tree_rotation(self):
         for case in ('packaging', 'generation', 'changed-source', 'bad-record', 'missing', 'wrong-stamp'):
             with self.subTest(case=case):
