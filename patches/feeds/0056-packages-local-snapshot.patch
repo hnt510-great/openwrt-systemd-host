@@ -6173,7 +6173,7 @@ index 7fb32d82ef4a21488f1958944b9bc6342c703793..5feb47c32121b6ed47808a5594da522d
  include $(INCLUDE_DIR)/meson.mk
  include $(INCLUDE_DIR)/nls.mk
 diff --git a/libs/glib2/Makefile b/libs/glib2/Makefile
-index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b367690101887610f83 100644
+index f10f7422385b5892f151357a42cd6d515f86ea4a..51b4d398e32305a160dbabc78565a57d1cfd1550 100644
 --- a/libs/glib2/Makefile
 +++ b/libs/glib2/Makefile
 @@ -8,12 +8,12 @@
@@ -6191,7 +6191,7 @@ index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b3676901018
  
  PKG_MAINTAINER:=Peter Wagner <tripolar@gmx.at>
  PKG_LICENSE:=LGPL-2.1-or-later
-@@ -21,199 +21,165 @@ PKG_LICENSE_FILES:=COPYING
+@@ -21,199 +21,177 @@ PKG_LICENSE_FILES:=COPYING
  PKG_CPE_ID:=cpe:/a:gnome:glib
  
  PKG_BUILD_DIR:=$(BUILD_DIR)/glib-$(PKG_VERSION)
@@ -6219,63 +6219,72 @@ index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b3676901018
  endef
  
 -define Package/glib2-core
-+define Package/glib2
- $(call Package/glib2/default)
+-$(call Package/glib2/default)
 -  TITLE:=GLib 2.0 core library
 -  DEPENDS:=$(ICONV_DEPENDS) $(INTL_DEPENDS) +libattr +libpcre2
-+  TITLE:=Full GLib 2.0 library
-+  DEPENDS:=+libpcre2 +libffi +libattr +zlib +libmount
- endef
- 
+-endef
+-
 -define Package/glib2-gmodule
 -$(call Package/glib2/default)
 -  TITLE:=GLib 2.0 gmodule library
 -  DEPENDS:=+glib2-core
-+define Package/glib2/description
-+  The GLib library of C routines.
- endef
- 
+-endef
+-
 -define Package/glib2-gthread
-+define Package/glib2-utils
++define Package/glib2
  $(call Package/glib2/default)
 -  TITLE:=GLib 2.0 gthread library
 -  DEPENDS:=+glib2-core
-+  TITLE:=GLib runtime settings and cache utilities
-+  DEPENDS:=+glib2
++  TITLE:=Full GLib 2.0 library
++  DEPENDS:=+libpcre2 +libffi +libattr +zlib +libmount
  endef
  
 -define Package/glib2-gobject
 -$(call Package/glib2/default)
 -  TITLE:=GLib 2.0 gobject library
 -  DEPENDS:=+glib2-core +libffi
++define Package/glib2/description
++  The GLib library of C routines.
+ endef
+ 
+-define Package/glib2-gio
++define Package/glib2-utils
+ $(call Package/glib2/default)
+-  TITLE:=GLib 2.0 gio library
+-  DEPENDS:=+glib2-core +glib2-gobject +glib2-gmodule +zlib +libffi
++  TITLE:=GLib runtime settings and cache utilities
++  DEPENDS:=+glib2
+ endef
+ 
+-define Package/glib2
+-$(call Package/glib2/default)
+-  TITLE:=Full GLib 2.0 library
+-  DEPENDS:=+glib2-gthread +glib2-gio
 +define Package/glib2-utils/description
 +  GLib runtime schema compiler, GIO module cache tool, and gsettings utility.
  endef
  
--define Package/glib2-gio
--$(call Package/glib2/default)
--  TITLE:=GLib 2.0 gio library
--  DEPENDS:=+glib2-core +glib2-gobject +glib2-gmodule +zlib +libffi
+-define Package/glib2-core/description
+-  Common code and core library for GLib library of C routines
 +define Package/gdbus
 +  $(call Package/glib2/default)
 +  TITLE:=GDBus command-line utility
 +  DEPENDS:=+glib2
  endef
  
--define Package/glib2
-+define Package/glib2-dev
- $(call Package/glib2/default)
--  TITLE:=Full GLib 2.0 library
--  DEPENDS:=+glib2-gthread +glib2-gio
--endef
--
--define Package/glib2-core/description
--  Common code and core library for GLib library of C routines
--endef
--
 -define Package/glib2-gmodule/description
 -  GLib library module functions
++define Package/gio
++  $(call Package/glib2/default)
++  TITLE:=GIO command-line utility
++  DEPENDS:=+glib2
+ endef
+ 
+-define Package/glib2-gthread/description
+-  GLib library thread functions
 -endef
++define Package/glib2-dev
++$(call Package/glib2/default)
 +  SECTION:=devel
 +  CATEGORY:=Development
 +  SUBMENU:=Libraries
@@ -6302,16 +6311,8 @@ index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b3676901018
 +	-Dnls=disabled \
 +	-Db_lto=true
  
--define Package/glib2-gthread/description
--  GLib library thread functions
--endef
--
 -define Package/glib2-gobject/description
 -  GLib library object functions
--endef
--
--define Package/glib2-gio/description
--  GLib library io functions
 +define Package/glib2/install
 +	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/libexec
 +	$(CP) \
@@ -6324,8 +6325,8 @@ index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b3676901018
 +	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/libexec/gio-launch-desktop $(1)/usr/libexec/
  endef
  
--define Package/glib2/description
--  The GLib library of C routines
+-define Package/glib2-gio/description
+-  GLib library io functions
 +define Package/glib2-utils/install
 +	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/libexec $(1)/etc/uci-defaults
 +	$(INSTALL_BIN) \
@@ -6335,6 +6336,13 @@ index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b3676901018
 +		$(1)/usr/bin/
 +	$(INSTALL_BIN) ./files/glib2-cache-update $(1)/usr/libexec/
 +	$(INSTALL_BIN) ./files/glib2-cache-update $(1)/etc/uci-defaults/95-glib2-cache
+ endef
+ 
+-define Package/glib2/description
+-  The GLib library of C routines
++define Package/gdbus/install
++	$(INSTALL_DIR) $(1)/usr/bin
++	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/gdbus $(1)/usr/bin/
  endef
  
 -COMP_ARGS:=
@@ -6367,11 +6375,11 @@ index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b3676901018
 -MESON_ARGS += $(COMP_ARGS) -Dxattr=true -Db_lto=true -Dnls=$(if $(CONFIG_BUILD_NLS),en,dis)abled
 -
 -define Build/InstallDev
-+define Package/gdbus/install
++define Package/gio/install
  	$(INSTALL_DIR) $(1)/usr/bin
 -	$(CP) \
 -		$(PKG_INSTALL_DIR)/usr/bin/* \
-+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/gdbus $(1)/usr/bin/
++	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/gio $(1)/usr/bin/
 +endef
 +
 +define Package/glib2-dev/install
@@ -6502,6 +6510,7 @@ index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b3676901018
  $(eval $(call BuildPackage,glib2))
 +$(eval $(call BuildPackage,glib2-utils))
 +$(eval $(call BuildPackage,gdbus))
++$(eval $(call BuildPackage,gio))
 +$(eval $(call BuildPackage,glib2-dev))
 +$(eval $(call BuildPackage,libgirepository2))
 +$(eval $(call BuildPackage,libgirepository2-dev))
@@ -6779,7 +6788,7 @@ index fed509486661128900357855f42b7d3ffe23d07f..dbe0a8a48fb0d741430ee3592e141ac3
  $(eval $(call BuildPackage,libgpgme))
 +$(eval $(call BuildPackage,libgpgme-dev))
 diff --git a/libs/icu/Makefile b/libs/icu/Makefile
-index 6498d30d4fbab84982b369e27d803f477bee4753..e8f7c0ae51139cc2441059ab4cf36bf386a6742c 100644
+index cf101031b6106c3b3198c09482b9e25baec5b480..c0527c8e57f674f98e137c0bc7700b292edb4ec3 100644
 --- a/libs/icu/Makefile
 +++ b/libs/icu/Makefile
 @@ -25,13 +25,9 @@ PKG_MAINTAINER:=Hirokazu MORIKAWA <morikw2@gmail.com>
@@ -13389,13 +13398,13 @@ index 0000000000000000000000000000000000000000..e3219384dce39d28b6d52d4e69f65b3b
 +         tvp = NULL;
 +         /* We pass these temporary descriptor sets to fselect, since fselect
 diff --git a/net/openssh/Makefile b/net/openssh/Makefile
-index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606852b2741 100644
+index 9f3b56c3444f17a48138e93f33e5feae7e7c20e6..7527271017be4e621bff3fd2fed97ae51e2c2495 100644
 --- a/net/openssh/Makefile
 +++ b/net/openssh/Makefile
 @@ -11,6 +11,7 @@ PKG_NAME:=openssh
  PKG_REALVERSION:=10.6p2
  PKG_VERSION:=10.6_p2
- PKG_RELEASE:=2
+ PKG_RELEASE:=3
 +PKG_CONFIG_DEPENDS:=CONFIG_OPENWRT_SYSTEMD
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_REALVERSION).tar.gz
@@ -13435,7 +13444,7 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
    DEFAULT_VARIANT:=1
    CONFLICTS:=openssh-client-gssapi
  endef
-@@ -74,6 +83,9 @@ define Package/openssh-client-gssapi
+@@ -75,6 +84,9 @@ define Package/openssh-client-gssapi
    DEFAULT_VARIANT:=
    CONFLICTS:=
    PROVIDES:=openssh-client
@@ -13445,7 +13454,7 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
  endef
  
  define Package/openssh-client-gssapi/description
-@@ -159,6 +171,7 @@ define Package/openssh-server-gssapi
+@@ -160,6 +172,7 @@ define Package/openssh-server-gssapi
    DEFAULT_VARIANT:=
    CONFLICTS:=openssh-server-pam-gssapi
    PROVIDES:=openssh-server
@@ -13453,7 +13462,7 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
  endef
  
  define Package/openssh-server-gssapi/description
-@@ -178,6 +191,7 @@ define Package/openssh-server-pam-gssapi
+@@ -179,6 +192,7 @@ define Package/openssh-server-pam-gssapi
    DEFAULT_VARIANT:=
    CONFLICTS:=
    PROVIDES:=openssh-server-pam
@@ -13461,7 +13470,7 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
  endef
  
  define Package/openssh-server-pam-gssapi/description
-@@ -234,8 +248,9 @@ define Package/openssh-sk-helper/description
+@@ -235,8 +249,9 @@ define Package/openssh-sk-helper/description
    provided by a FIDO U2F or FIDO2 hardware token over USB.
  endef
  
@@ -13472,7 +13481,7 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
  	--with-privsep-user=sshd \
  	--with-privsep-path=/var/empty \
  	--disable-strip \
-@@ -247,37 +262,36 @@ CONFIGURE_ARGS += \
+@@ -248,37 +263,36 @@ CONFIGURE_ARGS += \
  	--disable-wtmpx \
  	--without-bsd-auth \
  	--with-stackprotect \
@@ -13513,13 +13522,13 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
  endif
  
 -CONFIGURE_VARS += LD="$(TARGET_CC)" PATH_PASSWD_PROG="/bin/passwd"
-+NATIVE_EXTRA_ENV += PATH_PASSWD_PROG=/usr/bin/passwd
-+NATIVE_MAKE_INSTALL_FLAGS += STRIP_OPT= $(NATIVE_MAKE_FLAGS)
- 
+-
 -ifneq ($(filter with-pam with-pam-gssapi,$(BUILD_VARIANT)),)
 -TARGET_LDFLAGS += -lpthread
 -endif
--
++NATIVE_EXTRA_ENV += PATH_PASSWD_PROG=/usr/bin/passwd
++NATIVE_MAKE_INSTALL_FLAGS += STRIP_OPT= $(NATIVE_MAKE_FLAGS)
+ 
 -define Build/Compile
 -	$(MAKE) -C $(PKG_BUILD_DIR) \
 -		DESTDIR="$(PKG_INSTALL_DIR)" \
@@ -13530,8 +13539,8 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
  endef
  
  define Package/openssh-moduli/install
-@@ -289,15 +303,18 @@ define Package/openssh-client/install
- 	install -d -m0755 $(1)/etc/ssh
+@@ -290,18 +304,19 @@ define Package/openssh-client/install
+ 	install -d -m0755 $(1)/etc/ssh $(1)/etc/ssh/ssh_config.d
  	$(CP) $(PKG_INSTALL_DIR)/etc/ssh/ssh_config $(1)/etc/ssh/
  	$(INSTALL_DIR) $(1)/usr/libexec
 -	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/ssh $(1)/usr/libexec/ssh-openssh
@@ -13540,10 +13549,11 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
 +	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/scp $(1)/usr/libexec/scp-openssh$(2)
  endef
  
--Package/openssh-client-gssapi/install=$(Package/openssh-client/install)
-+define Package/openssh-client-gssapi/install
+ define Package/openssh-client-gssapi/install
+-	$(call Package/openssh-client/install,$(1))
 +	$(call Package/openssh-client/install,$(1),-gssapi)
-+endef
+ 	$(INSTALL_DATA) ./files/ssh_config-gssapi.conf $(1)/etc/ssh/ssh_config.d/50-gssapi.conf
+ endef
  
  define Package/openssh-client-utils/install
  	$(INSTALL_DIR) $(1)/usr/bin
@@ -13552,7 +13562,7 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
  endef
  
  define Package/openssh-keygen/install
-@@ -310,27 +327,54 @@ define Package/openssh-sk-helper/install
+@@ -314,26 +329,53 @@ define Package/openssh-sk-helper/install
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/ssh-sk-helper $(1)/usr/lib/
  endef
  
@@ -13605,8 +13615,7 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
 +
  define Package/openssh-server-pam/install
  	$(call Package/openssh-server/install,$(1))
- 	sed -i 's,#PasswordAuthentication yes,PasswordAuthentication no,g' $(1)/etc/ssh/sshd_config
- 	sed -i 's,#UsePAM no,UsePAM yes,g' $(1)/etc/ssh/sshd_config
+ 	$(INSTALL_DATA) ./files/sshd_config-pam.conf $(1)/etc/ssh/sshd_config.d/50-pam.conf
  	$(INSTALL_DIR) $(1)/etc/pam.d
  	$(INSTALL_DATA) ./files/sshd.pam $(1)/etc/pam.d/sshd
 +	$(if $(CONFIG_OPENWRT_SYSTEMD),$(SED) '/^session.*include.*common-session/a session optional pam_systemd.so' $(1)/etc/pam.d/sshd)
@@ -19396,7 +19405,7 @@ index ff5738a01265192dfea262fd83d85ce7c158afa4..c9a78528a2d3451118c2eb91eae84a8d
  endef
  
 diff --git a/utils/ttyd/Makefile b/utils/ttyd/Makefile
-index c6733c47e90d933e681ce007c4780fd9b7f47870..75cb5f508884a375c31fb1649ed80122a21c1eec 100644
+index df2d297b97f80ac5eb529fdc637bfbc51cc27eaa..8fecdbaca4f30c93d20d8381a4bb2a9d5d8b852f 100644
 --- a/utils/ttyd/Makefile
 +++ b/utils/ttyd/Makefile
 @@ -20,6 +20,8 @@ PKG_LICENSE:=MIT

@@ -191,6 +191,31 @@ All 360 patches applied with zero fuzz to the SHA-256-verified Linux 7.3.8
 source with the merged overlays. Track 1 verification passed for the
 existing `7.3.8-97-openwrt` build (305 signed APKs including 278 kmods).
 
+## OpenWrt upstream sync through `afb0e4724a`, 2026-12-13
+
+[Kernel.org](https://www.kernel.org/releases.json) lists 7.3.8 as stable,
+7.4-rc6 as mainline and 6.18.67 as longterm. The
+[OpenWrt changes since d5ef2f6245](https://github.com/openwrt/openwrt/compare/d5ef2f6245...afb0e4724a)
+advance the 6.18 pin to 6.18.67. The x86 changes concern GRUB, with no
+changes under `target/linux/x86/patches-6.18`.
+
+- Ported the generic DMA-BUF fixes from `0affa4be03`, `86802f000c` and
+  `34a0e8e9da`. LOCKDEP defaults the core to built-in. SW_SYNC and UDMABUF
+  require a built-in core. UDMABUF builds separately and the 7.3 KUnit
+  tests already have their own object. Modular sync files and heaps remain
+  supported.
+- Dropped the ineffective host modpost guards and the MyLoader parser
+  whose shared header upstream removed. Adjusted the RouterBoot patch offsets.
+- The disabled-port bridge patch in 7.3 already uses `nf_hook()`, and
+  `nbp_state_should_learn()` excludes disabled ports. The tg3 coherent DMA
+  mask fix is already in 7.3.8. The remaining device-tree and hardware
+  changes, including CESA, SPI NAND, SI3474 and YT922x, do not require
+  backports for the native x86/64 profiles.
+
+All 359 patches applied with zero fuzz to the SHA-256-verified Linux 7.3.8
+source with the merged overlays. This sync covered source checks only.
+No kernel, package or image build or runtime validation was requested.
+
 ## Known Optional-Config Issue
 
 - **MAP-E `ip6_tunnel.c` compilation error (`CONFIG_IPV6_TUNNEL=y`, unset in current configs)**: `target/linux/generic/pending-7.3/666-Add-support-for-MAP-E-FMRs-mesh-mode.patch` changes `HASH()` in `net/ipv6/ip6_tunnel.c` to take one argument (line 77), while two wildcard lookup calls at lines 155 and 168 still pass two arguments (`HASH(&any, local)` and `HASH(remote, &any)`). Zero-fuzz patch application does not catch this because `CONFIG_IPV6_TUNNEL` is unset.

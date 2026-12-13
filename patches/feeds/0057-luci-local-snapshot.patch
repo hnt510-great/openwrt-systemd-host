@@ -677,7 +677,7 @@ index d0ec4e31163b0dc7db5e459fd20c044539ab59c6..f3c86b98b72474d69e2b6914a83894e1
  msgid "CPU usage (%)"
  msgstr ""
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index 2e440156fd90b561bd586188e25a5150200e8041..d6d21970e3e8c5000e3e540aca58216a0d07e968 100644
+index c7f45771aa2ed9d44d764305660ef886388b5f11..fd99231aed363b99a0058cefbfca6cc1603bec64 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
 @@ -2241,6 +2241,14 @@ msgstr "CNAME"
@@ -695,10 +695,10 @@ index 2e440156fd90b561bd586188e25a5150200e8041..d6d21970e3e8c5000e3e540aca58216a
  #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/processes.js:68
  msgid "CPU usage (%)"
  msgstr "CPU 使用率（%）"
-@@ -17063,3 +17071,43 @@ msgstr "… 及另外 %d 个。"
- 
- #~ msgid "Set Static"
- #~ msgstr "设为静态"
+@@ -16579,3 +16587,43 @@ msgstr "…"
+ #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/switch-vlan.js:926
+ msgid "… and %d more."
+ msgstr "… 及另外 %d 个。"
 +
 +#: modules/luci-mod-system/htdocs/luci-static/resources/view/system/openssh.js
 +msgid "OpenSSH offers SSH access and SFTP file transfers."

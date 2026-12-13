@@ -3263,15 +3263,15 @@ index 0000000000000000000000000000000000000000..c94772fd2befc27cbaf9c58393ec6f2a
 +     IsInDevelopmentTree = true;
 +     DevelopmentTreeLayout = CMakeBuildModeStyle;
 diff --git a/libs/mesa/Makefile b/libs/mesa/Makefile
-index aab1713d7dd121f26b14cd93117d7eee4bcc20cf..3f7b5038b410cb06c003610cf5453d86b20887fe 100644
+index 232c84f074eef6b0c0cda8055a473f906f5f2a05..f0790971f8b2e850166c5ef1e3cd7ea4ebbac884 100644
 --- a/libs/mesa/Makefile
 +++ b/libs/mesa/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=mesa
  PKG_VERSION:=26.3.1
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
+-PKG_RELEASE:=3
++PKG_RELEASE:=2
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
  PKG_SOURCE_URL:=https://archive.mesa3d.org/

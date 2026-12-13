@@ -312,6 +312,16 @@ G6-1–G6-8 已通过。M7 以 M6.5 的桌面镜像、有效配置、同代 Trac
   APK，其中 uapi 用签名 Python 工具压缩 OpenAPI 文件，解析后内容一致。
   旧版 APK 修订号测试使用历史 ELF 分配表，合并前后相同的 10 项断言失败。
   本次仅验证源码、构建和隔离运行，未制镜、启动 VM、实机部署或发布。
+- 2026-12-13 合入 OpenWrt main `afb0e4724a`、packages `41e35c6a2`、
+  LuCI `fde109ce24`、video `64e7054`、Passwall packages `c3dc849`
+  和 Passwall LuCI `44d7e44f`。其余三个 Git feed 已同步，六个
+  [本地快照](../configs/feed-mirrors-snapshot.json) 均可精确重放。
+  custom 检查未发现当前维护线内的升级，保留 23 项跨系列提示。
+  原生签名索引增加 `Packages.manifest`，安装器兼容新旧 GRUB 配置。
+  适配 netifd、odhcp6c、ubox 和 OpenSSH，保留日志集成和重连逻辑。
+  [内核审查](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-afb0e4724a-2026-12-13)
+  记录 Linux 7.3.8 的 DMA-BUF 移植及 359 个补丁的零模糊度验证。
+  本次按要求只同步和检查源码，未编译、启动 VM、部署或发布。
 
 ### 实施步骤
 
