@@ -309,7 +309,9 @@ def policy_batch(a, firewall_show):
 
 
 def rewrite_grub(text, old_root, new_uuid, fat_uuid):
-    if old_root not in text or 'search -l kernel -s root' not in text:
+    # Current images inherit GRUB's boot device. Older images search by label.
+    if not any(line.lstrip().startswith('linux ') and 'root=' + old_root in line.split()
+               for line in text.splitlines()):
         raise ValueError('Unexpected target GRUB configuration')
     return text.replace(old_root, 'PARTUUID=' + new_uuid).replace('search -l kernel -s root', 'search --fs-uuid --set=root ' + fat_uuid)
 
