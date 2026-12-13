@@ -164,3 +164,12 @@ ea95de57c9 改为按配方目录及变体区分状态，避免 Lua 5.1 和 5.4 �
 在原 router 候选目录传入独立路径，使用默认 native-host 和单后端代码 8b6cb9059a。先运行 `make -j16 V=s native-kernel`，用时 592.285 s（含等待另一个制镜命令释放锁）。构建规则变化后重新生成 305 个包，输入 b72579752699e2d609084231690791c3bb10378028a9ca6116568abd2e3fbd2e。随后 `make -j16 V=s kernel-tree` 用时 21.671 s，报告复用 7.3.8-1-openwrt。多目标 `package/utils/lua/compile package/feeds/packages/lua5.4/compile` 用时 20.102 s，验证调度返回成功，未把未选中的包计作实编。回收测试目录后再次独立验签默认 98 代成功。
 
 退役后另复跑 native-prune、native-pkg、native-m2、parallel-build-staging、native-run，分别通过 7、13、22、17、6 项。合计退役后复跑 115 项。主仓和 passwall_packages 的 diff --check 通过。最终同盘可用量抽样 678930571264 字节，含其他写入，不能作为单项回收量。验收工作区保留日志、回执和初次失败诊断，已释放成功批次的可再生对象、临时仓、虚拟盘和介质。三批 VM 对应上文列出的镜像，未在最终移除过渡分支后重新冷构建三份配置并重跑所有 VM。
+
+## M11 默认工作区的增量构建修复
+
+2026-12-13 在原桌面工作区观察到两次不同的缓存失效。
+
+- 从 `llvm-project` 迁到 `llvm` 时，新的 `flags.stamp` 比已配置的目录新，触发了 `Native/CleanBeforeReconfigure`。用原工作区编译前的戳和实际参数回放，旧规则进入 configure 和 compile。新规则仅在同一变体的参数逐字节相同、旧状态未被其他配方登记、准备到发布的戳顺序完整时沿用原参数戳时间。新目录独立维护所有权、覆盖层和发布戳。源代码、ABI、编译器依赖以及失败重试仍由 Make 检查。
+- 第 99 代第一次重试只改变了内核批次中的固件来源字段规则。对两轮输入回放，单独替换 `include/package.mk` 就能还原完整指纹从 `29ef963e` 到 `9fdca2b1` 的变化。原先这个指纹还决定是否删除 Linux 树。现在 `kernel/cache/inputs.json` 保存整批输入，跨批次先核验其摘要和代次，再比较 Linux 相关输入。匹配时只保留对应的 Linux 树，其余包对象和 staging 随批次轮换。Kbuild 仍检查实际命令和源码。缺少可核验的旧输入时按新批次准备。发布和代次分配仍使用整批指纹。
+
+回归检查使用 `scripts/tests/test-native-state-migration.py`、`test-kernel-build-inputs.py`、`test-native-kernel-layout.py` 和 `test-native-release.py`。实际重试还需比较 .built、Linux 对象文件和编译器进程。仅看到包的 compile 目标不足以判定发生了重编。

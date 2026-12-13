@@ -188,6 +188,63 @@ class NarrowedFingerprintTests(unittest.TestCase):
                     '--nonblocking', '--', 'true',
                 ], inner, inner / 'child.log', {**os.environ, 'NATIVE_KERNEL_CHECKOUT': str(self.root)})
 
+    def test_linux_tree_ignores_packaging_but_not_compile_inputs(self):
+        config = self.root / '.config'
+        selection = {'firmware': {'source_path': 'firmware/example', 'variant': ''}}
+        tools = {'host': {}, 'compiler_inputs_sha256': 'original'}
+
+        def inputs():
+            return TRACK.kernel_build_inputs(self.root, config, selection, tools)
+
+        for path in ('include/package.mk', 'package/firmware/example/Makefile',
+                     'include/kernel.mk', 'target/linux/generic/pending-7.3/001-active.patch'):
+            before = inputs()
+            file = self.root / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text('modified\n')
+            self.assertNotEqual(K.digest(before), K.digest(inputs()))
+            self.assertEqual(TRACK.linux_object_inputs(before) == TRACK.linux_object_inputs(inputs()),
+                             path in ('include/package.mk', 'package/firmware/example/Makefile'))
+        original = TRACK.linux_object_inputs(inputs())
+        tools['compiler_inputs_sha256'] = 'new'
+        self.assertNotEqual(original, TRACK.linux_object_inputs(inputs()))
+        tools['compiler_inputs_sha256'] = 'original'
+        selection['firmware']['variant'] = 'other'
+        self.assertNotEqual(original, TRACK.linux_object_inputs(inputs()))
+
+    def test_linux_tree_rotation(self):
+        for case in ('packaging', 'generation', 'changed-source', 'bad-record', 'missing', 'wrong-stamp'):
+            with self.subTest(case=case):
+                directory = self.root / case
+                phase = directory / 'cache'
+                linux = directory / 'kernel-phase'
+                tree = linux / 'linux-7.3.8'
+                tree.mkdir(parents=True)
+                (linux / 'packages').mkdir()
+                phase.mkdir()
+                old = {'files': {'include/package.mk': 'old'}}
+                new = {'files': {'include/package.mk': 'new'}}
+                if case == 'changed-source':
+                    new['files']['include/kernel.mk'] = 'changed'
+                if case != 'missing':
+                    (phase / 'inputs.json').write_text(json.dumps({} if case == 'bad-record' else old))
+                prior = {'batch': f'KBUILD_INPUT_KEY={K.digest(old)}-99'}
+                key = 'wrong' if case == 'wrong-stamp' else prior['batch'].split('=')[1]
+                (tree / f'.prepared_{key}_hash').touch()
+                sequence = 100 if case == 'generation' else 99
+                current = {'batch': f'KBUILD_INPUT_KEY={K.digest(new)}-{sequence}'}
+                TRACK.rotate_batch(directory, phase, linux, prior, current, new)
+                self.assertFalse(phase.exists())
+                if case == 'packaging':
+                    self.assertEqual(current['linux_batch'], prior['batch'])
+                    self.assertTrue(tree.exists())
+                    self.assertFalse((linux / 'packages').exists())
+                    retry = {'batch': current['batch']}
+                    TRACK.rotate_batch(directory, phase, linux, current, retry, new)
+                    self.assertEqual(retry, current)
+                else:
+                    self.assertEqual(current['linux_batch'], current['batch'])
+
     def test_track1_generation_inputs(self):
         config = self.root / '.config'
         original = config.read_text()

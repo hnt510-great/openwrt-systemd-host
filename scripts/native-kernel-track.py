@@ -121,10 +121,10 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def compute_kernel_build_inputs_sha256(
+def kernel_build_inputs(
     repo: Path, config_path: Path, selection: dict | None = None, tools: dict | None = None,
-) -> str:
-    """Compute a deterministic digest of Track 1 kernel/kmod/GRUB build input files."""
+) -> dict:
+    """Collect the complete Track 1 batch, including packaging and host tools."""
     repo = repo.resolve()
     config = dict(line.split('=', 1) for line in config_path.read_text().splitlines()
                   if line.startswith('CONFIG_') and '=' in line)
@@ -149,12 +149,32 @@ def compute_kernel_build_inputs_sha256(
     paths = {path for root in roots for path in kernel_inputs.files_under(root)}
     options = extract_kernel_config_signature(config_path)
     options.pop('CONFIG_OPENWRT_KERNEL_SEQUENCE', None)
-    return kernel_inputs.digest({
+    return {
         'files': {path.relative_to(repo).as_posix(): kernel_inputs.file_record(path) for path in paths},
         'config': options,
         'packages': selection or {},
         'tools': tools,
-    })
+    }
+
+
+def compute_kernel_build_inputs_sha256(
+    repo: Path, config_path: Path, selection: dict | None = None, tools: dict | None = None,
+) -> str:
+    return kernel_inputs.digest(kernel_build_inputs(repo, config_path, selection, tools))
+
+
+def linux_object_inputs(inputs: dict) -> str:
+    """Key the Linux tree separately from the APK batch that consumes it.
+
+    Keep the full selection (including Kconfig providers), compiler closure,
+    active patches and Kbuild rules. The phase driver and packaging recipes
+    still invalidate the batch. Make checks the actual Kbuild command as well.
+    """
+    packaging = {'include/package.mk', 'include/package-pack.mk', 'scripts/native-kernel-track.py'}
+    files = {name: value for name, value in inputs['files'].items()
+             if name not in packaging and not name.startswith((
+                 'package/firmware/', 'package/system/iucode-tool/', 'package/boot/grub2/'))}
+    return kernel_inputs.digest({**inputs, 'files': files})
 
 
 def extract_kernel_config_signature(config_path: Path) -> dict:
@@ -942,6 +962,41 @@ def normalize_phase(repo, effective, packageinfo, output):
     return wanted
 
 
+def rotate_batch(directory, phase, linux, prior, ownership, inputs):
+    """Keep only a matching Linux tree. External modules and staging are batch-local."""
+    ownership['linux_batch'] = ownership['batch']
+    sequence = ownership['batch'].rsplit('-', 1)[1]
+    key = prior.get('linux_batch', prior.get('batch', ''))
+    valid_key = re.fullmatch(r'KBUILD_INPUT_KEY=[0-9a-f]{64}-' + re.escape(sequence), key)
+    if prior.get('batch') == ownership['batch']:
+        if valid_key:
+            ownership['linux_batch'] = key
+        return
+    if not phase.exists():
+        return
+    previous = directory / ('.previous-' + os.urandom(8).hex())
+    os.rename(phase, previous)
+    # Recompute both projections with today's rules. A partial cache or a
+    # different generation must never provide a Linux preparation stamp.
+    try:
+        old = json.loads((previous / 'inputs.json').read_text())
+    except (OSError, ValueError):
+        return
+    if (not valid_key or prior.get('batch') != f'KBUILD_INPUT_KEY={kernel_inputs.digest(old)}-{sequence}'
+            or linux_object_inputs(old) != linux_object_inputs(inputs)):
+        return
+    trees = list(linux.glob('linux-*/.prepared_' + key.split('=')[1] + '_*'))
+    if len(trees) != 1 or trees[0].parent.is_symlink() or trees[0].is_symlink():
+        return
+    retired = previous / 'package-objects'
+    retired.mkdir(parents=True)
+    for item in linux.iterdir():
+        if item != trees[0].parent:
+            shutil.move(item, retired / item.name)
+    ownership['linux_batch'] = key
+    print(f'Reusing prepared Linux tree: {trees[0].parent.name}', flush=True)
+
+
 def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, inputs):
     work = packageinfo.parent.parent
     phase = directory / 'cache'
@@ -958,13 +1013,11 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
         if item.resolve() != item or (item.exists() and any(prior.get(k) != v for k, v in ownership.items())):
             raise RuntimeError(f'Unmanaged kernel objects: {item}')
     ownership['batch'] = next(v for v in common if v.startswith('KBUILD_INPUT_KEY='))
-    if phase.exists() and prior.get('batch') != ownership['batch']:
-        # A new selection cannot inherit old APKs or provider stamps. Keep the
-        # old cache intact until the new assets have passed verification.
-        os.rename(phase, directory / ('.previous-' + os.urandom(8).hex()))
+    rotate_batch(directory, phase, linux, prior, ownership, inputs)
     native_root._write_text_atomic(registry, json.dumps(ownership))
     tmp = phase / 'tmp'
     tmp.mkdir(parents=True, exist_ok=True)
+    native_root._write_text_atomic(phase / 'inputs.json', json.dumps(inputs, sort_keys=True))
     metadata = tmp / '.packageinfo'
     if not metadata.is_symlink() or metadata.resolve() != packageinfo:
         metadata.unlink(missing_ok=True)
@@ -993,15 +1046,16 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
                f'OUTPUT_DIR={output}', f'BIN_DIR={output}/targets/x86/64',
                f'PACKAGE_DIR_ALL={phase}/packages', 'TOOLCHAIN_DIR=', 'TARGET_CROSS=',
                'CONFIG_AUTOREMOVE=', 'CONFIG_CCACHE=', *common]
-    def run(log, *goals):
-        run_logged(['make', '-r', *phase_parallelism(env, jobs), *goals, *options], repo, directory / 'logs' / log, env)
-    run('04-target-linux.log', 'target/linux/compile')
+    def run(log, *goals, flags=options):
+        run_logged(['make', '-r', *phase_parallelism(env, jobs), *goals, *flags], repo, directory / 'logs' / log, env)
+    run('04-target-linux.log', 'target/linux/compile',
+        flags=[ownership['linux_batch'] if arg == ownership['batch'] else arg for arg in options])
     run('05-kmods-and-firmware.log', *(f'package/{r}/compile' for r in recipes if r != 'boot/grub2'))
     run('06-kernel-bundle.log', 'package/kernel-bundle')
     for variant in ('pc', 'efi'):
         run(f'07-grub2-{variant}.log', 'package/boot/grub2/compile', f'BUILD_VARIANT={variant}')
     if (kernel_host_inputs(native_root.native_host_root(repo)) != tools['host']
-            or inputs != compute_kernel_build_inputs_sha256(repo, effective, selected, tools)):
+            or inputs != kernel_build_inputs(repo, effective, selected, tools)):
         raise RuntimeError('Kernel inputs changed during build')
     return phase, linux
 
@@ -1111,7 +1165,8 @@ def main(argv: list[str] | None = None) -> int:
                 sync_track1_to_unified_repo(repo, existing, args.sync_repo, priv_key, pub_key)
             print(f"Verified kernel reuse: {existing['kernel_release']}")
             return 0
-    build_inputs_sha256 = compute_kernel_build_inputs_sha256(repo, cfg_path, wanted, tools)
+    batch_inputs = kernel_build_inputs(repo, cfg_path, wanted, tools)
+    build_inputs_sha256 = kernel_inputs.digest(batch_inputs)
     config_signature = extract_kernel_config_signature(cfg_path)
     common_make_vars = [
         f'NATIVE_KERNEL_CHECKOUT={repo}', f'KBUILD_NATIVE_ROOT={root}',
@@ -1126,7 +1181,7 @@ def main(argv: list[str] | None = None) -> int:
     ]
 
     phase, linux = build_unified(repo, topdir, cfg_path, outer_packageinfo, tools,
-                                 common_make_vars, args.jobs, build_inputs_sha256)
+                                 common_make_vars, args.jobs, batch_inputs)
     manifest = collect_and_verify_track1(
         repo, phase, priv_key, pub_key, host_apk, build_index=True,
         build_inputs_sha256=build_inputs_sha256, kernel_config_signature=config_signature,
