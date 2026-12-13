@@ -240,7 +240,8 @@ class NarrowedFingerprintTests(unittest.TestCase):
                     (phase / 'inputs.json').write_text(json.dumps({} if case == 'bad-record' else old))
                 prior = {'batch': f'KBUILD_INPUT_KEY={K.digest(old)}-99'}
                 key = 'wrong' if case == 'wrong-stamp' else prior['batch'].split('=')[1]
-                (tree / f'.prepared_{key}_hash').touch()
+                stamp = tree / (f'.prepared_{key}_' + 'a' * 32)
+                stamp.touch()
                 sequence = 100 if case == 'generation' else 99
                 current = {'batch': f'KBUILD_INPUT_KEY={K.digest(new)}-{sequence}'}
                 TRACK.rotate_batch(directory, phase, linux, prior, current, new)
@@ -252,6 +253,15 @@ class NarrowedFingerprintTests(unittest.TestCase):
                     retry = {'batch': current['batch']}
                     TRACK.rotate_batch(directory, phase, linux, current, retry, new)
                     self.assertEqual(retry, current)
+                    # include/depends.mk creates this companion after the
+                    # first incremental target/linux/compile invocation.
+                    stamp.with_name(stamp.name + '_check').touch()
+                    phase.mkdir()
+                    (phase / 'inputs.json').write_text(json.dumps(new))
+                    third = {'files': {'include/package.mk': 'third'}}
+                    next_batch = {'batch': f'KBUILD_INPUT_KEY={K.digest(third)}-99'}
+                    TRACK.rotate_batch(directory, phase, linux, current, next_batch, third)
+                    self.assertEqual(next_batch['linux_batch'], prior['batch'])
                 else:
                     self.assertEqual(current['linux_batch'], current['batch'])
 

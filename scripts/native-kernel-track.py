@@ -996,16 +996,21 @@ def rotate_batch(directory, phase, linux, prior, ownership, inputs):
     if (not valid_key or prior.get('batch') != f'KBUILD_INPUT_KEY={kernel_inputs.digest(old)}-{sequence}'
             or linux_object_inputs(old) != linux_object_inputs(inputs)):
         return
-    trees = list(linux.glob('linux-*/.prepared_' + key.split('=')[1] + '_*'))
-    if len(trees) != 1 or trees[0].parent.is_symlink() or trees[0].is_symlink():
+    # include/depends.mk adds _check and _check.1 alongside the actual
+    # preparation stamp. Only the MD5 suffix from kernel-build.mk is valid.
+    prefix = '.prepared_' + key.split('=')[1] + '_'
+    stamps = [p for p in linux.glob('linux-*/' + prefix + '*')
+              if re.fullmatch(r'[0-9a-f]{32}', p.name[len(prefix):])]
+    if len(stamps) != 1 or not stamps[0].is_file() or stamps[0].parent.is_symlink() or stamps[0].is_symlink():
         return
+    tree = stamps[0].parent
     retired = previous / 'package-objects'
     retired.mkdir(parents=True)
     for item in linux.iterdir():
-        if item != trees[0].parent:
+        if item != tree:
             shutil.move(item, retired / item.name)
     ownership['linux_batch'] = key
-    print(f'Reusing prepared Linux tree: {trees[0].parent.name}', flush=True)
+    print(f'Reusing prepared Linux tree: {tree.name}', flush=True)
 
 
 def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, inputs):
