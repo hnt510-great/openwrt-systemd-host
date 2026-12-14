@@ -34,10 +34,12 @@ case "$(uname -r)" in
 	*-amd64)
 		# Activate after depmod, before systemd starts udev coldplug.
 		[ -s /usr/lib/kernel/80-drivers.rules ] || exit 1
-		mkdir -p /run/udev/rules.d /run/modules-load.d || exit 1
+		mkdir -p /run/udev/rules.d /run/modules-load.d /run/modprobe.d || exit 1
 		ln -sf /usr/lib/kernel/80-drivers.rules /run/udev/rules.d/80-drivers.rules || exit 1
 		mkdir -p /run/sysctl.d || exit 1
-		printf '%s\n' button-hotplug nf_conntrack > /run/modules-load.d/10-native.conf || exit 1
+		# SQM creates its own named IFBs when needed.
+		echo 'options ifb numifbs=0' > /run/modprobe.d/10-native-ifb.conf || exit 1
+		printf '%s\n' button-hotplug nf_conntrack i2c_dev > /run/modules-load.d/10-native.conf || exit 1
 		ln -sf /usr/lib/kernel/sysctl-nf-conntrack.conf /run/sysctl.d/11-nf-conntrack.conf || exit 1
 		for name in br-netfilter tcp-bbr; do
 			if [ -d /etc/openwrt-kernel/network-defaults ]; then
