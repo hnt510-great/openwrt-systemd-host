@@ -25,11 +25,12 @@ def load_script(name: str) -> ModuleType:
     return module
 
 
-native_seed = load_script('native-seed')
+from native_build.bootstrap import seed as native_seed
 checkout_lock = load_script('checkout-lock')
 scan_for_private_keys = native_seed._scan_for_private_keys
 clean_make_env = native_seed._clean_make_env
 
 
 def run_m2_logged(cmd, cwd, log_path, repo, env=None):
-    load_script('native-m2')._run_logged(cmd, cwd, log_path, repo, env)
+    from native_build.m2.toolchain import _run_logged
+    _run_logged(cmd, cwd, log_path, repo, env)

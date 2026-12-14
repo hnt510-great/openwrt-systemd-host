@@ -264,7 +264,7 @@ NATIVE_GLOBAL_FLAG_CONFIG_VARS := \
 
 ifneq ($(NATIVE_INPUT_OUTPUT),)
 # Include the implementation behind the native-root CLI in the signed build receipt.
-native_root_sources = $(sort $(wildcard $(SCRIPT_DIR)/native_build/*.py \
+native_root_sources = $(sort $(wildcard $(addprefix $(SCRIPT_DIR)/native_build/,__init__.py apk.py compat.py filesystem.py hashing.py paths.py) \
 	$(SCRIPT_DIR)/native_build/root/*.py $(SCRIPT_DIR)/native_build/root/*/*.py))
 .PHONY: native-build-inputs
 native_input_vars := PKG_NAME PKG_VERSION PKG_RELEASE PKG_SOURCE PKG_SOURCE_URL \

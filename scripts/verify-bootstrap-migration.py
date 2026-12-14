@@ -19,11 +19,11 @@ from native_build.paths import find_host_apk
 from native_build.root.assembly import assemble_native_root
 from native_build.root.repository.producers import read_producers_ledger
 
-bootstrap = load_script('native-bootstrap')
+from native_build.bootstrap import pipeline as bootstrap
 audit = load_script('native-batch-audit')
 elf_abi = load_script('elf-abi')
 LOADER = audit.LOADER
-m2 = load_script('native-m2')
+from native_build.m2 import toolchain as m2
 SCRIPTS, checked, command = bootstrap.SCRIPTS, bootstrap.checked, audit.command
 
 
@@ -313,8 +313,8 @@ def ordinary_package_probe(args, candidate, selected_m2, selected_root, root_man
     """Exercise the top-level package target using only a signed candidate batch."""
     # The probe builds which against the supplied toolchain. A stale candidate
     # would cause the top-level Makefile to replace that toolchain during the test.
-    expected = json.loads((selected_m2 / m2.M2_MANIFEST_NAME).read_text())['build_inputs']['sha256']
-    if m2.effective_build_inputs(args.repo, args.config)['sha256'] != expected:
+    decision = m2.decide(selected_m2 / m2.M2_MANIFEST_NAME, m2.effective_build_inputs(args.repo, args.config))
+    if decision['decision'] != 'inputs match':
         raise RuntimeError('The selected M2 was built with different inputs from the current checkout')
     errors = m2.verify_m2_root(selected_m2, repo=args.repo, check_apk_audit=False)
     if errors:

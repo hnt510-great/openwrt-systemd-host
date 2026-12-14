@@ -13,6 +13,9 @@ import subprocess
 import sys
 import tempfile
 
+if '--explain-m2' in sys.argv:
+    sys.dont_write_bytecode = True
+
 TREE = Path(__file__).resolve().parent.parent
 if str(TREE / 'scripts') not in sys.path:
     sys.path.insert(0, str(TREE / 'scripts'))
@@ -561,6 +564,38 @@ def rebuild_targets(args):
                        int(os.environ[name]) for name in (LOCK.ENV_FD,) if name in os.environ))
 
 
+def explain_m2(tree, paths):
+    from native_build.compat import load_script
+    from native_build.m2 import toolchain
+    from native_build.hashing import sha256_file
+
+    scan = paths.work / 'tmp'
+    conf = tree / 'scripts/config/conf'
+    required = [paths.config, conf, tree / 'Config.in',
+                *(scan / name for name in ('.packageinfo', '.config-package.in',
+                                            '.config-target.in', '.config-feeds.in'))]
+    missing = [str(path) for path in required if not path.is_file()]
+    result = dict(decision='unknown', missing_inputs=missing, verification=[], changes=[],
+                  unchecked=['host', 'signatures', 'M2 root', 'native root'])
+    if missing:
+        return result
+    try:
+        with tempfile.TemporaryDirectory(prefix='native-m2-plan-') as tmp:
+            effective = Path(tmp) / 'effective.config'
+            subprocess.run([conf, '-s', '--fatalrecursive', '--defconfig=' + str(paths.config),
+                            tree / 'Config.in'], cwd=tree, check=True, stdout=subprocess.DEVNULL,
+                           env={**os.environ, 'KCONFIG_CONFIG': str(effective),
+                                'OPENWRT_KCONFIG_TMP_DIR': str(scan)})
+            kernel = read_json(paths.kernel) if paths.kernel.is_file() else {}
+            effective.write_text(load_script('native-kernel-profile').project(effective.read_text(), kernel))
+            result['config_sha256'] = sha256_file(effective)
+            current = toolchain.effective_build_inputs(tree, effective)
+            result.update(toolchain.decide(paths.m2 / toolchain.M2_MANIFEST_NAME, current))
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+        missing.append(str(exc))
+    return result
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == 'rebuild-targets':
@@ -581,6 +616,7 @@ def main(argv=None):
     parser.add_argument('--incremental', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--no-progress', action='store_true')
     parser.add_argument('--artifacts', type=Path)
+    parser.add_argument('--explain-m2', action='store_true')
     parser.add_argument('--explain-kernel', action='store_true')
     parser.add_argument('--allocate-rebuilds', action='store_true')
     parser.add_argument('--approval', type=Path, help='Digest-bound approval for an allocation under review')
@@ -594,6 +630,11 @@ def main(argv=None):
     tree = args.source_root.resolve()
     if args.allocate_rebuilds and (args.artifacts or mode == 'build-only'):
         parser.error('Release allocation requires a publication from rebuildable local inputs')
+    if args.explain_m2:
+        if mode != 'build-only' or args.explain_kernel or args.rollback:
+            parser.error('--explain-m2 requires build-only and runs independently')
+        print(json.dumps(explain_m2(tree, layout(tree, make_args)), indent=2))
+        return
     data = read_json(args.config)
     data['destination'] = (args.destination or Path(data['destination'])).resolve()
     data['base_url'] = args.base_url or data['base_url']

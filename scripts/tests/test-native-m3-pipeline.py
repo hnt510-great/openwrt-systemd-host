@@ -38,7 +38,7 @@ from native_build.root.repository import publish as repo_publish
 
 native_run = load_script('native-run')
 native_pkg = load_script('native-pkg')
-native_bootstrap = load_script('native-bootstrap')
+from native_build.bootstrap import pipeline as native_bootstrap
 
 
 class TestNativeM3Helpers(unittest.TestCase):

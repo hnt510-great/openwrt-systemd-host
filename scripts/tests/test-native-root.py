@@ -76,18 +76,12 @@ class RootCLI(unittest.TestCase):
         self.assertEqual(parser.parse_args(['remove-apks', '--package-dir', 'repo',
                                             '--lock-file', 'lock']).track, 'userspace')
 
-    def test_gcc_bootstrap_compatibility(self):
-        driver = load_script('native-host-gcc')
-        self.assertIs(driver.m2, load_script('native-m2'))
-        self.assertIs(driver.seed, load_script('native-seed'))
-        # The scaffold path is only reached during a cold M1 build.
-        api = driver.bootstrap.root
-        from native_build.apk import adbdump_json
-        from native_build.root.policy import M1_SCAFFOLD_EXACT
-        from native_build.root.repository.imports import lookup_packageinfo_sources
-        self.assertIs(api._adbdump_json, adbdump_json)
-        self.assertIs(api._lookup_packageinfo_sources, lookup_packageinfo_sources)
-        self.assertIs(api.M1_SCAFFOLD_EXACT, M1_SCAFFOLD_EXACT)
+    def test_gcc_bootstrap_imports(self):
+        from native_build.bootstrap import gcc, seed
+        from native_build.m2 import toolchain
+        self.assertIs(gcc.m2, toolchain)
+        self.assertIs(gcc.seed, seed)
+        self.assertIn('-B/usr/bin/', gcc.driver_command('gcc'))
 
     def test_kernel_script_exports(self):
         entry = runpy.run_path(str(SCRIPTS / 'native-root.py'))
