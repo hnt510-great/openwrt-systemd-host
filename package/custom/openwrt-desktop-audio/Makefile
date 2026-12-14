@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openwrt-desktop-audio
 PKG_VERSION:=1
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=MIT
 
 include $(INCLUDE_DIR)/package.mk
@@ -49,6 +49,7 @@ define Package/openwrt-desktop-audio/postinst
 if [ -d /run/systemd/system ]; then
 	systemctl daemon-reload 2>/dev/null || :
 	[ -x /usr/bin/udevadm ] && /usr/bin/udevadm control --reload-rules 2>/dev/null || :
+	systemctl reset-failed openwrt-desktop-audio-acl.service openwrt-desktop-audio-acl.path 2>/dev/null || :
 	systemctl start openwrt-desktop-audio-acl.path 2>/dev/null || :
 fi
 /usr/libexec/desktop-audio-permissions || :
