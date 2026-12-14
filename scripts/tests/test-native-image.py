@@ -23,6 +23,19 @@ SPEC.loader.exec_module(native_image)
 
 
 class NativeImageTest(unittest.TestCase):
+    def test_world_drops_only_image_pins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            world = root / 'etc/apk/world'
+            world.parent.mkdir(parents=True)
+            keep = 'kernel=old\nlibc-dev=2\nfoo@lan=1\nbar>=2\n'
+            world.write_text('base-files=1~abc\nlibc=2\ngcc=3\nlinux-image-amd64=4\n' + keep)
+            native_image.finalize_world(root, {'linux-image-amd64'})
+            self.assertEqual(world.read_text(), 'base-files\nlibc\ngcc\nlinux-image-amd64\n' + keep)
+            world.write_text('base-files=1\nlibc=2\n' + keep)
+            native_image.finalize_world(root)
+            self.assertEqual(world.read_text(), 'base-files\nlibc\n' + keep)
+
     def test_media_ids_use_the_amd64_group_release_without_an_openwrt_abi_hash(self):
         identity = native_image.kernel_media_identity
         self.assertEqual(identity({'schema_version': 2, 'vermagic': 'legacy'}), 'legacy')

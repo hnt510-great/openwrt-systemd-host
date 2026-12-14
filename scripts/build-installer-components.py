@@ -8,7 +8,11 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from apk_world import finalize_world
 
 INSTALLING_RE = re.compile(r'^\(\s*\d+/\d+\)\s+Installing\s+(\S+)\s+\(([^)]+)\)')
 
@@ -316,18 +320,10 @@ def main():
     env = dict(os.environ, IPKG_INSTROOT=str(a.base_root_out))
     run(add_cmd, env=env)
 
-    # Keep rolling kernel and glibc upgrades working on the installed device while
-    # still pinning exact same-build versions during ISO assembly.
-    world = a.base_root_out / 'etc/apk/world'
-    if world.is_file():
-        unpin = {'libc', 'linux-image-amd64'}
-        if 'linux-image-openwrt' in pinned:
-            unpin.add('linux-image-openwrt')
-        lines = []
-        for line in world.read_text().splitlines():
-            pkg_name = line.split('=', 1)[0]
-            lines.append(pkg_name if '=' in line and pkg_name in unpin else line)
-        world.write_text('\n'.join(lines) + ('\n' if lines else ''))
+    trackers = {'linux-image-amd64'}
+    if 'linux-image-openwrt' in pinned:
+        trackers.add('linux-image-openwrt')
+    finalize_world(a.base_root_out, trackers)
 
     run_dir = a.base_root_out / 'run'
     if run_dir.exists():

@@ -58,6 +58,7 @@ INSTALLER_GRUB_ASSETS = ('boot_hybrid.img', 'installer-eltorito.img', 'installer
 VALID_TRACKS = ('m2', 'kernel', 'userspace')
 sys.path.insert(0, str(SCRIPTS_DIR))
 import kbuild_helpers
+from apk_world import finalize_world
 
 KBUILD_HELPERS = kbuild_helpers.HELPERS
 KBUILD_LOADER = kbuild_helpers.LOADER
@@ -1477,16 +1478,10 @@ def build_image(
         ):
             raise RuntimeError(f'Installed rootfs {rootfs_keys} missing build public key {public_key.name}')
 
-        world_path = rootfs / 'etc/apk/world'
-        if world_path.is_file() and kernel_upgrade_enabled:
-            unpin = {'libc', tracker}
-            if modern:
-                unpin.add('linux-headers-amd64')
-            new_lines = []
-            for raw in world_path.read_text(encoding='utf-8').splitlines():
-                name = raw.split('=', 1)[0]
-                new_lines.append(name if '=' in raw and name in unpin else raw)
-            world_path.write_text('\n'.join(new_lines) + ('\n' if new_lines else ''), encoding='utf-8')
+        trackers = {tracker} if kernel_upgrade_enabled else set()
+        if modern and kernel_upgrade_enabled:
+            trackers.add('linux-headers-amd64')
+        finalize_world(rootfs, trackers)
 
         run_dir = rootfs / 'run'
         if run_dir.is_dir():
