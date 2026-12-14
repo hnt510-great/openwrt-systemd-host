@@ -13854,10 +13854,19 @@ index 708ac59013167c354994f424e64f281e4625f9a2..581786da93669869b27d76e322e0589c
  	--without-included-zlib \
  	--disable-debug \
 diff --git a/net/samba4/Makefile b/net/samba4/Makefile
-index d58fa81a0a9deed5955c3bcf571a57e256f67361..e81b3828d0833152bbdc27a596c0c94f4e709403 100644
+index d58fa81a0a9deed5955c3bcf571a57e256f67361..39958ba78849c5bcbb4ca62399165063deaf0432 100644
 --- a/net/samba4/Makefile
 +++ b/net/samba4/Makefile
-@@ -19,11 +19,18 @@ PKG_LICENSE:=GPL-3.0-only
+@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=samba
+ PKG_VERSION:=4.24.5
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:= \
+@@ -19,17 +19,25 @@ PKG_LICENSE:=GPL-3.0-only
  PKG_LICENSE_FILES:=COPYING
  PKG_CPE_ID:=cpe:/a:samba:samba
  
@@ -13879,7 +13888,14 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..e81b3828d0833152bbdc27a596c0c94f
  	CONFIG_SAMBA4_SERVER_NETBIOS \
  	CONFIG_SAMBA4_SERVER_AVAHI \
  	CONFIG_SAMBA4_SERVER_QUOTAS \
-@@ -37,10 +44,8 @@ PKG_CONFIG_DEPENDS:= \
+ 	CONFIG_SAMBA4_SERVER_VFS \
+ 	CONFIG_SAMBA4_SERVER_VFSX \
+ 	CONFIG_SAMBA4_SERVER_AD_DC \
++	CONFIG_NATIVE_AMD64_KERNEL \
+ 	CONFIG_PACKAGE_kmod-fs-btrfs \
+ 	CONFIG_PACKAGE_kmod-fs-xfs \
+ 	CONFIG_KERNEL_IO_URING
+@@ -37,10 +45,8 @@ PKG_CONFIG_DEPENDS:= \
  PYTHON3_PKG_BUILD:=0
  
  include $(INCLUDE_DIR)/package.mk
@@ -13890,7 +13906,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..e81b3828d0833152bbdc27a596c0c94f
  include ../../lang/python/python3-package.mk
  include ../../lang/perl/perlver.mk
  
-@@ -144,133 +149,34 @@ define Package/samba4-utils/description
+@@ -144,133 +150,34 @@ define Package/samba4-utils/description
    Utilities collection
  endef
  
@@ -14038,7 +14054,23 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..e81b3828d0833152bbdc27a596c0c94f
  		--disable-python \
  		--nopyc \
  		--nopyo \
-@@ -319,18 +225,14 @@ endif
+@@ -297,13 +204,13 @@ ifeq ($(CONFIG_SAMBA4_SERVER_VFS),y)
+ ifeq ($(CONFIG_SAMBA4_SERVER_QUOTAS),y)
+ 	SAMBA4_VFS_MODULES_SHARED :=$(SAMBA4_VFS_MODULES_SHARED)vfs_default_quota,
+ endif
+-ifdef CONFIG_PACKAGE_kmod-fs-btrfs
++ifneq ($(CONFIG_NATIVE_AMD64_KERNEL)$(CONFIG_PACKAGE_kmod-fs-btrfs),)
+ 	SAMBA4_VFS_MODULES_SHARED :=$(SAMBA4_VFS_MODULES_SHARED)vfs_btrfs,
+ endif
+ endif
+ ifeq ($(CONFIG_SAMBA4_SERVER_VFSX),y)
+ 	SAMBA4_VFS_MODULES_SHARED :=$(SAMBA4_VFS_MODULES_SHARED)vfs_virusfilter,vfs_shell_snap,vfs_commit,vfs_worm,vfs_netatalk,vfs_dirsort,vfs_fileid,
+-ifdef CONFIG_PACKAGE_kmod-fs-xfs
++ifneq ($(CONFIG_NATIVE_AMD64_KERNEL)$(CONFIG_PACKAGE_kmod-fs-xfs),)
+ 	SAMBA4_VFS_MODULES_SHARED :=$(SAMBA4_VFS_MODULES_SHARED)vfs_linux_xfs_sgid,
+ endif
+ endif
+@@ -319,18 +226,14 @@ endif
  SAMBA4_MODULES :=${SAMBA4_VFS_MODULES}${SAMBA4_AUTH_MODULES}${SAMBA4_PDB_MODULES}
  SAMBA4_MODULES_SHARDED :=${SAMBA4_VFS_MODULES_SHARED}
  
@@ -14058,7 +14090,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..e81b3828d0833152bbdc27a596c0c94f
  SYSTEM_PRIVATE_BUNDLED_LIBS:=talloc,tevent,tevent-util,texpect,tdb,ldb,tdr,cmocka,replace,com_err
  SYSTEM_BUNDLED_LIBS:=
  PYTHON_BUNDLED_LIBS:=pytalloc-util.cpython-$(PY_VER),pyldb-util.cpython-$(PY_VER)
-@@ -339,50 +241,11 @@ ifdef CONFIG_KERNEL_IO_URING
+@@ -339,50 +242,11 @@ ifdef CONFIG_KERNEL_IO_URING
  	SYSTEM_BUNDLED_LIBS:=,uring
  endif
  ifeq ($(CONFIG_SAMBA4_SERVER_AD_DC),y)
@@ -14112,7 +14144,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..e81b3828d0833152bbdc27a596c0c94f
  
  define Build/Prepare
  	$(Build/Prepare/Default)
-@@ -398,36 +261,35 @@ endif
+@@ -398,36 +262,35 @@ endif
  endef
  
  define Build/Configure
@@ -14167,7 +14199,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..e81b3828d0833152bbdc27a596c0c94f
  endef
  
  define Package/samba4-client/install
-@@ -456,6 +318,9 @@ define Package/samba4-server/install
+@@ -456,6 +319,9 @@ define Package/samba4-server/install
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/{smbpasswd,pdbedit,testparm} $(1)/usr/bin/
  	$(INSTALL_DIR) $(1)/usr/sbin
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/smbd $(1)/usr/sbin/
@@ -14177,7 +14209,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..e81b3828d0833152bbdc27a596c0c94f
  ifeq ($(CONFIG_SAMBA4_SERVER_NETBIOS),y)
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/nmbd $(1)/usr/sbin/
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/nmblookup $(1)/usr/bin/
-@@ -475,7 +340,27 @@ endif
+@@ -475,7 +341,27 @@ endif
  	$(INSTALL_DIR) $(1)/etc/config $(1)/etc/samba $(1)/etc/init.d
  	$(INSTALL_CONF) ./files/samba.config $(1)/etc/config/samba4
  	$(INSTALL_DATA) ./files/smb.conf.template $(1)/etc/samba
@@ -14206,7 +14238,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..e81b3828d0833152bbdc27a596c0c94f
  endef
  
  define Package/samba4-server/conffiles
-@@ -490,9 +375,10 @@ define Package/samba4-server/conffiles
+@@ -490,9 +376,10 @@ define Package/samba4-server/conffiles
  /etc/krb5.conf
  endef
  
