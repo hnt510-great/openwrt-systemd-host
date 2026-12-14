@@ -1,12 +1,12 @@
 diff --git a/luci-app-passwall/Makefile b/luci-app-passwall/Makefile
-index 168b7c16e54506fea4d326ac9640ec873b98d562..90e81aaabafd990462a424e6ebda20ffe59b5c44 100644
+index 68aedb534e3e9f7e509f6578d238b95a6102aff1..90e81aaabafd990462a424e6ebda20ffe59b5c44 100644
 --- a/luci-app-passwall/Makefile
 +++ b/luci-app-passwall/Makefile
 @@ -7,9 +7,8 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=luci-app-passwall
--PKG_VERSION:=26.12.1
+-PKG_VERSION:=26.12.13
 -PKG_RELEASE:=1
 -PKG_PO_VERSION:=$(PKG_VERSION)
 +# Use luci.mk's independent Git revisions for code and translations. Upstream

@@ -216,6 +216,21 @@ All 359 patches applied with zero fuzz to the SHA-256-verified Linux 7.3.8
 source with the merged overlays. This sync covered source checks only.
 No kernel, package or image build or runtime validation was requested.
 
+## OpenWrt upstream sync through `16caa1fe55`, 2026-12-14
+
+[Kernel.org](https://www.kernel.org/releases.json) still lists 7.3.8 as
+stable, 7.4-rc6 as mainline and 6.18.67 as longterm. The
+[OpenWrt changes since afb0e4724a](https://github.com/openwrt/openwrt/compare/afb0e4724a...16caa1fe55)
+leave both `target/linux/x86` and `target/linux/generic` unchanged.
+The 6.18 driver changes affect only Realtek RTL Otto switches.
+No x86/64 backport is needed.
+
+The shared dummy module recipe now sets `numdummies=0` on load. The
+ath9k LED GPIO fix belongs to the mac80211 backports package. Both
+changes came in through the main tree merge. All 359 Linux 7.3.8 patches
+and 439 mac80211 backports 7.2 patches applied with zero fuzz to their
+respective SHA-256-verified sources. No build or runtime checks were run.
+
 ## Known Optional-Config Issue
 
 - **MAP-E `ip6_tunnel.c` compilation error (`CONFIG_IPV6_TUNNEL=y`, unset in current configs)**: `target/linux/generic/pending-7.3/666-Add-support-for-MAP-E-FMRs-mesh-mode.patch` changes `HASH()` in `net/ipv6/ip6_tunnel.c` to take one argument (line 77), while two wildcard lookup calls at lines 155 and 168 still pass two arguments (`HASH(&any, local)` and `HASH(remote, &any)`). Zero-fuzz patch application does not catch this because `CONFIG_IPV6_TUNNEL` is unset.

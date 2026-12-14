@@ -322,6 +322,13 @@ G6-1–G6-8 已通过。M7 以 M6.5 的桌面镜像、有效配置、同代 Trac
   [内核审查](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-afb0e4724a-2026-12-13)
   记录 Linux 7.3.8 的 DMA-BUF 移植及 359 个补丁的零模糊度验证。
   本次按要求只同步和检查源码，未编译、启动 VM、部署或发布。
+- 2026-12-14 合入 OpenWrt main `16caa1fe55`、packages `2cdd21341`、
+  LuCI `87d7143d75` 和 Passwall LuCI `e4b4564e`。其余五个 Git feed
+  已同步，六个本地快照均可精确重放。保留 libmd 原生修订号、OpenSSL
+  的 Perl 构建依赖和 Passwall 独立版本规则。索引仍选用本地 systemd
+  版 PipeWire 和 WirePlumber。PyGObject 升至 3.58.2，保留 23 项跨系列提示。
+  [内核审查](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-16caa1fe55-2026-12-14)
+  确认 6.18 无需向 7.3.8 移植新补丁。仅做静态检查，未编译、运行或发布。
 
 ### 实施步骤
 

@@ -13854,7 +13854,7 @@ index 708ac59013167c354994f424e64f281e4625f9a2..581786da93669869b27d76e322e0589c
  	--without-included-zlib \
  	--disable-debug \
 diff --git a/net/samba4/Makefile b/net/samba4/Makefile
-index d58fa81a0a9deed5955c3bcf571a57e256f67361..8401f8d9cac7b6f76ce2feb92e9510ecf8682890 100644
+index d58fa81a0a9deed5955c3bcf571a57e256f67361..e81b3828d0833152bbdc27a596c0c94f4e709403 100644
 --- a/net/samba4/Makefile
 +++ b/net/samba4/Makefile
 @@ -19,11 +19,18 @@ PKG_LICENSE:=GPL-3.0-only
@@ -14112,7 +14112,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..8401f8d9cac7b6f76ce2feb92e9510ec
  
  define Build/Prepare
  	$(Build/Prepare/Default)
-@@ -398,35 +261,33 @@ endif
+@@ -398,36 +261,35 @@ endif
  endef
  
  define Build/Configure
@@ -14163,9 +14163,11 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..8401f8d9cac7b6f76ce2feb92e9510ec
 -	# rpath-install
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so.* $(1)/usr/lib/
  	$(CP) $(PKG_INSTALL_DIR)/usr/lib/samba $(1)/usr/lib/
++	$(if $(filter --without-winbind,$(SAMBA_CONFIGURE_ARGS)),rm -f $(1)/usr/lib/samba/libidmap-private-samba.so)
  endef
  
-@@ -456,6 +317,9 @@ define Package/samba4-server/install
+ define Package/samba4-client/install
+@@ -456,6 +318,9 @@ define Package/samba4-server/install
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/{smbpasswd,pdbedit,testparm} $(1)/usr/bin/
  	$(INSTALL_DIR) $(1)/usr/sbin
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/smbd $(1)/usr/sbin/
@@ -14175,7 +14177,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..8401f8d9cac7b6f76ce2feb92e9510ec
  ifeq ($(CONFIG_SAMBA4_SERVER_NETBIOS),y)
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/nmbd $(1)/usr/sbin/
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/nmblookup $(1)/usr/bin/
-@@ -475,7 +339,27 @@ endif
+@@ -475,7 +340,27 @@ endif
  	$(INSTALL_DIR) $(1)/etc/config $(1)/etc/samba $(1)/etc/init.d
  	$(INSTALL_CONF) ./files/samba.config $(1)/etc/config/samba4
  	$(INSTALL_DATA) ./files/smb.conf.template $(1)/etc/samba
@@ -14204,7 +14206,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..8401f8d9cac7b6f76ce2feb92e9510ec
  endef
  
  define Package/samba4-server/conffiles
-@@ -490,9 +374,10 @@ define Package/samba4-server/conffiles
+@@ -490,9 +375,10 @@ define Package/samba4-server/conffiles
  /etc/krb5.conf
  endef
  
@@ -17801,6 +17803,53 @@ index 159ff197852316f674ecc0f27cc30e6e0aed60fe..f23b0883897da7d2bb14b467e77b873b
  	$(if $(CONFIG_PARTED_READLINE),--with-readline,--without-readline) \
  	$(if $(CONFIG_PARTED_LVM2),--enable-device-mapper,--disable-device-mapper)
  
+diff --git a/utils/parted/patches/001-link-fs-resize-with-libparted.patch b/utils/parted/patches/001-link-fs-resize-with-libparted.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1c4ef4f43a9818c47c100217cd44c65acea7ec9
+--- /dev/null
++++ b/utils/parted/patches/001-link-fs-resize-with-libparted.patch
+@@ -0,0 +1,41 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Native build <native-build@localhost.invalid>
++Date: Mon, 14 Dec 2026 10:55:00 +0800
++Subject: [PATCH] libparted: link the resize library against libparted
++
++Build the internal libfs archive before libparted, then build and
++install the resize library after its provider.
++
++Upstream-Status: Inappropriate [local change to release Makefile templates]
++--- a/libparted/fs/Makefile.in
+++++ b/libparted/fs/Makefile.in
++@@ -1951,8 +1951,8 @@ libparted_fs_resize_la_LDFLAGS = \
++   -Wl,--version-script=$(sym_file)		\
++   -version-info $(CURRENT):$(REVISION):$(AGE)
++ 
++-libparted_fs_resize_la_DEPENDENCIES = $(sym_file)
++-libparted_fs_resize_la_LIBADD = $(UUID_LIBS)
+++libparted_fs_resize_la_DEPENDENCIES = $(sym_file) ../libparted.la
+++libparted_fs_resize_la_LIBADD = $(UUID_LIBS) ../libparted.la
++ libparted_fs_resize_la_SOURCES = \
++   r/filesys.c			\
++   r/fat/bootsector.c		\
++--- a/libparted/Makefile.in
+++++ b/libparted/Makefile.in
++@@ -1913,7 +1913,7 @@ top_srcdir = @top_srcdir@
++ SUBDIRS_CHECK = $(am__append_1)
++ ARCH_SOURCE = arch/$(OS).c
++ AM_CFLAGS = $(WARN_CFLAGS) $(WERROR_CFLAGS)
++-SUBDIRS = labels fs . $(SUBDIRS_CHECK)
+++SUBDIRS = labels . fs $(SUBDIRS_CHECK)
++ partedincludedir = \
++   -I$(top_srcdir)/lib -I$(top_builddir)/include -I$(top_srcdir)/include
++ 
++@@ -2442,3 +2442,7 @@ uninstall-am: uninstall-libLTLIBRARIES
++ %:: RCS/%
++ %:: s.%
++ %:: SCCS/s.%
+++
+++.PHONY: force-libfs
+++fs/libfs.la: force-libfs
+++	$(MAKE) -C fs libfs.la
 diff --git a/utils/pciutils/Makefile b/utils/pciutils/Makefile
 index 7cf2e2846c6e9aa09d287df26986b6030a23cae8..e46a687dce9dee4561449b96b1868d470361f949 100644
 --- a/utils/pciutils/Makefile
