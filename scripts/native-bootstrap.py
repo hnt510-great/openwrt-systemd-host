@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 
 from native_build import hashing
 from native_build.apk import (
@@ -26,7 +27,9 @@ from native_build.root.assembly import assemble_native_root
 from native_build.root.bootstrap.initial import assemble_bootstrap_root
 from native_build.root.bootstrap.wave1 import assemble_wave1_root
 from native_build.root.metadata import seed_m2_baseline, seed_wave1_baseline
-from native_build.root.policy import CORE_ROOT_PACKAGES, WAVE1_ROOT_PACKAGES, WAVE2_ROOT_PACKAGES
+from native_build.root.policy import (
+    CORE_ROOT_PACKAGES, M1_SCAFFOLD_EXACT, WAVE1_ROOT_PACKAGES, WAVE2_ROOT_PACKAGES,
+)
 from native_build.root.repository.imports import (
     import_m2_to_repo, import_track_apks, lookup_packageinfo_sources,
 )
@@ -36,6 +39,15 @@ from native_build.root.verification import verify_native_root
 SCRIPTS = Path(__file__).resolve().parent
 m2 = load_script('native-m2')
 host = load_script('native-host')
+
+# GCC fingerprints native-host-gcc.py as an M2 input. Keep its bootstrap.seed,
+# bootstrap.m2 and bootstrap.root imports working until the next toolchain change.
+seed = native_seed
+root = SimpleNamespace(
+    _adbdump_json=adbdump_json,
+    _lookup_packageinfo_sources=lookup_packageinfo_sources,
+    M1_SCAFFOLD_EXACT=M1_SCAFFOLD_EXACT,
+)
 
 
 def checked(cmd, cwd, *, env=None, capture=False):
@@ -362,7 +374,8 @@ def ensure(args):
         old_m2 = json.loads(m2_manifest.read_text())
     except (FileNotFoundError, ValueError):
         old_m2 = {}
-    rebuild = old_m2.get('build_inputs', {}).get('sha256') != inputs['sha256']
+    previous_digest = old_m2.get('build_inputs', {}).get('sha256')
+    rebuild = previous_digest != inputs['sha256']
     if not rebuild:
         rebuild = bool(m2.verify_m2_root(m2_dir, repo=repo, check_apk_verify=True, check_apk_audit=False))
     host_errors = host.verify_native_host(repo, host_dir, m2_dir)
@@ -403,13 +416,17 @@ def ensure(args):
             host.build_native_host(repo=repo, output_dir=host_dir, mode='bootstrap-from-source',
                                    seed_dir=args.seed_dir or candidate / 'm1', m2_dir=m2_dir,
                                    key_dir=key_source, generate_new_keys=key_source is None, jobs=args.jobs)
-        m1_dir = get_m1() if rebuild else None
+        m1_dir = None
         if rebuild:
+            # Creating M1 can already compile binutils and GCC. Report the decision first.
+            reason = (f'previous inputs {str(previous_digest or "missing")[:16]}'
+                      if previous_digest != inputs['sha256'] else 'M2 verification failed')
+            print(f'Building candidate M2 for effective inputs {inputs["sha256"][:16]} ({reason})', flush=True)
+            m1_dir = get_m1()
             selected_m2 = candidate / 'm2'
             gcc_version = inputs['packages']['package/feeds/packages/gcc']['version']
             uapi_spec = (m2.m2_2_specs()[0],)
             bootstrap_uapi = m2.effective_build_inputs(repo, config, uapi_spec)
-            print(f'Building candidate M2 for effective inputs {inputs["sha256"][:16]}', flush=True)
             _, compare = m2.run_m2_1(repo, m1_dir, selected_m2, args.jobs, config, gcc_version)
             m2.run_m2_2(repo, m1_dir, selected_m2, args.jobs, config)
             m2.assemble_m2_toolchain_root(repo, m1_dir, selected_m2, compare, inputs, bootstrap_uapi)

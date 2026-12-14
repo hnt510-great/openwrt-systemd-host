@@ -33,13 +33,3 @@ clean_make_env = native_seed._clean_make_env
 
 def run_m2_logged(cmd, cwd, log_path, repo, env=None):
     load_script('native-m2')._run_logged(cmd, cwd, log_path, repo, env)
-
-
-def extract_m2_apks(repo, seed_dir, apk_paths, upper, log_path, *, overwrite=False):
-    load_script('native-m2')._extract_apks_into_upper(
-        repo, seed_dir, apk_paths, upper, log_path, overwrite=overwrite,
-    )
-
-
-def m2_make_env():
-    return load_script('native-m2')._make_env()
