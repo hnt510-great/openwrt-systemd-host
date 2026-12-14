@@ -1,5 +1,8 @@
 # x86/64 内核使用自举 GCC 原生编译实施计划
 
+新构建可选用 [M12 通用 amd64 内核](native-kernel-m12.md)。
+下文的独立驱动包和旧路径对应早期里程碑。
+
 已于 2026-12-10 实施。三个原生 profile（router、router-dev、desktop）使用签名 M2 工具链，在只读 `native-root` 沙箱中编译 Linux 内核、树内与树外模块，以及随内核头文件交付的 Kbuild helper。**内核仍在全量用户态之前构建**。M2 和基础构建根就绪后，只提前准备 Kbuild 实际使用的工具和开发包。desktop 选择的 LLVM 继续服务于用户态配方。
 
 ## M11 实施后的入口

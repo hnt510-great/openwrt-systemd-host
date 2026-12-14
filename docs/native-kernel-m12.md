@@ -268,4 +268,13 @@ no default IFBs, working named IFB creation and no lm-sensors startup
 error. The VM had no I²C adapters. On the running router, a manual load
 of i2c_dev exposed all ten adapter nodes after upgrade. The lm-sensors
 script returned success and the existing SQM qdisc stayed in place.
-Physical coldplug and IFB defaults still need a router reboot to verify.
+After the physical reboot on 2026-12-14, generation 105 was known-good
+with 99 as fallback and 92 as rescue. All ten I²C nodes appeared automatically.
+Only the named SQM IFB remained. Upload CAKE ran at 130 Mbit/s. Zstd swap
+started at priority 100. Six audio ACL passes completed without rate limiting.
+The lm-sensors boot error did not recur. The audit then reported 24 review
+entries and zero matched but unloaded drivers.
+
+Early mount_root still logged a legacy kmodloader lookup failure on both
+boots. Check the later systemd module load result and the actual device
+nodes separately. The S95done exit status also predates these changes.

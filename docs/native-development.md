@@ -11,6 +11,11 @@ GCC/G++、binutils、glibc 头文件、GNU Make、pkgconf 和常用构建工具�
 并按模块选择相应的 Qt 开发包。 [Qt 6 开发](qt6-development.md) ·
 [在设备上构建 OpenWrt](openwrt-self-host.md)
 
+编译外部内核模块时，amd64 使用 `linux-headers-amd64` 跟踪匹配的头文件。
+旧 `-openwrt` 布局使用 `kernel-dev-headers`。先检查 `uname -r` 和
+`/usr/lib/modules/$(uname -r)/build`，避免升级后尚未重启时误用另一代的头文件。
+设备上的 `libc` 和 `gcc` 可随签名源更新，构建根的 M2 版本由构建清单独立约束。
+
 在安装新镜像或通过签名 LAN APK feed 安装开发包后，直接编译并运行：
 
 ```sh

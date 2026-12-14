@@ -226,7 +226,7 @@ virsh nodedev-list --cap usb_device
 virsh nodedev-dumpxml pci_0000_03_00_0
 ```
 
-PCI passthrough uses VFIO (`kmod-vfio-pci`). The IOMMU must be active:
+PCI passthrough uses the `vfio_pci` driver in the amd64 module group. The IOMMU must be active:
 
 - AMD hosts enable it by default.
 - Intel hosts need `intel_iommu=on iommu=pt` on the kernel command line.
@@ -351,9 +351,8 @@ to `O_PATH` file descriptors; this is expected.
 ### OpenWrt as a virtio-fs guest
 
 When this firmware itself runs as a QEMU/KVM guest (on this router or another
-host), `kmod-fs-virtiofs` provides the guest driver (`CONFIG_VIRTIO_FS`,
-module `virtiofs`, with `kmod-fuse`). It is selected in the native-systemd
-configuration; the module is loaded when the virtio-fs device appears. Mount
+host), the amd64 module group provides `virtiofs` (`CONFIG_VIRTIO_FS`)
+and FUSE. The guest driver loads when the virtio-fs device appears. Mount
 the host's target tag:
 
     mkdir -p /mnt/host

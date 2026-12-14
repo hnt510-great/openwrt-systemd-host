@@ -11,6 +11,11 @@ Component catalog and validation:
 [implementation validation](installer-components-implementation-validation.md), and
 [KDE Plasma validation](kde-plasma-validation.md).
 
+The ISO selects a matching signed base package set during assembly.
+The installed APK world permits rolling updates of `base-files`, `libc`
+and `gcc`. Existing systems may still have exact constraints. See
+[checking and updating base-files](base-files-upgrade.md).
+
 ## Build
 
 The native desktop profile, `configs/x86-64-native-desktop.config`, enables

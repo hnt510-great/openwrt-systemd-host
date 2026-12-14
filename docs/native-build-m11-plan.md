@@ -1,6 +1,8 @@
 # M11　统一原生构建系统与回收构建空间
 
-**状态：待实施，2026-12-12。** 适用于 `openwrt_native_build` 的 x86/64、glibc、APK、systemd 三份原生配置。下文新增的命令、路径和验收指标均为设计目标。切换前仍按[当前构建指南](local-build.md)操作。
+**状态：已切换。** 2026-12-12 的原始计划和清单保留供复盘。
+实际完成范围见 [M11 验收](native-build-m11-validation.md)，当前内核选择见
+[M12](native-kernel-m12.md) 和[构建指南](local-build.md)。
 
 ## 目标和边界
 

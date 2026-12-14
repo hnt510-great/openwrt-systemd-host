@@ -1,5 +1,7 @@
 # Kernel upgrade validation
 
+For the subsequent amd64 migration and physical reboot see [generation 105](native-kernel-m12.md#follow-up-boot-policy).
+
 Validation workspace: `/srv/openwrt-validation/kernel-upgrade-validation-20261015`.
 The initial validation below performed no physical router deployment, flashing,
 reboot, bridge attachment, or LAN feed publication (support-only physical

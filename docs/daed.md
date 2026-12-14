@@ -22,7 +22,7 @@ acceptance with a real VLESS node.
 | --- | --- |
 | `daed` | `/usr/bin/daed` (static Go binary with the embedded dashboard and BPF objects), `/etc/init.d/daed`, `/etc/config/daed` |
 | `daed-geoip`, `daed-geosite` | `/usr/share/dae/{geoip,geosite}.dat`, symlinks to the `v2ray-geoip`/`v2ray-geosite` data that Passwall also uses |
-| `kmod-sched-bpf` | `cls_bpf`/`act_bpf` for the tc BPF classifier |
+| `linux-modules-<release>` on amd64 | `cls_bpf`/`act_bpf` for the tc BPF classifier |
 
 The recipe is `package/custom/daed`; the config fragment is
 `configs/daed.config`.
@@ -80,20 +80,18 @@ five local patches if needed.
 
 ## Kernel requirements
 
-dae loads CO-RE BPF programs and needs these kernel options. The image
-enables them through `configs/daed.config`:
+dae loads CO-RE BPF programs. `configs/daed.config` selects the application
+and its OpenWrt prerequisites. On amd64 check the generated configuration
+in `/usr/lib/linux/$(uname -r)/config`. The common kernel supplies these
+features independently of the individual driver package selections.
 
-| Option | Why |
+| Kernel option | Purpose |
 | --- | --- |
-| `CONFIG_KERNEL_DEBUG_INFO_BTF=y` (with `# CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set`) | `/sys/kernel/btf/vmlinux` for BPF CO-RE relocations |
-| `CONFIG_KERNEL_MODULE_ALLOW_BTF_MISMATCH=y` | Out-of-tree modules built on the device against `kernel-dev-headers` (no `vmlinux`) still load |
-| `CONFIG_KERNEL_BPF_STREAM_PARSER=y` | `SOCKMAP`/`SOCKHASH` for the in-kernel TCP relay (new knob in `config/Config-kernel.in`) |
-| `CONFIG_KERNEL_NETKIT=y` | netkit link into `daens`; dae falls back to veth without it (new knob) |
-| `kmod-sched-bpf`, `kmod-sched-core` | `cls_bpf` classifier and the `clsact` qdisc |
-
-BPF syscall/JIT, cgroup BPF, kprobes and BPF trace events were already on.
-The `daed` package depends on the BTF and stream-parser knobs, so it cannot
-be selected without them.
+| `CONFIG_DEBUG_INFO_BTF=y` | `/sys/kernel/btf/vmlinux` for BPF CO-RE relocations |
+| `CONFIG_MODULE_ALLOW_BTF_MISMATCH=y` | Support for external modules with missing or mismatched BTF |
+| `CONFIG_BPF_STREAM_PARSER=y` | SOCKMAP and SOCKHASH for the TCP relay |
+| `CONFIG_NETKIT=y` | netkit link into `daens` with veth fallback |
+| `CONFIG_NET_CLS_BPF=m`, `CONFIG_NET_ACT_BPF=m`, `CONFIG_NET_SCH_INGRESS=m` | tc classifier, action and clsact qdisc |
 
 If the running kernel lacks these features, build and boot a new Track 1
 kernel generation before enabling daed:
@@ -106,11 +104,8 @@ kernel generation before enabling daed:
 3. Reboot and confirm with `kernelctl check` (see
    [kernel upgrades](kernel-upgrade.md)).
 
-BTF costs build time and size: the kernel is built with full DWARF and
-`pahole` (`tools/dwarves`) converts it to BTF; `vmlinux` carries the `.BTF`
-section and kmods carry split BTF. The eBPF objects are compiled with the
-LLVM BPF toolchain from `tools/llvm-bpf` (`CONFIG_BPF_TOOLCHAIN_BUILD_LLVM`),
-built once per build tree.
+The kernel build uses pahole to produce BTF. The daed recipe declares
+`clang` and `llvm-tools` as signed native build tools for its BPF objects.
 
 ## Enable
 

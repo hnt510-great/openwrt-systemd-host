@@ -37,10 +37,12 @@ The default-on [service control bridge](systemd-service-bridge.md) exposes
 individual `openwrt@NAME.service` controls, shared `rc.d` enablement and live
 status through `systemctl`, preserving the ownership and boot ordering above.
 
-OpenWrt retains netifd, firewall, DHCP/DNS, NTP, module loading, sysctl and
-logd. udevd receives device events and forwards those with `/etc/hotplug.d`
-handlers to procd; it installs no interface-renaming, firmware or
-module-loading rules. systemd's competing sysctl/module units are disabled.
+OpenWrt manages netifd, firewall, DHCP/DNS, NTP, sysctl and logd.
+udevd forwards compatibility events to procd. On amd64 early init prepares
+depmod indexes and enables udev driver matching before coldplug.
+`systemd-modules-load.service` reads the explicit boot list. The OpenWrt
+sysctl script applies selected network defaults. See the
+[udev boundary](systemd-udev-boundary.md) and [module audit](native-kernel-m12.md#auditing-legacy-module-loading).
 Native units should use explicit paths and service dependencies.
 Journald owns `/dev/log` and collects syslog, kernel messages and native unit
 output. In systemd mode, the log init script starts `logd -J` as a journal-backed compatibility
@@ -166,8 +168,8 @@ their payload layout is incompatible. The release coordinator publishes the sign
 Use matching native APKs for installation and upgrades. Keep the signing
 key private; the firmware includes the public verification key.
 
-The native desktop build enables systemd TPM2 support and selects
-`kmod-tpm-crb` and `kmod-tpm-tis`,
+The native desktop build enables systemd TPM2 support and uses the
+`tpm_crb` and `tpm_tis` drivers,
 enabling `systemd-creds --with-key=tpm2` and `LoadCredentialEncrypted=` on
 hardware TPM 2.0. Because `/lib/upgrade/keep.d/systemd` keeps `/etc/systemd/`
 rather than `/var/lib/systemd/credential.secret`, persistent disk credentials

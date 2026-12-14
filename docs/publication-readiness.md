@@ -75,6 +75,15 @@ same-version changes before allocating a new version. Review solver
 constraints individually and preserve explicit world selections and
 protected kernel pins.
 
+## Targeted userspace updates
+
+When a device holds an exact constraint, a successful full simulation can
+skip the requested package. Inspect `/etc/apk/world`, review a targeted
+simulation and confirm the installed identity after deployment. For
+[base-files](base-files-upgrade.md), compare the generated system description
+and release metadata with the signed payload. Preserve local account files,
+network settings and protected kernel pins.
+
 ## Native release evidence
 
 The first native release at `7.3.8-92-openwrt` passed the frozen ISO VM

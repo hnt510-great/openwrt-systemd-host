@@ -3,11 +3,13 @@
 ## 现行原生发布
 
 `openwrt_native_build` 使用 [native-release.py](../scripts/native-release.py)
-和 `build_dir/kernel-tree/kernel-manifest.json`。运行
-`./scripts/build-and-publish.sh --explain-kernel` 查看本地、已发布和拟用的代次。
-原生发布以 Track 1 的输入摘要为准，匹配时沿用原代，变化时分配在发布历史中未使用的
-代次。两个签名索引经预检后由 `public/active` 一次切换。第 92 代的实测和命令见
-[现行发布记录](lan-apk-feeds.md#native-first-release-validation)及[内核构建说明](kernel-upgrade.md#build-and-publish)。
+选择代次。启用 `CONFIG_NATIVE_AMD64_KERNEL=y` 时读取
+`build_dir/native/kernel-amd64/kernel-manifest.json`，其余配置使用
+`build_dir/native/kernel/kernel-manifest.json`。运行
+`./scripts/build-and-publish.sh --explain-kernel` 核对本地、已发布和拟用代次。
+[M12](native-kernel-m12.md) 分开记录 Linux 与固件、GRUB 输入。
+只改固件或 GRUB 选择时可复用签名 Linux 组。发布前必须通过实机预检，
+两个签名索引由 `public/active` 一次切换。见[发布流程](lan-apk-feeds.md)。
 
 下文是 2026-11-23 的旧分仓实现及 84/85 代复盘（提交 `978038e643`）。
 其中的 `kernel-reuse.py`、`tmp/.kernel-publication-inputs.json`、ABI 别名、

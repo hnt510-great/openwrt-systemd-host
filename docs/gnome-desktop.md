@@ -139,8 +139,9 @@ the fallback, GTK terminals render them as hex boxes (`23F5`). Check coverage
 on the device with `fc-list :charset=23f5 family`.
 
 Full systemd libudev and udevd provide device tags for logind seats. The udev
-package installs device-identification, seat and access rules, not networking
-renaming, firmware or module-loading rules. udevd is the only receiver of
+package installs identification, seat and access rules. On amd64 the
+[boot preparation step](systemd-udev-boundary.md#driver-loading-on-amd64)
+also enables driver matching. netifd retains network naming. udevd is the only receiver of
 device events; `80-openwrt-desktop.rules` notifies `openwrt-desktop-drm.path` /
 `openwrt-desktop-drm.service` to run `/etc/init.d/desktop autostart` (serialized
 with `desktop-ctl` and `desktop.init` under `/var/lock/procd_desktop.lock` so

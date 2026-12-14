@@ -12,6 +12,15 @@
 | Related host tests | Desktop audio, Sunshine, RTKit, and the custom package updater suites passed. The APK source version suite reproduced eight existing release-check failures on the unchanged baseline. Both changed APK versions advance over their installed versions. |
 | Physical router installation | Installed both signed APKs over SSH and matched the installed payloads against the packages. The APK world file and desktop configuration retained their pre-install hashes. The existing PipeWire-Pulse, Sunshine, and KRdp processes remained active. Client tests with the patched processes under the original workload are pending. |
 
+## ACL event bursts, 2026-12-14
+
+The VM reproduced the original start limit. With `openwrt-desktop-audio-1-r2`,
+80 notifications after upgrade and another 80 after reboot left the path
+watching with no queued marker. The physical router processed a burst of 20,
+then completed six passes during the next boot. The control device retained
+the enrolled user's read/write ACL. This checks access control only.
+See the [boot results](native-kernel-m12.md#follow-up-boot-policy).
+
 ## Native x86/64 remote audio, 2026-12-10
 
 The native branch ports Gitea main commit `71821a9f4fe6f47a126e192c71f85e6814d5b609`

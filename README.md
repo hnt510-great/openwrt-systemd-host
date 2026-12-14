@@ -11,12 +11,13 @@
 ## 主要特性
 
 - **系统基础与监管**：glibc、GCC 15.3.0、签名 APK（ELF/ucode ABI 约束与中断事务恢复 `apk-resume`）、合并 `/usr`；**systemd 为唯一常规 PID 1**（`procd --systemd=units` 托管瞬态服务，`systemctl openwrt@NAME.service` 桥接，`nas.slice`/`auxiliary.slice` 原生监管，GRUB 保留原生 OpenWrt `failsafe=true` 控制台）
-- **可组合原生构建配置**：已全面切换为 x86_64 原生用户态自举构建体系（M1–M10 验收完成），提供纯路由（`configs/x86-64-native-router.config`）、带原生开发工具链的纯路由（`configs/x86-64-native-router-dev.config`）与完整双桌面+虚拟化+离线安装 ISO（`configs/x86-64-native-desktop.config`）三套配置，以及可叠加功能片段
+- **可组合原生构建配置**：已全面切换为 x86_64 原生用户态自举构建体系（M11 统一内核和用户态构建工作区），提供纯路由（`configs/x86-64-native-router.config`）、带原生开发工具链的纯路由（`configs/x86-64-native-router-dev.config`）与完整双桌面+虚拟化+离线安装 ISO（`configs/x86-64-native-desktop.config`）三套配置，以及可叠加功能片段
 - **桌面与多媒体**：GNOME 51 与 KDE Plasma 6.8.4 双 Wayland 桌面（本地 VT7 可切换），RDP（`gnome-remote-desktop` / `krdp`）与 Sunshine/Moonlight 共享同一会话；TPM2 密封钥匙环凭据（`systemd-creds`，无 TPM2 时回退明文）、RealtimeKit（`rtkit`）低延迟调度、Fcitx5 中文输入、PipeWire 音频、Firefox ESR 与 Google Chrome，内置 KF6/Konsole 终端栈
 - **应用、容器与开发**：Flatpak（同时支持用户级与 D-Bus/polkit 授权的系统级安装及 Xwayland 兼容）、AppImage、Rootless Podman/Quadlet、Distrobox、原生开发工具链（`native-libs-dev`、`kernel-dev-headers`、Qt6 开发包）
 - **虚拟化**：QEMU/KVM、libvirt、virt-manager、SPICE/VirGL、OVMF（UEFI/Secure Boot）、`swtpm`（TPM 2.0，支持 Windows 11）、`virtiofsd`、PCI/USB 直通与每虚拟机 nftables 网络过滤
 - **路由与运维**：Full cone NAT、dnsmasq nftset netlink 快路径、LAN 发现流量 `notrack`、非特权 `pppd`（`ujail`）、`ttyd` HTTPS、`irqbalance` 网卡 CPU 池；默认 Passwall，可选 daed（eBPF，默认停用）；内置 `uci-history`（Git 版本化配置与定时自动回滚）、`needrestart` 与可选 `router-audit`（默认关闭）
 - **安装与滚动升级**：混合 BIOS/UEFI 安装 ISO 支持**离线签名可选组件安装**；LZ4 squashfs 加速滚动镜像打包；内核按批次独立打包（`linux-image-*`）并由 `kernelctl` 管理 GRUB 3 次试启动与回退；发布前自动执行 ELF 类型 ABI 诊断与真实路由器 APK 升级预检
+- **通用 amd64 内核**：三种原生配置均支持 [M12 内核布局](docs/native-kernel-m12.md)。在输入配置中设置 `CONFIG_NATIVE_AMD64_KERNEL=y` 启用。参见[内核迁移与回退](docs/kernel-upgrade.md)及[设备端检查](package/base-files/system-description.systemd.md)。
 
 ## 构建
 

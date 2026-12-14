@@ -165,11 +165,10 @@ divergence. See [device management boundary](systemd-udev-boundary.md) and
 `RebootWatchdogSec=10min`. `ubus call system watchdog` reports
 `{"owner": "systemd", "timeout": 30, ...}` and rejects changes.
 
-The current x86/64 configuration selects no watchdog driver (`ITCO_WDT`,
-`SP5100_TCO` and `I6300ESB_WDT` are unset, and no `kmod-*-wdt` package is
-selected), so there is no `/dev/watchdog` and procd was not pinging one either.
-The setting takes effect once a driver is installed and loaded at boot;
-reboot after adding one. Check with `systemctl show -p WatchdogDevice
+The generation 105 kernel leaves `ITCO_WDT`, `SP5100_TCO` and
+`I6300ESB_WDT` unset. The setting requires a working watchdog device.
+Check the running kernel configuration before requesting a driver.
+Check with `systemctl show -p WatchdogDevice
 -p WatchdogLastPingTimestamp`.
 
 ## Rolling back to procd supervision

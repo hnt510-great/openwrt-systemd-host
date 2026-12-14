@@ -19,22 +19,16 @@ digests can require a new sequence. Never edit the published manifest to force r
 
 ## Native M10 publishing
 
-M10 is complete. Subsequent upstream OpenWrt and feed merges will show whether
-the native build and release workflow stays reliable across upstream changes.
-See the [milestone record](native-userspace-build-redo-plan.md#m10-status).
+The M10 release coordinator also serves the unified M11 build and the
+[M12 amd64 group](native-kernel-m12.md). It freezes the signed repository,
+producer ledger and kernel manifest. Userspace and kernel indexes advance
+together under `/srv/openwrt-feeds/public/active` after the configured
+router passes simulation and a baseline recheck. Private receipts live in
+`/srv/openwrt-feeds/upgrade-receipts/`. See [publication readiness](publication-readiness.md).
 
-The build host serves the current native release at `http://apk.example.invalid:8088`
-(`192.0.2.119`). The two signed indexes are
+The standard endpoints at `http://apk.example.invalid:8088` are
 `/current/native/packages.adb` and `/kernel-upgrades/packages.adb`.
-The host configuration is `configs/lan-apk-feeds.json`. The active release
-is `/srv/openwrt-feeds/public/active`, with both public views following that
-pointer. Receipts are stored privately under `/srv/openwrt-feeds/upgrade-receipts/`.
-
-The native build writes one signed build repository. The release coordinator
-freezes its index, producer ledger, APKs and Track 1 manifest before preparing
-a native userspace index and a separate kernel index. Only the release
-coordinator switches the active pointer for both. Its receipt records the
-router simulation and the file hashes used for promotion.
+Check both indexes and download changed APKs over HTTP after promotion.
 
 ```sh
 python3 scripts/build-and-publish.py build-only --vm-artifacts /path/to/new-bundle -j16
@@ -42,14 +36,15 @@ python3 scripts/build-and-publish.py build-only --vm-artifacts /path/to/new-bund
 ./scripts/publish-changed-feeds.sh --artifacts /path/to/new-bundle
 ```
 
-For rolling builds, use `./scripts/build-and-publish.sh --rolling -j16`.
-Use `make rebuild-targets NATIVE_REBUILD_PACKAGES='PACKAGE …'` to pick
-userspace producers by APK name. On a same-version conflict,
-`--dry-run --allocate-rebuilds` previews a native release reservation.
-An authorized allocation writes `configs/native-apk-releases.mk` and
-rebuilds the affected recipes. Use `--approval FILE` for findings that
-require a digest-bound review. Recovery after a failed rebuild reuses
-the saved reservation.
+For rolling publication use `./scripts/build-and-publish.sh --rolling -j16`.
+For existing outputs use `./scripts/publish-changed-feeds.sh --dry-run`
+before promotion. Inspect same-version conflicts before allocating releases.
+Keep the original signed bytes for unchanged packages in a separate candidate.
+Changed content needs a new identity. See the
+[allocation workflow](apk-rebuild-release.md) for `--allocate-rebuilds`,
+digest-bound approvals and recovery. Use `make rebuild-targets NATIVE_REBUILD_PACKAGES='PACKAGE …'`
+for a targeted rebuild. Device upgrades require separate authorization.
+Check [existing base package constraints](base-files-upgrade.md) first.
 
 On Fedora install nginx and python3-pyelftools and install
 `configs/native-apk-feeds.nginx.conf` as `/etc/openwrt-feeds/nginx.conf`.
@@ -156,6 +151,16 @@ downloads then matched the published hashes. The publisher now copies
 the file contents into the feed directory with mode 0644, preserving
 the destination's SELinux labeling. An isolated replay from the temporary
 bundle reproduced the signed kernel index and served-file labels.
+
+### Follow-up releases on 2026-12-14
+
+The physical router subsequently adopted generation 105, with 99 as
+fallback and 92 as rescue. Batch `native-sl3kwz46` updated eight identities
+including the [boot and audio fixes](native-kernel-m12.md#follow-up-boot-policy).
+Batch `native-jd5rrze9` updated only [base-files](base-files-upgrade.md).
+Both reused generation 105 and passed the router preflight. The active
+software selection on a device also depends on its installed packages and
+APK world constraints.
 
 ## Legacy per-feed layout
 

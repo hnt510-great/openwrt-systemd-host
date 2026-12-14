@@ -2,7 +2,7 @@
 
 `openwrt_native_build` 使用顶层 `Makefile` 构建 x86_64/glibc、APK 和原生 systemd
 镜像。用户态在只读原生构建根中编译。配方通过 `NATIVE_DEV_DEPENDS` 和
-`NATIVE_TOOL_DEPENDS` 声明构建所需的签名 APK。内核、kmod、固件和裸机 GRUB
+`NATIVE_TOOL_DEPENDS` 声明构建所需的签名 APK。内核、模块、固件和裸机 GRUB
 由主仓库内独立的 Track 1 阶段构建。系统使用 `failsafe=true` 进入原生预初始化控制台，
 整机安装使用安装介质或离线写盘。 [六组件架构](native-userspace-m5/m5.0-architecture-convergence.md) ·
 [systemd 单 init](systemd-only-plan.md)
@@ -17,6 +17,13 @@
 | `configs/x86-64-native-router-dev.config` | 纯路由和原生开发工具链 |
 | `configs/x86-64-native-desktop.config` | GNOME、Plasma、虚拟化、开发工具与离线安装 ISO |
 
+三份快照都可以选用 [M12 通用 amd64 内核](native-kernel-m12.md)。快照本身未开启该选项。
+要复现实机的内核布局，先复制所选快照到独立的可写配置，在 Global build settings 中选择
+`Native amd64 kernel with a single modules package`，确认输入文件有
+`CONFIG_NATIVE_AMD64_KERNEL=y`。`.config` 中的 `CONFIG_PACKAGE_kmod-*` 仍可用于选择固件和工具。
+构建时按有效配置移除独立驱动包，保留用户态 `kmod`。新增驱动要核对
+`configs/kernel/amd64.config`、片段和生成的模块清单。
+
 先准备匹配的 feed checkout，再以仓库根目录为当前目录生成链接。在已有配置的工作区，
 通过 `NATIVE_CONFIG` 选择输入。需要手工运行 `defconfig` 或叠加片段时，先复制
 配置到可写的独立文件。新 checkout 可将配置复制为 `.config`，之后运行
@@ -25,8 +32,13 @@
 ```sh
 ./scripts/feeds update -i -a
 ./scripts/feeds install -a
+# 直接使用快照，保留其原有内核布局
 make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
 ```
+
+使用已选中 amd64 的本地 `.config` 时，直接执行 `make -j16 V=s`。
+正式发布由 `scripts/native-release.py` 选择代次，输入的序号只给出下限。
+可运行 `./scripts/build-and-publish.sh --explain-kernel` 核对。
 
 构建时会归一化配置并保存实际使用的副本 `build_dir/native/tmp/.effective.config`。
 为避免多个配置互相覆盖，在隔离工作区或通过 `NATIVE_WORK_DIR`、`NATIVE_REPO_DIR`、
@@ -39,8 +51,9 @@ Git 跟踪的覆盖文件。 [安装器](installer-iso.md)
 | 宿主打包与制镜工具、签名材料 | `build_dir/native-host/` |
 | GCC 三阶段自举工具链 | `build_dir/native-m2/` |
 | 原生构建根和清单 | `build_dir/native-root/`、`build_dir/native-root.manifest.json` |
-| Track 1 内核清单与资产 | `build_dir/native/kernel/kernel-manifest.json`、同级 `assets/` |
-| 可回收的内核对象 | `build_dir/native/build_dir/linux-x86_64/kernel-phase/`、`build_dir/native/kernel/cache/` |
+| amd64 内核清单与资产 | `build_dir/native/kernel-amd64/kernel-manifest.json`、同级 `assets/` |
+| amd64 内核编译目录 | `build_dir/native/build_dir/linux-x86_64/amd64-phase/` |
+| 未选 amd64 时的清单与编译目录 | `build_dir/native/kernel/kernel-manifest.json`、`build_dir/native/build_dir/linux-x86_64/kernel-phase/` |
 | 统一签名 APK、索引及生产者清单 | `bin/systemd/packages/x86_64/` |
 | combined EFI 镜像、镜像清单及可选 ISO | `bin/systemd/targets/x86/64-glibc/` |
 
@@ -59,8 +72,8 @@ Git 跟踪的覆盖文件。 [安装器](installer-iso.md)
 ## 内核准备与空间回收
 
 `make native-kernel` 和 `make kernel-tree` 使用同一入口，`make kernel-tools` 只准备工具。
-路径相对仓库根解析，命令行优先于环境变量。`NATIVE_KERNEL_DIR` 默认为
-`$(NATIVE_WORK_DIR)/kernel`，显式 `NATIVE_KERNEL_MANIFEST` 优先。旧版目录可用
+路径相对仓库根解析，命令行优先于环境变量。`NATIVE_KERNEL_DIR` 根据输入配置选择
+`$(NATIVE_WORK_DIR)/kernel-amd64` 或 `$(NATIVE_WORK_DIR)/kernel`，显式 `NATIVE_KERNEL_MANIFEST` 优先。旧版目录可用
 `python3 scripts/native-kernel-track.py --migrate-from build_dir/kernel-tree`
 验签并提取资产，旧目录保持只读。保留原输入摘要，规则变化时按新输入重新选代。
 
