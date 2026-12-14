@@ -32,9 +32,7 @@ PKG_CONFIG_DEPENDS:= \
 	CONFIG_WPA_ENABLE_WEP
 
 PKG_BUILD_FLAGS:=gc-sections lto
-ifeq ($(NATIVE_BUILD),1)
-NL80211_UAPI:=/usr/include/linux/nl80211.h
-else
+ifneq ($(NATIVE_BUILD),1)
 PKG_BUILD_DEPENDS:=mac80211
 NL80211_UAPI:=/usr/include/mac80211/uapi/linux/nl80211.h
 endif
@@ -90,7 +88,7 @@ STAMP_CONFIGURED:=$(STAMP_CONFIGURED)_$(CONFIG_WPA_MSG_MIN_PRIORITY)
 
 # The build tracks no header dependencies, so a changed nl80211.h must
 # rebuild every object through a new configure stamp.
-ifneq ($(wildcard $(STAGING_DIR)$(NL80211_UAPI)),)
+ifneq ($(if $(NL80211_UAPI),$(wildcard $(STAGING_DIR)$(NL80211_UAPI))),)
   STAMP_CONFIGURED:=$(STAMP_CONFIGURED)_$(shell $(MKHASH) md5 $(STAGING_DIR)$(NL80211_UAPI))
 endif
 
@@ -605,8 +603,8 @@ endif
 define Build/Configure
 	$(Build/Configure/rebuild)
 	$(CP) ./files/multicall.c $(PKG_BUILD_DIR)/
-	$(if $(filter 1,$(NATIVE_BUILD)),\
-		$(NATIVE_PKG_RUN) --script 'cp $(NL80211_UAPI) /work/src/src/drivers/nl80211_copy.h',\
+	# Native builds use the patched private header with OpenWrt extensions.
+	$(if $(NL80211_UAPI),\
 		$(CP) $(STAGING_DIR)$(NL80211_UAPI) $(PKG_BUILD_DIR)/src/drivers/nl80211_copy.h)
 	$(if $(wildcard ./files/hostapd-$(CONFIG_VARIANT).config), \
 		$(CP) ./files/hostapd-$(CONFIG_VARIANT).config $(PKG_BUILD_DIR)/hostapd/.config \
