@@ -13,16 +13,49 @@ router stack, and procd provides the service API.
   identity and base-files build revision.
 - Recorded image capabilities (`OPENWRT_FEATURES`): **@OPENWRT_FEATURES@**.
 
-Metadata reflects build or deployment state, not live services, later APK
-changes or the currently booted kernel. Query the live system before acting:
+A `base-files` upgrade can change the revision and feature list independently
+of the installed applications and kernel. Check the running system first.
 
 ```sh
 cat /etc/os-release /etc/openwrt_release
-uname -r; cat /proc/1/comm
+uname -r
+cat /proc/1/comm
 ubus call system board
 kernelctl list
+kernelctl check
 systemctl --no-pager list-units 'openwrt-*@*.service'
-findmnt /overlay /boot
+findmnt --mountpoint /overlay
+findmnt --mountpoint /boot
+```
+
+## Kernel and drivers
+
+Use `uname -r` to choose the right checks. Installed kernels can belong to
+different generations and packaging schemes.
+
+- **Releases ending in `-amd64`** use `linux-image-amd64` to track a
+  versioned `linux-image-<release>`. This metapackage selects matching
+  `linux-base-<release>`, `linux-binary-<release>` and `linux-modules-<release>`.
+  The kernel configuration is in `/usr/lib/linux/<release>/config`.
+  All loadable drivers in the group share one module tree. Firmware has
+  separate packages. The `kmod` utility supplies `modprobe` and `depmod`.
+- **Releases ending in `-openwrt`** can still boot as fallback or rescue.
+  Their versioned images bundle modules. Older `kmod-*` configuration
+  packages or saved per-release rules provide autoload settings. Preserve
+  the fallback rules when upgrading.
+
+On amd64, early init builds module indexes before udev handles device
+aliases. `systemd-modules-load` reads `/run/modules-load.d/10-native.conf`,
+including `i2c_dev` for userspace I²C access. The IFB option `numifbs=0`
+lets SQM create named interfaces on demand. The swap service loads `zram`
+when needed. Generated files under `/run` are recreated at boot.
+
+```sh
+ls "/usr/lib/modules/$(uname -r)"
+systemctl show systemd-modules-load.service -p Result
+journalctl -b -u systemd-modules-load.service --no-pager
+cat /proc/swaps
+ip -brief link show type ifb
 ```
 
 ## Services and networking
@@ -40,8 +73,8 @@ findmnt /overlay /boot
 - **Native units**: `sshd.service` and `dbus.service` run natively; NAS services
   (`samba4`, `wsdd2`, `avahi-daemon`) run in `nas.slice`; auxiliary services
   (`cron`, `nlbwmon`, `ddns-go`) run in `auxiliary.slice`.
-- **Networking**: `netifd` owns interfaces (`uci show network`,
-  `ubus call network.interface dump`); `systemd-networkd` and `systemd-resolved`
+- **Networking**: `netifd` owns interfaces (`ifstatus lan`,
+  `ifstatus wan`); `systemd-networkd` and `systemd-resolved`
   are disabled. `openwrt-network-wait-online.service` holds
   `network-online.target` until autostart static local interfaces (e.g. `lan`)
   are up, timing out after 120s (WAN/PPPoE/VPN outages do not block it).
@@ -88,15 +121,15 @@ Inspect UCI and the running kernel before assuming optional features are active:
   (uid 454) with `CAP_NET_ADMIN`/`CAP_NET_RAW`.
 - **LAN discovery notrack**: `notrack_lan` skips conntrack for SSDP (UDP 1900)
   and WS-Discovery (UDP 3702).
-- **Wireless AP**: onboard Intel AX101 (`phy0-ap0`, bridged into `br-lan`,
-  `/etc/config/wireless`) supports 2.4 GHz AP mode only (self-managed firmware
-  marks 5 GHz no-IR).
+- **Wireless AP**. Check `iw list`, `iw reg get` and `/etc/config/wireless`.
+  The tested Intel AX101 supported 2.4 GHz AP operation. Channels marked
+  `no IR` cannot initiate an AP.
 - **irqbalance**: optional `list netdev_cpus 'IFACE:CPULIST'` in
   `/etc/config/irqbalance` restricts matching PCI NIC IRQs to a CPU pool.
 
 ## Optional capabilities
 
-`OPENWRT_FEATURES` values: `desktop` (GNOME / KDE Plasma Wayland),
+`OPENWRT_FEATURES` includes `router` and can also list `desktop` (GNOME / KDE Plasma Wayland),
 `virtualization` (libvirt/QEMU), `flatpak`, `containers` (Podman), `appimage`,
 `distrobox`, `native-development` (GCC/headers).
 
@@ -119,7 +152,10 @@ Inspect UCI and the running kernel before assuming optional features are active:
   Settings. Router networking remains in LuCI/UCI. Browsers: Firefox ESR and
   `google-chrome-bin` (Wayland, updated via APK).
 - **Audio & streaming**: `desktop-audio-setup USER` enrolls PipeWire/WirePlumber
-  (`wpctl status`, `pactl info`). `sunshine-setup USER
+  (`wpctl status`, `pactl info`). The system path unit
+  `openwrt-desktop-audio-acl.path` watches for sound device notifications.
+  Its oneshot service normally returns to inactive after applying ACLs.
+  Check `Result` and the path unit if access fails. `sunshine-setup USER
   --capture=portal|--enable-kms` configures Sunshine/Moonlight.
 - **Scheduling**: RealtimeKit (`rtkit-daemon.service`) grants priority to Mutter
   (`kms_scheduling` in `/etc/config/desktop`, GNOME only) and PipeWire; kernel
@@ -140,9 +176,11 @@ Inspect UCI and the running kernel before assuming optional features are active:
 - **Containers & apps**: Podman (rootful and rootless with systemd/Quadlets),
   Distrobox, Flatpak (per-user and `flatpak-system-helper.service` authorized by
   polkit/`sudo` group) and AppImage.
-- **Native development**: GCC, native headers/pkg-config, `kernel-dev-headers`
-  (`/usr/lib/modules/<release>/build`) and optional on-device Qt 6 development
-  packages (`qt6base-dev`, `qt6quick-dev`, `qt6tools`, etc. via APK).
+- **Native development**. GCC, pkg-config and library development APKs
+  support local builds. For external modules use `linux-headers-amd64`
+  on amd64 or `kernel-dev-headers` on older OpenWrt kernels. Verify that
+  `/usr/lib/modules/$(uname -r)/build` matches the running kernel, especially
+  after installing an upgrade before reboot. Qt development is optional.
 
 ## Packages, kernels and recovery
 
@@ -159,8 +197,7 @@ Inspect UCI and the running kernel before assuming optional features are active:
   Interrupted commits journal in `/lib/apk/db/transaction/` and resume on next
   boot via `apk-resume.service` (`apk-resume --status`; never delete the
   journal).
-- **Parallel kernels (`openwrt-kernel-upgrade`)**: each `linux-image-<release>`
-  carries its own modules (`kmod-*` is autoload-only). `apk upgrade` installs
+- **Parallel kernels (`openwrt-kernel-upgrade`)**. `apk upgrade` installs
   new kernels alongside the running one with a 3-attempt GRUB boot counter and
   automatic fallback. Manage with `kernelctl list|status|set-default|rollback|remove`
   (keeps default, fallback and rescue).
