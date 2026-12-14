@@ -8,6 +8,7 @@
 [systemd 单 init](systemd-only-plan.md)
 
 [M11 构建统一与空间回收计划](native-build-m11-plan.md)及[验收记录](native-build-m11-validation.md)列出三种配置的验证范围。
+构建根的 Python 模块边界、兼容入口和回执检查见 [M13 脚本模块化](native-build-m13.md)。
 
 ## 选择配置并构建
 

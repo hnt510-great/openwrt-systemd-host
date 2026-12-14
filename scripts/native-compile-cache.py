@@ -4,24 +4,17 @@
 import argparse
 import fcntl
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 
-
-def load_native_root():
-    path = Path(__file__).with_name('native-root.py')
-    spec = importlib.util.spec_from_file_location('native_root', path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-native_root = load_native_root()
-sha256_file = native_root.native_seed.sha256_file
+from native_build import hashing
+from native_build.apk import verify_apk_files_signed
+from native_build.filesystem import write_text_atomic
+from native_build.paths import find_host_apk
+from native_build.root.repository.producers import read_producers_ledger
 
 
 def inspect_make(command: list[str]) -> tuple[bytes, dict[str, str]]:
@@ -44,11 +37,11 @@ def source_digest(recipe: Path, data: bytes, fields: dict[str, str]) -> str:
                         if not line.startswith(b'REUSE_PREPARED_STAMP='))
     inputs = {
         'make_values': hashlib.sha256(values).hexdigest(),
-        'recipe': native_root.native_seed.compute_tree_sha256(recipe),
-        'makefiles': {name: sha256_file(recipe / name)
+        'recipe': hashing.compute_tree_sha256(recipe),
+        'makefiles': {name: hashing.sha256_file(recipe / name)
                       for name in fields['REUSE_MAKEFILES'].split()},
-        'native_root': sha256_file(Path(fields['REUSE_ROOT_MANIFEST'])),
-        'native_host': sha256_file(Path(fields['REUSE_HOST_MANIFEST'])),
+        'native_root': hashing.sha256_file(Path(fields['REUSE_ROOT_MANIFEST'])),
+        'native_host': hashing.sha256_file(Path(fields['REUSE_HOST_MANIFEST'])),
     }
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
 
@@ -60,11 +53,11 @@ def snapshot(source: str, inputs: str, fields: dict[str, str]) -> tuple[dict, li
     if overlay['root_generation_id'] != root['generation_id']:
         raise ValueError('build overlay belongs to a different native root')
 
-    producers = native_root._read_producers_ledger(repo_dir)
+    producers = read_producers_ledger(repo_dir)
     for name, package in overlay['overlay_packages'].items():
         entry = producers[name]
         if (entry['filename'] != package['filename'] or entry['sha256'] != package['sha256']
-                or sha256_file(repo_dir / entry['filename']) != entry['sha256']):
+                or hashing.sha256_file(repo_dir / entry['filename']) != entry['sha256']):
             raise ValueError(f'build overlay dependency changed: {name}')
 
     install_stamp = Path(fields['REUSE_INSTALL_STAMP'])
@@ -83,7 +76,7 @@ def snapshot(source: str, inputs: str, fields: dict[str, str]) -> tuple[dict, li
         if not stamp.is_file():
             raise ValueError(f'missing package staging stamp: {name}')
         entry = by_filename[path.name]
-        digest = sha256_file(path)
+        digest = hashing.sha256_file(path)
         if (entry['filename'] != path.name or entry['sha256'] != digest
                 or entry['track'] != 'userspace' or entry['source'] != source):
             raise ValueError(f'APK is not the recorded output of {source}: {path.name}')
@@ -95,8 +88,8 @@ def snapshot(source: str, inputs: str, fields: dict[str, str]) -> tuple[dict, li
 
 
 def verify_apks(repo: Path, fields: dict[str, str], apks: list[Path]) -> None:
-    native_root._verify_apk_files_signed(native_root.find_host_apk(repo),
-                                        Path(fields['REUSE_PUBLIC_KEY']), apks)
+    verify_apk_files_signed(find_host_apk(repo),
+                            Path(fields['REUSE_PUBLIC_KEY']), apks)
 
 
 def build_stamp(path: Path) -> int | None:
@@ -141,7 +134,7 @@ def main() -> int:
                 fcntl.flock(lock, fcntl.LOCK_SH)
                 current, apks = snapshot(args.recipe, inputs, fields)
                 verify_apks(repo, fields, apks)
-                native_root._write_text_atomic(receipt, json.dumps(current, sort_keys=True) + '\n')
+                write_text_atomic(receipt, json.dumps(current, sort_keys=True) + '\n')
     except errors as exc:
         print(f'Native signed build receipt unavailable for {args.recipe}: {exc}', flush=True)
     return 0

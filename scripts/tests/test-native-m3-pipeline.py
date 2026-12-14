@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import errno
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -22,21 +21,24 @@ SCRIPTS_DIR = REPO_ROOT / 'scripts'
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import native_flags  # noqa: E402
+from native_build import hashing
+from native_build.apk import adbdump_json, verify_signed_apk_repo
+from native_build.compat import load_script, native_seed
+from native_build.paths import M3_MANIFEST_NAME, M3_REPO_NAME, M3_ROOT_NAME, find_host_apk
+from native_build.root.bootstrap.m3 import assemble_m3_root, verify_m3_root
+from native_build.root.metadata import compute_idir_dev_hash, write_abi_stamps, write_dev_hash
+from native_build.root.overlay import write_overlay_tool_inputs
+from native_build.root.policy import WAVE1_ROOT_PACKAGES, WAVE2_ROOT_PACKAGES, is_m3_forbidden
+from native_build.root.repository.imports import import_track_apks
+from native_build.root.repository.index import refresh_repo_index
+from native_build.root.repository.producers import PRODUCERS_LEDGER_NAME
+from native_build.root.repository.publish import find_stale_apks, publish_apks
+from native_build.root.verification import audit_bootstrap_root_files
+from native_build.root.repository import publish as repo_publish
 
-
-def _load_mod(name: str, filename: str):
-    spec = importlib.util.spec_from_file_location(name, SCRIPTS_DIR / filename)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
-native_root = _load_mod('native_root', 'native-root.py')
-native_run = _load_mod('native_run', 'native-run.py')
-native_pkg = _load_mod('native_pkg', 'native-pkg.py')
-native_bootstrap = _load_mod('native_bootstrap', 'native-bootstrap.py')
+native_run = load_script('native-run')
+native_pkg = load_script('native-pkg')
+native_bootstrap = load_script('native-bootstrap')
 
 
 class TestNativeM3Helpers(unittest.TestCase):
@@ -46,7 +48,7 @@ class TestNativeM3Helpers(unittest.TestCase):
         pub_key = keys / 'public-key.pem'
         if not sign_key.is_file():
             self.skipTest('Requires native-host test signing material')
-        apk = native_root.find_host_apk(REPO_ROOT)
+        apk = find_host_apk(REPO_ROOT)
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
             root = work / 'root'
@@ -69,19 +71,19 @@ class TestNativeM3Helpers(unittest.TestCase):
                                 '--info', 'name:test-tool', '--info', 'version:1-r1',
                                 '--info', 'arch:x86_64', '--sign-key', str(sign_key)],
                                check=True, capture_output=True)
-                native_root.publish_apks(REPO_ROOT, repo, lock, [('test-tool', staged, repo / staged.name)],
-                                         auto_index=True, sign_key=sign_key, pub_key=pub_key)
+                publish_apks(REPO_ROOT, repo, lock, [('test-tool', staged, repo / staged.name)],
+                             auto_index=True, sign_key=sign_key, pub_key=pub_key)
 
             def measure():
-                native_root.write_overlay_tool_inputs(REPO_ROOT, root, repo, lock, stamp,
-                                                      ['test-tool', 'root-tool'])
+                write_overlay_tool_inputs(REPO_ROOT, root, repo, lock, stamp,
+                                          ['test-tool', 'root-tool'])
                 return json.loads(stamp.read_text())
 
             publish('first')
             before = measure()
             old_mtime = stamp.stat().st_mtime_ns
             self.assertEqual(before['root-tool']['identity'], 'Q1root')
-            native_root.refresh_repo_index(REPO_ROOT, repo, lock, sign_key, pub_key, force=True)
+            refresh_repo_index(REPO_ROOT, repo, lock, sign_key, pub_key, force=True)
             self.assertEqual(measure(), before)
             self.assertEqual(stamp.stat().st_mtime_ns, old_mtime)
 
@@ -101,22 +103,22 @@ class TestNativeM3Helpers(unittest.TestCase):
                     'provides': ['libdemo', 'old-alias', 'old-alias1=1-r1',
                                  'so:libdemo.so.1=0'],
                     'tags': ['openwrt:abiversion=1']}
-            native_root.write_abi_stamps(root, 'libdemo', info, '')
+            write_abi_stamps(root, 'libdemo', info, '')
             stamps = [root / name for name in ('libdemo.version', 'old-alias.version',
                                                 'libdemo.sonames', 'libdemo.private')]
             old_times = [stamp.stat().st_mtime_ns for stamp in stamps]
-            native_root.write_abi_stamps(root, 'libdemo', {**info, 'version': '1-r2'}, '')
+            write_abi_stamps(root, 'libdemo', {**info, 'version': '1-r2'}, '')
             self.assertEqual([stamp.stat().st_mtime_ns for stamp in stamps], old_times)
-            native_root.write_abi_stamps(root, 'libdemo', {'name': 'libdemo'}, '')
+            write_abi_stamps(root, 'libdemo', {'name': 'libdemo'}, '')
             self.assertEqual([stamp.read_text().strip() for stamp in stamps], ['', '', '', ''])
 
     def test_signed_candidate_solver_blocks_missing_abi_and_conflicts(self):
-        host_apk = native_root.find_host_apk(REPO_ROOT)
+        host_apk = find_host_apk(REPO_ROOT)
         keys = REPO_ROOT / 'build_dir/native-host/keys'
         sign_key = keys / 'private-key.pem'
         if not sign_key.is_file():
             self.skipTest('Requires native-host test signing material')
-        publisher = _load_mod('native_test_publisher', 'publish-lan-apk-feeds.py')
+        publisher = load_script('publish-lan-apk-feeds')
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
             payload = repo / 'payload'
@@ -141,7 +143,7 @@ class TestNativeM3Helpers(unittest.TestCase):
                             '--output', str(index), *map(str, files)],
                            check=True, capture_output=True)
             requests = {entry['name']: (entry['name'], entry['version'], entry['hashes'], 'test')
-                        for entry in native_root._adbdump_json(host_apk, index)['packages']}
+                        for entry in adbdump_json(host_apk, index)['packages']}
             publisher.validate_installability(host_apk, keys, [index], [requests['good']])
             with self.assertRaisesRegex(ValueError, r'consumer=1-r1'):
                 publisher.validate_installability(host_apk, keys, [index], [requests['consumer']])
@@ -158,21 +160,21 @@ class TestNativeM3Helpers(unittest.TestCase):
             os.symlink('libdemo.so.1', idir / 'usr/lib/libdemo.so')
             (idir / 'usr/lib/apk/packages/libdemo-dev.list').write_text('v1\n')
 
-            h1 = native_root.compute_idir_dev_hash(idir)
+            h1 = compute_idir_dev_hash(idir)
             # Changing APK metadata or mtime must not alter dev-hash.
             (idir / 'usr/lib/apk/packages/libdemo-dev.list').write_text('v2\n')
             os.utime(hdr, (1700000000, 1700000000))
-            h2 = native_root.compute_idir_dev_hash(idir)
+            h2 = compute_idir_dev_hash(idir)
             self.assertEqual(h1, h2)
 
             # Changing header content must alter dev-hash.
             hdr.write_text('#define DEMO 2\n')
-            h3 = native_root.compute_idir_dev_hash(idir)
+            h3 = compute_idir_dev_hash(idir)
             self.assertNotEqual(h1, h3)
 
             out = Path(td) / 'libdemo-dev.dev-hash'
-            self.assertTrue(native_root.write_dev_hash(idir, out))
-            self.assertFalse(native_root.write_dev_hash(idir, out))
+            self.assertTrue(write_dev_hash(idir, out))
+            self.assertFalse(write_dev_hash(idir, out))
 
     def test_audit_bootstrap_root_files_rejects_extra_dev_assets(self):
         with tempfile.TemporaryDirectory() as td:
@@ -184,11 +186,11 @@ class TestNativeM3Helpers(unittest.TestCase):
                 (root / 'usr/include/stdio.h').write_text('ok\n')
                 (root / 'usr/lib/libc.so').write_text('GROUP\n')
 
-            self.assertEqual(native_root.audit_bootstrap_root_files(boot, m2), [])
+            self.assertEqual(audit_bootstrap_root_files(boot, m2), [])
 
             (boot / 'usr/include/pcre2.h').write_text('leak\n')
             os.symlink('libacl.so.1', boot / 'usr/lib/libacl.so')
-            errs = native_root.audit_bootstrap_root_files(boot, m2)
+            errs = audit_bootstrap_root_files(boot, m2)
             self.assertTrue(any('usr_include' in e for e in errs), errs)
             self.assertTrue(any('usr_lib_unversioned_so' in e for e in errs), errs)
 
@@ -256,25 +258,25 @@ class TestNativeM3Helpers(unittest.TestCase):
             cached = {name: (st.st_size, st.st_mtime_ns, '') for name, st in stats.items()}
             specs = [('libdemo', repo / 'staged.apk', repo / new_file)]
             records = {old_file: {'info': old}, 'packages.adb': {'packages': [old, consumer]}}
-            with mock.patch.object(native_root, '_adbdump_json',
+            with mock.patch.object(repo_publish, 'adbdump_json',
                                    side_effect=lambda apk, path: records[path.name]):
                 self.assertEqual(
-                    native_root._find_stale_apks(Path('apk'), repo, specs, {new_file: new},
-                                                 stats, cached),
+                    find_stale_apks(Path('apk'), repo, specs, {new_file: new},
+                                    stats, cached),
                     set(),
                 )
                 # A same-version consumer rebuilt in this batch no longer needs the old ABI.
                 rebuilt = {**consumer, 'depends': ['libdemo2', 'so:libdemo.so.2']}
                 specs.append(('consumer', repo / 'consumer.staged', repo / consumer_file))
                 self.assertEqual(
-                    native_root._find_stale_apks(Path('apk'), repo, specs,
-                                                 {new_file: new, consumer_file: rebuilt},
-                                                 stats, cached),
+                    find_stale_apks(Path('apk'), repo, specs,
+                                    {new_file: new, consumer_file: rebuilt},
+                                    stats, cached),
                     {old_file},
                 )
 
     def test_publish_apks_atomic_batch_incremental_sha_and_mkndx_x(self):
-        host_apk = native_root.find_host_apk(REPO_ROOT)
+        host_apk = find_host_apk(REPO_ROOT)
         sign_key = next(
             (p for p in (
                 REPO_ROOT / 'build_dir/native-host/keys/private-key.pem',
@@ -362,7 +364,7 @@ class TestNativeM3Helpers(unittest.TestCase):
 
             # 1. Cold publish failure (missing pub_key) leaves zero APKs, no index, no dev-hash.
             with self.assertRaises(FileNotFoundError):
-                native_root.publish_apks(
+                publish_apks(
                     repo=REPO_ROOT,
                     package_dir=pkg_dir,
                     lock_file=lock_file,
@@ -382,14 +384,14 @@ class TestNativeM3Helpers(unittest.TestCase):
             self.assertFalse((pkg_dir / 'packages.adb').exists())
             self.assertFalse(dev_hash_out.exists())
             with self.assertRaisesRegex(ValueError, 'does not match destination'):
-                native_root.publish_apks(
+                publish_apks(
                     REPO_ROOT, pkg_dir, lock_file,
                     [('demo', staged_demo_v1, pkg_dir / 'demo-1.0-r2.apk')],
                     auto_index=True, sign_key=sign_key, pub_key=pub_key,
                 )
 
             # 2. Seed background APKs, then batch-publish demo + demo-16 + demo-dev.
-            native_root.publish_apks(
+            publish_apks(
                 repo=REPO_ROOT,
                 package_dir=pkg_dir,
                 lock_file=lock_file,
@@ -398,7 +400,7 @@ class TestNativeM3Helpers(unittest.TestCase):
                 sign_key=sign_key,
                 pub_key=pub_key,
             )
-            native_root.publish_apks(
+            publish_apks(
                 repo=REPO_ROOT,
                 package_dir=pkg_dir,
                 lock_file=lock_file,
@@ -432,7 +434,7 @@ class TestNativeM3Helpers(unittest.TestCase):
 
             # 3. Rebuild failure leaves old demo APK, old packages.adb, stale_demo, and old dev-hash intact.
             with self.assertRaises(FileNotFoundError):
-                native_root.publish_apks(
+                publish_apks(
                     repo=REPO_ROOT,
                     package_dir=pkg_dir,
                     lock_file=lock_file,
@@ -456,7 +458,7 @@ class TestNativeM3Helpers(unittest.TestCase):
             shutil.copy2(staged_demo_v2, import_demo)
             before = {path: path.read_bytes() for path in (
                 dest_demo, dest_dev, stale_demo, pkg_dir / 'packages.adb',
-                pkg_dir / '.repo-index.manifest', pkg_dir / native_root.PRODUCERS_LEDGER_NAME,
+                pkg_dir / '.repo-index.manifest', pkg_dir / PRODUCERS_LEDGER_NAME,
                 dev_hash_out,
             )}
             replace = os.replace
@@ -466,16 +468,16 @@ class TestNativeM3Helpers(unittest.TestCase):
                     raise OSError(errno.EIO, 'index replace failed')
                 return replace(src, dst)
 
-            with mock.patch.object(native_root.os, 'replace', side_effect=fail_index_replace):
+            with mock.patch.object(os, 'replace', side_effect=fail_index_replace):
                 with self.assertRaisesRegex(OSError, 'index replace failed'):
-                    native_root.publish_apks(
+                    publish_apks(
                         REPO_ROOT, pkg_dir, lock_file,
                         [('demo', staged_demo_v2, dest_demo), ('demo-dev', staged_dev_v2, dest_dev)],
                         [(idir_dev_v2, dev_hash_out)], auto_index=True, sign_key=sign_key, pub_key=pub_key,
                     )
                 self.assertEqual({path: path.read_bytes() for path in before}, before)
                 with self.assertRaisesRegex(OSError, 'index replace failed'):
-                    native_root.import_track_apks(
+                    import_track_apks(
                         REPO_ROOT, pkg_dir, lock_file, 'userspace',
                         [('demo', import_demo, '')], sign_key, pub_key,
                     )
@@ -485,9 +487,9 @@ class TestNativeM3Helpers(unittest.TestCase):
             # 4. Retry with valid pub_key: verify incremental SHA-256 (ZERO hashes on 8 bg APKs + demo-16)
             # AND verify apk mkndx -x is used without reusing the stale same-version demo-1.0-r1 record!
             hashed_paths: list[Path] = []
-            orig_sha = native_root.native_seed.sha256_file
+            orig_sha = hashing.sha256_file
             mkndx_cmds: list[list[str]] = []
-            orig_run = native_root.subprocess.run
+            orig_run = subprocess.run
 
             def spy_sha(path: Path) -> str:
                 hashed_paths.append(Path(path).resolve())
@@ -498,10 +500,9 @@ class TestNativeM3Helpers(unittest.TestCase):
                     mkndx_cmds.append(list(cmd))
                 return orig_run(cmd, *args, **kwargs)
 
-            native_root.native_seed.sha256_file = spy_sha
-            native_root.subprocess.run = spy_run
-            try:
-                native_root.publish_apks(
+            with mock.patch.object(hashing, 'sha256_file', spy_sha), \
+                    mock.patch.object(subprocess, 'run', spy_run):
+                publish_apks(
                     repo=REPO_ROOT,
                     package_dir=pkg_dir,
                     lock_file=lock_file,
@@ -514,9 +515,6 @@ class TestNativeM3Helpers(unittest.TestCase):
                     sign_key=sign_key,
                     pub_key=pub_key,
                 )
-            finally:
-                native_root.native_seed.sha256_file = orig_sha
-                native_root.subprocess.run = orig_run
 
             # Unchanged APKs (bgpkg0..7, demo-16) must NOT have been re-hashed!
             for i in range(8):
@@ -544,10 +542,10 @@ class TestNativeM3Helpers(unittest.TestCase):
             with tempfile.TemporaryDirectory() as keydir:
                 keys = Path(keydir)
                 shutil.copyfile(pub_key, keys / 'public-key.pem')
-                native_root.verify_signed_apk_repo(host_apk, pkg_dir, keys)
+                verify_signed_apk_repo(host_apk, pkg_dir, keys)
                 (pkg_dir / 'packages.adb').write_bytes(v1_adb_bytes)
                 with self.assertRaisesRegex(RuntimeError, 'signed index does not match APK contents'):
-                    native_root.verify_signed_apk_repo(host_apk, pkg_dir, keys)
+                    verify_signed_apk_repo(host_apk, pkg_dir, keys)
 
     def test_config_flag_forwarding_and_native_flags_key_sync(self):
         with tempfile.TemporaryDirectory() as td:
@@ -625,8 +623,8 @@ class TestNativeM3Helpers(unittest.TestCase):
                 self.assertIn(key, mk_src, f'{key} missing from include/native-package.mk')
 
     def test_core_tool_batches_use_distinct_runtime_closures(self) -> None:
-        wave1 = set(native_root.WAVE1_ROOT_PACKAGES)
-        wave2 = set(native_root.WAVE2_ROOT_PACKAGES)
+        wave1 = set(WAVE1_ROOT_PACKAGES)
+        wave2 = set(WAVE2_ROOT_PACKAGES)
         self.assertTrue({'bash', 'coreutils', 'zstd'} <= wave1)
         self.assertTrue({'perl', 'python3', 'ninja', 'cmake', 'meson'} <= wave2)
         self.assertFalse(wave1 & wave2)
@@ -712,9 +710,9 @@ class TestNativeM3Helpers(unittest.TestCase):
             m2_dir.mkdir()
 
             # Create a sentinel existing seed-root-m3, repo, and m3-manifest.json.
-            root_dir = out_dir / native_root.M3_ROOT_NAME
-            repo_dir = out_dir / native_root.M3_REPO_NAME
-            manifest_path = out_dir / native_root.M3_MANIFEST_NAME
+            root_dir = out_dir / M3_ROOT_NAME
+            repo_dir = out_dir / M3_REPO_NAME
+            manifest_path = out_dir / M3_MANIFEST_NAME
             root_dir.mkdir()
             repo_dir.mkdir()
             (root_dir / 'sentinel.txt').write_text('old-gen\n')
@@ -725,7 +723,7 @@ class TestNativeM3Helpers(unittest.TestCase):
             # Attempting assemble_m3_root with missing M2 prerequisites must fail
             # without clobbering the existing seed-root-m3, repo, or m3-manifest.json.
             with self.assertRaises(RuntimeError):
-                native_root.assemble_m3_root(
+                assemble_m3_root(
                     repo=REPO_ROOT,
                     m2_dir=m2_dir,
                     source_repo_dirs=[repo_dir],
@@ -737,15 +735,15 @@ class TestNativeM3Helpers(unittest.TestCase):
             self.assertEqual((repo_dir / 'sentinel.apk').read_text(), 'old-apk\n')
             self.assertEqual(json.loads(manifest_path.read_text()), orig_manifest)
 
-            # Verify _is_m3_forbidden enforces Scheme A (no non-libc -dev, no M1/split legacy pkgs).
-            self.assertTrue(native_root._is_m3_forbidden('libxml2-dev'))
-            self.assertTrue(native_root._is_m3_forbidden('python3-dev'))
-            self.assertTrue(native_root._is_m3_forbidden('libintl-full'))
-            self.assertTrue(native_root._is_m3_forbidden('perlbase-file'))
-            self.assertTrue(native_root._is_m3_forbidden('python3-light'))
-            self.assertFalse(native_root._is_m3_forbidden('libc-dev'))
-            self.assertFalse(native_root._is_m3_forbidden('python3'))
-            self.assertFalse(native_root._is_m3_forbidden('cmake'))
+            # Verify is_m3_forbidden enforces Scheme A (no non-libc -dev, no M1/split legacy pkgs).
+            self.assertTrue(is_m3_forbidden('libxml2-dev'))
+            self.assertTrue(is_m3_forbidden('python3-dev'))
+            self.assertTrue(is_m3_forbidden('libintl-full'))
+            self.assertTrue(is_m3_forbidden('perlbase-file'))
+            self.assertTrue(is_m3_forbidden('python3-light'))
+            self.assertFalse(is_m3_forbidden('libc-dev'))
+            self.assertFalse(is_m3_forbidden('python3'))
+            self.assertFalse(is_m3_forbidden('cmake'))
 
     def test_m3_refresh_rolls_back_snapshot_and_retries(self) -> None:
         m2_dir = Path(os.environ.get('NATIVE_M2_DIR', REPO_ROOT / 'build_dir/native-m2'))
@@ -756,9 +754,9 @@ class TestNativeM3Helpers(unittest.TestCase):
             self.skipTest('Need signed M2 and M3 repositories for refresh transaction test')
         with tempfile.TemporaryDirectory() as td:
             out_dir = Path(td)
-            root = out_dir / native_root.M3_ROOT_NAME
-            repo = out_dir / native_root.M3_REPO_NAME
-            manifest = out_dir / native_root.M3_MANIFEST_NAME
+            root = out_dir / M3_ROOT_NAME
+            repo = out_dir / M3_REPO_NAME
+            manifest = out_dir / M3_MANIFEST_NAME
             root.mkdir()
             repo.mkdir()
             (root / 'old-root').touch()
@@ -767,10 +765,10 @@ class TestNativeM3Helpers(unittest.TestCase):
 
             tools = out_dir / 'signed-tool-inputs'
             tools.mkdir()
-            m2_names = {native_root.native_seed.apk_package_name(filename)
+            m2_names = {native_seed.apk_package_name(filename)
                         for filename in json.loads((m2_dir / 'm2-manifest.json').read_text())['apks']}
             for package in source.glob('*.apk'):
-                if native_root.native_seed.apk_package_name(package.name) not in m2_names:
+                if native_seed.apk_package_name(package.name) not in m2_names:
                     (tools / package.name).symlink_to(package.resolve())
             source = tools
             real_replace = os.replace
@@ -783,16 +781,16 @@ class TestNativeM3Helpers(unittest.TestCase):
                             raise OSError('simulated manifest promotion failure')
                         return real_replace(src, dest)
 
-                    with mock.patch.object(native_root.os, 'replace', side_effect=fail_swap):
+                    with mock.patch.object(os, 'replace', side_effect=fail_swap):
                         with self.assertRaisesRegex(OSError, 'simulated'):
-                            native_root.assemble_m3_root(REPO_ROOT, m2_dir, [source], out_dir, force=True)
+                            assemble_m3_root(REPO_ROOT, m2_dir, [source], out_dir, force=True)
                     self.assertTrue((root / 'old-root').is_file())
                     self.assertTrue((repo / 'old-repo').is_file())
                     self.assertEqual(manifest.read_text(), '{}\n')
                     self.assertFalse(list(out_dir.glob('.m3-backup.*')))
 
-            native_root.assemble_m3_root(REPO_ROOT, m2_dir, [source], out_dir, force=True)
-            self.assertEqual(native_root.verify_m3_root(out_dir, m2_dir, REPO_ROOT), [])
+            assemble_m3_root(REPO_ROOT, m2_dir, [source], out_dir, force=True)
+            self.assertEqual(verify_m3_root(out_dir, m2_dir, REPO_ROOT), [])
 
 
 if __name__ == '__main__':

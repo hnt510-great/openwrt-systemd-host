@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -18,21 +17,12 @@ SCRIPTS_DIR = REPO_ROOT / 'scripts'
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import native_flags  # noqa: E402
+from native_build.compat import load_script, native_seed
 
-
-def _load_mod(name: str, filename: str):
-    spec = importlib.util.spec_from_file_location(name, SCRIPTS_DIR / filename)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-native_run = _load_mod('native_run', 'native-run.py')
-native_pkg = _load_mod('native_pkg', 'native-pkg.py')
-native_seed = _load_mod('native_seed', 'native-seed.py')
-elf_abi = _load_mod('elf_abi', 'elf-abi.py')
-native_compile_cache = _load_mod('native_compile_cache', 'native-compile-cache.py')
+native_run = load_script('native-run')
+native_pkg = load_script('native-pkg')
+elf_abi = load_script('elf-abi')
+native_compile_cache = load_script('native-compile-cache')
 
 
 class TestNativeCompileReuse(unittest.TestCase):

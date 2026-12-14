@@ -2,22 +2,28 @@
 """Run the one-time ABI and runtime migration checks against a frozen reference."""
 
 import argparse
-from importlib import import_module
 import json
 import os
 from pathlib import Path
 import re
 import shutil
-import subprocess
 import sys
 import tarfile
 import tempfile
 
-bootstrap = import_module('native-bootstrap')
-audit = import_module('native-batch-audit')
-elf_abi = import_module('elf-abi')
+from native_build import hashing
+from native_build.apk import adbdump_json, index_apk_files, verify_apk_files_signed
+from native_build.compat import checkout_lock, clean_make_env, load_script, run_m2_logged
+from native_build.filesystem import write_text_atomic
+from native_build.paths import find_host_apk
+from native_build.root.assembly import assemble_native_root
+from native_build.root.repository.producers import read_producers_ledger
+
+bootstrap = load_script('native-bootstrap')
+audit = load_script('native-batch-audit')
+elf_abi = load_script('elf-abi')
 LOADER = audit.LOADER
-root, seed, m2 = bootstrap.root, bootstrap.seed, bootstrap.m2
+m2 = load_script('native-m2')
 SCRIPTS, checked, command = bootstrap.SCRIPTS, bootstrap.checked, audit.command
 
 
@@ -53,21 +59,21 @@ def public_exports(path):
 
 
 def signed_library_abi(apk, previous, old_keys, candidates, keys, *, whole_repository=False, exclude=(), old_installed=()):
-    infos = [(root._adbdump_json(apk, file)['info'], file) for file in candidates]
+    infos = [(adbdump_json(apk, file)['info'], file) for file in candidates]
     names = {info['name']: file for info, file in infos}
     origins = {info['origin'] for info, _ in infos if info.get('origin')}
     if len(names) != len(candidates):
         raise RuntimeError('Duplicate candidate package identity in ABI comparison')
     index = previous / 'packages.adb'
     command(apk, '--keys-dir', old_keys, 'verify', index)
-    old_index = root._adbdump_json(apk, index)['packages']
+    old_index = adbdump_json(apk, index)['packages']
     origins.update(entry['origin'] for entry in old_index if entry['name'] in old_installed
                    and entry['name'] not in exclude and entry.get('origin'))
     old_packages = [entry for entry in old_index if entry['name'] not in exclude
                     and (whole_repository or entry['name'] in old_installed or entry['name'] in names
                          or entry.get('origin') in origins)]
     archives = [previous / f'{p["name"]}-{p["version"]}.apk' for p in old_packages]
-    indexed = root._index_apk_files(apk, old_keys, archives)['packages']
+    indexed = index_apk_files(apk, old_keys, archives)['packages']
     if {p['name']: p['hashes'] for p in indexed} != {p['name']: p['hashes'] for p in old_packages}:
         raise RuntimeError(f'Old ABI payload differs from the frozen signed index: {previous}')
     results = {}
@@ -117,10 +123,10 @@ def verify_baseline(directory: Path, args, apk):
     for name, manifest, payload in (('M2', m2_dir / 'm2-manifest.json', m2_root),
                                      ('M3', directory / 'root-manifest.json', root_dir)):
         data = json.loads(manifest.read_text())
-        if not payload.is_dir() or root.native_seed.compute_tree_sha256(payload) != data['root_tree_sha256']:
+        if not payload.is_dir() or hashing.compute_tree_sha256(payload) != data['root_tree_sha256']:
             raise RuntimeError(f'Old {name} root digest mismatch: {payload}')
         key = payload / 'etc/apk/keys/public-key.pem'
-        if root.native_seed.sha256_file(key) != data['public_key_sha256']:
+        if hashing.sha256_file(key) != data['public_key_sha256']:
             raise RuntimeError(f'Old {name} public key mismatch: {key}')
         if name == 'M2':
             repo_dir = m2_dir / 'repo'
@@ -131,11 +137,11 @@ def verify_baseline(directory: Path, args, apk):
             packages = {entry['filename']: entry['sha256'] for entry in data['installed_apks'].values()}
             expected_index = data['repo_index_sha256']
         index = repo_dir / 'packages.adb'
-        if not index.is_file() or root.native_seed.sha256_file(index) != expected_index:
+        if not index.is_file() or hashing.sha256_file(index) != expected_index:
             raise RuntimeError(f'Old {name} signed repository index mismatch: {index}')
         for filename, digest in packages.items():
             path = repo_dir / filename
-            if not path.is_file() or root.native_seed.sha256_file(path) != digest:
+            if not path.is_file() or hashing.sha256_file(path) != digest:
                 raise RuntimeError(f'Old {name} signed APK mismatch: {path}')
         command(apk, 'verify', '--keys-dir', key.parent, index, *[repo_dir / name for name in packages])
     args.previous_m2 = m2_dir
@@ -204,7 +210,7 @@ def consumer_probes(args, work):
     for name, options in (('perl', ['-e', 'use GDBM_File; print "PERL_OK"']),
                           ('python3', ['-c', 'import ssl, sqlite3, ctypes; print("PYTHON_OK")'])):
         shutil.copyfile(args.previous_root / 'usr/bin' / name, work / name)
-        outputs[f'old_m3_{name}_sha256'] = root.native_seed.sha256_file(work / name)
+        outputs[f'old_m3_{name}_sha256'] = hashing.sha256_file(work / name)
         outputs[f'old_m3_{name}'] = run_native(args, work, [LOADER, f'/work/{name}', *options])
         outputs[f'old_m3_{name}_libraries'] = checked_loader_listing(run_native(
             args, work, [LOADER, '--list', f'/work/{name}']))
@@ -215,7 +221,7 @@ def consumer_probes(args, work):
     mounts = []
     for name in old_tools:
         old_file = args.previous_root / 'usr/bin' / name
-        outputs[f'old_m3_{name}_sha256'] = root.native_seed.sha256_file(old_file)
+        outputs[f'old_m3_{name}_sha256'] = hashing.sha256_file(old_file)
         mounts += ['--ro-bind', old_file, f'/usr/bin/{name}']
     outputs['old_m3_cmake_ninja'] = command('bwrap', '--unshare-all', '--ro-bind', args.root_dir, '/',
         *mounts, '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--bind', work, '/work',
@@ -283,7 +289,7 @@ int main(void) {
     binary = work / 'thread-db'
     exports = sorted(symbol for symbol in dynamic_symbols(binary, include_unversioned=True)
                      if symbol.startswith('ps_'))
-    return {'output': output, 'fixture_sha256': root.native_seed.sha256_file(binary),
+    return {'output': output, 'fixture_sha256': hashing.sha256_file(binary),
             'exports': exports}
 
 
@@ -299,7 +305,7 @@ def flex_probe(args, work):
     if not exports:
         raise RuntimeError('M3 libfl callback probe did not export yylex')
     library = args.root_dir / 'usr/lib/libfl.so.2'
-    return {'fixture_sha256': root.native_seed.sha256_file(binary), 'exports': exports,
+    return {'fixture_sha256': hashing.sha256_file(binary), 'exports': exports,
             'library': '/' + library.resolve().relative_to(args.root_dir).as_posix()}
 
 
@@ -326,8 +332,8 @@ def ordinary_package_probe(args, candidate, selected_m2, selected_root, root_man
     record = json.loads(root_manifest.read_text())
     record['repo_dir'] = str(repository)
     record['root_dir'] = str(build_root)
-    root._write_text_atomic(manifest, json.dumps(record, indent=2, sort_keys=True) + '\n')
-    env = seed._clean_make_env()
+    write_text_atomic(manifest, json.dumps(record, indent=2, sort_keys=True) + '\n')
+    env = clean_make_env()
     for key in ('NATIVE_BUILD', 'NATIVE_DRY_RUN', 'NATIVE_ALLOW_M2_EXPERIMENTAL'):
         env.pop(key, None)
     env.update(NATIVE_M2_DIR=str(selected_m2), NATIVE_HOST_ROOT=str(args.host_dir))
@@ -339,25 +345,25 @@ def ordinary_package_probe(args, candidate, selected_m2, selected_root, root_man
         'NATIVE_EXTRA_PACKAGES=which',
         'package/feeds/packages/which/compile',
     ]
-    m2._run_logged(command, args.repo, log, repo=args.repo, env=env)
+    run_m2_logged(command, args.repo, log, repo=args.repo, env=env)
     if not list((work / 'build_dir').glob('which-*/.built')):
         raise RuntimeError(f'Ordinary package compilation did not produce a fresh which build stamp: {log}')
-    file = root._read_producers_ledger(repository)['which']['filename']
+    file = read_producers_ledger(repository)['which']['filename']
     outputs = list((work / 'build_dir').glob(f'which-*/apk-*/which/{file}'))
-    if len(outputs) != 1 or seed.sha256_file(outputs[0]) != seed.sha256_file(repository / file):
+    if len(outputs) != 1 or hashing.sha256_file(outputs[0]) != hashing.sha256_file(repository / file):
         raise RuntimeError(f'Fresh which APK differs from the published candidate: {file}')
     archive = outputs[0]
-    root._verify_apk_files_signed(root.find_host_apk(args.repo), args.host_dir / 'keys/public-key.pem',
-                                  [archive])
-    digest = seed.sha256_file(archive)
+    verify_apk_files_signed(find_host_apk(args.repo), args.host_dir / 'keys/public-key.pem',
+                            [archive])
+    digest = hashing.sha256_file(archive)
     payload = attempt / 'which-payload'
     payload.mkdir()
-    checked([str(root.find_host_apk(args.repo)), '--keys-dir', str(args.host_dir / 'keys'),
+    checked([str(find_host_apk(args.repo)), '--keys-dir', str(args.host_dir / 'keys'),
              'extract', '--no-chown', '--destination', str(payload), str(archive)], args.repo)
     executable = 'usr/libexec/which-gnu'
-    executable_digest = seed.sha256_file(payload / executable)
+    executable_digest = hashing.sha256_file(payload / executable)
     consumer_manifest = consumer.with_suffix('.json')
-    installed = root.assemble_native_root(args.repo, selected_m2, repository, consumer, consumer_manifest)
+    installed = assemble_native_root(args.repo, selected_m2, repository, consumer, consumer_manifest)
     if installed['installed_apks']['which']['sha256'] != digest:
         raise RuntimeError(f'Fresh consumer root did not install the selected which APK: {archive}')
     receipt = checked(
@@ -370,7 +376,7 @@ def ordinary_package_probe(args, candidate, selected_m2, selected_root, root_man
         raise RuntimeError(f'which execution did not use the executable in {archive}')
     record = {
         'apk': file, 'apk_sha256': digest, 'root_generation': installed['generation_id'],
-        'compile_log_sha256': seed.sha256_file(log),
+        'compile_log_sha256': hashing.sha256_file(log),
         'executable_sha256': executable_digest,
         'stdout': receipt, 'exit_code': 0,
     }
@@ -379,7 +385,7 @@ def ordinary_package_probe(args, candidate, selected_m2, selected_root, root_man
 
 def verify(args):
     os.environ.update(NATIVE_M2_DIR=str(args.m2_dir), NATIVE_HOST_ROOT=str(args.host_dir))
-    apk = root.find_host_apk(args.repo)
+    apk = find_host_apk(args.repo)
     keys = args.host_dir / 'keys'
     verify_baseline(args.baseline, args, apk)
     report = audit.audit(args.repo, args.m2_dir, args.repo_dir, args.root_manifest)
@@ -390,7 +396,7 @@ def verify(args):
         ('M3', args.repo_dir, args.baseline / 'installed-apks', args.previous_root / 'etc/apk/keys'),
     ):
         files = [directory / name for name in report[stage]['apks']]
-        exclude = {root._adbdump_json(apk, args.m2_dir / 'repo' / name)['info']['name']
+        exclude = {adbdump_json(apk, args.m2_dir / 'repo' / name)['info']['name']
                    for name in report['M2']['apks']} if stage == 'M3' else ()
         report[stage]['old_abi'] = signed_library_abi(
             apk, previous, old_keys, files, keys, whole_repository=stage == 'M2', exclude=exclude,
@@ -414,10 +420,10 @@ def main():
         parser.add_argument('--' + name, type=lambda s: Path(s).resolve(), required=True)
     parser.add_argument('--jobs', type=int, default=1)
     args = parser.parse_args()
-    with root.checkout_lock.acquire_checkout_lock(args.repo) as (fd, identity, _):
+    with checkout_lock.acquire_checkout_lock(args.repo) as (fd, identity, _):
         os.set_inheritable(fd, True)
-        os.environ[root.checkout_lock.ENV_FD] = str(fd)
-        os.environ[root.checkout_lock.ENV_ID] = identity
+        os.environ[checkout_lock.ENV_FD] = str(fd)
+        os.environ[checkout_lock.ENV_ID] = identity
         report = verify(args)
     print(json.dumps(report, indent=2, sort_keys=True))
     return int(bool(report['gcc_abi']['missing'] or any(

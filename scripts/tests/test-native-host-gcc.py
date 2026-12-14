@@ -2,7 +2,6 @@
 """Negative controls for the host-GCC bootstrap acceptance checks."""
 
 import argparse
-from importlib import import_module
 import json
 from pathlib import Path
 import subprocess
@@ -13,9 +12,12 @@ import unittest
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
-audit = import_module('native-batch-audit')
-migration = import_module('verify-bootstrap-migration')
-seed = import_module('native-seed')
+
+from native_build.compat import load_script, native_seed as seed
+from native_build.paths import find_host_apk
+
+audit = load_script('native-batch-audit')
+migration = load_script('verify-bootstrap-migration')
 
 
 class HostGccAuditTests(unittest.TestCase):
@@ -25,7 +27,7 @@ class HostGccAuditTests(unittest.TestCase):
         self.root = Path(temporary.name)
 
     def test_m1_copies_only_build_python_runtime(self):
-        bootstrap_type = import_module('native-host-gcc').Bootstrap
+        bootstrap_type = load_script('native-host-gcc').Bootstrap
         builder = bootstrap_type.__new__(bootstrap_type)
         builder.output = self.root
         source = self.root / 'python-install/usr'
@@ -47,7 +49,7 @@ class HostGccAuditTests(unittest.TestCase):
             self.assertEqual((target / 'usr/bin/python3').readlink(), Path('python3.14'))
 
     def test_stage1_handoff_rejects_missing_or_replaced_runtime(self):
-        handoff = import_module('native-stage1-handoff')
+        handoff = load_script('native-stage1-handoff')
         (self.root / 'stage_current').write_text('stage1')
         receipt = self.root / 'receipt.json'
         with self.assertRaisesRegex(ValueError, 'missing required outputs'):
@@ -70,7 +72,7 @@ class HostGccAuditTests(unittest.TestCase):
             handoff.verify(self.root, receipt)
 
     def test_stage1_source_link_matches_outside_the_build_namespace(self):
-        handoff = import_module('native-stage1-handoff')
+        handoff = load_script('native-stage1-handoff')
         source = self.root / 'gcc-15'
         source.mkdir()
         header = source / 'sample.h'
@@ -112,7 +114,7 @@ class HostGccAuditTests(unittest.TestCase):
             migration.verify_baseline(self.root, args, '/unused')
 
     def test_removed_signed_sibling_remains_in_old_abi(self):
-        apk = audit.root.find_host_apk(SCRIPTS.parent)
+        apk = find_host_apk(SCRIPTS.parent)
         old = self.root / 'old'
         old.mkdir()
         keys = self.root / 'keys'

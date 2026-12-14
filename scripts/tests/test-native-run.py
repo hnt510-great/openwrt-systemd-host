@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import os
 from pathlib import Path
 import subprocess
@@ -17,18 +16,9 @@ SCRIPTS_DIR = REPO_ROOT / 'scripts'
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import native_flags  # noqa: E402
+from native_build.compat import checkout_lock, load_script
 
-
-def _load_mod(name: str, filename: str):
-    spec = importlib.util.spec_from_file_location(name, SCRIPTS_DIR / filename)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-native_run = _load_mod('native_run', 'native-run.py')
-checkout_lock = _load_mod('checkout_lock', 'checkout-lock.py')
+native_run = load_script('native-run')
 
 
 class TestNativeFlags(unittest.TestCase):

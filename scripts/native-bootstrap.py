@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
-import importlib.util
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -15,24 +15,27 @@ import subprocess
 import sys
 import tempfile
 
+from native_build import hashing
+from native_build.apk import (
+    adbdump_json, apk_header_paths, verify_apk_files_signed, verify_signed_apk_repo,
+)
+from native_build.compat import checkout_lock, clean_make_env, load_script, native_seed, run_m2_logged
+from native_build.filesystem import link_or_copy, rm_tree, write_text_atomic
+from native_build.paths import WAVE1_MANIFEST_NAME, find_host_apk, native_host_root
+from native_build.root.assembly import assemble_native_root
+from native_build.root.bootstrap.initial import assemble_bootstrap_root
+from native_build.root.bootstrap.wave1 import assemble_wave1_root
+from native_build.root.metadata import seed_m2_baseline, seed_wave1_baseline
+from native_build.root.policy import CORE_ROOT_PACKAGES, WAVE1_ROOT_PACKAGES, WAVE2_ROOT_PACKAGES
+from native_build.root.repository.imports import (
+    import_m2_to_repo, import_track_apks, lookup_packageinfo_sources,
+)
+from native_build.root.repository.producers import PRODUCERS_LEDGER_NAME, read_producers_ledger
+from native_build.root.verification import verify_native_root
+
 SCRIPTS = Path(__file__).resolve().parent
-
-
-def load(name):
-    key = name.replace('-', '_')
-    if key in sys.modules:
-        return sys.modules[key]
-    spec = importlib.util.spec_from_file_location(key, SCRIPTS / f'{name}.py')
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[key] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-root = load('native-root')
-seed = root.native_seed
-m2 = load('native-m2')
-host = load('native-host')
+m2 = load_script('native-m2')
+host = load_script('native-host')
 
 
 def checked(cmd, cwd, *, env=None, capture=False):
@@ -49,12 +52,12 @@ def candidate_directory(parent):
         print(f'Candidate logs and intermediate outputs retained at {path}', file=sys.stderr)
         raise
     else:
-        root._rm_tree(path)
+        rm_tree(path)
 
 
 def build_m1(repo, config, candidate, host_dir, packageinfo, jobs):
     output = candidate / 'm1'
-    builder = load('native-host-gcc').Bootstrap(repo, config, output, jobs)
+    builder = load_script('native-host-gcc').Bootstrap(repo, config, output, jobs)
     for step in ('headers', 'binutils', 'glibc', 'compiler', 'runtime', 'compression', 'probe'):
         getattr(builder, step)()
     builder.scaffold(packageinfo, host_dir)
@@ -65,15 +68,15 @@ def build_m1(repo, config, candidate, host_dir, packageinfo, jobs):
 
 def package_entries(repo_dir, track):
     return [(name, repo_dir / record['filename'], record.get('source', ''))
-            for name, record in root._read_producers_ledger(repo_dir).items()
+            for name, record in read_producers_ledger(repo_dir).items()
             if record.get('track') == track]
 
 
 def import_packages(repo, destination, track, entries, keys, **kwargs):
     if entries:
-        root.import_track_apks(repo, destination, destination / '.repo-index.flock',
-                               track, entries, keys / 'private-key.pem', keys / 'public-key.pem',
-                               **kwargs)
+        import_track_apks(repo, destination, destination / '.repo-index.flock',
+                          track, entries, keys / 'private-key.pem', keys / 'public-key.pem',
+                          **kwargs)
 
 
 def uapi_digest(m2_dir):
@@ -83,7 +86,7 @@ def uapi_digest(m2_dir):
 
 
 def transfer_uapi(repo, repo_dir, m2_dir, keys):
-    current = root._read_producers_ledger(repo_dir).get('linux-uapi-headers')
+    current = read_producers_ledger(repo_dir).get('linux-uapi-headers')
     if current is not None and current.get('track') == 'm2':
         import_packages(
             repo, repo_dir, 'userspace',
@@ -106,7 +109,7 @@ def build_uapi(repo, config, work, repo_dir, m2_dir, root_dir, manifest, keys):
         f'NATIVE_ROOT_DIR={root_dir}', f'NATIVE_ROOT_MANIFEST={manifest}',
         f'NATIVE_M2_DIR={m2_dir}', 'compile',
     ]
-    env = seed._clean_make_env()
+    env = clean_make_env()
     env['NATIVE_M2_DIR'] = str(m2_dir)
     try:
         output = checked(command, repo, env=env, capture=not verbose)
@@ -116,7 +119,7 @@ def build_uapi(repo, config, work, repo_dir, m2_dir, root_dir, manifest, keys):
         raise
     if output:
         log = work / 'tmp/linux-uapi-headers.log'
-        root._write_text_atomic(log, output)
+        write_text_atomic(log, output)
         print(f'Prepared Linux UAPI headers (log: {log})', flush=True)
 
 
@@ -126,10 +129,10 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
     tmp = tool_work / 'tmp'
     tmp.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(packageinfo, tmp / '.packageinfo')
-    sources = root._lookup_packageinfo_sources(packageinfo)
-    host_apk = root.find_host_apk(repo)
-    wave1 = set(root.WAVE1_ROOT_PACKAGES)
-    wave2 = set(root.WAVE2_ROOT_PACKAGES)
+    sources = lookup_packageinfo_sources(packageinfo)
+    host_apk = find_host_apk(repo)
+    wave1 = set(WAVE1_ROOT_PACKAGES)
+    wave2 = set(WAVE2_ROOT_PACKAGES)
     recipes = {}
     for name in wave1 | wave2:
         source = sources.get(name)
@@ -142,12 +145,12 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
             raise RuntimeError(f'No source recipe for native build tool {name}')
         recipes[name] = source.split(':')[0]
 
-    env = seed._clean_make_env()
+    env = clean_make_env()
     env.update(OPENWRT_BUILD='1', NATIVE_M2_DIR=str(m2_dir), NATIVE_BUILD='1',
-               NATIVE_HOST_ROOT=str(root.native_host_root(repo)))
+               NATIVE_HOST_ROOT=str(native_host_root(repo)))
     tools_repo = scratch / 'tool-apks'
     perl_repo = scratch / 'perl-apks'
-    root.assemble_bootstrap_root(repo, m2_dir, seed_dir, scratch)
+    assemble_bootstrap_root(repo, m2_dir, seed_dir, scratch)
 
     def make_batch(stage, recipe_names, repo_dir, label, flags=()):
         cfg = scratch / f'{label}.config'
@@ -171,15 +174,15 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
                f'NATIVE_BOOTSTRAP_SEED={scratch}', f'NATIVE_M2_DIR={m2_dir}',
                f'NATIVE_JOBS={jobs}', 'NATIVE_BUILD_ALL_SUBPKGS=1', *flags,
                *(name + '/compile' for name in sorted(selected_recipes))]
-        m2._run_logged(cmd, repo, scratch / 'logs' / f'{label}.log', repo=repo, env=env)
+        run_m2_logged(cmd, repo, scratch / 'logs' / f'{label}.log', repo=repo, env=env)
 
     # Populate the OpenWrt ELF provider metadata for the M2 libraries.
-    root.seed_m2_baseline(repo, m2_dir, tool_work)
+    seed_m2_baseline(repo, m2_dir, tool_work)
     first = {recipes[name] for name in wave1}
     second = {recipes[name] for name in wave2}
     satisfied = ['NATIVE_BOOTSTRAP_SATISFIED=devel/linux-uapi-headers']
     make_batch('m3-wave1-bootstrap', first, tools_repo, 'm3-wave1', satisfied)
-    root.assemble_wave1_root(repo, m2_dir, tools_repo, scratch)
+    assemble_wave1_root(repo, m2_dir, tools_repo, scratch)
 
     # Compile the temporary Perl separately so none of its stamps or APKs can
     # masquerade as the final Perl, even when resuming an interrupted build.
@@ -189,40 +192,40 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
                 f'NATIVE_REPO_DIR={perl_repo}', 'NATIVE_BOOTSTRAP_PERL=1',
                 'NATIVE_SELECT_PACKAGES=perl', 'NATIVE_BOOTSTRAP_STAGE=m3-wave1',
                 f'NATIVE_BOOTSTRAP_SEED={scratch}', f'NATIVE_JOBS={jobs}', 'compile']
-    root.seed_m2_baseline(repo, m2_dir, scratch / 'perl-work')
-    root.seed_wave1_baseline(repo, scratch, scratch / 'perl-work')
-    m2._run_logged(perl_cmd, repo, scratch / 'logs/m3-temporary-perl.log', repo=repo, env=env)
-    perl_info = json.loads((scratch / root.WAVE1_MANIFEST_NAME).read_text())
+    seed_m2_baseline(repo, m2_dir, scratch / 'perl-work')
+    seed_wave1_baseline(repo, scratch, scratch / 'perl-work')
+    run_m2_logged(perl_cmd, repo, scratch / 'logs/m3-temporary-perl.log', repo=repo, env=env)
+    perl_info = json.loads((scratch / WAVE1_MANIFEST_NAME).read_text())
     perl_file, = m2.select_stage_apks(perl_repo, ('perl',))
-    root._verify_apk_files_signed(host_apk, m2_dir / m2.M2_ROOT_NAME / 'etc/apk/keys/public-key.pem', [perl_file])
-    info = root._adbdump_json(host_apk, perl_file)['info']
+    verify_apk_files_signed(host_apk, m2_dir / m2.M2_ROOT_NAME / 'etc/apk/keys/public-key.pem', [perl_file])
+    info = adbdump_json(host_apk, perl_file)['info']
     perl_info['overlay_tools'] = {'perl': {'version': info['version'], 'filename': perl_file.name,
-                                           'sha256': seed.sha256_file(perl_file)}}
+                                           'sha256': hashing.sha256_file(perl_file)}}
     (scratch / 'tools-available.json').write_text(json.dumps(perl_info))
     make_batch('m3-wave1', second, tools_repo, 'm3-wave2',
                [f'NATIVE_BOOTSTRAP_TOOL_REPO={perl_repo}',
                 'NATIVE_BOOTSTRAP_SATISFIED=devel/linux-uapi-headers '
                 + ' '.join(name.removeprefix('package/') for name in sorted(first))])
-    root.verify_signed_apk_repo(host_apk, tools_repo, m2_dir / m2.M2_ROOT_NAME / 'etc/apk/keys')
+    verify_signed_apk_repo(host_apk, tools_repo, m2_dir / m2.M2_ROOT_NAME / 'etc/apk/keys')
     return tools_repo
 
 
 def copy_core_tools(repo, source, destination, keys, extras):
-    if not (source / root.PRODUCERS_LEDGER_NAME).is_file():
+    if not (source / PRODUCERS_LEDGER_NAME).is_file():
         return False
     with (source / '.repo-index.flock').open('a') as lock:
-        root.fcntl.flock(lock, root.fcntl.LOCK_SH)
+        fcntl.flock(lock, fcntl.LOCK_SH)
         return import_core_tools(repo, source, destination, keys, extras)
 
 
 def import_core_tools(repo, source, destination, keys, extras):
-    ledger = root._read_producers_ledger(source)
-    required = set(root.CORE_ROOT_PACKAGES) | set(extras)
-    origins = {ledger[name]['source'].split(':', 1)[0] for name in root.CORE_ROOT_PACKAGES
+    ledger = read_producers_ledger(source)
+    required = set(CORE_ROOT_PACKAGES) | set(extras)
+    origins = {ledger[name]['source'].split(':', 1)[0] for name in CORE_ROOT_PACKAGES
                if name in ledger and ledger[name].get('source')}
     siblings = {name for name, entry in ledger.items()
                 if entry.get('source', '').split(':', 1)[0] in origins}
-    available = set(root._read_producers_ledger(destination))
+    available = set(read_producers_ledger(destination))
     for track, selection in (('userspace', required | siblings), ('kernel', set(extras))):
         entries = [(name, source / ledger[name]['filename'], ledger[name].get('source', ''))
                    for name in sorted(selection) if name in ledger and ledger[name].get('track') == track]
@@ -232,7 +235,7 @@ def import_core_tools(repo, source, destination, keys, extras):
 
 
 def smoke_root(repo, selected_m2, candidate_root, manifest, config):
-    env = seed._clean_make_env()
+    env = clean_make_env()
     env['NATIVE_M2_DIR'] = str(selected_m2)
     checked([sys.executable, str(SCRIPTS / 'native-run.py'), '--repo', str(repo),
              '--root-dir', str(candidate_root), '--root-manifest', str(manifest),
@@ -248,27 +251,27 @@ def activate(repo, repo_dir, root_dir, manifest, m2_dir, candidate, keys, publis
     user_entries = package_entries(staging_repo, 'userspace')
     selected = {name for name, _, _ in m2_entries + user_entries}
     names = {path.name for _, path, _ in m2_entries + user_entries}
-    names.update(('packages.adb', '.repo-index.manifest', root.PRODUCERS_LEDGER_NAME))
+    names.update(('packages.adb', '.repo-index.manifest', PRODUCERS_LEDGER_NAME))
     repo_dir.mkdir(parents=True, exist_ok=True)
     root_dir.parent.mkdir(parents=True, exist_ok=True)
     manifest.parent.mkdir(parents=True, exist_ok=True)
     m2_dir.parent.mkdir(parents=True, exist_ok=True)
     lock = repo_dir / '.repo-index.flock'
     with tempfile.TemporaryDirectory(dir=repo_dir, prefix='.m2-undo.') as saved, lock.open('a') as held:
-        root.fcntl.flock(held, root.fcntl.LOCK_EX)
-        ledger = root._read_producers_ledger(repo_dir)
+        fcntl.flock(held, fcntl.LOCK_EX)
+        ledger = read_producers_ledger(repo_dir)
         names.update(ledger[name]['filename'] for name in selected if name in ledger)
         old_digest = None
         if ledger.get('linux-uapi-headers', {}).get('track') == 'm2':
             matches = sorted((m2_dir / 'repo').glob('linux-uapi-headers-*.apk'))
             if len(matches) != 1:
                 raise RuntimeError('Cannot verify the previous M2 UAPI for producer handoff')
-            root._verify_apk_files_signed(root.find_host_apk(repo), keys / 'public-key.pem', matches)
-            old_digest = seed.sha256_file(matches[0])
+            verify_apk_files_signed(find_host_apk(repo), keys / 'public-key.pem', matches)
+            old_digest = hashing.sha256_file(matches[0])
         backup_repo = Path(saved)
         for name in names:
             if (repo_dir / name).is_file():
-                root._link_or_copy(repo_dir / name, backup_repo / name)
+                link_or_copy(repo_dir / name, backup_repo / name)
         moved = []
         try:
             import_packages(repo, repo_dir, 'm2', m2_entries, keys, held_lock=held)
@@ -278,7 +281,7 @@ def activate(repo, repo_dir, root_dir, manifest, m2_dir, candidate, keys, publis
             record = json.loads(record_path.read_text())
             record['root_dir'] = str(root_dir)
             record['repo_dir'] = str(repo_dir)
-            record['repo_index_sha256'] = seed.sha256_file(repo_dir / 'packages.adb')
+            record['repo_index_sha256'] = hashing.sha256_file(repo_dir / 'packages.adb')
             record_path.write_text(json.dumps(record, sort_keys=True, indent=2) + '\n')
             swaps = [(candidate / 'root', root_dir), (record_path, manifest)]
             if published_m2 is not None:
@@ -293,7 +296,7 @@ def activate(repo, repo_dir, root_dir, manifest, m2_dir, candidate, keys, publis
         except BaseException:
             for live, old, had_old in reversed(moved):
                 if live.exists():
-                    root._rm_tree(live)
+                    rm_tree(live)
                 if had_old:
                     os.replace(old, live)
             (repo_dir / 'packages.adb').unlink(missing_ok=True)
@@ -305,7 +308,7 @@ def activate(repo, repo_dir, root_dir, manifest, m2_dir, candidate, keys, publis
             raise
         for _, old, had_old in moved:
             if had_old:
-                root._rm_tree(old)
+                rm_tree(old)
 
 
 def write_compiler_inputs(work: Path, toolchain: Path) -> None:
@@ -317,16 +320,16 @@ def write_compiler_inputs(work: Path, toolchain: Path) -> None:
     identity = manifest['root_tree_sha256']
     if output.is_file() and cache.is_file() and cache.read_text() == identity:
         return
-    apk = root.find_host_apk(SCRIPTS.parent)
+    apk = find_host_apk(SCRIPTS.parent)
     uapi = next(name for name in manifest['apks'] if name.startswith('linux-uapi-headers-'))
-    uapi_files = set(root._apk_header_paths(apk, toolchain / 'repo' / uapi))
+    uapi_files = set(apk_header_paths(apk, toolchain / 'repo' / uapi))
     inputs = {}
 
     def record(path: Path) -> None:
         resolved = path.resolve(strict=True)
         if not resolved.is_relative_to(m2_root):
             raise RuntimeError(f'M2 compiler input resolves outside its root: {path}')
-        inputs[path.relative_to(m2_root).as_posix()] = seed.sha256_file(resolved)
+        inputs[path.relative_to(m2_root).as_posix()] = hashing.sha256_file(resolved)
 
     for name in ('usr/bin/gcc', 'usr/bin/g++', 'usr/bin/as', 'usr/bin/ld', 'usr/bin/ar',
                  'usr/bin/ranlib', 'usr/bin/nm', 'usr/bin/objcopy', 'usr/bin/strip',
@@ -341,8 +344,8 @@ def write_compiler_inputs(work: Path, toolchain: Path) -> None:
         for path in (m2_root / 'usr/lib').glob(pattern):
             if path.is_file():
                 record(path)
-    root._write_text_atomic(output, json.dumps(inputs, sort_keys=True) + '\n')
-    root._write_text_atomic(cache, identity)
+    write_text_atomic(output, json.dumps(inputs, sort_keys=True) + '\n')
+    write_text_atomic(cache, identity)
 
 
 def ensure(args):
@@ -363,7 +366,7 @@ def ensure(args):
     if not rebuild:
         rebuild = bool(m2.verify_m2_root(m2_dir, repo=repo, check_apk_verify=True, check_apk_audit=False))
     host_errors = host.verify_native_host(repo, host_dir, m2_dir)
-    root_errors = root.verify_native_root(root_dir, manifest, m2_dir=m2_dir, repo=repo, check_apk_audit=False)
+    root_errors = verify_native_root(root_dir, manifest, m2_dir=m2_dir, repo=repo, check_apk_audit=False)
     if (m2_manifest.exists() or manifest.is_file() or (repo_dir / 'packages.adb').is_file()) and not all(
         (keys / name).is_file() for name in ('private-key.pem', 'public-key.pem')
     ):
@@ -371,13 +374,13 @@ def ensure(args):
     if host_errors and (host_dir / host.MANIFEST_NAME).is_file():
         raise RuntimeError('native-host verification failed:\n' + '\n'.join(host_errors))
     if not (rebuild or host_errors or root_errors):
-        root.import_m2_to_repo(repo, m2_dir, repo_dir, keys / 'private-key.pem', keys / 'public-key.pem')
+        import_m2_to_repo(repo, m2_dir, repo_dir, keys / 'private-key.pem', keys / 'public-key.pem')
         write_compiler_inputs(work, m2_dir)
         build_uapi(repo, config, work, repo_dir, m2_dir, root_dir, manifest, keys)
-        entry = root._read_producers_ledger(repo_dir)['linux-uapi-headers']
+        entry = read_producers_ledger(repo_dir)['linux-uapi-headers']
         installed = json.loads(manifest.read_text()).get('uapi', {})
         if installed.get('sha256') != entry['sha256']:
-            root.assemble_native_root(repo, m2_dir, repo_dir, root_dir, manifest, force=True)
+            assemble_native_root(repo, m2_dir, repo_dir, root_dir, manifest, force=True)
         print(f'Native toolchain inputs unchanged: {inputs["sha256"][:16]}', flush=True)
         return
 
@@ -387,16 +390,16 @@ def ensure(args):
 
         def get_m1():
             m1_dir = args.seed_dir or build_m1(repo, config, candidate, host_dir, args.packageinfo, args.jobs)
-            errors = seed.verify_host_gcc_seed(m1_dir, config)
+            errors = native_seed.verify_host_gcc_seed(m1_dir, config)
             if errors:
                 raise RuntimeError('Invalid M1 seed: ' + ', '.join(errors))
-            if seed.sha256_file(m1_dir / seed.TOPDIR_NAME / 'public-key.pem') != seed.sha256_file(keys / 'public-key.pem'):
+            if hashing.sha256_file(m1_dir / native_seed.TOPDIR_NAME / 'public-key.pem') != hashing.sha256_file(keys / 'public-key.pem'):
                 raise RuntimeError('The M1 seed uses a different signing key')
             return m1_dir
 
         if host_errors:
             key_source = keys if (keys / 'public-key.pem').is_file() else (
-                args.seed_dir / seed.TOPDIR_NAME if args.seed_dir else None)
+                args.seed_dir / native_seed.TOPDIR_NAME if args.seed_dir else None)
             host.build_native_host(repo=repo, output_dir=host_dir, mode='bootstrap-from-source',
                                    seed_dir=args.seed_dir or candidate / 'm1', m2_dir=m2_dir,
                                    key_dir=key_source, generate_new_keys=key_source is None, jobs=args.jobs)
@@ -411,15 +414,15 @@ def ensure(args):
             m2.run_m2_2(repo, m1_dir, selected_m2, args.jobs, config)
             m2.assemble_m2_toolchain_root(repo, m1_dir, selected_m2, compare, inputs, bootstrap_uapi)
 
-        root.import_m2_to_repo(repo, selected_m2, staging_repo, keys / 'private-key.pem',
-                               keys / 'public-key.pem', bootstrap_uapi=True)
+        import_m2_to_repo(repo, selected_m2, staging_repo, keys / 'private-key.pem',
+                          keys / 'public-key.pem', bootstrap_uapi=True)
         extras = json.loads(manifest.read_text()).get('extra_root_packages', []) if manifest.is_file() else []
         candidate_root, candidate_manifest = candidate / 'root', candidate / 'root.json'
         ready = False
         if not rebuild and copy_core_tools(repo, repo_dir, staging_repo, keys, extras):
             try:
-                root.assemble_native_root(repo, selected_m2, staging_repo, candidate_root,
-                                          candidate_manifest, extra_root_packages=extras)
+                assemble_native_root(repo, selected_m2, staging_repo, candidate_root,
+                                     candidate_manifest, extra_root_packages=extras)
                 smoke_root(repo, selected_m2, candidate_root, candidate_manifest, config)
                 ready = True
             except (RuntimeError, subprocess.CalledProcessError) as error:
@@ -432,20 +435,20 @@ def ensure(args):
             import_packages(repo, staging_repo, 'userspace', package_entries(tools, 'userspace'), keys)
             if extras:
                 previous = json.loads(manifest.read_text())['installed_apks']
-                missing = previous.keys() - root._read_producers_ledger(staging_repo).keys()
-                ledger = root._read_producers_ledger(repo_dir)
+                missing = previous.keys() - read_producers_ledger(staging_repo).keys()
+                ledger = read_producers_ledger(repo_dir)
                 for track in ('userspace', 'kernel'):
                     entries = [(name, repo_dir / ledger[name]['filename'], ledger[name].get('source', ''))
                                for name in sorted(missing) if ledger.get(name, {}).get('track') == track]
                     import_packages(repo, staging_repo, track, entries, keys)
-            root.assemble_native_root(repo, selected_m2, staging_repo, candidate_root,
-                                      candidate_manifest, extra_root_packages=extras)
+            assemble_native_root(repo, selected_m2, staging_repo, candidate_root,
+                                 candidate_manifest, extra_root_packages=extras)
             smoke_root(repo, selected_m2, candidate_root, candidate_manifest, config)
         build_uapi(repo, config, candidate / 'uapi-work', staging_repo, selected_m2,
                    candidate_root, candidate_manifest, keys)
-        root.assemble_native_root(repo, selected_m2, staging_repo, candidate_root, candidate_manifest,
-                                  extra_root_packages=extras, force=True)
-        report = load('native-batch-audit').audit(repo, selected_m2, staging_repo, candidate_manifest)
+        assemble_native_root(repo, selected_m2, staging_repo, candidate_root, candidate_manifest,
+                             extra_root_packages=extras, force=True)
+        report = load_script('native-batch-audit').audit(repo, selected_m2, staging_repo, candidate_manifest)
         for stage, batch in report.items():
             if batch['problems']:
                 raise RuntimeError(f'{stage} package audit failed:\n' + '\n'.join(batch['problems']))
@@ -468,10 +471,10 @@ def main():
     parser.add_argument('--jobs', type=int, required=True)
     try:
         args = parser.parse_args()
-        with root.checkout_lock.acquire_checkout_lock(args.repo) as (fd, identity, _):
+        with checkout_lock.acquire_checkout_lock(args.repo) as (fd, identity, _):
             os.set_inheritable(fd, True)
-            os.environ[root.checkout_lock.ENV_FD] = str(fd)
-            os.environ[root.checkout_lock.ENV_ID] = identity
+            os.environ[checkout_lock.ENV_FD] = str(fd)
+            os.environ[checkout_lock.ENV_ID] = identity
             ensure(args)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(1, f'native-bootstrap: {error}\n')

@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import mmap
 import os
@@ -15,10 +14,14 @@ import subprocess
 import sys
 import tempfile
 
+from native_build import hashing
+from native_build.apk import adbdump_json, verify_signed_apk_repo
+from native_build.compat import scan_for_private_keys
+from native_build.paths import find_host_apk, native_host_root
+from native_build.root.policy import CORE_ROOT_PACKAGES
+from native_build.root.repository.producers import read_producers_ledger
+
 SCRIPTS = Path(__file__).resolve().parent
-SPEC = importlib.util.spec_from_file_location('native_batch_root', SCRIPTS / 'native-root.py')
-root = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(root)
 LOADER = '/lib64/ld-linux-x86-64.so.2'
 PATH_LEAK = re.compile(
     rb'(?:/[^\s;"\x00]+)?/(?:staging_dir|build_dir)/(?:host(?:pkg)?|target-[^/\s]+|toolchain-[^/\s]+)'
@@ -140,14 +143,14 @@ def scan_batch(apk, keys, files, path_tokens, *, check_hardening):
     receipt = {}
     with tempfile.TemporaryDirectory(prefix='native-batch-apks.') as temp:
         for package in files:
-            pkg_info = root._adbdump_json(apk, package)['info']
+            pkg_info = adbdump_json(apk, package)['info']
             provides.update(spec[3:].split('=')[0] for spec in pkg_info.get('provides', ())
                             if spec.startswith('so:'))
-            receipt[package.name] = root.native_seed.sha256_file(package)
+            receipt[package.name] = hashing.sha256_file(package)
             extracted = Path(temp) / 'payload'
             extracted.mkdir()
             command(apk, '--keys-dir', keys, 'extract', '--no-chown', '--destination', extracted, package)
-            if root.native_seed._scan_for_private_keys(extracted):
+            if scan_for_private_keys(extracted):
                 problems.append(f'{package.name}: private key in package payload')
             for path in sorted(extracted.rglob('*')):
                 rel = f'{package.name}:/{path.relative_to(extracted)}'
@@ -163,24 +166,24 @@ def scan_batch(apk, keys, files, path_tokens, *, check_hardening):
 
 
 def audit(repo, m2_dir, repo_dir, root_manifest):
-    apk = root.find_host_apk(repo)
-    keys = root.native_host_root(repo) / 'keys'
+    apk = find_host_apk(repo)
+    keys = native_host_root(repo) / 'keys'
     m2_manifest = json.loads((m2_dir / 'm2-manifest.json').read_text())
     installed = json.loads(root_manifest.read_text())
     m2_repo = m2_dir / 'repo'
-    root.verify_signed_apk_repo(apk, m2_repo, keys)
-    root.verify_signed_apk_repo(apk, repo_dir, keys)
-    core_apks = [installed['installed_apks'][name] for name in root.CORE_ROOT_PACKAGES]
+    verify_signed_apk_repo(apk, m2_repo, keys)
+    verify_signed_apk_repo(apk, repo_dir, keys)
+    core_apks = [installed['installed_apks'][name] for name in CORE_ROOT_PACKAGES]
     core_filenames = {entry['filename'] for entry in core_apks}
     for entry in core_apks:
-        if root.native_seed.sha256_file(repo_dir / entry['filename']) != entry['sha256']:
+        if hashing.sha256_file(repo_dir / entry['filename']) != entry['sha256']:
             raise RuntimeError(f'M3 root has a different signed APK: {entry["filename"]}')
-    ledger = root._read_producers_ledger(repo_dir)
-    core_origins = {root._adbdump_json(apk, repo_dir / name)['info'].get('origin')
+    ledger = read_producers_ledger(repo_dir)
+    core_origins = {adbdump_json(apk, repo_dir / name)['info'].get('origin')
                     for name in core_filenames}
     m3_files = [repo_dir / rec['filename'] for rec in ledger.values()
                 if rec['track'] == 'userspace'
-                and root._adbdump_json(apk, repo_dir / rec['filename'])['info'].get('origin') in core_origins]
+                and adbdump_json(apk, repo_dir / rec['filename'])['info'].get('origin') in core_origins]
     if not core_filenames.issubset({path.name for path in m3_files}):
         raise RuntimeError('Signed userspace repository is missing M3 core packages')
     tokens = (os.fsencode(repo), os.fsencode(m2_dir), b'/work/host-gcc', b'/work/gcc-stage1',

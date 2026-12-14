@@ -14,11 +14,14 @@ import shutil
 import subprocess
 import time
 
-from importlib import import_module
+from native_build.apk import adbdump_json
+from native_build.compat import (
+    clean_make_env, extract_m2_apks, load_script, m2_make_env, native_seed as seed, run_m2_logged,
+)
+from native_build.root.policy import M1_SCAFFOLD_EXACT
+from native_build.root.repository.imports import lookup_packageinfo_sources
 
-bootstrap = import_module('native-bootstrap')
-m2 = bootstrap.m2
-seed = bootstrap.seed
+m2 = load_script('native-m2')
 
 TARGET = 'x86_64-openwrt-linux-gnu'
 CC = '/usr/bin/gcc'
@@ -604,8 +607,7 @@ int main(void) {
 
     def scaffold(self, packageinfo: Path, host_dir: Path):
         """Build native recipes with the M1 sysroot, then select signed Wave 1 inputs."""
-        root = bootstrap.root
-        sources = root._lookup_packageinfo_sources(packageinfo)
+        sources = lookup_packageinfo_sources(packageinfo)
         for name, base in (('findutils-find', 'findutils'), ('findutils-xargs', 'findutils'),
                            ('xz-utils', 'xz')):
             sources[name] = sources[base]
@@ -635,7 +637,7 @@ int main(void) {
             ('findutils-find', 'findutils-xargs'), ('m4',), ('tar',), ('gzip',),
             ('make',), ('bison',), ('perl',), m2.BINUTILS_ALL_PACKAGES,
         ]
-        env = seed._clean_make_env()
+        env = clean_make_env()
         env['NATIVE_HOST_ROOT'] = str(host_dir)
         package_records = {}
         runtime = self.sysroot / 'usr/lib/libgcc_s.so.1'
@@ -669,13 +671,13 @@ int main(void) {
             layer.parent.mkdir(exist_ok=True)
             subprocess.run(['cp', '-a', '--reflink=auto', base, layer], check=True)
             if closure:
-                m2._extract_apks_into_upper(self.repo, self.output, closure, layer,
-                                             self.logs / f'{names[0]}-deps.log', overwrite=True)
+                extract_m2_apks(self.repo, self.output, closure, layer,
+                                self.logs / f'{names[0]}-deps.log', overwrite=True)
             command = m2.build_make_cmd(
                 self.repo, self.output, recipe_work, 'm1-tools', spec, jobs,
                 overlay_upper=layer, elf_abi_bootstrap_root=layer, root_stage='m1-host-tools', config=self.config)
             log = self.logs / f'm1-tools-{names[0]}.log'
-            m2._run_logged(command, self.repo, log, repo=self.repo, env=env)
+            run_m2_logged(command, self.repo, log, repo=self.repo, env=env)
             archive = self.repo / 'dl' / fields['PKG_SOURCE']
             if not archive.is_file() or seed.sha256_file(archive) != inputs['source_sha256']:
                 raise RuntimeError(f'M1 scaffold source identity mismatch: {recipe}: {archive}')
@@ -713,7 +715,7 @@ int main(void) {
                 closures[spec.target] = {'declared': declared,
                                          'apks': {p.name: seed.sha256_file(p) for p in closure}}
                 for path in built[names]:
-                    info = root._adbdump_json(apk, path)['info']
+                    info = adbdump_json(apk, path)['info']
                     name = info['name']
                     package_records[name] = path
                     for capability in [name + '=' + info['version'], *info.get('provides', [])]:
@@ -722,13 +724,13 @@ int main(void) {
 
         # Preserve the original overlay precedence regardless of completion order.
         for names in selections:
-            m2._extract_apks_into_upper(self.repo, self.output, built[names], self.sysroot,
-                                        self.logs / f'm1-tools-{names[0]}.extract.log', overwrite=True)
+            extract_m2_apks(self.repo, self.output, built[names], self.sysroot,
+                            self.logs / f'm1-tools-{names[0]}.extract.log', overwrite=True)
         (self.output / 'scaffold-closures.json').write_text(json.dumps(closures, sort_keys=True) + '\n')
         # The isolated build Python is only used by GCC and glibc.
         self.python()
         seed.apply_openwrt_alternatives(self.sysroot)
-        scaffold = set(root.M1_SCAFFOLD_EXACT) | {
+        scaffold = set(M1_SCAFFOLD_EXACT) | {
             name for name in package_records if name.startswith('coreutils-')
         }
         missing = scaffold - package_records.keys()
@@ -754,8 +756,8 @@ int main(void) {
         """Build the lower layer used after installing the formal libc."""
         staging = self.output / 'm2-tools-root'
         staging.mkdir()
-        m2._extract_apks_into_upper(self.repo, self.output, archives, staging,
-                                     self.logs / 'm2-tools-extract.log')
+        extract_m2_apks(self.repo, self.output, archives, staging,
+                        self.logs / 'm2-tools-extract.log')
         for rel in ('usr/lib', 'usr/bin', 'usr/sbin', 'dev', 'proc', 'tmp', 'work'):
             (staging / rel).mkdir(parents=True, exist_ok=True)
         for name, target in {'lib': 'usr/lib', 'lib64': 'usr/lib', 'bin': 'usr/bin',
@@ -817,7 +819,7 @@ def stage1_handoff(repo, config, seed_dir, m2_dir, version, jobs):
         /usr/bin/make -r -j{jobs} -C /work/glibc-src objdir=/work/build -f Makefile -f /work/build/handoff.mk /work/build/libc_nonshared.a
         """,
     ]
-    m2._run_logged(command, repo, log, repo=repo, env=m2._make_env())
+    run_m2_logged(command, repo, log, repo=repo, env=m2_make_env())
     upper = top / 'upper'
     lib = upper / 'usr/lib'
     lib.mkdir(parents=True)
@@ -833,7 +835,7 @@ def stage1_handoff(repo, config, seed_dir, m2_dir, version, jobs):
     inputs[nonshared.name] = seed.sha256_file(nonshared)
     seed.freeze_tree_readonly(upper)
     (top / 'inputs.json').write_text(json.dumps({
-        'stage1_files': import_module('native-stage1-handoff').inventory(gcc_build),
+        'stage1_files': load_script('native-stage1-handoff').inventory(gcc_build),
         'stage1_compiler': {name: seed.sha256_file(gcc_build / 'gcc' / name)
                             for name in ('xgcc', 'xg++', 'cc1', 'cc1plus')},
         'probes': {name: seed.sha256_file(work / name) for name in ('stage1-c', 'stage1-cxx')},
@@ -858,7 +860,7 @@ def resume_stage1_handoff(m2_dir: Path, version: str):
     if seed.compute_tree_sha256(upper) != record['layer_sha256']:
         raise RuntimeError(f'M2 Stage 1 handoff digest mismatch: {upper}')
     build = m2_dir / 'stages' / m2.M2_FINAL_STAGE / 'build_dir' / f'gcc-{version}-build'
-    import_module('native-stage1-handoff').verify(build, receipt)
+    load_script('native-stage1-handoff').verify(build, receipt)
     return upper
 
 

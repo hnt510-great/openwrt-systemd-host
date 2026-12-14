@@ -17,6 +17,12 @@ import sys
 import tempfile
 
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from native_build.hashing import compute_tree_sha256, sha256_file
+
+
 DEFAULT_SEED_CONFIG = 'configs/native-seed.config'
 DEFAULT_OUTPUT_REL = 'build_dir/native-seed'
 SEED_ROOT_NAME = 'seed-root-m1'
@@ -130,14 +136,6 @@ TOPDIR_SYMLINK_ENTRIES = (
 )
 
 
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open('rb') as f:
-        for chunk in iter(lambda: f.read(65536), b''):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def parse_rebuild_gate(env: dict[str, str] | None = None) -> bool:
     """Enforce exact equality to '1' for NATIVE_REBUILD / NATIVE_SEED_FORCE."""
     source = os.environ if env is None else env
@@ -192,38 +190,6 @@ def read_kernel_uapi_version(repo: Path) -> str:
         raise ValueError(f'Unable to parse LINUX_VERSION-7.3 from {kernel_mk}')
     suffix = m.group(1).strip()
     return f'7.3{suffix}'
-
-
-def compute_tree_sha256(root: Path) -> str:
-    """Compute a deterministic digest over all entries (paths, types, modes, symlinks, contents)."""
-    h = hashlib.sha256()
-    root = root.resolve()
-    entries: list[Path] = []
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        dirnames.sort()
-        filenames.sort()
-        dpath = Path(dirpath)
-        for name in dirnames:
-            entries.append(dpath / name)
-        for name in filenames:
-            entries.append(dpath / name)
-
-    entries.sort(key=lambda p: p.relative_to(root).as_posix())
-    for entry in entries:
-        rel = entry.relative_to(root).as_posix()
-        st = os.lstat(entry)
-        mode = stat.S_IMODE(st.st_mode)
-        if stat.S_ISLNK(st.st_mode):
-            target = os.readlink(entry)
-            h.update(f'L {rel} -> {target}\n'.encode('utf-8'))
-        elif stat.S_ISDIR(st.st_mode):
-            h.update(f'D {rel} {mode:04o}\n'.encode('utf-8'))
-        elif stat.S_ISREG(st.st_mode):
-            digest = sha256_file(entry)
-            h.update(f'F {rel} {mode:04o} {digest}\n'.encode('utf-8'))
-        else:
-            h.update(f'O {rel} {st.st_mode:o}\n'.encode('utf-8'))
-    return h.hexdigest()
 
 
 def make_tree_writable(root: Path) -> None:

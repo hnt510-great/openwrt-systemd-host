@@ -8,7 +8,7 @@ ifeq ($(NATIVE_BUILD),1)
 ifndef __native_package_pre
 __native_package_pre:=1
 
-# Keep in sync with is_dev_package() in scripts/native-root.py.
+# Keep in sync with is_dev_package() in scripts/native_build/root/metadata.py.
 native_dev_packages = $(filter %-dev libc-static linux-uapi-headers spirv-headers vulkan-headers \
 	xorgproto xcb-proto xtrans util-macros spice-protocol,$(1))
 
@@ -259,6 +259,9 @@ NATIVE_GLOBAL_FLAG_CONFIG_VARS := \
 	CONFIG_PKG_DT_RELR
 
 ifneq ($(NATIVE_INPUT_OUTPUT),)
+# Include the implementation behind the native-root CLI in the signed build receipt.
+native_root_sources = $(sort $(wildcard $(SCRIPT_DIR)/native_build/*.py \
+	$(SCRIPT_DIR)/native_build/root/*.py $(SCRIPT_DIR)/native_build/root/*/*.py))
 .PHONY: native-build-inputs
 native_input_vars := PKG_NAME PKG_VERSION PKG_RELEASE PKG_SOURCE PKG_SOURCE_URL \
 	PKG_SOURCE_PROTO PKG_SOURCE_SUBDIR PKG_SOURCE_VERSION PKG_HASH PKG_MIRROR_HASH \
@@ -270,7 +273,7 @@ native-build-inputs:
 	$(foreach v,$(native_input_vars),$(file >>$(NATIVE_INPUT_OUTPUT),$(v)=$($(v))))
 	$(foreach v,Build/Prepare Build/Configure Build/Compile Build/Install Download/gmp Download/mpfr Download/mpc,$(file >>$(NATIVE_INPUT_OUTPUT),$(v)=$(value $(v))))
 	$(if $(filter 1,$(NATIVE_APK_REUSE_INPUTS)),\
-		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_MAKEFILES=$(filter-out $(DOTCONFIG) $(NATIVE_CONFIG) $(NATIVE_WORK_DIR)/%,$(sort $(MAKEFILE_LIST))) $(SCRIPT_DIR)/native-pkg.py $(SCRIPT_DIR)/native-run.py $(SCRIPT_DIR)/native-root.py $(SCRIPT_DIR)/merge-usr.py $(SCRIPT_DIR)/elf-abi.py $(SCRIPT_DIR)/rstrip.sh)\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_MAKEFILES=$(filter-out $(DOTCONFIG) $(NATIVE_CONFIG) $(NATIVE_WORK_DIR)/%,$(sort $(MAKEFILE_LIST))) $(SCRIPT_DIR)/native-pkg.py $(SCRIPT_DIR)/native-run.py $(SCRIPT_DIR)/native-root.py $(native_root_sources) $(SCRIPT_DIR)/merge-usr.py $(SCRIPT_DIR)/elf-abi.py $(SCRIPT_DIR)/rstrip.sh)\
 		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_FLAGS=$(NATIVE_FLAGS_KEY_VALUE))\
 		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_PREPARED_STAMP=$(STAMP_PREPARED))\
 		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_SOURCE_DATE_EPOCH=$(PKG_SOURCE_DATE_EPOCH))\
