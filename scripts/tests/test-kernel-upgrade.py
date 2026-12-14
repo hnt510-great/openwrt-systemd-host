@@ -2,6 +2,7 @@
 """Distribution-style kernel packages: adoption, boot counting, retention and channel."""
 import argparse
 from contextlib import contextmanager, redirect_stderr
+import errno
 import fcntl
 import gzip
 import importlib.machinery
@@ -867,6 +868,33 @@ class ChannelTests(unittest.TestCase):
         self.make('linux-image-' + name, version, ['openwrt-kernel-upgrade'])
         self.make('linux-headers-' + name, version)
         self.make('linux-image-openwrt', version, ['linux-image-' + name + '=' + version])
+
+    def test_channel_drops_source_metadata_for_incoming_and_retained_apks(self):
+        destination = self.work / 'publications'
+        active = destination / 'public/kernel-upgrades'
+        self.build(9)
+        source = next(self.output.glob('linux-headers-*.apk'))
+        target = active / source.name
+        expected = source.read_bytes()
+        marker = 'user.openwrt-test'
+        try:
+            os.setxattr(source, marker, b'temporary')
+        except OSError as error:
+            if error.errno == errno.ENOTSUP:
+                self.skipTest('requires extended attributes on the temporary filesystem')
+            raise
+        source.chmod(0o600)
+        F.publish(self.output, destination, APK, self.key, self.work)
+        self.assertEqual(target.read_bytes(), expected)
+        self.assertNotIn(marker, os.listxattr(target))
+        self.assertEqual(target.stat().st_mode & 0o777, 0o644)
+
+        source.unlink()
+        os.setxattr(target, marker, b'old snapshot')
+        self.build(10)
+        F.publish(self.output, destination, APK, self.key, self.work)
+        self.assertEqual(target.read_bytes(), expected)
+        self.assertNotIn(marker, os.listxattr(target))
 
     def test_channel_keeps_three_newest_builds_across_both_schemes(self):
         destination = self.work / 'publications'

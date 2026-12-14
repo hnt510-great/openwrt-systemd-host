@@ -162,6 +162,13 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def stage_apk(source, target):
+    # Keep the feed directory's SELinux label. copy2 imports security.selinux
+    # from a frozen bundle under /var/tmp and nginx cannot serve those files.
+    shutil.copyfile(source, target)
+    target.chmod(0o644)
+
+
 def publish(source, destination, apk, key, keys, dry_run=False, stage_only=False, generation_record=None):
     GUARD.require_coordinator(destination, stage_only or dry_run)
     destination.mkdir(parents=True, exist_ok=True)
@@ -179,9 +186,9 @@ def publish(source, destination, apk, key, keys, dry_run=False, stage_only=False
             packages = dict(previous['packages']) if previous else {}
             if previous:
                 for filename in packages:
-                    if digest(active / filename) != packages[filename]['sha256']:
+                    stage_apk(active / filename, stage / filename)
+                    if digest(stage / filename) != packages[filename]['sha256']:
                         raise ValueError('Retained kernel channel package changed: ' + filename)
-                    shutil.copy2(active / filename, stage / filename)
             allowed = {'kernel', 'kernel-dev-headers', 'openwrt-kernel-upgrade',
                        'linux-image-openwrt', 'apk-mbedtls', 'apk-openssl', 'ubox',
                        'systemd-openwrt', 'lan-apk-feeds', 'grub2', 'grub2-efi', 'grub2-editenv'}
@@ -231,7 +238,9 @@ def publish(source, destination, apk, key, keys, dry_run=False, stage_only=False
                         continue
                     raise ValueError('Published kernel channel package changed: ' + filename)
                 packages[filename] = {'sha256': checksum, 'info': info}
-                shutil.copy2(path, stage / filename)
+                stage_apk(path, stage / filename)
+                if digest(stage / filename) != checksum:
+                    raise ValueError('Kernel channel package changed during copy: ' + filename)
             if changed_support:
                 _raise_changed_support_error(apk, active, keys, destination, changed_support)
             images = {entry['info']['name']: entry['info']['version'] for entry in packages.values()
