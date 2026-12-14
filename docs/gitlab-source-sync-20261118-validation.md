@@ -47,16 +47,11 @@ Merge and conflict resolutions against public-only tree differences:
   `configs/python3-config-feeds.json`: retained alongside incoming
   `patches/feeds/0038-packages-irqbalance-netdev-cpus.patch` and
   `configs/irqbalance-netdev-cpus-feeds.json`.
-- Personal identifiers in newly added/modified documentation and guest test
-  fixtures were redacted without altering author attribution, commit emails,
-  or patch `From:` / `Signed-off-by:` headers: private LAN/host IPs (`192.168.2.x`)
-  use `192.0.2.x`, SSH accounts (`hnt510@192.168.2.1`, `hnt51`, `ssh fedora`)
-  use `router-admin@192.0.2.1` / `remote-user` / `ssh remote-host`, personal
-  checkout/evidence paths (`/home/hnt510/hp_ssd/...`, `~/hp_ssd/...`,
-  `/home/hnt510/Projects/...`, `/home/hnt510/.local/share/...`) use
-  `/srv/openwrt`, `/srv/openwrt-validation/...`, and `~/.local/share/...`,
-  and host VM UUID/PIDs in `docs/installer-spice3d-fedora-handoff-20261115.md`
-  are redacted.
+- The sync preserved author attribution, commit emails, and patch `From:` and
+  `Signed-off-by:` headers. It replaced private network addresses with
+  `192.0.2.x`, used example SSH accounts and checkout paths, and redacted
+  host VM UUIDs and process IDs in
+  `docs/installer-spice3d-fedora-handoff-20261115.md`.
 
 The seven updated ignored `feeds/*` repositories were also merged locally
 (`--no-ff`, preserving existing `README*.md`, `lang/python/python3/Makefile`, and

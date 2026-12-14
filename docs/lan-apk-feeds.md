@@ -565,7 +565,7 @@ sudo journalctl -u lan-apk-feeds.service
 ```
 
 The router has a dedicated DHCP reservation `dhcp.apk_server` for
-`9a:9e:28:ee:71:f3` at `192.0.2.165`. The build host's NetworkManager `br0`
+the build host bridge. The example reservation uses `192.0.2.165`. The build host's NetworkManager `br0`
 profile pins that bridge MAC so the reservation remains valid after reboot.
 The router's `dhcp.apk_feed_dns` record resolves `apk.example.invalid` to this
 address for clients using the router's DNS; no public DNS record is required.

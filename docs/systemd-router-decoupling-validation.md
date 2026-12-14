@@ -64,6 +64,6 @@
 
 - **主工作区完整桌面构建、发布与实体路由器在线升级（2026-11-19，用户明确授权后执行）**：
   - 在主工作区保持原完整桌面 `.config` 不变（SHA-256 `dcb2fdb46b7fe49c5623bea739eba60a1516945dec093b6300c67b1ff999d821`）执行 `./scripts/feeds update -i custom && ./scripts/build-and-publish.sh -j16`，退出码 0，零错误。内核代际复用第 70 代（`linux-image-7.3.5-70-openwrt`，ABI `7.3.5~adba66b3ab34d0e3afce6489d6e2734a-r1`），ELF 迁移校验覆盖 1387 个包 / 2464 个 ELF 文件全部通过，发布 5 个预期用户态包：`busybox`（`1.38.0-r15 -> 1.38.0-r16`）、`xdg-desktop-portal`（`1.22.1-r4 -> 1.22.1-r5`）、`virt-manager-common` / `virt-install` / `virt-manager`（`5.1.0-r4 -> 5.1.0-r5`）。
-  - 实体路由器（`router-admin@192.0.2.1`，`7.3.5-70-openwrt`）执行 `sudo -n apk update && sudo -n apk upgrade` 成功升级上述 5 个包（共 1387 包，零误删）；随后按 `needrestart` 提示重启用户级 `xdg-document-portal.service` 与 `xdg-desktop-portal.service`。复检结果：`needrestart` 报告 0 个受影响服务/进程、`systemctl --failed` 为 0、`kernelctl check` 通过、现有虚拟机 `win2k25` 持续正常运行无需重启。
+  - 实体路由器（`router-admin@192.0.2.1`，`7.3.5-70-openwrt`）执行 `sudo -n apk update && sudo -n apk upgrade` 成功升级上述 5 个包（共 1387 包，零误删）；随后按 `needrestart` 提示重启用户级 `xdg-document-portal.service` 与 `xdg-desktop-portal.service`。复检结果：`needrestart` 报告 0 个受影响服务/进程、`systemctl --failed` 为 0、`kernelctl check` 通过、现有虚拟机 `windows-guest` 持续正常运行无需重启。
 - **未执行的可选应用运行时 VM 回归**：本轮通过严格 Kconfig 归一化、源码/单元测试及 `xdg-desktop-portal`/`virt-manager` 隔离编译与 APK 元数据核验验证了解耦正确性，但尚未在虚拟机内构建并运行 GNOME 无/含 Flatpak 会话、无桌面 Podman/Samba/libvirt 运行时或 `virt-manager` 图形连接回归测试。
 - **未执行的实体硬件与线路验收**：纯路由精简镜像尚未在实体 NIC（r8169/igc/igb/e1000e）、运营商 VLAN 线路与真实 ISP PPPoE 环境下刷机实测。

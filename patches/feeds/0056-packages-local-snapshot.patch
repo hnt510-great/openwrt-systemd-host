@@ -402,7 +402,7 @@ index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25
  $(eval $(call BuildPackage,flex))
 +$(eval $(call BuildPackage,flex-dev))
 diff --git a/devel/gcc/Makefile b/devel/gcc/Makefile
-index 44516b60d26f356806d58ccc7c75acbe89b1b241..dadef2d1502d9e5aacf046b7ab8d701f276b9e63 100644
+index 44516b60d26f356806d58ccc7c75acbe89b1b241..93d2b504a22f16350cf64aa9edd9672a20177ea8 100644
 --- a/devel/gcc/Makefile
 +++ b/devel/gcc/Makefile
 @@ -21,42 +21,28 @@
@@ -486,7 +486,7 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..dadef2d1502d9e5aacf046b7ab8d701f
 +NATIVE_GCC_FLAG_NAMES := STAGE1_CFLAGS BOOT_CFLAGS BOOT_LDFLAGS CFLAGS_FOR_TARGET CXXFLAGS_FOR_TARGET LDFLAGS_FOR_TARGET
 +NATIVE_GCC_MAKE_FLAGS = $(foreach flag,$(NATIVE_GCC_FLAG_NAMES),$(flag)="$$$${$(flag)}")
 +ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1)
-+NATIVE_INPUT_FILES += $(CURDIR)/host-gcc-handoff.patch $(SCRIPT_DIR)/native-stage1-handoff.py $(SCRIPT_DIR)/native-host-gcc.py
++NATIVE_INPUT_FILES += $(CURDIR)/host-gcc-handoff.patch $(SCRIPT_DIR)/native-stage1-handoff.py
 +NATIVE_GCC_HANDOFF_ARGS = --extra-ro-bind "$(NATIVE_WORK_DIR)/../../layers/m2-stage1-crt/inputs.json:/work/stage1.json" --extra-ro-bind "$(SCRIPT_DIR)/native-stage1-handoff.py:/work/verify-stage1.py"
 +define Native/Gcc/PrepareHostGcc
 +	patch -d $(PKG_BUILD_DIR) -p1 < $(CURDIR)/host-gcc-handoff.patch
@@ -11462,9 +11462,18 @@ index df23300ee216e0324ad1f28b4951d1598856bf46..74bbf06ef6027c1f40117838a96f9ec3
  comment "Transport layer security"
  
 diff --git a/multimedia/ffmpeg/Makefile b/multimedia/ffmpeg/Makefile
-index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..35e1d8ef0735cb84f4700b4915744eeac8b57ed8 100644
+index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..a045badc80704bc01e9198ccc7267e46f9c4956e 100644
 --- a/multimedia/ffmpeg/Makefile
 +++ b/multimedia/ffmpeg/Makefile
+@@ -25,7 +25,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ffmpeg
+ PKG_VERSION:=9.1
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
+ PKG_SOURCE_URL:=https://ffmpeg.org/releases/
 @@ -38,6 +38,19 @@ PKG_LICENSE_FILES:=COPYING.GPLv2 COPYING.GPLv3 COPYING.LGPLv2.1 COPYING.LGPLv3
  PKG_CPE_ID:=cpe:/a:ffmpeg:ffmpeg
  
@@ -11517,7 +11526,24 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..35e1d8ef0735cb84f4700b4915744eea
  	--arch="$(ARCH)" \
  	$(if $(REAL_CPU_TYPE),--cpu=$(REAL_CPU_TYPE),) \
  	--target-os=linux \
-@@ -511,10 +519,7 @@ ifeq ($(BUILD_VARIANT),default)
+@@ -385,6 +393,7 @@ FFMPEG_CONFIGURE:= \
+ 	--enable-pthreads \
+ 	--enable-zlib \
+ 	--disable-doc \
++	--disable-txtpages \
+ 	--disable-debug \
+ 	--disable-checkasm \
+ 	--disable-vdpau \
+@@ -466,6 +475,8 @@ endif
+ 
+ ifeq ($(ARCH),x86_64)
+ 	FFMPEG_CONFIGURE+= --enable-lto
++	# GCC otherwise gives each LTO object in the static libraries a random ID.
++	NATIVE_MAKE_FLAGS += 'ECFLAGS=-frandom-seed=$$$$@'
+ endif
+ 
+ # e500 cores (8540, 8548) trap on dcbzl and on the 4xx maclhw/mullhw.
+@@ -511,10 +522,7 @@ ifeq ($(BUILD_VARIANT),default)
    # option. Kodi requires it.
    # v4l2-request/libudev: options from patches/120-v4l2-request-*.patch, see
    # the common block above.
@@ -11529,7 +11555,7 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..35e1d8ef0735cb84f4700b4915744eea
    FFMPEG_CONFIGURE+= \
  	$(call FFMPEG_OPT,FFMPEG_GPL,gpl) \
  	$(call FFMPEG_OPT,FFMPEG_GPL,postproc) \
-@@ -526,7 +531,7 @@ ifeq ($(BUILD_VARIANT),default)
+@@ -526,7 +534,7 @@ ifeq ($(BUILD_VARIANT),default)
  	$(call FFMPEG_OPT,FFMPEG_V4L2_M2M,v4l2-m2m) \
  	$(call FFMPEG_OPT,FFMPEG_V4L2_REQUEST,v4l2-request) \
  	$(call FFMPEG_OPT,FFMPEG_V4L2_REQUEST,libudev) \
@@ -11538,7 +11564,7 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..35e1d8ef0735cb84f4700b4915744eea
  	$(call FFMPEG_OPT,FFMPEG_LIBV4L2,libv4l2) \
  	$(call FFMPEG_OPT,FFMPEG_TLS_GNUTLS,gnutls) \
  	$(call FFMPEG_OPT,FFMPEG_TLS_OPENSSL,openssl) \
-@@ -574,6 +579,7 @@ ifeq ($(BUILD_VARIANT),default)
+@@ -574,6 +582,7 @@ ifeq ($(BUILD_VARIANT),default)
  		$(if $(CONFIG_FFMPEG_TLS_NONE),,--enable-protocol=tls --enable-protocol=https) \
  		$(if $(CONFIG_FFMPEG_V4L2_M2M),--enable-decoder=*_v4l2m2m --enable-encoder=*_v4l2m2m) \
  		$(if $(CONFIG_FFMPEG_V4L2_REQUEST),--enable-hwaccel=*_v4l2request) \
@@ -11546,7 +11572,7 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..35e1d8ef0735cb84f4700b4915744eea
  		$(if $(CONFIG_FFMPEG_LIBOPUS),--enable-decoder=libopus --enable-encoder=libopus) \
  		$(if $(CONFIG_FFMPEG_LIBVORBIS),--enable-encoder=libvorbis) \
  		$(if $(CONFIG_FFMPEG_LIBVPX),--enable-decoder=libvpx_vp8 --enable-decoder=libvpx_vp9 --enable-encoder=libvpx_vp8 --enable-encoder=libvpx_vp9) \
-@@ -621,38 +627,27 @@ ifneq ($(CONFIG_TARGET_x86),)
+@@ -621,38 +630,27 @@ ifneq ($(CONFIG_TARGET_x86),)
  endif
  
  define Build/Configure
@@ -11599,7 +11625,7 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..35e1d8ef0735cb84f4700b4915744eea
  define Package/ffmpeg/install
  	$(INSTALL_DIR) $(1)/usr/bin
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/ffmpeg $(1)/usr/bin/ffmpeg
-@@ -675,4 +670,5 @@ Package/libffmpeg-mini/install = $(Package/libffmpeg/install/Default)
+@@ -675,4 +673,5 @@ Package/libffmpeg-mini/install = $(Package/libffmpeg/install/Default)
  $(eval $(call BuildPackage,ffmpeg))
  $(eval $(call BuildPackage,ffprobe))
  $(eval $(call BuildPackage,libffmpeg))
