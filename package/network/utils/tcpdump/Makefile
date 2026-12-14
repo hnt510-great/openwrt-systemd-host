@@ -55,6 +55,11 @@ NATIVE_CONFIGURE_ARGS += \
 	$(if $(filter full,$(BUILD_VARIANT)),--with-crypto,--without-crypto) \
 	$(call autoconf_bool,CONFIG_IPV6,ipv6)
 
+# libpcap 1.11 exports unsupported stubs when built without ENABLE_REMOTE.
+ifndef CONFIG_PACKAGE_rpcapd
+  NATIVE_CONFIGURE_ARGS += ac_cv_func_pcap_open=no ac_cv_func_pcap_findalldevs_ex=no
+endif
+
 ifeq ($(BUILD_VARIANT),mini)
   NATIVE_EXTRA_CFLAGS += -DTCPDUMP_MINI
   NATIVE_CONFIGURE_ARGS += --disable-smb

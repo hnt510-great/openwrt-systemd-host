@@ -128,6 +128,10 @@ endif
 else # __native_package_pre already loaded -> post-phase after package-defaults/pack
 
 NATIVE_DAILY_USERSPACE = $(if $(NATIVE_BOOTSTRAP_STAGE),,$(if $(filter 1,$(NATIVE_ALLOW_M2_EXPERIMENTAL)),,1))
+ifeq ($(NATIVE_DAILY_USERSPACE),1)
+  # Use the cold build's recipe epoch even after unpack creates version.date.
+  PKG_SOURCE_DATE_EPOCH = $(if $(DUMP),,$(call source_date_epoch,$(CURDIR)))
+endif
 NATIVE_BUILD_DIR ?= $(PKG_BUILD_DIR)
 NATIVE_PREFIX_MAP_PKG ?= $(PKG_NAME)$(if $(PKG_VERSION),-$(PKG_VERSION))
 # Match PKG_INSTALL_STAMP. Different recipes can share the upstream PKG_NAME

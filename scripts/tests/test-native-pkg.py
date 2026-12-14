@@ -26,6 +26,27 @@ native_compile_cache = load_script('native-compile-cache')
 
 
 class TestNativeCompileReuse(unittest.TestCase):
+    def test_native_epoch_does_not_depend_on_previous_unpack(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recipe = Path(tmp)
+            (recipe / 'Makefile').write_text(
+                f'TOPDIR := {REPO_ROOT}\n'
+                'include $(TOPDIR)/rules.mk\n'
+                'PKG_NAME := example\n'
+                'include $(INCLUDE_DIR)/package.mk\n'
+                'epoch:\n\t@echo $(lastword $(NATIVE_PKG_RUN))\n')
+            (recipe / 'version.date').write_text('1700000000\n')
+            build = recipe / 'build_dir/example'
+            command = ['make', '-rs', '-C', recipe, 'NATIVE_BUILD=1',
+                       f'NATIVE_WORK_DIR={recipe}', 'epoch']
+            cold = subprocess.check_output(command, text=True)
+            self.assertEqual(cold.strip(), 'SOURCE_DATE_EPOCH=1700000000')
+            build.mkdir(parents=True, exist_ok=True)
+            (build / 'version.date').write_text('1600000000\n')
+            self.assertEqual(subprocess.check_output(command, text=True), cold)
+            bootstrap = subprocess.check_output(command + ['NATIVE_BOOTSTRAP_STAGE=m2-final'], text=True)
+            self.assertEqual(bootstrap.strip(), 'SOURCE_DATE_EPOCH=1600000000')
+
     def test_perl_input_hash_skips_independent_module_recipes(self):
         mkhash = REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/mkhash'
         if not mkhash.is_file():

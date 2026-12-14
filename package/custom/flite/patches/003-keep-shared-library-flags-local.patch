@@ -1,0 +1,20 @@
+--- a/main/Makefile
++++ b/main/Makefile
+@@ -89,13 +89,13 @@ LOCAL_CLEAN = $(BINDIR)/flite$(EXEEXT) $
+ 
+ ifdef SHFLAGS
+ $(SHAREDMODS): $(LIBDIR)/libflite.so
+-$(SHAREDMODS): LDFLAGS+=-L../$(LIBDIR) -lflite
++$(SHAREDMODS): private LDFLAGS+=-L../$(LIBDIR) -lflite
+ $(SHAREDusenMODS): $(LIBDIR)/libflite_usenglish.so
+-$(SHAREDusenMODS): LDFLAGS+=-L../$(LIBDIR) -lflite_usenglish
++$(SHAREDusenMODS): private LDFLAGS+=-L../$(LIBDIR) -lflite_usenglish
+ $(SHAREDcmulexMODS): $(LIBDIR)/libflite_cmulex.so
+-$(SHAREDcmulexMODS): LDFLAGS+=-L../$(LIBDIR) -lflite_cmulex
++$(SHAREDcmulexMODS): private LDFLAGS+=-L../$(LIBDIR) -lflite_cmulex
+ $(SHAREDindicMODS): $(LIBDIR)/libflite_cmu_indic_lang.so
+-$(SHAREDindicMODS): LDFLAGS+=-L../$(LIBDIR) -lflite_cmu_indic_lang
++$(SHAREDindicMODS): private LDFLAGS+=-L../$(LIBDIR) -lflite_cmu_indic_lang
+ shared_libs: $(SHAREDLIBS)
+ else
+ shared_libs: nothing
