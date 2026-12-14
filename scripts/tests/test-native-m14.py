@@ -15,9 +15,9 @@ from unittest.mock import Mock, patch
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'scripts'))
 
-from native_build.bootstrap import gcc, pipeline
+from native_build.bootstrap import pipeline
 from native_build.inputs import digest
-from native_build.m2 import toolchain
+from native_build.m2 import recipes, toolchain
 from native_build.m2.decision import decide
 
 
@@ -34,11 +34,32 @@ class Inputs(unittest.TestCase):
         self.path = self.base / toolchain.M2_MANIFEST_NAME
         self.packages = {'gcc': dict(make='PKG_HASH=x\nBuild/Compile=one\n\ttwo\nBuild/Install=end',
                                      rules=[('b', '1'), ('a', '1')], patches=['one', 'two'])}
-        self.inputs = record(self.packages, gcc.bootstrap_inputs())
+        self.inputs = record(self.packages, recipes.bootstrap_inputs())
         self.save(self.inputs)
 
     def save(self, inputs):
         self.path.write_text(json.dumps(dict(schema_version=1, build_inputs=inputs)))
+
+    def test_legacy_record_and_rule_change(self):
+        old = {'packages': self.packages, 'sha256': digest(self.packages)}
+        self.save(old)
+        self.assertEqual(decide(self.path, old, lambda: [])['decision'], 'reuse')
+        new = copy.deepcopy(old)
+        new['packages']['gcc']['rules'][0] = ('b', '2')
+        new['sha256'] = digest(new['packages'])
+        self.assertEqual(decide(self.path, new)['changes'][0]['path'], ('gcc', 'rules', 'b'))
+        self.assertEqual(decide(self.path, self.inputs)['reason'], 'input format changed')
+
+    def test_preflight_missing_scan_is_read_only(self):
+        from native_build.compat import load_script
+        release = load_script('native-release')
+        paths = release.layout(REPO, [f'NATIVE_WORK_DIR={self.base}/absent'])
+        with patch.object(toolchain, 'effective_build_inputs') as query:
+            result = release.explain_m2(REPO, paths)
+        self.assertEqual(result['decision'], 'unknown')
+        self.assertIn(str(paths.work / 'tmp/.packageinfo'), result['missing_inputs'])
+        self.assertFalse(paths.work.exists())
+        query.assert_not_called()
 
     def test_changes(self):
         packages = copy.deepcopy(self.packages)
@@ -46,7 +67,7 @@ class Inputs(unittest.TestCase):
         recipe['patches'].reverse()
         recipe['rules'] = [('c', '1'), ('a', '2')]
         recipe['make'] = recipe['make'].replace('two', '2')
-        changes = decide(self.path, record(packages, gcc.bootstrap_inputs()))['changes']
+        changes = decide(self.path, record(packages, recipes.bootstrap_inputs()))['changes']
         self.assertEqual([item['path'][1:] for item in changes], [
             ('make', 'Build/Compile'), ('patches',), ('rules', 'a'), ('rules', 'b'), ('rules', 'c')])
         self.assertEqual(changes[0]['old'], 'one\n\ttwo')
@@ -54,7 +75,7 @@ class Inputs(unittest.TestCase):
 
     def test_bootstrap(self):
         for key in ('crt', 'handoff_command', 'sandbox_version', 'overlay_packages'):
-            bootstrap = gcc.bootstrap_inputs()
+            bootstrap = recipes.bootstrap_inputs()
             bootstrap[key] = 'changed'
             verify = Mock()
             result = decide(self.path, record(self.packages, bootstrap), verify)

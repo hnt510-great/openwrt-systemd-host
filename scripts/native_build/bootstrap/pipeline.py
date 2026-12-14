@@ -155,7 +155,7 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
     perl_repo = scratch / 'perl-apks'
     assemble_bootstrap_root(repo, m2_dir, seed_dir, scratch)
 
-    def make_batch(stage, recipe_names, repo_dir, label, flags=()):
+    def make_batch(stage, recipe_names, repo_dir, label, flags=(), *, available=WAVE1_MANIFEST_NAME):
         cfg = scratch / f'{label}.config'
         config_lines = configuration.read_text().splitlines()
         selected_recipes = set(recipe_names)
@@ -168,7 +168,7 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
         cfg.write_text('\n'.join(config_lines) + '\n')
         graph = ['perl', str(SCRIPTS / 'package-metadata.pl'), '--selective', '--config', str(cfg)]
         if stage == 'm3-wave1':
-            graph += ['--root-manifest', str(scratch / 'tools-available.json')]
+            graph += ['--root-manifest', str(scratch / available)]
         metadata = checked(graph + ['mk', str(packageinfo)], repo, capture=True)
         (tmp / '.packagedeps').write_text(metadata)
         aux = checked(['perl', str(SCRIPTS / 'package-metadata.pl'), 'pkgaux', str(packageinfo)],
@@ -207,10 +207,17 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
     perl_info['overlay_tools'] = {'perl': {'version': info['version'], 'filename': perl_file.name,
                                            'sha256': hashing.sha256_file(perl_file)}}
     (scratch / 'tools-available.json').write_text(json.dumps(perl_info))
-    make_batch('m3-wave1', second, tools_repo, 'm3-wave2',
+    # Only libcrypt-compat can see temporary Perl. Keep the dependency on
+    # final Perl for OpenSSL and all other consumers in the second graph.
+    crypt = recipes['libcrypt-compat']
+    satisfied_dirs = {'devel/linux-uapi-headers'} | {name.removeprefix('package/') for name in first}
+    make_batch('m3-wave1', {crypt}, tools_repo, 'm3-libcrypt',
                [f'NATIVE_BOOTSTRAP_TOOL_REPO={perl_repo}',
-                'NATIVE_BOOTSTRAP_SATISFIED=devel/linux-uapi-headers '
-                + ' '.join(name.removeprefix('package/') for name in sorted(first))])
+                'NATIVE_BOOTSTRAP_SATISFIED=' + ' '.join(sorted(satisfied_dirs))],
+               available='tools-available.json')
+    satisfied_dirs.add(crypt.removeprefix('package/'))
+    make_batch('m3-wave1', second - {crypt}, tools_repo, 'm3-wave2',
+               ['NATIVE_BOOTSTRAP_SATISFIED=' + ' '.join(sorted(satisfied_dirs))])
     verify_signed_apk_repo(host_apk, tools_repo, m2_dir / m2.M2_ROOT_NAME / 'etc/apk/keys')
     return tools_repo
 

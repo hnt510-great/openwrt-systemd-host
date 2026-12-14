@@ -590,7 +590,13 @@ def explain_m2(tree, paths):
             effective.write_text(load_script('native-kernel-profile').project(effective.read_text(), kernel))
             result['config_sha256'] = sha256_file(effective)
             current = toolchain.effective_build_inputs(tree, effective)
-            result.update(toolchain.decide(paths.m2 / toolchain.M2_MANIFEST_NAME, current))
+            def verify():
+                if not paths.apk.is_file():
+                    raise FileNotFoundError(str(paths.apk))
+                result['unchecked'] = ['host identity', 'native root']
+                return toolchain.verify_m2_root(paths.m2, repo=tree, host_apk=paths.apk)
+
+            result.update(toolchain.decide(paths.m2 / toolchain.M2_MANIFEST_NAME, current, verify))
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         missing.append(str(exc))
     return result
