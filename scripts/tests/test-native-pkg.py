@@ -36,6 +36,28 @@ native_compile_cache = _load_mod('native_compile_cache', 'native-compile-cache.p
 
 
 class TestNativeCompileReuse(unittest.TestCase):
+    def test_perl_input_hash_skips_independent_module_recipes(self):
+        mkhash = REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/mkhash'
+        if not mkhash.is_file():
+            self.skipTest('requires the native-host mkhash')
+        with tempfile.TemporaryDirectory() as tmp:
+            recipe = Path(tmp) / 'lang/perl'
+            module = recipe / 'perl-example'
+            module.mkdir(parents=True)
+            (recipe / 'Makefile').write_text(
+                f'MKHASH := {mkhash}\ninclude {REPO_ROOT}/include/depends.mk\n'
+                'hash:\n\t@echo $(PKG_FILES_MD5)\n')
+            (module / 'Makefile').write_text('before\n')
+            def digest():
+                return subprocess.check_output([
+                    'make', '-s', '-C', recipe, 'PKG_PREPARE_CONTENT_HASH=1',
+                    'PKG_PREPARE_EXCLUDE=*/lang/perl/perl-*/*', 'hash'], text=True).strip()
+            initial = digest()
+            (module / 'Makefile').write_text('updated\n')
+            self.assertEqual(initial, digest())
+            (recipe / 'perlver.mk').write_text('PERL_VERSION:=different\n')
+            self.assertNotEqual(initial, digest())
+
     def test_content_prepare_hash_ignores_touch_and_detects_preserved_mtime_edit(self):
         mkhash = REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/mkhash'
         if not mkhash.is_file():

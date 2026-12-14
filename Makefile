@@ -254,7 +254,9 @@ $(foreach bd,$(NATIVE_SATISFIED_BUILDDIRS),\
 
 $(eval $(call subdir,$(curdir)))
 
-package/feeds/packages/rust/compile package/feeds/video/llvm/compile: private export PKG_PREPARE_CONTENT_HASH := 1
+package/feeds/packages/rust/compile package/feeds/video/llvm/compile package/feeds/packages/perl/compile: private export PKG_PREPARE_CONTENT_HASH := 1
+# CPAN modules have independent Makefiles and do not build the interpreter.
+package/feeds/packages/perl/compile: private export PKG_PREPARE_EXCLUDE := */lang/perl/perl-*/*
 ifeq ($(strip $(QUILT)$(NO_DEPS)$(DEVELOPER)),)
 package/feeds/video/llvm/compile: private native_compile_wrapper := python3 "$(SCRIPT_DIR)/native-compile-cache.py"
 endif

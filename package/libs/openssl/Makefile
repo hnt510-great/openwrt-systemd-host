@@ -10,7 +10,10 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=openssl
 PKG_VERSION:=3.5.10
 PKG_RELEASE:=1
+# The native tool dependency below already resolves Perl from the build root.
+ifneq ($(NATIVE_BUILD),1)
 PKG_BUILD_DEPENDS:=perl
+endif
 PKG_BUILD_FLAGS:=no-mips16 gc-sections no-lto
 
 PKG_BUILD_PARALLEL:=1
