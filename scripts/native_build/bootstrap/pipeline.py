@@ -159,8 +159,10 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
         cfg = scratch / f'{label}.config'
         config_lines = configuration.read_text().splitlines()
         selected_recipes = set(recipe_names)
+        # Bootstrap tools precede the signed amd64 kernel group. Only project
+        # the selective dependency graph, keeping the actual build config intact.
         config_lines = [line for line in config_lines
-                        if not line.startswith(('CONFIG_PACKAGE_', '# CONFIG_PACKAGE_'))]
+                        if not line.startswith(('CONFIG_PACKAGE_', '# CONFIG_PACKAGE_', 'CONFIG_NATIVE_AMD64_'))]
         config_lines += [f'CONFIG_PACKAGE_{name}=y' for name, source in sorted(sources.items())
                          if source.split(':')[0] in selected_recipes]
         cfg.write_text('\n'.join(config_lines) + '\n')

@@ -224,14 +224,16 @@ class ReceiptTests(unittest.TestCase):
             fields = dict(line.split('=', 1) for line in data.decode().splitlines()
                           if line.startswith('REUSE_'))
             files = list(map(Path, fields['REUSE_MAKEFILES'].split()))
-            inputs = [*package.glob('*.py'), *(package / 'root').rglob('*.py')]
+            inputs = [p for p in package.glob('*.py') if p.name != 'inputs.py']
+            inputs.extend((package / 'root').rglob('*.py'))
             self.assertEqual([p for p in files if package in p.parents], sorted(inputs, key=str))
             for path in files:
                 if path.parent == scripts:
                     path.touch()
             fields.update(REUSE_ROOT_MANIFEST=str(output), REUSE_HOST_MANIFEST=str(output))
             before = cache.source_digest(recipe, data, fields)
-            (package / 'release/retention.py').write_text('# release-only change')
+            for name in ('release/retention.py', 'bootstrap/pipeline.py', 'inputs.py', 'm2/decision.py'):
+                (package / name).write_text('# unrelated change')
             self.assertEqual(cache.source_digest(recipe, data, fields), before)
             (package / 'root/repository/index.py').write_text('# changed')
             self.assertNotEqual(cache.source_digest(recipe, data, fields), before)
