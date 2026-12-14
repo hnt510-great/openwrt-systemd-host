@@ -360,7 +360,7 @@ default_postinst() {
 	fi
 
 	if [ -z "$root" ]; then
-		if grep -m1 -q -s "^/etc/modules.d/" "$filelist"; then
+		if [ ! -e /run/amd64-modules ] && grep -m1 -q -s "^/etc/modules.d/" "$filelist"; then
 			kmodloader
 		fi
 

@@ -259,6 +259,7 @@ native-effective-config: native-prep-kconfig
 	trap 'rm -f "$$tmp" "$$tmp.old"' EXIT; \
 	KCONFIG_CONFIG="$$tmp" OPENWRT_KCONFIG_TMP_DIR="$(NATIVE_TMP_DIR)" \
 		"$(TOPDIR)/scripts/config/conf" -s $(KCONF_FLAGS) --defconfig="$(NATIVE_CONFIG_FILE)" "$(TOPDIR)/Config.in"; \
+	python3 "$(TOPDIR)/scripts/native-kernel-profile.py" "$$tmp" "$(NATIVE_KERNEL_MANIFEST)"; \
 	if ! cmp -s "$$out" "$$tmp"; then mv "$$tmp" "$$out"; fi
 
 native-prep-world: NATIVE_WORLD_PREP=1
@@ -283,6 +284,7 @@ native-prep-kernel native-prep-kernel-tools: native-prep-bootstrap
 	@python3 "$(TOPDIR)/scripts/native-kernel-track.py" \
 		--repo "$(TOPDIR)" --output-dir "$(NATIVE_KERNEL_DIR)" --manifest "$(NATIVE_KERNEL_MANIFEST)" \
 		--config "$(NATIVE_TMP_DIR)/.effective.config" --packageinfo "$(NATIVE_TMP_DIR)/.packageinfo" \
+		$$(if grep -qx 'CONFIG_NATIVE_AMD64_KERNEL=y' "$(NATIVE_TMP_DIR)/.effective.config"; then echo --verify-only; fi) \
 		$(KERNEL_TOOLS_OPTION) --sync-repo "$(NATIVE_REPO_DIR)" --root-dir "$(NATIVE_ROOT_DIR)" \
 		--root-manifest "$(NATIVE_ROOT_MANIFEST)" --m2-dir "$(NATIVE_M2_DIR)" \
 		$(if $(NATIVE_JOBS),-j "$(NATIVE_JOBS)")

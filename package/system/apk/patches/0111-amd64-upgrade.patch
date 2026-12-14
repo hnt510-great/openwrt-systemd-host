@@ -1,0 +1,161 @@
+Subject: [PATCH] apk: migrate adopted OpenWrt kernel trackers during full upgrade
+
+Resolve the new world in memory and use the normal policy, journal
+and commit path. Preserve installed firmware dependencies.
+
+---
+--- a/src/app_upgrade.c
++++ b/src/app_upgrade.c
+@@ -226,6 +226,102 @@
+ 	return 0;
+ }
+ 
++/* Only retire configuration packages from the monolithic image model.
++ * Generation payloads and the unversioned kmod program must survive.
++ */
++static bool legacy_kernel_config(struct apk_package *pkg)
++{
++	if (!pkg)
++		return false;
++	if (!strcmp(pkg->name->name, "kernel") ||
++	    !strcmp(pkg->name->name, "kernel-dev-headers") ||
++	    !strcmp(pkg->name->name, "linux-image-openwrt"))
++		return true;
++	if (strncmp(pkg->name->name, "kmod-", 5) || strstr(pkg->name->name, "-owrt-"))
++		return false;
++	apk_array_foreach(dep, pkg->depends) {
++		if (!apk_dep_conflict(dep) && !strcmp(dep->name->name, "linux-image-openwrt"))
++			return true;
++	}
++	return false;
++}
++
++static void kernel_world_add(struct apk_dependency_array **world, struct apk_name *name)
++{
++	apk_array_foreach(dep, *world) {
++		if (dep->name == name)
++			return;
++	}
++	struct apk_dependency dep = {
++		.name = name,
++		.version = &apk_atom_null,
++		.op = APK_DEPMASK_ANY,
++	};
++
++	apk_deps_add(world, &dep);
++}
++
++static int upgrade_kernel_world(struct apk_database *db, struct apk_dependency_array **world)
++{
++	struct apk_name *image = apk_db_get_name(db, APK_BLOB_STRLIT("linux-image-amd64"));
++	struct apk_name *old = apk_db_get_name(db, APK_BLOB_STRLIT("linux-image-openwrt"));
++	bool available = false, headers = false;
++
++	if (!apk_pkg_get_installed(old) || apk_pkg_get_installed(image))
++		return 0;
++	apk_array_foreach(provider, image->providers) {
++		if (provider->pkg->name == image && apk_db_pkg_available(db, provider->pkg))
++			available = true;
++	}
++	if (!available)
++		return 0;
++	if (db->ctx->flags & (APK_NO_SCRIPTS | APK_NO_COMMIT_HOOKS)) {
++		apk_err(&db->ctx->out, "Kernel migration requires commit hooks and scripts");
++		return -1;
++	}
++	if (faccessat(db->root_fd, "etc/openwrt-kernel/protected", R_OK, 0)) {
++		apk_err(&db->ctx->out, "Missing protected kernel state, refusing migration");
++		return -1;
++	}
++
++	apk_array_foreach(dep, db->world) {
++		struct apk_package *pkg = apk_pkg_get_installed(dep->name);
++
++		if (!legacy_kernel_config(pkg) || apk_dep_conflict(dep)) {
++			apk_dependency_array_add(world, *dep);
++			continue;
++		}
++		if (dep->repository_tag || (dep->op != APK_DEPMASK_ANY &&
++		    (dep->op != APK_VERSION_EQUAL || !apk_dep_is_materialized(dep, pkg)))) {
++			apk_err(&db->ctx->out, "Kernel migration blocked by world constraint on %s",
++				dep->name->name);
++			return -1;
++		}
++	}
++	kernel_world_add(world, image);
++	apk_array_foreach_item(pkg, apk_db_sorted_installed_packages(db)) {
++		if (!legacy_kernel_config(pkg))
++			continue;
++		if (!strcmp(pkg->name->name, "kernel-dev-headers"))
++			headers = true;
++		if (strncmp(pkg->name->name, "kmod-", 5))
++			continue;
++		/* Keep installed firmware and userspace helpers even if their
++		 * only incoming dependency was a module configuration package.
++		 */
++		apk_array_foreach(dep, pkg->depends) {
++			struct apk_package *helper = apk_pkg_get_installed(dep->name);
++
++			if (helper && !apk_dep_conflict(dep) && !legacy_kernel_config(helper))
++				kernel_world_add(world, dep->name);
++		}
++	}
++	if (headers)
++		kernel_world_add(world, apk_db_get_name(db,
++							APK_BLOB_STRLIT("linux-headers-amd64")));
++	return 1;
++}
++
+ static int upgrade_main(void *ctx, struct apk_ctx *ac, struct apk_string_array *args)
+ {
+ 	struct apk_out *out = &ac->out;
+@@ -278,6 +374,14 @@
+ 			}
+ 			apk_array_truncate(world, j);
+ 		}
++	} else if (!apk_array_len(args) && !ac->openwrt_userspace_only) {
++		r = upgrade_kernel_world(db, &world);
++		if (r < 0) {
++			apk_dependency_array_free(&world);
++			return r;
++		}
++		if (!r)
++			world = db->world;
+ 	} else {
+ 		world = db->world;
+ 	}
+--- a/src/commit.c
++++ b/src/commit.c
+@@ -1481,6 +1481,32 @@
+ 			}
+ 		}
+ 	}
++	if (plan_selected(db, set, "linux-image-amd64") &&
++	    apk_pkg_get_installed(apk_db_get_name(db, APK_BLOB_STRLIT("linux-image-openwrt")))) {
++		apk_array_foreach(change, set->changes) {
++			if (!change->old_pkg || change->new_pkg)
++				continue;
++			const char *name = change->old_pkg->name->name;
++
++			if (!strncmp(name, "linux-image-", 12) &&
++			    strcmp(name, "linux-image-openwrt")) {
++				blocker = "unprotected-fallback-kernel";
++				r = -1;
++				goto out;
++			}
++		}
++	}
++	/* A remaining dependency on the old tracker would retain obsolete
++	 * module configuration packages. Reject the entire solve before writes.
++	 */
++	if (plan_selected(db, set, "linux-image-amd64") &&
++	    (plan_selected(db, set, "linux-image-openwrt") ||
++	     plan_selected(db, set, "kernel-dev-headers") ||
++	     plan_selected(db, set, "kernel"))) {
++		blocker = "mixed-kernel-trackers";
++		r = -1;
++		goto out;
++	}
+ 	unsigned int saved = db->ctx->flags;
+ 
+ 	db->ctx->flags |= APK_SIMULATE;

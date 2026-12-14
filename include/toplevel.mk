@@ -562,7 +562,17 @@ NATIVE_PRUNE_TARGETS := native-disk-usage native-prune native-prune-kernel nativ
 $(NATIVE_PRUNE_TARGETS): FORCE
 	@$(NATIVE_MAINTENANCE)
 
-NATIVE_EXPLICIT_TOPLEVEL := $(NATIVE_PRUNE_TARGETS) help defconfig menuconfig oldconfig nconfig config config-clean \
+NATIVE_AMD64_TARGETS := native-kernel-config native-kernel-check native-kernel-menuconfig native-kernel-savedefconfig native-kernel-amd64
+.PHONY: $(NATIVE_AMD64_TARGETS)
+$(NATIVE_AMD64_TARGETS): FORCE
+	@$(CHECKOUT_LOCK) -- env MAKEFLAGS= python3 "$(TOPDIR)/scripts/native-amd64.py" \
+		$(if $(filter native-kernel-amd64,$@),build,$(patsubst native-kernel-%,%,$@)) \
+		--work "$(NATIVE_WORK_DIR)" --host "$(NATIVE_HOST_ROOT)" --repo "$(NATIVE_REPO_DIR)" \
+		--root "$(NATIVE_ROOT_DIR)" --manifest "$(NATIVE_ROOT_MANIFEST)" \
+		--jobs "$(NATIVE_EFFECTIVE_JOBS)" --config "$(NATIVE_KERNEL_DIR)/config" \
+		--sequence "$(or $(NATIVE_AMD64_SEQUENCE),1)"
+
+NATIVE_EXPLICIT_TOPLEVEL := $(NATIVE_AMD64_TARGETS) $(NATIVE_PRUNE_TARGETS) help defconfig menuconfig oldconfig nconfig config config-clean \
 	prepare-mk prepare-tmpinfo kernel-tools native-host native-bootstrap native-root-refresh native-kernel kernel-tree images native-shell \
 	package/symlinks package/symlinks-install package/symlinks-clean \
 	clean dirclean distclean

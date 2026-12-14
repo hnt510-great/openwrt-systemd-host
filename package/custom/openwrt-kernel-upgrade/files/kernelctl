@@ -2,7 +2,7 @@
 """Distribution-style OpenWrt kernel packages. Never writes the original vmlinuz.
 
 Like Debian or Fedora, every kernel build is a separately installed
-``linux-image-<release>`` package carrying its own modules. Installing one
+``linux-image-<release>`` package owning or depending on its matching module tree. Installing one
 builds its initramfs and GRUB entry and makes the newest kernel the default.
 GRUB counts boot attempts: three unhealthy boots of a new default fall back to
 the previous kernel. The image's original kernel remains a rescue entry.
@@ -33,8 +33,10 @@ class KernelError(RuntimeError):
 DEPMOD_INDEXES = {'modules.dep', 'modules.dep.bin', 'modules.alias', 'modules.alias.bin',
                   'modules.softdep', 'modules.symbols', 'modules.symbols.bin',
                   'modules.devname', 'modules.weakdep'}
-PACKAGE_RELEASE = re.compile(r'(.+)-([0-9]+)-openwrt')
+PACKAGE_RELEASE = re.compile(r'(.+)-([0-9]+)-(?:openwrt|amd64)')
 LEGACY_GENERATION = re.compile(r'.+-owrt-[0-9a-f]{32}-r[0-9]+-g([0-9]+)')
+COMPONENTS = ('linux-image-', 'linux-base-', 'linux-binary-', 'linux-modules-', 'linux-headers-')
+TRACKERS = ('linux-image-openwrt', 'kernel-dev-headers', 'linux-image-amd64', 'linux-headers-amd64')
 BOOT_ATTEMPTS = 3
 MICROCODE = 'microcode.cpio'
 COUNTING_DROPIN = '/run/systemd/system/openwrt-kernel-boot.service.d/50-boot-counting.conf'
@@ -448,14 +450,14 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
                           if package == 'linux-image-' + name or
                           (package.startswith(('kmod-', 'kernel-dev-headers-'))
                            and package.endswith('-' + name)))
-        return sorted(package for package in ('linux-image-' + name, 'linux-headers-' + name)
-                      if package in records)
+        return sorted(package for package in records
+                      if package in {prefix + name for prefix in COMPONENTS})
 
     def required_by_meta(self):
         """Kernel packages the installed metapackages depend on (the newest)."""
         records = self.installed()
         required = set()
-        for meta in ('linux-image-openwrt', 'kernel-dev-headers'):
+        for meta in TRACKERS:
             for dep in records.get(meta, {}).get('D', '').split():
                 name = re.split(r'[<>=~]', dep, maxsplit=1)[0]
                 if name.startswith(('linux-image-', 'linux-headers-')):
@@ -471,7 +473,7 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
         records = self.installed()
         lines = []
         for name, record in sorted(records.items()):
-            if ((name.startswith(('linux-image-', 'linux-headers-')) and name != 'linux-image-openwrt')
+            if ((name.startswith(COMPONENTS) and name not in TRACKERS)
                     or (name.startswith(('kmod-', 'kernel-dev-headers-')) and '-owrt-' in name)):
                 if not record.get('C'):
                     raise KernelError('No installed checksum for ' + name)
@@ -483,6 +485,14 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
         # build instead. Follow the newest kernel; keep other world constraints.
         world = self.path('/etc/apk/world')
         lines = world.read_text().splitlines()
+        if self.release().endswith('-amd64') or 'linux-image-amd64' in lines:
+            updated = ['linux-image-amd64' if line.startswith('linux-image-amd64=') else line
+                       for line in lines]
+            if 'linux-image-amd64' not in updated:
+                updated.append('linux-image-amd64')
+            if updated != lines:
+                atomic(world, '\n'.join(updated) + '\n', stat.S_IMODE(world.stat().st_mode))
+            return
         updated = ['kernel' if re.fullmatch(r'kernel(?:[<>=~].*)?', line) else line
                    for line in lines]
         updated = ['linux-image-openwrt' if re.fullmatch(r'linux-image-openwrt(?:[<>=~].*)?', line)
@@ -511,10 +521,20 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
                                          if microcode or p != MICROCODE})
         return state
 
+    def metadata(self, name):
+        identifier(name)
+        return self.path('/usr/lib/linux' if name.endswith('-amd64') else '/usr/lib/openwrt-kernel') / name
+
     def image(self, name):
-        metadata = self.path('/usr/lib/openwrt-kernel') / identifier(name)
+        metadata = self.metadata(name)
         image = json.loads((metadata / 'image.json').read_text())
-        if image.get('schema') != 2 or image.get('release') != name:
+        if name.endswith('-amd64'):
+            records = self.installed()
+            version = image.get('version')
+            if (not version or image.get('sequence') != sequence(name)
+                    or any(records.get(prefix + name, {}).get('V') != version for prefix in COMPONENTS[:-1])):
+                raise KernelError('Incomplete kernel package group: ' + name)
+        if image.get('schema') != (3 if name.endswith('-amd64') else 2) or image.get('release') != name:
             raise KernelError('Kernel package metadata mismatch: ' + name)
         if sha256(metadata / 'vmlinuz') != image['kernel_sha256']:
             raise KernelError('Kernel image checksum mismatch: ' + name)
@@ -534,14 +554,16 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
             (e for e in state['kernels'].values() if e.get('release') == release), {})
         runtime = self.path('/run/openwrt-kernel')
         legacy = entry.get('kind', '').startswith('legacy-')
+        fallback = release.endswith('-openwrt') and (
+            self.path('/usr/lib/modules') / identifier(release) / 'openwrt/.fallback').is_file()
         for directory in ('modules.d', 'modules-boot.d', 'modprobe.d'):
             target = runtime / directory
-            if not legacy:
+            if not legacy and not fallback:
                 # Kernel packages use the standard /etc rules of the kmod packages.
                 if target.is_dir() and not target.is_symlink():
                     shutil.rmtree(target)
                 continue
-            if entry['kind'] == 'legacy-rescue':
+            if entry.get('kind') == 'legacy-rescue':
                 base = self.path('/usr/lib/openwrt-kernel') / state['rescue']
             else:
                 base = self.path('/usr/lib/modules') / identifier(release) / 'openwrt'
@@ -556,7 +578,7 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
                         if not link.exists() and not link.is_symlink():
                             link.symlink_to(item.resolve())
         modprobe = self.path('/run/modprobe.d')
-        if legacy:
+        if legacy or fallback:
             modprobe.mkdir(parents=True, exist_ok=True)
             for item in (runtime / 'modprobe.d').iterdir():
                 link = modprobe / item.name
@@ -565,7 +587,7 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
                 if not link.exists():
                     link.symlink_to(item.resolve())
             firmware = self.path('/usr/lib/openwrt-kernel') / (
-                state['rescue'] if entry['kind'] == 'legacy-rescue' else release) / 'firmware'
+                state['rescue'] if entry.get('kind') == 'legacy-rescue' else release) / 'firmware'
             parameter = self.path('/sys/module/firmware_class/parameters/path')
             if parameter.exists() and firmware.is_dir():
                 parameter.write_text(str(firmware))
@@ -694,8 +716,13 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
             self.save(state)
             return state
         self.boot_mount()
-        for capability in ('apk-policy', 'kmodloader-policy'):
-            if self.path('/usr/share/openwrt-kernel/' + capability).read_text().strip() != '1':
+        if self.release().endswith('-amd64'):
+            self.image(self.release())
+            capabilities = {'apk-policy': '1'}
+        else:
+            capabilities = {'apk-policy': '1', 'kmodloader-policy': '1'}
+        for capability, expected in capabilities.items():
+            if self.path('/usr/share/openwrt-kernel/' + capability).read_text().strip() != expected:
                 raise KernelError('Required kernel transaction support is missing: ' + capability)
         release = identifier(self.release())
         if 'linux-image-' + release not in self.installed():
@@ -855,7 +882,9 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
                     shutil.copy2(library_source.resolve(), library_target)
                 return '/' + relative.as_posix()
 
-            kmodloader = copy_binary('/usr/sbin/kmodloader')
+            modern = release.endswith('-amd64')
+            loader = '/usr/sbin/modprobe' if modern else '/usr/sbin/kmodloader'
+            binary_path = copy_binary(loader)
             blkid = copy_binary('/usr/sbin/blkid')
             for applet in ('sh', 'mount', 'umount', 'mkdir', 'cat', 'head', 'ln', 'sleep', 'switch_root'):
                 executable = shutil.which(applet, path='/usr/sbin:/usr/bin:/sbin:/bin')
@@ -865,17 +894,27 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
                 link = root / 'usr/bin' / applet
                 if not link.exists():
                     link.symlink_to(binary)
-            if kmodloader != '/usr/sbin/kmodloader':
-                (root / 'usr/sbin/kmodloader').symlink_to(kmodloader)
+            if binary_path != loader:
+                (root / loader.lstrip('/')).symlink_to(binary_path)
             if blkid != '/usr/sbin/blkid':
                 (root / 'usr/sbin/blkid').symlink_to(blkid)
             modules = self.path('/usr/lib/modules') / release
-            shutil.copytree(modules, root / 'usr/lib/modules' / release,
-                            symlinks=True, ignore=shutil.ignore_patterns('build', 'source'))
+            target_modules = root / 'usr/lib/modules' / release
+            if modern:
+                target_modules.mkdir(parents=True)
+                for index in modules.glob('modules.*'):
+                    if index.is_file():
+                        shutil.copy2(index, target_modules / index.name)
+                for directory in ('usr/lib/modprobe.d', 'etc/modprobe.d'):
+                    if (self.root / directory).is_dir():
+                        shutil.copytree(self.root / directory, root / directory)
+            else:
+                shutil.copytree(modules, target_modules, symlinks=True,
+                                ignore=shutil.ignore_patterns('build', 'source'))
             # The kmod packages' standard early-boot rules select the modules.
             early = root / 'etc/modules-boot.d'
             early.mkdir()
-            source = self.path('/etc/modules-boot.d')
+            source = self.path('/etc/kernel/initramfs-modules.d' if modern else '/etc/modules-boot.d')
             if source.exists():
                 for entry in source.iterdir():
                     if entry.resolve().is_file():
@@ -894,12 +933,26 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
                     words = shlex.split(line, comments=True)
                     if not words:
                         continue
+                    if modern and (len(words) != 1 or not re.fullmatch(r'[a-zA-Z0-9_-]+', words[0])):
+                        raise KernelError('Expected a single early module name')
                     if words[0].replace('-', '_') not in available:
+                        if modern:
+                            raise KernelError('Missing early module: ' + words[0])
                         continue
                     dependencies = self.command('modprobe', '-S', release, '--show-depends', words[0])
                     for dependency in dependencies.splitlines():
                         if dependency.startswith('insmod '):
                             early_modules.add(dependency.split()[1])
+            if modern:
+                (root / 'etc/early-modules').write_text(''.join(
+                    name + '\n' for rule in sorted(early.iterdir())
+                    for line in rule.read_text().splitlines() for name in shlex.split(line, comments=True)))
+                shutil.rmtree(early)
+                for path in early_modules:
+                    relative = self.path(path).resolve().relative_to(modules.resolve())
+                    destination_module = target_modules / relative
+                    destination_module.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(modules / relative, destination_module)
             firmware_root = self.path('/usr/lib/firmware')
             for module in sorted(early_modules):
                 for pattern in self.command('modinfo', '-F', 'firmware', module).splitlines():
@@ -914,12 +967,23 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
             archive = cpio_archive(root)
             atomic(destination, gzip.compress(archive, mtime=0), 0o644)
 
+    def hooks(self, phase, release, artifact):
+        if not release.endswith('-amd64'):
+            return
+        directory = self.path('/etc/' + phase)
+        if not directory.is_dir():
+            return
+        for script in sorted(directory.iterdir()):
+            if (re.fullmatch(r'[A-Za-z0-9_-]+', script.name) and script.is_file()
+                    and os.access(script, os.X_OK)):
+                self.command(str(script), identifier(release), str(artifact), timeout=120)
+
     def install(self, name, state=None):
         """Install boot files for an installed kernel package; return state."""
         state = state or self.check()
         identifier(name)
         image = self.image(name)
-        config = (self.path('/usr/lib/openwrt-kernel') / name / 'config').read_text().splitlines()
+        config = (self.metadata(name) / 'config').read_text().splitlines()
         for symbol in state.get('required_config', []):
             if symbol + '=y' not in config:
                 raise KernelError(f'Kernel {name} removed required built-in feature: {symbol}')
@@ -933,15 +997,19 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
                 json.loads((directory / 'boot.json').read_text()).get('kernel_sha256') == image['kernel_sha256']):
             # Make room first: only kernels outside the retention set lose entries.
             self.retain(state, candidate=name)
-            metadata = self.path('/usr/lib/openwrt-kernel') / name
+            metadata = self.metadata(name)
             self.space((metadata / 'vmlinuz').stat().st_size + 32 * 1024 * 1024)
             staging = Path(tempfile.mkdtemp(prefix='.' + name + '.', dir=self.boot))
             try:
                 atomic(staging / 'vmlinuz', (metadata / 'vmlinuz').read_bytes(), 0o644)
                 self.bootstrap(name, staging / 'initramfs.gz')
+                self.hooks('initramfs/post-update.d', name, staging / 'initramfs.gz')
                 microcode = self.microcode_archive()
                 if microcode is not None:
                     atomic(staging / MICROCODE, microcode, 0o644)
+                self.hooks('kernel/postinst.d', name, staging / 'vmlinuz')
+                if sha256(staging / 'vmlinuz') != image['kernel_sha256']:
+                    raise KernelError('Kernel image changed during installation')
                 boot = {'release': name, 'kernel_sha256': image['kernel_sha256'],
                         'boot_files': inventory(staging)}
                 json_write(staging / 'boot.json', boot)
@@ -981,8 +1049,9 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
         if directory.exists():
             shutil.rmtree(directory)
         if 'linux-image-' + name not in self.installed():
+            self.hooks('kernel/postrm.d', name, directory / 'vmlinuz')
             # APK removed the package files; only depmod indexes remain.
-            for base in ('/usr/lib/modules', '/usr/lib/openwrt-kernel'):
+            for base in ('/usr/lib/modules', '/usr/lib/openwrt-kernel', '/usr/lib/linux'):
                 leftover = self.path(base) / name
                 if leftover.is_dir() and not any(leftover.rglob('*.ko*')) and \
                         not (leftover / 'image.json').exists():
@@ -1082,7 +1151,7 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
         effective = [c for c in changes if c[0] != c[2] or c[1] != c[3] or c[4] == '1']
 
         def kernel(name):
-            return (name.startswith(('linux-image-', 'linux-headers-')) and name != 'linux-image-openwrt'
+            return (name.startswith(COMPONENTS) and name not in TRACKERS
                     or (name.startswith(('kmod-', 'kernel-dev-headers-')) and '-owrt-' in name))
 
         kernel_changes = [c for c in effective if kernel(c[0]) or kernel(c[2])]
@@ -1106,7 +1175,7 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
             held.add(state['fallback'])
         for package in removed:
             owner = next((name for name in state['kernels']
-                          if package in ('linux-image-' + name, 'linux-headers-' + name) or
+                          if package in {prefix + name for prefix in COMPONENTS} or
                           ('-owrt-' in package and package.endswith('-' + name))), None)
             if owner in held and not package.startswith('linux-headers-'):
                 raise KernelError('Refusing to remove a running, default, fallback or rescue kernel: ' + package)
@@ -1191,7 +1260,7 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
             raise KernelError('Refusing to remove a running, default, fallback or rescue kernel')
         packages = self.kernel_packages(state, name)
         if set(packages) & self.required_by_meta():
-            raise KernelError('Refusing to remove the newest kernel, which linux-image-openwrt '
+            raise KernelError('Refusing to remove the newest kernel, which the installed tracker '
                               'requires; install a newer kernel first')
         json_write(self.policy / 'pruning.json', {'kernel': name, 'packages': packages})
         self.unprotect(packages)
@@ -1220,7 +1289,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['status', 'list', 'check', 'migrate', 'prepare', 'boot',
                                          'install', 'set-default', 'rollback', 'remove', 'retain',
-                                         'prune', 'microcode', 'apk-pre', 'apk-post'])
+                                         'prune', 'microcode', 'modules', 'verify', 'rebuild-initramfs', 'apk-pre', 'apk-post'])
     parser.add_argument('arguments', nargs='*')
     args = parser.parse_args()
     manager = KernelManager()
@@ -1261,6 +1330,32 @@ def main():
             elif args.command == 'retain':
                 if (manager.policy / 'state.json').exists():
                     manager.retain(manager.state())
+            elif args.command in ('modules', 'verify', 'rebuild-initramfs'):
+                if len(args.arguments) != (0 if args.command == 'modules' else 1):
+                    raise KernelError('Invalid number of kernel release arguments')
+                name = identifier(args.arguments[0] if args.arguments else manager.release())
+                image = manager.image(name)
+                if args.command == 'modules':
+                    for module in sorted((manager.path('/usr/lib/modules') / name).rglob('*.ko')):
+                        print(module)
+                elif args.command == 'verify':
+                    print(name, image['kernel_sha256'])
+                else:
+                    state = manager.check()
+                    if name == state['rescue'] or not state['kernels'].get(name, {}).get('boot'):
+                        raise KernelError('Expected an installed non-rescue boot entry')
+                    directory = manager.boot / 'kernels' / name
+                    manager.command('depmod', '-a', name)
+                    with tempfile.TemporaryDirectory(dir=manager.boot) as tmp:
+                        archive = Path(tmp) / 'initramfs.gz'
+                        manager.bootstrap(name, archive)
+                        manager.hooks('initramfs/post-update.d', name, archive)
+                        archive.replace(directory / 'initramfs.gz')
+                    boot = json.loads((directory / 'boot.json').read_text())
+                    boot['boot_files']['initramfs.gz'] = inventory(directory)['initramfs.gz']
+                    json_write(directory / 'boot.json', boot)
+                    state['kernels'][name]['boot_files'] = boot['boot_files']
+                    manager.save(state)
             elif args.command == 'install':
                 # Re-register an installed kernel package (like kernel-install add).
                 if len(args.arguments) != 1:

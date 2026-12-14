@@ -16,7 +16,9 @@ parser.add_argument('--dry-run', action='store_true')
 args = parser.parse_args()
 try:
     # Driver coldplug is needed even though the regular OpenWrt service target is inactive.
-    if Path('/sbin/kmodloader').exists() and not core.nics():
+    if Path('/run/amd64-modules').exists() and not core.nics():
+        subprocess.run(['udevadm', 'trigger', '--action=add', '--settle'], check=True, timeout=60)
+    elif Path('/sbin/kmodloader').exists() and not core.nics():
         # Missing optional hardware (for example hwmon chips) is normal.
         subprocess.run(['/sbin/kmodloader'])
     _, disk = apply.live_media()

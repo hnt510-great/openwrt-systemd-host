@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""AMD64 configuration, package membership and runtime transaction invariants."""
+import importlib.machinery
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+
+def load(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    loader.exec_module(module)
+    return module
+
+
+P = load('kernel_profile', ROOT / 'scripts/native-kernel-profile.py')
+F = load('kernel_feed', ROOT / 'scripts/publish-kernel-upgrade-feed.py')
+I = load('native_image', ROOT / 'scripts/native-image.py')
+A = load('amd64', ROOT / 'scripts/native-amd64.py')
+K = load('kernelctl', ROOT / 'package/custom/openwrt-kernel-upgrade/files/kernelctl')
+R = '7.3.8-100-amd64'
+V = '7.3.8-r100'
+
+
+class Tests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.m = K.KernelManager(self.root)
+        self.m.policy.mkdir(parents=True)
+
+    def test_profiles_keep_firmware_and_drop_driver_packages(self):
+        for profile in ('router', 'router-dev', 'desktop'):
+            text = (ROOT / f'configs/x86-64-native-{profile}.config').read_text()
+            group = dict(schema_version=3, sequence=100, kernel_release=R)
+            output = P.project(text, group)
+            self.assertEqual(output, P.project(output, group))
+            self.assertEqual(text, P.project(text, {'schema_version': 2}))
+            self.assertNotIn('CONFIG_PACKAGE_kmod-', output)
+            self.assertNotIn('CONFIG_PACKAGE_kernel-dev-headers', output)
+            self.assertIn('CONFIG_PACKAGE_kmod=y', output)
+            self.assertEqual('CONFIG_NATIVE_AMD64_HEADERS=y' in output, profile != 'router')
+            self.assertEqual([s for s in text.splitlines() if 'firmware' in s and 'kmod-' not in s],
+                             [s for s in output.splitlines() if 'firmware' in s and 'kmod-' not in s])
+
+    def test_config(self):
+        entries = A.compose([A.CONFIG / 'amd64.config', *sorted((A.CONFIG / 'fragments').glob('*.config'))])
+        self.assertEqual(entries['CONFIG_MODULE_STRIPPED'], '# CONFIG_MODULE_STRIPPED is not set')
+        for key in ('IWLDVM', 'IWLMVM', 'IWLMLD', 'IWLWIFI', 'CFG80211', 'MAC80211'):
+            self.assertEqual(entries['CONFIG_' + key], f'CONFIG_{key}=m')
+
+    def test_config_rejects_overrides_and_package_options(self):
+        path = self.root / 'a'
+        for text in ('CONFIG_A=y\nCONFIG_A=m', 'CONFIG_PACKAGE_kmod-tun=y'):
+            path.write_text(text)
+            with self.assertRaises(ValueError):
+                A.compose([path])
+
+    def test_graph(self):
+        packages = A.graph(R, V)
+        self.assertEqual(len(packages), 7)
+        self.assertEqual(packages['linux-image-amd64'], [f'linux-image-{R}={V}'])
+        for kind in ('base', 'modules', 'binary'):
+            self.assertIn(f'linux-{kind}-{R}={V}', packages['linux-image-' + R])
+        self.assertFalse(any(n.startswith('kmod-') for n in packages))
+
+    def test_reject_missing_extra_or_wrong_release(self):
+        for name in ('modules.builtin', 'modules.builtin.modinfo', 'modules.order'):
+            (self.root / name).write_text('kernel/foo.ko\n')
+        (self.root / 'kernel').mkdir()
+        module = self.root / 'kernel/foo.ko'
+        with self.assertRaises(ValueError):
+            A.check_modules(self.root, R, [])
+        module.write_bytes(b'vermagic=7.3.8-99-openwrt SMP')
+        with self.assertRaises(ValueError):
+            A.check_modules(self.root, R, [])
+        module.write_bytes(b'vermagic=' + R.encode() + b' SMP')
+        self.assertEqual(A.check_modules(self.root, R, []), ['kernel/foo.ko'])
+        with self.assertRaises(ValueError):
+            A.check_modules(self.root, R, ['button-hotplug'])
+
+    def test_parallel_groups(self):
+        self.assertEqual(K.sequence(R), 100)
+        self.assertEqual(K.sequence('7.3.8-99-openwrt'), 99)
+        records = {n: {'V': V, 'C': 'Q1' + n} for n in A.graph(R, V)}
+        with patch.object(self.m, 'installed', return_value=records):
+            self.m.protect()
+            self.assertEqual(len(self.m.kernel_packages({'kernels': {}}, R)), 5)
+        pins = (self.m.policy / 'protected').read_text().splitlines()
+        self.assertEqual(len(pins), 5)
+        self.assertFalse(any(n.startswith('linux-image-amd64>') for n in pins))
+        self.assertIn('linux-modules-' + R + '><Q1linux-modules-' + R, pins)
+
+    def test_kernel_event_order(self):
+        directory = self.root / 'etc/kernel/postinst.d'
+        directory.mkdir(parents=True)
+        for name in ('20-second', '10-first', '30-disabled.bak'):
+            script = directory / name
+            script.write_text('#!/bin/sh\n')
+            script.chmod(0o755)
+        with patch.object(self.m, 'command') as command:
+            self.m.hooks('kernel/postinst.d', R, 'vmlinuz')
+            self.assertEqual([Path(call.args[0]).name for call in command.call_args_list],
+                             ['10-first', '20-second'])
+            self.m.hooks('kernel/postinst.d', '7.3.8-99-openwrt', 'vmlinuz')
+            self.assertEqual(command.call_count, 2)
+
+    def test_signed_channel_refuses_partial_group(self):
+        packages = {n: {'info': dict(name=n, version=V, depends=deps)}
+                    for n, deps in A.graph(R, V).items()}
+        images = {'linux-image-' + R: V}
+        F.validate_amd64_groups(packages, images)
+        del packages['linux-modules-' + R]
+        with self.assertRaisesRegex(ValueError, 'Missing kernel component'):
+            F.validate_amd64_groups(packages, images)
+
+    def test_installed_root_must_have_matched_components(self):
+        installed = {n: dict(version=V, depends=deps) for n, deps in A.graph(R, V).items()}
+        manifest = dict(kernel_release=R, sequence=100, packages=installed.copy())
+        I.validate_amd64_packages(manifest, installed, installed)
+        for name in ('linux-headers-amd64', 'linux-headers-' + R):
+            del installed[name]
+        I.validate_amd64_packages(manifest, installed, installed)
+        with self.assertRaisesRegex(RuntimeError, 'Retired kernel package'):
+            I.validate_amd64_packages(manifest, ['kmod-nft-core'])
+        del installed['linux-base-' + R]
+        with self.assertRaisesRegex(RuntimeError, 'Incorrect installed kernel component'):
+            I.validate_amd64_packages(manifest, installed, installed)
+
+    def test_verify_group(self):
+        meta = self.m.metadata(R)
+        meta.mkdir(parents=True)
+        (meta / 'vmlinuz').write_bytes(b'test')
+        image = dict(release=R, sequence=100, version=V, schema=3,
+                     kernel_sha256=K.sha256(meta / 'vmlinuz'), files=K.inventory(self.root))
+        (meta / 'image.json').write_text(json.dumps(image))
+        records = {n: {'V': V} for n in A.graph(R, V)}
+        with patch.object(self.m, 'installed', return_value=records):
+            self.assertEqual(self.m.image(R), image)
+            records['linux-modules-' + R]['V'] = '7.3.8-r99'
+            with self.assertRaises(K.KernelError):
+                self.m.image(R)
+            del records['linux-modules-' + R]
+            with self.assertRaises(K.KernelError):
+                self.m.image(R)
+
+
+if __name__ == '__main__':
+    unittest.main()

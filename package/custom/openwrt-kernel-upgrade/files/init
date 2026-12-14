@@ -15,7 +15,13 @@ mount -t sysfs sysfs /sys || fail sysfs
 mkdir -p /run
 mount -t tmpfs tmpfs /run || fail run
 # Load storage/filesystem drivers before resolving a possibly asynchronous disk.
-kmodloader /etc/modules-boot.d/ || fail 'early module loading failed'
+if [ -f /etc/early-modules ]; then
+	while read -r module; do
+		modprobe "$module" || fail "cannot load $module"
+	done < /etc/early-modules
+else
+	kmodloader /etc/modules-boot.d/ || fail 'early module loading failed'
+fi
 rootpart=
 for arg in $(cat /proc/cmdline); do
 	case "$arg" in root=*) rootpart=${arg#root=} ;; esac

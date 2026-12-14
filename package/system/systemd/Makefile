@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=systemd
 PKG_VERSION:=262
-PKG_RELEASE:=2
+PKG_RELEASE:=4
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/systemd/systemd/tar.gz/refs/tags/v$(PKG_VERSION)?
 PKG_HASH:=6aa77506c0644aa67f940a48e3d3a7368601f787e4f249139516d353f107bcab
@@ -33,7 +33,7 @@ define Package/systemd
   CATEGORY:=Base system
   TITLE:=systemd system and service manager
   DEPENDS:=@OPENWRT_SYSTEMD +libsystemd +libpam +libacl +libpcre2 +mount-utils +swap-utils +tpm2-tss \
-	+libdw +USE_GLIBC:ldconfig +SYSTEMD_BPF:libbpf
+	+libdw +libkmod +kmod +USE_GLIBC:ldconfig +SYSTEMD_BPF:libbpf
   USERID:=:systemd-journal=190
 endef
 
@@ -61,7 +61,7 @@ endef
 define Package/systemd-udev
   $(call Package/systemd/optional)
   TITLE:=Native device manager for logind desktops
-  DEPENDS+=+libudev-systemd
+  DEPENDS+=+libudev-systemd +libkmod
 endef
 
 define Package/systemd/conffiles
@@ -103,7 +103,7 @@ define Package/systemd-oomd
 endef
 
 NATIVE_DEV_DEPENDS:= \
-	libopenssl-dev \
+	libkmod-dev libopenssl-dev \
 	libseccomp-dev \
 	util-linux-dev \
 	libzstd-dev \
@@ -146,7 +146,7 @@ MESON_ARGS += \
 	-Dmode=release -Dsplit-bin=true -Dlibc=glibc -Dvcs-tag=false \
 	-Dauto_features=disabled -Dlibmount=enabled -Dblkid=enabled \
 	-Dseccomp=enabled -Dopenssl=enabled -Dnss-systemd=true \
-	-Dzstd=enabled -Dlz4=enabled -Ddefault-compression=zstd -Delfutils=enabled -Dkmod=disabled \
+	-Dzstd=enabled -Dlz4=enabled -Ddefault-compression=zstd -Delfutils=enabled -Dkmod=enabled -Dkmod-path=/usr/sbin/kmod \
 	-Dsysusers=true -Dtmpfiles=true -Dhwdb=false \
 	-Dlogind=true -Duserdb=false -Dpam=enabled -Dpolkit=enabled -Dacl=enabled -Dlibcrypt=disabled \
 	-Dpamlibdir=/usr/lib/security -Dpamconfdir=/etc/pam.d \
@@ -194,7 +194,9 @@ define Package/systemd-udev/install
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/udevadm $(1)/usr/bin/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/systemd/systemd-udevd $(1)/usr/lib/systemd/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/systemd/system/systemd-udev* $(1)/usr/lib/systemd/system/
-	# OpenWrt retains network naming, module and firmware policy.
+	# Activate hardware probing in early userspace only on the amd64 flavour.
+	$(INSTALL_DIR) $(1)/usr/lib/kernel
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/udev/rules.d/80-drivers.rules $(1)/usr/lib/kernel/80-drivers.rules
 	# Generic device visibility is provided by the reviewed distribution subset.
 	for rule in 50-udev-default 60-drm 60-input-id 60-persistent-input 60-sensor \
 		60-serial 70-uaccess 71-seat 73-seat-late 78-sound-card; do \
@@ -203,6 +205,7 @@ define Package/systemd-udev/install
 	done
 	$(INSTALL_DATA) ./files/99-systemd.rules $(1)/usr/lib/udev/rules.d/
 	$(INSTALL_DIR) $(1)/usr/lib/systemd/system/sysinit.target.wants
+	$(LN) ../systemd-udev-trigger.service $(1)/usr/lib/systemd/system/sysinit.target.wants/
 	$(LN) ../systemd-udevd-kernel.socket $(1)/usr/lib/systemd/system/sysinit.target.wants/
 	$(LN) ../systemd-udevd-control.socket $(1)/usr/lib/systemd/system/sysinit.target.wants/
 endef

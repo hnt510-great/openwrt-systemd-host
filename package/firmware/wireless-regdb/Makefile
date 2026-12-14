@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=wireless-regdb
 PKG_VERSION:=2026.09.03
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=ISC
 PKG_LICENSE_FILES:=LICENSE
 
@@ -22,13 +22,23 @@ define Package/wireless-regdb
   TITLE:=Wireless Regulatory Database
 endef
 
+# In-tree cfg80211 authenticates the exact upstream database. Rebuilding
+# db.txt locally would invalidate the detached signature.
+ifeq ($(CONFIG_TARGET_x86_64)$(CONFIG_OPENWRT_SYSTEMD),yy)
+define Build/Compile
+	test -s $(PKG_BUILD_DIR)/regulatory.db -a -s $(PKG_BUILD_DIR)/regulatory.db.p7s
+endef
+REGDB_FILES:=regulatory.db regulatory.db.p7s
+else
+REGDB_FILES:=regulatory.db
 define Build/Compile
 	$(STAGING_DIR_HOST)/bin/$(PYTHON) $(PKG_BUILD_DIR)/db2fw.py $(PKG_BUILD_DIR)/regulatory.db $(PKG_BUILD_DIR)/db.txt
 endef
+endif
 
 define Package/wireless-regdb/install
 	$(INSTALL_DIR) $(1)/lib/firmware
-	$(CP) $(PKG_BUILD_DIR)/regulatory.db $(1)/lib/firmware/
+	$(CP) $(addprefix $(PKG_BUILD_DIR)/,$(REGDB_FILES)) $(1)/lib/firmware/
 endef
 
 $(eval $(call BuildPackage,wireless-regdb))

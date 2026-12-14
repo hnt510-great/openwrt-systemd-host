@@ -1,0 +1,63 @@
+Subject: [PATCH] apk: protect all components of versioned amd64 kernels
+
+Apply the existing live adoption and userspace-only checks to the entire
+package group. Report the image selected by the new tracker when present.
+
+---
+--- a/src/commit.c
++++ b/src/commit.c
+@@ -81,6 +81,13 @@
+ 
+ static int kernel_policy_run(struct apk_database *db, const char *phase, int errors);
+ 
++static bool kernel_component(const char *name)
++{
++	return !strncmp(name, "linux-image-", 12) || !strncmp(name, "linux-base-", 11) ||
++	       !strncmp(name, "linux-binary-", 13) || !strncmp(name, "linux-modules-", 14) ||
++	       !strncmp(name, "linux-headers-", 14);
++}
++
+ static int kernel_policy(struct apk_database *db, struct apk_changeset *changeset,
+ 			 const char *phase, int errors)
+ {
+@@ -93,7 +100,8 @@
+ 			(target.st_dev != live.st_dev || target.st_ino != live.st_ino);
+ 		if (!strcmp(phase, "apk-pre") && !offline) {
+ 			apk_array_foreach(change, changeset->changes) {
+-				if (change->new_pkg && !strncmp(change->new_pkg->name->name, "linux-image-", 12)) {
++				if (change->new_pkg &&
++				    kernel_component(change->new_pkg->name->name)) {
+ 					apk_err(&db->ctx->out, "Run kernelctl migrate before installing versioned kernels.");
+ 					return -1;
+ 				}
+@@ -1207,7 +1214,7 @@
+ 	const char *name = pkg->name->name;
+ 
+ 	if (!strcmp(name, "kernel") || !strncmp(name, "kmod-", 5) ||
+-	    !strncmp(name, "linux-image-", 12) || !strncmp(name, "kernel-dev-headers", 18))
++	    kernel_component(name) || !strncmp(name, "kernel-dev-headers", 18))
+ 		return true;
+ 	apk_array_foreach(dep, pkg->depends)
+ 	{
+@@ -1295,7 +1302,8 @@
+ 	{
+ 		if (dep->op == APK_VERSION_EQUAL &&
+ 		    !strncmp(dep->name->name, "linux-image-", 12) &&
+-		    strcmp(dep->name->name, "linux-image-openwrt"))
++		    strcmp(dep->name->name, "linux-image-openwrt") &&
++		    strcmp(dep->name->name, "linux-image-amd64"))
+ 			return dep;
+ 	}
+ 	return NULL;
+@@ -1375,9 +1383,11 @@
+ 	fputs("],\"kernel\":{\"before\":", file);
+ 	plan_json_kernel(
+ 	    file, apk_pkg_get_installed(apk_db_get_name(db, APK_BLOB_STRLIT("kernel"))),
++	    apk_pkg_get_installed(apk_db_get_name(db, APK_BLOB_STRLIT("linux-image-amd64"))) ?:
+ 	    apk_pkg_get_installed(apk_db_get_name(db, APK_BLOB_STRLIT("linux-image-openwrt"))));
+ 	fputs(",\"after\":", file);
+ 	plan_json_kernel(file, plan_selected(db, set, "kernel"),
++			 plan_selected(db, set, "linux-image-amd64") ?:
+ 			 plan_selected(db, set, "linux-image-openwrt"));
+ 	fputs("},\"changes\":[", file);
+ 	int first = 1;

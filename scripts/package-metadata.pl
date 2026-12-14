@@ -690,6 +690,14 @@ sub gen_package_mk_selective() {
 	parse_package_metadata($ARGV[0]) or exit 1;
 	my %cfg = load_dotconfig($config_file);
 	my %kernel_pkgs = load_kernel_manifest_pkgs($kernel_manifest_file);
+	if (($cfg{NATIVE_AMD64_KERNEL} // '') eq 'y') {
+		die "Missing amd64 kernel group\n" unless $kernel_pkgs{'linux-image-amd64'};
+		# Runtime dependencies on drivers are satisfied by the common kernel.
+		# Keep firmware, the kmod program and all non-driver dependencies.
+		for my $pkg (values %package) {
+			@{$pkg->{depends}} = grep { !/(?:^|:)[+]?kmod-/ } @{$pkg->{depends} || []};
+		}
+	}
 	my %root_pkgs = load_root_manifest_pkgs($root_manifest_file);
 	my %abi_names = package_abi_names();
 	my %repo_depends = load_repo_apk_depends($repo_metadata_file);
@@ -828,6 +836,7 @@ sub gen_package_mk_selective() {
 		for my $pname (sort keys %active_pkg) {
 			my $pkg = $package{$pname};
 			next unless $pkg;
+			next if $kernel_pkgs{'linux-image-amd64'} && $pkg->{src}{path} =~ m{^(?:firmware/|boot/grub2$)};
 			if (is_kernel_track_package($pkg) && !$kernel_pkgs{$pname}) {
 				push @missing_kernel, $pname;
 			}

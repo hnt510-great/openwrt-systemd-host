@@ -365,7 +365,7 @@ def collect_and_verify_track1(
     saved = None if build_index else evidence or json.loads(manifest_path.read_text())
     if not build_index and not evidence and manifest_path.with_name(manifest_path.name + '.pending').exists():
         raise RuntimeError('Incomplete kernel transaction')
-    if not build_index and not evidence and saved.get('schema_version') == 2:
+    if not build_index and not evidence and saved.get('schema_version') in (2, 3):
         return verify_assets(repo, manifest_path, pub_key, host_apk)
     pkg_out_matches = sorted(topdir.glob('bin/systemd/targets/x86/64*/packages'))
     if evidence:
@@ -869,6 +869,9 @@ def resolve_assets(path):
 
 
 def verify_assets(repo, path, pub, apk):
+    if json.loads(path.read_text()).get('schema_version') == 3:
+        image = _load_module('native_image', 'native-image.py')
+        return image.load_and_verify_kernel_manifest(path, pub, installer_enabled=True, host_apk=apk)
     data = resolve_assets(path)
     return collect_and_verify_track1(repo, path.parent, None, pub, apk, build_index=False,
                                      evidence=data, phase_config=Path(data['config_path']))
@@ -1110,7 +1113,11 @@ def main(argv: list[str] | None = None) -> int:
         if not manifest_path.is_file() or manifest_path.with_name(manifest_path.name + '.pending').exists():
             return 1
         data = json.loads(manifest_path.read_text())
-        if data['schema_version'] == 2:
+        if data['schema_version'] == 3:
+            verified = verify_assets(repo, manifest_path, native_root.native_host_root(repo) / 'keys/public-key.pem',
+                                     native_root.find_host_apk(repo))
+            print(verified['linux_config_path'])
+        elif data['schema_version'] == 2:
             print(resolve_assets(manifest_path)['linux_config_path'])
         else:
             actual = Path(data['bzimage_path']).parents[3] / '.config'
@@ -1153,7 +1160,7 @@ def main(argv: list[str] | None = None) -> int:
             sync_track1_to_unified_repo(repo, manifest, args.sync_repo.resolve(), priv_key, pub_key)
         print(
             f"Track 1 verify OK: release={manifest['kernel_release']} "
-            f"pkgs={len(manifest['packages'])} kmods={len(manifest['kmods'])} "
+            f"pkgs={len(manifest['packages'])} kmods={len(manifest.get('kmods', []))} "
             f"bzImage={manifest['bzimage_sha256'][:16]}..."
         )
         return 0

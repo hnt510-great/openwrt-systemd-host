@@ -1728,7 +1728,7 @@ def seed_kernel_baseline(repo: Path, kernel_manifest_path: Path, stage_dir: Path
     pkg_info_dir = stage_dir / 'staging_dir/pkginfo'
     staging_root = stage_dir / 'staging_root'
     data = json.loads(kernel_manifest_path.read_text())
-    if data.get('schema_version') == 2:
+    if data.get('schema_version') in (2, 3):
         kt = _load_module('native_kernel_track', 'native-kernel-track.py')
         data = kt.verify_assets(repo, kernel_manifest_path, native_host_root(repo) / 'keys/public-key.pem',
                                 find_host_apk(repo))

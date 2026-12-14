@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openwrt-kernel-upgrade
 PKG_VERSION:=1
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
@@ -11,6 +11,7 @@ define Package/openwrt-kernel-upgrade
   SECTION:=base
   CATEGORY:=Base system
   TITLE:=Parallel ABI-pinned kernels and protected GRUB recovery
+  PROVIDES:=@openwrt-kernel-groups=1
   DEPENDS:=@OPENWRT_SYSTEMD +python3 +openwrt-kernel-policy +systemd-openwrt +grub2-editenv +grub2 +grub2-efi +kmod +ubox +blkid +ldd
   EXTRA_DEPENDS:=openwrt-kernel-policy-api (=1), ubox (>=2025.10.30~6f78fa49-r3), grub2 (>=2.12), grub2-efi (>=2.12)
 endef

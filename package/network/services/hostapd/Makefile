@@ -5,7 +5,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=hostapd
-PKG_RELEASE:=5
+PKG_RELEASE:=6
 
 PKG_SOURCE_URL:=https://w1.fi/hostap.git
 PKG_SOURCE_PROTO:=git
@@ -32,9 +32,12 @@ PKG_CONFIG_DEPENDS:= \
 	CONFIG_WPA_ENABLE_WEP
 
 PKG_BUILD_FLAGS:=gc-sections lto
+ifeq ($(NATIVE_BUILD),1)
+NL80211_UAPI:=/usr/include/linux/nl80211.h
+else
 PKG_BUILD_DEPENDS:=mac80211
-
 NL80211_UAPI:=/usr/include/mac80211/uapi/linux/nl80211.h
+endif
 
 EAPOL_TEST_PROVIDERS:=eapol-test eapol-test-openssl eapol-test-wolfssl
 
@@ -80,7 +83,7 @@ endif
 
 include $(INCLUDE_DIR)/package.mk
 
-NATIVE_DEV_DEPENDS:=libnl-tiny-dev libubox-dev libubus-dev libucode-dev libudebug-dev mac80211-uapi-headers
+NATIVE_DEV_DEPENDS:=libnl-tiny-dev libubox-dev libubus-dev libucode-dev libudebug-dev linux-uapi-headers
 NATIVE_DEV_DEPENDS += $(if $(filter openssl,$(SSL_VARIANT)),libopenssl-dev)
 
 STAMP_CONFIGURED:=$(STAMP_CONFIGURED)_$(CONFIG_WPA_MSG_MIN_PRIORITY)

@@ -228,7 +228,7 @@ def kernel_channel_package(info):
     """
     name = info['name']
     if name in ('kernel', 'kernel-dev-headers') or name.startswith(
-            ('linux-image-', 'linux-headers-', 'kernel-dev-headers-')):
+            ('linux-image-', 'linux-base-', 'linux-binary-', 'linux-modules-', 'linux-headers-', 'kernel-dev-headers-')):
         return True
     return name.startswith('kmod-') and ('-owrt-' in name or any(
         '-owrt-' in dep or re.match(r'^kernel(?:[<>=~]|$)', dep) for dep in info.get('depends', [])))
@@ -373,7 +373,8 @@ def validate_elf_abi(apk, keys, payload, indexes, work, *, native=False):
         for info in index['packages']:
             name = info['name']
             if name in ('kernel', 'kernel-dev-headers') or name.startswith(
-                    ('kmod-', 'linux-image-', 'linux-headers-', 'kernel-dev-headers-')):
+                    ('kmod-', 'linux-image-', 'linux-headers-', 'linux-base-', 'linux-binary-',
+                     'linux-modules-', 'kernel-dev-headers-')):
                 continue
             previous = selected.get(name)
             if previous:

@@ -6,10 +6,11 @@ HELPERS = frozenset({
     'scripts/asn1_compiler', 'scripts/basic/fixdep', 'scripts/kallsyms',
     'scripts/kconfig/conf', 'scripts/mod/mk_elfconfig', 'scripts/mod/modpost',
     'scripts/sorttable', 'scripts/tracepoint-update', 'scripts/unifdef',
+    'tools/bpf/resolve_btfids/resolve_btfids',
     'tools/objtool/fixdep', 'tools/objtool/libsubcmd/fixdep', 'tools/objtool/objtool',
 })
 LOADER = '/lib64/ld-linux-x86-64.so.2'
-LIBRARIES = {'libc.so.6', Path(LOADER).name, 'libelf.so.1', 'libgcc_s.so.1'}
+LIBRARIES = {'libc.so.6', Path(LOADER).name, 'libelf.so.1', 'libgcc_s.so.1', 'libz.so.1'}
 
 
 def provider(entries, name):

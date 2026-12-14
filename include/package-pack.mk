@@ -425,7 +425,8 @@ endif
     endif
 
     DEPENDS:=$(call PKG_FIXUP_DEPENDS,$(1),$(DEPENDS))
-    IDEPEND_$(1):=$$(call filter_deps,$$(DEPENDS))
+    # A generic amd64 image supplies the kernel features for all profiles.
+    IDEPEND_$(1):=$(if $(CONFIG_NATIVE_AMD64_KERNEL),$$(filter-out kmod-%,$$(call filter_deps,$$(DEPENDS))),$$(call filter_deps,$$(DEPENDS)))
     IDEPEND += $$(patsubst %,$(1):%,$$(IDEPEND_$(1)))
     $(FixupDependencies)
     $(FixupReverseDependencies)

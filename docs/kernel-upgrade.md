@@ -1,5 +1,7 @@
 # Kernel packages and upgrades on x86 native-systemd OpenWrt
 
+See [M12 generic amd64 development](native-kernel-m12.md) for the opt-in split kernel group and migration test.
+
 Kernels are installed and upgraded the way Debian, Fedora and similar
 distributions do it:
 

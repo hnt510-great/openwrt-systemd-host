@@ -52,7 +52,7 @@ boot() {
 	[ -f /etc/board.json ] && /sbin/wifi config
 
 
-	/sbin/kmodloader
+	[ -e /run/amd64-modules ] || /sbin/kmodloader
 
 	uci_apply_defaults
 	sync

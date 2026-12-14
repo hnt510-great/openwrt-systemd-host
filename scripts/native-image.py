@@ -297,7 +297,8 @@ def is_track1_allowed_package(pkg_name: str, km_packages: dict) -> bool:
         or (producer == 'custom/kernel-dev-headers' and pkg_name == 'kernel-dev-headers')
         or (producer == 'kernel/mac80211' and pkg_name == 'mac80211-uapi-headers')
         or (producer == 'kernel/linux'
-            and (pkg_name == 'kernel' or pkg_name.startswith(('linux-image-', 'linux-headers-'))))
+            and (pkg_name == 'kernel' or pkg_name.startswith(('linux-image-', 'linux-headers-', 'linux-base-',
+                                                          'linux-binary-', 'linux-modules-'))))
     )
 
 
@@ -502,6 +503,21 @@ def load_and_verify_kernel_manifest(
         spec.loader.exec_module(track)
         km = track.verify_assets(REPO_ROOT, kernel_manifest_path, public_key_path,
                                  host_apk or track.native_root.find_host_apk(REPO_ROOT))
+
+    if km.get('schema_version') == 3:
+        for key, expected in (('bzimage_path', 'bzImage'), ('grub_image_dir', 'grub'),
+                              ('linux_config_path', 'linux.config'), ('packages_dir', '.')):
+            path = kernel_manifest_path.parent / expected
+            if km.get(key) != expected or path.is_symlink():
+                raise RuntimeError(f'Invalid amd64 asset path: {key}')
+            km[key] = str(path.resolve())
+        if sha256_file(Path(km['linux_config_path'])) != km['config_sha256']:
+            raise RuntimeError('Kernel config digest mismatch')
+        validate_amd64_packages(km, km['packages'])
+        spec = importlib.util.spec_from_file_location('native_amd64', SCRIPTS_DIR / 'native-amd64.py')
+        amd64 = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(amd64)
+        amd64.verify_group(km, host_apk or REPO_ROOT / DEFAULT_HOST_DIR_REL / 'bin/apk', public_key_path)
 
     pub_sha = sha256_file(public_key_path)
     if km.get('public_key_sha256') != pub_sha:
@@ -811,6 +827,40 @@ def resolve_configured_package_names(
     return requested_names
 
 
+def validate_amd64_packages(manifest, names, installed=None):
+    release = manifest['kernel_release']
+    if not release.endswith(f"-{manifest['sequence']}-amd64"):
+        raise RuntimeError('Inconsistent amd64 kernel release')
+    version = manifest['packages']['linux-image-amd64']['version']
+    if manifest['packages'].get('linux-headers-amd64', {}).get('version') != version:
+        raise RuntimeError('Missing or mismatched amd64 header tracker')
+    if installed is not None:
+        for kind in ('image', 'headers'):
+            tracker = 'linux-' + kind + '-amd64'
+            if kind == 'headers' and tracker not in installed:
+                continue
+            entry = installed.get(tracker, {})
+            if entry.get('version') != version or f'linux-{kind}-{release}={version}' not in entry.get('depends', []):
+                raise RuntimeError('Incorrect installed tracker: ' + tracker)
+    retired = {'kernel', 'kernel-dev-headers', 'linux-image-openwrt', 'mac80211-uapi-headers'}
+    for name in names:
+        if name in retired or name.startswith('kmod-'):
+            raise RuntimeError(f'Retired kernel package in amd64 image: {name}')
+    for kind in ('base', 'binary', 'modules', 'image', 'headers'):
+        package = f'linux-{kind}-{release}'
+        if manifest['packages'].get(package, {}).get('version') != version:
+            raise RuntimeError('Missing or mismatched kernel component: ' + package)
+        if installed is not None:
+            if kind == 'headers' and 'linux-headers-amd64' not in installed and package not in installed:
+                continue
+            if installed.get(package, {}).get('version') != version:
+                raise RuntimeError('Incorrect installed kernel component: ' + package)
+            if kind in ('base', 'binary', 'modules'):
+                deps = installed.get('linux-image-' + release, {}).get('depends', [])
+                if f'{package}={version}' not in deps:
+                    raise RuntimeError('Missing exact kernel dependency: ' + package)
+
+
 def resolve_install_requests(
     *,
     config: dict[str, str],
@@ -831,16 +881,23 @@ def resolve_install_requests(
         repo_manifest=effective_repo, selection='y', repo_root=repo_root,
     )
     pins: dict[str, str] = {}
-    if config.get('CONFIG_OPENWRT_KERNEL_UPGRADE') == 'y':
-        kmeta = kernel_manifest['packages'].get('linux-image-openwrt')
+    modern = kernel_manifest.get('schema_version') == 3
+    tracker = 'linux-image-amd64' if modern else 'linux-image-openwrt'
+    if modern or config.get('CONFIG_OPENWRT_KERNEL_UPGRADE') == 'y':
+        kmeta = kernel_manifest['packages'].get(tracker)
         if not kmeta:
-            raise RuntimeError('Kernel manifest missing linux-image-openwrt')
-        pins['linux-image-openwrt'] = kmeta['version']
+            raise RuntimeError(f'Kernel manifest missing {tracker}')
+        pins[tracker] = kmeta['version']
 
-    kernel_meta = kernel_manifest['packages'].get('kernel')
-    if not kernel_meta:
-        raise RuntimeError('Kernel manifest missing kernel package')
-    pins['kernel'] = kernel_meta['version']
+    if modern:
+        validate_amd64_packages(kernel_manifest, requested_names)
+        if config.get('CONFIG_NATIVE_AMD64_HEADERS') == 'y':
+            pins['linux-headers-amd64'] = kernel_manifest['packages']['linux-headers-amd64']['version']
+    else:
+        kernel_meta = kernel_manifest['packages'].get('kernel')
+        if not kernel_meta:
+            raise RuntimeError('Kernel manifest missing kernel package')
+        pins['kernel'] = kernel_meta['version']
 
     for base_pkg in ('base-files', 'libc'):
         cands = [entry for entry in effective_repo['packages'] if entry['name'] == base_pkg]
@@ -850,9 +907,9 @@ def resolve_install_requests(
 
     specs: list[str] = []
     emitted: set[str] = set()
-    if 'linux-image-openwrt' in pins:
-        specs.append(f"linux-image-openwrt={pins['linux-image-openwrt']}")
-        emitted.add('linux-image-openwrt')
+    if tracker in pins:
+        specs.append(f'{tracker}={pins[tracker]}')
+        emitted.add(tracker)
 
     for name in requested_names:
         if name in emitted:
@@ -863,7 +920,7 @@ def resolve_install_requests(
             specs.append(name)
         emitted.add(name)
 
-    for base_pkg in ('base-files', 'libc', 'kernel'):
+    for base_pkg in pins:
         if base_pkg not in emitted:
             specs.append(f'{base_pkg}={pins[base_pkg]}')
             emitted.add(base_pkg)
@@ -1212,7 +1269,10 @@ def build_image(
     if kernel_upgrade_enabled and config.get('CONFIG_OPENWRT_KERNEL_SEQUENCE') != str(km['sequence']):
         raise RuntimeError('Image configuration and Track 1 kernel sequence differ (run "make kernel-tree")')
     kernel_release = km['kernel_release']
-    expected_kernel_ver = km['kernel_version']
+    modern = km.get('schema_version') == 3
+    tracker = 'linux-image-amd64' if modern else 'linux-image-openwrt'
+    metadata_dir = 'usr/lib/linux' if modern else 'usr/lib/openwrt-kernel'
+    expected_kernel_ver = km['packages'][tracker]['version'] if modern else km['kernel_version']
     grub_image_dir = Path(km['grub_image_dir']).resolve()
     bzimage_path = Path(km['bzimage_path']).resolve()
     source_date_epoch = read_source_date_epoch(repo_root, epoch_override)
@@ -1333,8 +1393,8 @@ def build_image(
                 f'Installed rootfs missing expected kernel image package {expected_kpkg}'
             )
 
-        installed_vmlinuz = rootfs / 'usr/lib/openwrt-kernel' / kernel_release / 'vmlinuz'
-        if not installed_vmlinuz.is_file():
+        installed_vmlinuz = rootfs / metadata_dir / kernel_release / 'vmlinuz'
+        if not modern and not installed_vmlinuz.is_file():
             installed_vmlinuz = rootfs / 'lib/openwrt-kernel' / kernel_release / 'vmlinuz'
         if not installed_vmlinuz.is_file():
             raise RuntimeError(f'Installed rootfs missing vmlinuz for {kernel_release}')
@@ -1344,15 +1404,17 @@ def build_image(
                 f'Installed {installed_vmlinuz} SHA-256 does not match Track 1 bzImage {km["bzimage_sha256"]}'
             )
 
-        if installed.get('kernel', {}).get('version') != expected_kernel_ver:
+        if modern:
+            validate_amd64_packages(km, installed, installed)
+        elif installed.get('kernel', {}).get('version') != expected_kernel_ver:
             raise RuntimeError(
                 f"Installed kernel version {installed.get('kernel', {}).get('version')} != {expected_kernel_ver}"
             )
         if kernel_upgrade_enabled:
-            kmeta_deps = installed.get('linux-image-openwrt', {}).get('depends', [])
+            kmeta_deps = installed.get(tracker, {}).get('depends', [])
             if not any(d == expected_kpkg or d.startswith(expected_kpkg + '=') for d in kmeta_deps):
                 raise RuntimeError(
-                    f'linux-image-openwrt does not depend on {expected_kpkg}: {kmeta_deps}'
+                    f'{tracker} does not depend on {expected_kpkg}: {kmeta_deps}'
                 )
         for pkg_name, pkg_info in sorted(installed.items()):
             meta = repo_lookup.get((pkg_name, pkg_info['version']))
@@ -1381,7 +1443,9 @@ def build_image(
 
         world_path = rootfs / 'etc/apk/world'
         if world_path.is_file() and kernel_upgrade_enabled:
-            unpin = {'libc', 'linux-image-openwrt'}
+            unpin = {'libc', tracker}
+            if modern:
+                unpin.add('linux-headers-amd64')
             new_lines = []
             for raw in world_path.read_text(encoding='utf-8').splitlines():
                 name = raw.split('=', 1)[0]
@@ -1449,7 +1513,7 @@ def build_image(
         staged_dir = Path(cleanup.enter_context(tempfile.TemporaryDirectory(
             dir=output_path.parent, prefix='.native-image-staging.')))
         if installer_enabled:
-            kernel_dir = installer_root / 'usr/lib/openwrt-kernel' / kernel_release
+            kernel_dir = installer_root / metadata_dir / kernel_release
             if sha256_file(kernel_dir / 'vmlinuz') != km['bzimage_sha256']:
                 raise RuntimeError('Installer rootfs kernel does not match the Track 1 bzImage')
             copy_installer_overlay(repo_root, installer_root, work, native_host_bin)
