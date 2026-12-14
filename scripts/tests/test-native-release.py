@@ -1,16 +1,98 @@
 #!/usr/bin/env python3
 """Native release coordination and immutable production history."""
 import argparse
-import importlib.util
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location('native_release_tests', ROOT / 'scripts/native-release.py')
-RELEASE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(RELEASE)
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+from native_build.compat import load_script
+from native_build.release.retention import published_replacements, reviewed_apks
+from native_build.root.metadata import seed_kernel_baseline
+from native_build.root.repository.producers import read_producers_ledger, write_producers_ledger
+
+RELEASE = load_script('native-release')
+
+
+class RetainedAPKTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name)
+        self.active = self.work / 'active'
+        self.paths = argparse.Namespace(repo=self.work / 'local', apk=self.work / 'apk', keys=self.work / 'keys')
+        self.paths.repo.mkdir()
+        self.filename = 'demo-1-r1.apk'
+        self.local = self.paths.repo / self.filename
+        self.remote = self.active / 'current/native' / self.filename
+        self.remote.parent.mkdir(parents=True)
+        self.local.write_bytes(b'local')
+        self.remote.write_bytes(b'published')
+        self.pair = dict(local=RELEASE.LAN.sha256(self.local), published=RELEASE.LAN.sha256(self.remote))
+        self.records = {self.filename: self.pair}
+        self.pkg = dict(name='demo', filename=self.filename, path=self.local, track='userspace',
+                        sha256=self.pair['local'])
+        RELEASE.write_json(self.active / 'current/manifest.json',
+                           {'apk_files': {'native/' + self.filename: self.pair['published']}})
+
+    def test_only_explicit_digest_pairs(self):
+        self.assertEqual(reviewed_apks(self.work), {})
+        review = self.work / 'retain-published.json'
+        for invalid in ([], {'../demo.apk': self.pair}, {self.filename: {'local': '*'}},
+                        {self.filename: dict(self.pair, published='0' * 63)}):
+            RELEASE.write_json(review, invalid)
+            with self.assertRaises(ValueError):
+                reviewed_apks(self.work)
+        RELEASE.write_json(review, self.records)
+        self.assertEqual(reviewed_apks(self.work), self.records)
+
+    def test_changed_local_bytes_or_version_are_not_substituted(self):
+        for change in (dict(sha256='a' * 64), dict(filename='demo-1-r2.apk')):
+            self.assertEqual(published_replacements(self.active, self.records, [dict(self.pkg, **change)]), {})
+        for change in (dict(track='kernel'), dict(name='linux-uapi-headers')):
+            with self.assertRaisesRegex(ValueError, 'kernel or UAPI'):
+                published_replacements(self.active, self.records, [dict(self.pkg, **change)])
+        self.pair['published'] = 'b' * 64
+        with self.assertRaisesRegex(ValueError, 'active feed'):
+            published_replacements(self.active, self.records, [self.pkg])
+
+    def test_without_review_preserves_the_original_signed_index(self):
+        candidate = self.work / 'candidate'
+        candidate.mkdir()
+        write_producers_ledger(self.paths.repo, {'demo': self.pair})
+        index = self.paths.repo / 'packages.adb'
+        index.write_bytes(b'original index')
+        verified = {'packages': [self.pkg], 'index_sha256': RELEASE.LAN.sha256(index)}
+        with patch.object(RELEASE.LAN, 'index_repository') as reindex:
+            digest = RELEASE.stage_packages(self.paths, verified, candidate, None, {})
+            reindex.assert_not_called()
+        self.assertEqual(digest, verified['index_sha256'])
+        for name in (self.filename, 'packages.adb', RELEASE.IMAGE.PRODUCERS_LEDGER_NAME):
+            self.assertEqual((candidate / name).read_bytes(), (self.paths.repo / name).read_bytes())
+
+    def test_only_the_staged_ledger_and_index_change(self):
+        candidate = self.work / 'candidate'
+        candidate.mkdir()
+        producer = dict(track='m2', source='m2', sha256=self.pair['local'], filename=self.filename)
+        write_producers_ledger(self.paths.repo, {'demo': producer})
+        verified = {'packages': [dict(self.pkg, track='m2')]}
+        with patch.object(RELEASE.LAN, 'index_repository') as index:
+            self.remote.write_bytes(b'wrong bytes')
+            with self.assertRaisesRegex(ValueError, 'changed during capture'):
+                RELEASE.stage_packages(self.paths, verified, candidate, self.active, self.records)
+            index.assert_not_called()
+            self.remote.write_bytes(b'published')
+            index.side_effect = lambda *a, **kw: (candidate / 'packages.adb').write_bytes(b'index')
+            RELEASE.stage_packages(self.paths, verified, candidate, self.active, self.records)
+            self.assertEqual(index.call_args.kwargs['changed'], [candidate / self.filename])
+        self.assertEqual(read_producers_ledger(self.paths.repo)['demo'], producer)
+        self.assertEqual(self.local.read_bytes(), b'local')
+        self.assertEqual((candidate / self.filename).read_bytes(), b'published')
+        self.assertEqual(read_producers_ledger(candidate)['demo'], dict(producer, sha256=self.pair['published']))
 
 
 class NativeReleaseTests(unittest.TestCase):
@@ -35,7 +117,7 @@ class NativeReleaseTests(unittest.TestCase):
             RELEASE.workspace_kernel(paths)
         RELEASE.write_json(paths.kernel, self.kernel)
         with self.assertRaisesRegex(RuntimeError, 'Incomplete kernel transaction'):
-            RELEASE.TRACK.native_root.seed_kernel_baseline(ROOT, paths.kernel, self.root)
+            seed_kernel_baseline(ROOT, paths.kernel, self.root)
         pending.unlink()
         self.assertEqual(RELEASE.workspace_kernel(paths), self.kernel)
 

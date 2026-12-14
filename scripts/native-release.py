@@ -14,6 +14,12 @@ import sys
 import tempfile
 
 TREE = Path(__file__).resolve().parent.parent
+if str(TREE / 'scripts') not in sys.path:
+    sys.path.insert(0, str(TREE / 'scripts'))
+
+from native_build.release.retention import published_replacements, reviewed_apks
+from native_build.root.repository.producers import read_producers_ledger, write_producers_ledger
+
 KERNEL_SUPPORT = {
     'apk-openssl', 'ubox', 'systemd-openwrt', 'lan-apk-feeds',
     'openwrt-kernel-upgrade', 'grub2', 'grub2-efi', 'grub2-editenv',
@@ -82,7 +88,30 @@ def workspace_kernel(paths):
     return read_json(paths.kernel) if paths.kernel.is_file() else {}
 
 
-def freeze(paths, output, *, include_media=False, inventory=None):
+def stage_packages(paths, verified, repo, active, reviewed):
+    """Preserve development outputs and rebuild only the isolated candidate index."""
+    selected = published_replacements(active, reviewed, verified['packages'])
+    for entry in verified['packages']:
+        name = entry['filename']
+        source, digest = selected.get(name, (entry['path'], entry['sha256']))
+        copy_checked(source, repo / name, digest)
+    if not selected:
+        copy_checked(paths.repo / 'packages.adb', repo / 'packages.adb', verified['index_sha256'])
+        shutil.copyfile(paths.repo / IMAGE.PRODUCERS_LEDGER_NAME, repo / IMAGE.PRODUCERS_LEDGER_NAME)
+        return verified['index_sha256']
+
+    producers = read_producers_ledger(paths.repo)
+    for entry in verified['packages']:
+        if entry['filename'] in selected:
+            producers[entry['name']]['sha256'] = selected[entry['filename']][1]
+    write_producers_ledger(repo, producers)
+    LAN.index_repository(paths.apk, paths.keys, paths.keys, repo,
+                         changed=[repo / name for name in selected])
+    print(f'Retained {len(selected)} reviewed signed APKs from the active feed', file=sys.stderr, flush=True)
+    return LAN.sha256(repo / 'packages.adb')
+
+
+def freeze(paths, output, *, include_media=False, inventory=None, active=None, reviewed=None, build_media=None):
     """Read the signed APK index, Track 1 and media under the workspace locks."""
     if output.exists() or output.is_symlink():
         raise ValueError(f'Artifact directory already exists: {output}')
@@ -102,19 +131,20 @@ def freeze(paths, output, *, include_media=False, inventory=None):
             if inventory is not None:
                 check_make_inventory(inventory, verified['packages'])
                 shutil.copytree(inventory, bundle / 'make-inventory')
-            for entry in verified['packages']:
-                copy_checked(entry['path'], repo / entry['filename'], entry['sha256'])
-            copy_checked(paths.repo / 'packages.adb', repo / 'packages.adb', verified['index_sha256'])
-            shutil.copyfile(paths.repo / IMAGE.PRODUCERS_LEDGER_NAME, repo / IMAGE.PRODUCERS_LEDGER_NAME)
+            index_sha = stage_packages(paths, verified, repo, active, reviewed or {})
             copy_checked(paths.kernel, bundle / 'kernel-manifest.json', kernel_sha)
             pubkey = LAN.sha256(paths.keys / 'public-key.pem')
             if kernel['public_key_sha256'] != pubkey:
                 raise ValueError('Kernel and userspace signing keys disagree')
-            if include_media:
+            if build_media:
+                build_media(repo)
+                (repo / '.repo-index.flock').unlink(missing_ok=True)
+            if include_media or build_media:
                 media = read_json(paths.image_manifest)
                 if (media['repo_index_sha256'], media['kernel_manifest_sha256'], media['public_key_sha256']) != (
-                        verified['index_sha256'], kernel_sha, pubkey):
+                        index_sha, kernel_sha, pubkey):
                     raise ValueError('Media and native APKs are from different builds')
+            if include_media:
                 config = Path(media['config_path'])
                 copy_checked(config, bundle / 'effective.config', media['config_sha256'])
                 iso = media.get('installer_iso') or {}
@@ -130,7 +160,7 @@ def freeze(paths, output, *, include_media=False, inventory=None):
         manifest = {
             'schema': 1, 'layout': 'native', 'sequence': kernel['sequence'],
             'release': kernel['kernel_release'], 'public_key_sha256': pubkey,
-            'index_sha256': verified['index_sha256'], 'files': files,
+            'index_sha256': index_sha, 'files': files,
         }
         write_json(bundle / 'manifest.json', manifest)
         bundle.rename(output)
@@ -633,6 +663,10 @@ def main(argv=None):
             legacy.Progress(enabled=not args.no_progress) as progress:
         temporary = Path(tmp)
         inventory = None
+        reviewed = {}
+        build_media = None
+        if not args.artifacts and (mode != 'build-only' or args.vm_artifacts):
+            reviewed = reviewed_apks(paths.work)
 
         def make(arguments):
             subprocess.run(['make', *arguments], cwd=tree, check=True, env=env,
@@ -649,7 +683,15 @@ def main(argv=None):
             if args.rolling or args.vm_artifacts:
                 inventory = temporary / 'make-inventory'
                 make_args = [*make_args, f'ROLLING_APK_DIR={inventory}']
-            make([*make_args, *(['rolling-packages'] if args.rolling else [])])
+            if reviewed and not args.rolling and (not targets or targets == ['world']):
+                # The same package graph as world. Assemble both media from the
+                # reviewed repository instead of the development repository.
+                make_args = [arg for arg in make_args if arg != 'world']
+
+                def build_media(repo):
+                    make([*make_args, f'NATIVE_REPO_DIR={repo}', 'images'])
+
+            make([*make_args, *(['rolling-packages'] if args.rolling or build_media else [])])
             if mode == 'build-only' and not (args.vm_artifacts or args.rolling):
                 return
         bundle = args.artifacts.resolve() if args.artifacts else temporary / 'artifacts'
@@ -659,7 +701,8 @@ def main(argv=None):
         for attempt in range(4):
             if not args.artifacts:
                 manifest = freeze(paths, bundle, include_media=mode != 'publish' and bool(args.vm_artifacts),
-                                  inventory=inventory)
+                                  inventory=inventory, active=data['destination'] / 'public/active',
+                                  reviewed=reviewed, build_media=build_media)
             if mode == 'build-only':
                 result = {'status': 'built', 'release': manifest['release'],
                           **({'artifacts': str(bundle)} if args.vm_artifacts else {})}

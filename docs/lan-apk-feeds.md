@@ -72,6 +72,40 @@ To restore a previously published feed batch, pass
 `--rollback native-RELEASE_ID` to `publish-changed-feeds.sh` with the
 recorded release ID.
 
+### Retaining reviewed development rebuilds
+
+When a local experiment produced a different signed APK under a published
+version, first establish which bytes the release should ship. To ship the
+local change, allocate a new version. To keep the existing release, record
+only the reviewed pairs in `$NATIVE_WORK_DIR/retain-published.json`
+(`build_dir/native/retain-published.json` by default). This optional local
+file maps each exact APK filename to the two full lowercase SHA-256 digests
+of the signed files. For example, replace both placeholders before use.
+
+```json
+{
+  "example-1-r1.apk": {
+    "local": "<SHA-256 of the local signed APK>",
+    "published": "<SHA-256 of the active current/native APK>"
+  }
+}
+```
+
+The coordinator reads this file for workspace publication and frozen VM
+artifacts. It never adds entries automatically. A match requires the exact
+local bytes, the active feed's manifest and the signed published file.
+Kernel and UAPI inputs are excluded. A new local digest or version follows
+the normal publication checks. A changed or missing published original
+stops the selection. Remove obsolete entries after a version change.
+
+With selections enabled, a full release runs the same package graph as
+`world` through `rolling-packages`, then runs `make images` against the
+isolated signed candidate. The image and ISO use the same index as the
+frozen release. The development repository and M2 remain intact. Ordinary
+local builds and already frozen `--artifacts` keep their original inputs.
+Use `./scripts/build-and-publish.sh --dry-run -j16` to check the selection
+and router simulation before promotion.
+
 ### Native first-release validation
 
 On 2026-12-07 the build host published `7.3.8-92-openwrt` as batch

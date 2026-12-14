@@ -1,7 +1,7 @@
 # M13 原生构建根脚本模块化
 
 Make 继续调用 [native-root.py](../scripts/native-root.py) 的 22 个子命令。
-Python 调用方直接从 [native_build](../scripts/native_build/) 导入实现。
+已迁移的 Python 调用方直接从 [native_build](../scripts/native_build/) 导入实现。
 从仓库外运行时，使用原脚本的绝对路径即可，无需安装 Python 包。
 本轮沿用现有工作区、签名仓库、APK 身份、构建根和清单格式。
 
@@ -25,17 +25,24 @@ Python 调用方直接从 [native_build](../scripts/native_build/) 导入实现�
 - 统一仓写入方持有排他锁，先检查生产者归属，再生成候选索引。变更的同版本 APK
   用 `.staged` 文件名，避免 `mkndx -x` 复用旧记录。事务最后替换索引。
   撤走最后一个包时自动索引模式删除索引，关闭自动索引时保留原索引。
-- 旧脚本按文件名加载的过渡逻辑集中在 `compat.py`。内核跟踪器和运行器按需加载，
+- 已迁移脚本按文件名加载的过渡逻辑集中在 `compat.py`。内核跟踪器和运行器按需加载，
   避免导入时递归。内核输入包含 `native-run.py`、`native-amd64.py`，部分 schema 2
   输入还包含 `native-kernel-track.py`。这三个文件保留原样。下次协调内核更新时，
   将其调用迁移至对应模块，再移除入口的兼容导出。
+- GCC 配方的 `NATIVE_INPUT_FILES` 包含 `native-host-gcc.py`。只改导入语句也会改变
+  M2 输入摘要，下一次构建会先启动 M1。保留该文件的原始内容，由
+  `native-bootstrap.py` 提供 `seed`、`m2` 和冷启动用的三个 `root` 成员。
+  下次有计划地更新工具链时一起迁移。检查时使用实际的 `tmp/.effective.config`，
+  对照 `native-m2.py` 的 `effective_build_inputs()` 和 `m2-manifest.json` 里的
+  `build_inputs`，包括配方的 `rules` 文件摘要。
 - `include/native-package.mk` 将模块路径按稳定顺序写入 `REUSE_MAKEFILES`。
   LLVM 的旧回执摘要会变化。新增目录层级时核对匹配范围，避免遗漏实际实现。
+  只参与发布的 `native_build/release/` 不属于编译输入。
 - [入口和事务测试](../scripts/tests/test-native-root.py) 覆盖 CLI、内核兼容导出、
   根和覆盖层切换失败、空仓撤包与回执输入。签名 APK、ABI 保留和自举回滚见
   [M3 流水线测试](../scripts/tests/test-native-m3-pipeline.py)。
 
-## 首轮验证
+## 拆分时的源码验证
 
 基线为 `4a15c47703`。对比 22 个子命令的帮助、参数、必选项和默认值，结果一致。
 使用固定的空选包映射和 `tools={"host": {}}` 分别计算内核输入摘要，
@@ -45,7 +52,40 @@ router 快照的 schema 2 和本地 `.config` 的 schema 3 均与基线一致。
 宿主测试覆盖 root、pkg、seed、run、kernel-layout、prune、amd64、host-gcc、
 state-migration、m3-pipeline 和 5 项 M2 检查。102 项通过，1 项因未指定
 `M11_TEST_V1` 跳过。未选择需要编译 C 夹具和在构建根中执行 GCC 的两个用例。
-本轮未实编，未进行 VM、物理机或发布验证。
+以上为实编前的检查。
+
+## 顶层构建复测（2026-12-14）
+
+使用本地 `.config` 和标准工作区运行 `./scripts/build-and-publish.sh -j16 V=s`。
+首次运行在 M1 编译 binutils 时中止。七个 M2 配方中只有 GCC 的
+`scripts/native-host-gcc.py` 摘要变化。恢复该输入并补上兼容导出后，
+M2 摘要恢复为 `ccbc634faad6dc71…`。后续若需重建，日志在准备 M1 前报告原因。
+
+第二次完成制镜，发布阶段拒绝了 133 个同版本、本地内容不同的 APK。对比构建前的
+生产者记录和最近三个发布批次，126 个用户空间包与 7 个 M2 包的差异都早于本次构建。
+逐对验签后，在本工作区按[已发布包复用流程](lan-apk-feeds.md#retaining-reviewed-development-rebuilds)
+保留线上原件。本机的摘要选择文件不随源码分发，其他工作区仍需独立核对。
+
+完整预演与正式构建使用相同的 1,630 条生产者记录和相同的签名索引。
+两次运行间检查的 1,550 个构建戳全部一致。M2 的 32 个 APK、编译器输入、
+LLVM 和 Rust 构建戳、内核清单、`vmlinux` 和 `bzImage` 均与首次运行前一致。
+第 105 代内核在 ESP 与根文件系统中的 SHA-256 均为 `410e74c13cefdad5…`。
+对比上一批发布，只有 `base-files` 新增版本。解包核对 121 个文件，
+差异限于四个文件中的构建日期和版本信息。构建端兼容修复没有改变目标机行为，
+未启动 VM，未在物理机安装或重启。
+
+正式流程用时 327 秒。批次 `native-p1xv_cyi` 通过安装性检查、路由器升级模拟与
+发布前基线复核。HTTP 下载的两个签名索引、新的
+`base-files-1798.25.74665~b2072df5e0.apk` 和 7 个内核包均与发布记录一致。
+用户空间索引从 2,177 条增至 2,178 条，内核索引保持 36 条，字节未变。
+EFI 镜像的 1,251 个包与冻结清单一致。压缩镜像、解压后的原始镜像和安装 ISO
+分别通过 SHA-256 复核。发布后再次运行 `./scripts/publish-changed-feeds.sh --dry-run`，
+候选清单与线上批次逐字节一致，升级模拟和基线复核再次通过。
+
+本轮宿主测试覆盖 native-root、native-release、host-gcc、M2、M3、pkg、run、
+seed、prune、state-migration、image、amd64、kernel-layout、kernel-build-inputs
+和 apk-upgrade-preflight，共 213 项通过。其中 kernel-layout 用
+`M11_TEST_V1=build_dir/kernel-tree` 在临时目录中复测第 98 代旧布局的迁移和损坏检测。
 
 ## 后续顺序
 
