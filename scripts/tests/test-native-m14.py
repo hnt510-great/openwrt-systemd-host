@@ -105,6 +105,39 @@ class Inputs(unittest.TestCase):
             self.assertIn('NATIVE_BOOTSTRAP_STAGE=' + stage, command)
             self.assertIn('NATIVE_SELECT_PACKAGES=' + ' '.join(spec.select_packages), command)
 
+    def test_standalone_all_and_partial_assembly(self):
+        seed = toolchain.native_seed
+        (self.base / seed.HOST_GCC_M2_MANIFEST).write_text(json.dumps({'root_tree_sha256': 'seed'}))
+        packages = {recipes.m2_1_spec().target: self.packages['gcc'] | {'version': '15'}}
+        current = record(packages, recipes.bootstrap_inputs())
+        saved = dict(schema_version=1, build_inputs=current, seed_root_sha256='seed')
+        self.path.write_text(json.dumps(saved))
+        args = ['--repo', str(self.base), '--seed-dir', str(self.base), '--output-dir', str(self.base)]
+        with ExitStack() as stack:
+            stack.enter_context(patch('sys.stdout', new=io.StringIO()))
+            stack.enter_context(patch('sys.stderr', new=io.StringIO()))
+            stack.enter_context(patch.object(seed, 'verify_host_gcc_seed', return_value=[]))
+            stack.enter_context(patch.object(seed, 'compute_tree_sha256', return_value='seed'))
+            stack.enter_context(patch.object(toolchain, 'verify_m2_root', return_value=[]))
+            stack.enter_context(patch.object(toolchain, '_load_or_audit_compare', return_value={}))
+            stack.enter_context(patch.object(toolchain, 'run_m2_2'))
+            stack.enter_context(patch.object(toolchain, 'validate_rebuild_env', return_value=False))
+            query = stack.enter_context(patch.object(toolchain, 'effective_build_inputs', return_value=current))
+            build = stack.enter_context(patch.object(toolchain, 'run_m2_1', return_value=(None, {})))
+            assemble = stack.enter_context(patch.object(toolchain, 'assemble_m2_toolchain_root'))
+            self.assertEqual(toolchain.main(args), 0)
+            build.assert_not_called()
+            query.return_value = record(packages, recipes.bootstrap_inputs() | {'sandbox_version': 9})
+            self.assertEqual(toolchain.main(args), 0)
+            build.assert_called_once()
+            self.assertEqual(assemble.call_args.kwargs['build_inputs'], query.return_value)
+            query.return_value = current
+            with self.assertRaisesRegex(RuntimeError, 'inputs changed'):
+                assemble.call_args.kwargs['before_publish']()
+            self.assertEqual(toolchain.main(args + ['--phase', 'm2-assemble']), 0)
+            self.assertIsNone(assemble.call_args.kwargs['build_inputs'])
+            self.assertIsNone(assemble.call_args.kwargs['bootstrap_uapi_inputs'])
+
     def test_reuse_and_repair(self):
         args = argparse.Namespace(repo=REPO, config=self.base / 'config', work_dir=self.base,
                                   m2_dir=self.base, host_dir=self.base, repo_dir=self.base / 'repo',
