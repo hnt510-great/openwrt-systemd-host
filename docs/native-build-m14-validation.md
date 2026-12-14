@@ -135,3 +135,27 @@ M2 根和全部 APK 与旧批次一致。预检与 Make 使用相同有效配置
 
 源码测试覆盖前列八个入口和 `test-native-m14.py`，合计 114 项通过。未对所有故障情形做真实构建注入。
 旧摘要回放使用默认旧清单，默认目录转换后需改用历史清单副本。
+
+### 隔离 M2 的 ABI 和宿主路径复查
+
+对 `m2-4513bc425a0f0e4b` 重新运行签名仓、安装根和批次审核。复查命令如下。
+
+```bash
+out="$PWD/build_dir/m14"
+python3 -B scripts/native-m2-audit.py --output-dir "$out/m2"
+python3 -B scripts/native-batch-audit.py --m2-dir "$out/m2" \
+    --repo-dir "$out/repo" --root-manifest "$out/root.json"
+```
+
+32 个 M2 APK 的 2,005 条库版本引用全部满足。352 个 ELF 和 17 个非空归档的检查通过，
+4,225 条编译器标识均来自 OpenWrt GCC 15.3.0。逐包复算新旧仓库的 SHA-256，结果一致。
+未发现指向宿主工作区、M1 或自举挂载点的有效路径，也未发现异常解释器或动态库搜索路径。
+
+另用只读隔离根的加载器执行 `--inhibit-cache --list`，检查根内 328 个动态对象及仅在仓库中
+提供的 7 个动态对象。335 项均成功，未挂载宿主库。按符号表核对 8,096 条非弱引用，
+GCC 的两个插件分别由 cc1 和 cc1plus 提供 57 和 193 个符号。
+libthread_db 的 8 个调试器回调均在 proc_service.h 中声明。未执行插件加载或调试器连接测试。
+
+**遗留问题**：gcc-15.3.0-r1 的 `plugin/libcc1plugin.la` 和 `plugin/libcp1plugin.la`
+第 20 行均引用缺失的 `/usr/lib/libstdc++.la`。旧批次也有这两处引用。
+对应插件的动态依赖 `libstdc++.so.6` 在 M2 内可解析。此次仅记录问题，未修改配方或签名包。
