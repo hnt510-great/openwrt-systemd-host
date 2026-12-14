@@ -180,3 +180,92 @@ The 81-package case passed with a 16 GiB root partition on a disposable
 copy. The larger transaction had exhausted the writable overlay on the
 8 GiB generation 104 guest, leaving its journal pending. Allow space for
 both the staged journal and the replacement files before a large reinstall.
+
+## Auditing legacy module loading
+
+Run this read-only comparison while the previous generation is installed.
+
+```sh
+ssh "$router" 'sudo -n python3 - 7.3.8-99-openwrt' < scripts/audit-native-autoload.py > autoload.json
+```
+
+The report retains source paths from both legacy autoload directories and
+flags entries with parameters. It compares normalized names with builtins,
+sysfs modules, depmod inventory and bus modaliases. Several drivers may
+match a device. Check which one bound. Aliases and transitive dependencies
+describe possible load paths. Check kernel requests, application behavior,
+soft dependencies and options separately.
+
+### Router comparison from 7.3.8-99-openwrt to 7.3.8-105-amd64
+
+The 291 legacy files named 405 distinct modules. Counts changed as follows
+when zram-swap and openwrt-desktop-audio were upgraded to 1-r2.
+
+| Classification | Before | After |
+| --- | ---: | ---: |
+| Built in | 59 | 59 |
+| Present in sysfs, excluding builtins | 90 | 93 |
+| Current bus match without a loaded module | 0 | 0 |
+| Other alias | 187 | 187 |
+| Dependency reachable from an alias | 40 | 39 |
+| Requires review | 27 | 25 |
+| Absent from inventory | 2 | 2 |
+
+The absent names ehci_atmel and ehci_orion were also unavailable via
+modinfo for the previous release. The four explicit native requests
+(button-hotplug, nf_conntrack, br_netfilter and tcp_bbr) were present.
+
+* The swap script loads zram before looking for the device. Both zram
+  and zsmalloc left the review group. The router enabled Zstd swap at
+  priority 100 during upgrade. The desktop VM enabled swap on reboot.
+* The previous 51-i2c-core entry loaded i2c_dev. Ten adapters existed
+  without /dev/i2c-* nodes. Programs opening those nodes need i2c_dev
+  loaded first. The lm-sensors startup error predates the migration.
+* The old ifb option numifbs=0 was absent from modprobe configuration.
+  ifb0 and ifb1 were DOWN alongside the SQM interface. The former e1000e
+  options IntMode=1 and InterruptThrottleRate=4,4,4,4,4,4,4,4 were also
+  absent. This machine uses igc. Neither option was changed live.
+* Check sg, drivetemp and nbd with the relevant storage workloads. Their
+  character-major, platform and netlink aliases respectively do not ensure
+  that nodes or temperature sensors exist at enumeration time.
+
+The remaining 24 review entries need workload-specific tests if used.
+
+| Workload | Modules |
+| --- | --- |
+| Device mapper and keys | dm_crypt, dm_log, dm_mirror, dm_region_hash, encrypted_keys, trusted |
+| Legacy packet filtering and text search | ip_tables, ipt_ECN, ipt_REJECT, iptable_filter, iptable_mangle, iptable_nat, ts_bm, ts_fsm, ts_kmp |
+| Traffic equalization | sch_teql |
+| Wireless firmware variants | iwldvm, iwlmld |
+| Board sensors | nct6775 |
+| NFSv3 | nfsv3 |
+| Media and MIDI | snd_compress, snd_seq_midi, v4l2_dv_timings |
+| VFIO | vfio_iommu_type1 |
+
+Audio ACL reconciliation has a separate systemd start limit. The helper
+waits 200 ms before consuming the pending marker, leaving events during the
+scan for another pass. The oneshot permits 60 starts per 10 seconds.
+The VM reproduced the old failure and processed 80 notifications after
+upgrade and again after reboot. The router processed 20 synthetic events
+with a successful service result, active path and no pending marker.
+
+### Follow-up boot policy
+
+On amd64, `openwrt-systemd-prepare` adds `i2c_dev` to the native module
+list and writes `options ifb numifbs=0` to
+`/run/modprobe.d/10-native-ifb.conf` before coldplug. SQM can load ifb
+on demand and create its own named interfaces. The option takes effect
+when the module loads. Leave an active SQM interface in place until reboot.
+Fallback OpenWrt kernels continue to use their saved rules.
+
+The lm-sensors init script skips `sensors -s` successfully when neither
+`/etc/sensors.conf` nor `/etc/sensors3.conf` exists. With either file
+present, the script returns the command's exit status.
+
+Batch `native-sl3kwz46` retained kernel 7.3.8-105-amd64. A desktop VM
+upgraded the six runtime packages and rebooted with i2c_dev loaded,
+no default IFBs, working named IFB creation and no lm-sensors startup
+error. The VM had no I²C adapters. On the running router, a manual load
+of i2c_dev exposed all ten adapter nodes after upgrade. The lm-sensors
+script returned success and the existing SQM qdisc stayed in place.
+Physical coldplug and IFB defaults still need a router reboot to verify.
