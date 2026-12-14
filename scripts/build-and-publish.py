@@ -14,6 +14,9 @@ import sys
 import tempfile
 import time
 
+if '--explain-kernel' in sys.argv or '--explain-m2' in sys.argv:
+    sys.dont_write_bytecode = True
+
 TREE = Path(__file__).resolve().parents[1]
 
 

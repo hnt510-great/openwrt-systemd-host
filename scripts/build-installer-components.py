@@ -8,7 +8,11 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from apk_world import finalize_world
 
 INSTALLING_RE = re.compile(r'^\(\s*\d+/\d+\)\s+Installing\s+(\S+)\s+\(([^)]+)\)')
 
@@ -202,6 +206,15 @@ def remaining_profile_component(image_packages, base_installed, needed, componen
     }
 
 
+def amd64_catalog(base):
+    result = dict(base, include_configured_kmods=False)
+    for key in ('packages', 'configured_packages', 'required_packages'):
+        result[key] = [{'linux-image-openwrt': 'linux-image-amd64',
+                        'kernel-dev-headers': 'linux-headers-amd64'}.get(name, name)
+                       for name in base.get(key, []) if name != 'kernel']
+    return result
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config', required=True, type=Path)
@@ -244,6 +257,9 @@ def main():
         raise ValueError(f"Unsupported installer-components config format_version: {cfg.get('format_version')}")
 
     base_cfg = cfg['base']
+    modern = a.kernel_release.endswith('-amd64')
+    if modern:
+        base_cfg = amd64_catalog(base_cfg)
     components = cfg['components']
     repo_index = a.package_dir / 'packages.adb'
     if not repo_index.exists():
@@ -261,7 +277,10 @@ def main():
         'libc': f'libc={a.libc_version}',
         'kernel': f'kernel={a.kernel_version}',
     }
-    if install_specs.get('linux-image-openwrt', '').startswith('linux-image-openwrt='):
+    if modern:
+        del pinned['kernel']
+        pinned['linux-image-amd64'] = f'linux-image-amd64={a.kernel_version}'
+    elif install_specs.get('linux-image-openwrt', '').startswith('linux-image-openwrt='):
         pinned['linux-image-openwrt'] = install_specs['linux-image-openwrt']
 
     base_pkgs = []
@@ -301,18 +320,10 @@ def main():
     env = dict(os.environ, IPKG_INSTROOT=str(a.base_root_out))
     run(add_cmd, env=env)
 
-    # Keep rolling kernel and glibc upgrades working on the installed device while
-    # still pinning exact same-build versions during ISO assembly.
-    world = a.base_root_out / 'etc/apk/world'
-    if world.is_file():
-        unpin = {'libc'}
-        if 'linux-image-openwrt' in pinned:
-            unpin.add('linux-image-openwrt')
-        lines = []
-        for line in world.read_text().splitlines():
-            pkg_name = line.split('=', 1)[0]
-            lines.append(pkg_name if '=' in line and pkg_name in unpin else line)
-        world.write_text('\n'.join(lines) + ('\n' if lines else ''))
+    trackers = {'linux-image-amd64'}
+    if 'linux-image-openwrt' in pinned:
+        trackers.add('linux-image-openwrt')
+    finalize_world(a.base_root_out, trackers)
 
     run_dir = a.base_root_out / 'run'
     if run_dir.exists():

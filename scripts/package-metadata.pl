@@ -40,8 +40,8 @@ sub load_kernel_manifest_pkgs($) {
 	close $fh;
 	my $data = JSON::PP->new->utf8->decode($raw);
 	if (ref($data) eq 'HASH' && ref($data->{packages}) eq 'HASH') {
-		for my $name (keys %{$data->{packages}}) {
-			$pkgs{$name} = $data->{packages}{$name};
+		for my $entries ($data->{packages}, $data->{support_packages} // {}) {
+			@pkgs{keys %$entries} = values %$entries;
 		}
 	}
 	return %pkgs;
@@ -60,6 +60,11 @@ sub load_root_manifest_pkgs($) {
 		for my $name (keys %{$data->{installed_packages}}) {
 			$pkgs{$name} = $data->{installed_packages}{$name};
 		}
+	}
+	for my $name (keys %{$data->{overlay_tools} // {}}) {
+		my $tool = $data->{overlay_tools}{$name};
+		die "Invalid overlay tool $name in $path\n" unless $tool->{version} && $tool->{sha256} =~ /^[0-9a-f]{64}$/;
+		$pkgs{$name} = $tool->{version};
 	}
 	return %pkgs;
 }
@@ -130,6 +135,17 @@ sub eval_config_expr($$) {
 		return $v;
 	};
 	return $parse_or->();
+}
+
+sub package_abi_names() {
+	my %abimap;
+	my @abipkgs = grep { !/^kmod-/ and defined $package{$_}->{abi_version} } keys %package;
+	foreach my $name (@abipkgs) {
+		my $pkg = $package{$name};
+		my $abipkg = $name . ($name =~ /\d$/ ? "-" : "") . $pkg->{abi_version};
+		$abimap{$abipkg} = $name;
+	}
+	return %abimap;
 }
 
 sub resolve_native_dep_pkg($$) {
@@ -638,6 +654,7 @@ sub is_kernel_track_package {
 	return $name =~ /^kmod-/
 		|| $path =~ m{^firmware/}
 		|| $path eq 'custom/kernel-dev-headers'
+		|| ($path eq 'kernel/mac80211' && $name eq 'mac80211-uapi-headers')
 		|| ($path eq 'boot/grub2' && $pkg->{variant} && $pkg->{variant} =~ /^(?:pc|efi)$/);
 }
 
@@ -653,7 +670,7 @@ sub gen_kernel_selection {
 		next unless $cfg{$key} =~ /^[ym]$/;
 		my $pkg = $package{$name};
 		if (!defined $pkg) {
-			push @missing, $name if $name =~ /^(?:kmod-.+|grub2(?:-efi)?|kernel-dev-headers)$/;
+			push @missing, $name if $name =~ /^(?:kmod-.+|grub2(?:-efi)?|kernel-dev-headers|mac80211-uapi-headers)$/;
 			next;
 		}
 		next unless is_kernel_track_package($pkg);
@@ -664,7 +681,7 @@ sub gen_kernel_selection {
 	}
 	die "Unresolved Track 1 packages: " . join(', ', @missing) . "\n" if @missing;
 	# The kernel recipe builds its APK directly without a Kconfig package symbol.
-	$selected{kernel} = {source_path => 'kernel/linux', variant => ''};
+	$selected{kernel} = {source_path => 'kernel/linux', variant => ''} unless $cfg{NATIVE_AMD64_KERNEL};
 	print JSON::PP->new->canonical->encode(\%selected), "\n";
 }
 
@@ -673,7 +690,16 @@ sub gen_package_mk_selective() {
 	parse_package_metadata($ARGV[0]) or exit 1;
 	my %cfg = load_dotconfig($config_file);
 	my %kernel_pkgs = load_kernel_manifest_pkgs($kernel_manifest_file);
+	if (($cfg{NATIVE_AMD64_KERNEL} // '') eq 'y') {
+		die "Missing amd64 kernel group\n" unless $kernel_track || $kernel_pkgs{'linux-image-amd64'};
+		# Runtime dependencies on drivers are satisfied by the common kernel.
+		# Keep firmware, the kmod program and all non-driver dependencies.
+		for my $pkg (values %package) {
+			@{$pkg->{depends}} = grep { !/(?:^|:)[+]?(?:kmod-|kernel-dev-headers$)/ } @{$pkg->{depends} || []};
+		}
+	}
 	my %root_pkgs = load_root_manifest_pkgs($root_manifest_file);
+	my %abi_names = package_abi_names();
 	my %repo_depends = load_repo_apk_depends($repo_metadata_file);
 	my $have_kernel_manifest = (defined $kernel_manifest_file && $kernel_manifest_file ne '' && -f $kernel_manifest_file) ? 1 : 0;
 
@@ -695,7 +721,7 @@ sub gen_package_mk_selective() {
 					if ($kernel_pkgs{$dep}) {
 						push @stack, $dep;
 					} else {
-						my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
+						my $dp = resolve_native_dep_pkg($abi_names{$dep} // $dep, \%active_pkg);
 						die "Track 1 APK '$cur' requires '$dep' with no native recipe\n" unless defined $dp;
 						$runtime{$dp->{name}} = $dp;
 					}
@@ -810,6 +836,7 @@ sub gen_package_mk_selective() {
 		for my $pname (sort keys %active_pkg) {
 			my $pkg = $package{$pname};
 			next unless $pkg;
+			next if $kernel_pkgs{'linux-image-amd64'} && $pkg->{src}{path} =~ m{^(?:firmware/|boot/grub2$)};
 			if (is_kernel_track_package($pkg) && !$kernel_pkgs{$pname}) {
 				push @missing_kernel, $pname;
 			}
@@ -1319,6 +1346,16 @@ sub image_manifest_packages($)
 	return %packages;
 }
 
+sub cyclonedx_licenses($)
+{
+	my $license = shift;
+
+	defined $license or return;
+	$license =~ /\s(AND|OR|WITH)\s/ and return { "expression" => $license };
+
+	return map { { "license" => { "name" => $_ } } } split(/\s+/, $license);
+}
+
 sub dump_cyclonedxsbom_json {
 	my (@components) = @_;
 
@@ -1373,13 +1410,7 @@ sub gen_image_cyclonedxsbom() {
 		category  => "operating-system",
 	};
 
-	my %abimap;
-	my @abipkgs = grep { !/^kmod-/ and defined $package{$_}->{abi_version} } keys %package;
-	foreach my $name (@abipkgs) {
-		my $pkg = $package{$name};
-		my $abipkg = $name . ($name =~ /\d$/ ? "-" : "") . $pkg->{abi_version};
-		$abimap{$abipkg} = $name;
-	}
+	my %abimap = package_abi_names();
 
 	foreach my $name (sort {uc($a) cmp uc($b)} keys %image_packages) {
 		my $pkg = $package{$name};
@@ -1388,13 +1419,7 @@ sub gen_image_cyclonedxsbom() {
 			next if !$pkg;
 		}
 
-		my @licenses;
-		my @license = split(/\s+/, $pkg->{license});
-		foreach my $lic (@license) {
-			push @licenses, (
-				{ "license" => { "name" => $lic } }
-			);
-		}
+		my @licenses = cyclonedx_licenses($pkg->{license});
 		my $type;
 		if ($pkg->{category}) {
 			my $category = $pkg->{category};
@@ -1444,13 +1469,7 @@ sub gen_package_cyclonedxsbom() {
 	foreach my $name (sort {uc($a) cmp uc($b)} keys %mpkgs) {
 		my $pkg = $mpkgs{$name};
 
-		my @licenses;
-		my @license = split(/\s+/, $pkg->{license});
-		foreach my $lic (@license) {
-			push @licenses, (
-				{ "license" => { "name" => $lic } }
-			);
-		}
+		my @licenses = cyclonedx_licenses($pkg->{license});
 
 		my $type;
 		if ($pkg->{section}) {

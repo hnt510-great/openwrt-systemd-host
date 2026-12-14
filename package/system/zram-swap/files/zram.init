@@ -135,6 +135,12 @@ start()
 		return 1
 	fi
 
+	# A modular kernel may have no static autoload entry for zram.
+	if [ ! -e /dev/zram0 ] && ! modprobe zram; then
+		logger -s -t zram_start -p daemon.crit "failed to load zram module"
+		return 1
+	fi
+
 	local zram_dev="$( zram_getdev )"
 
 	[ -e "$zram_dev" ] || {

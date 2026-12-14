@@ -1,10 +1,10 @@
 include $(TOPDIR)/rules.mk
 PKG_NAME:=pygobject
-PKG_VERSION:=3.58.1
+PKG_VERSION:=3.58.2
 PKG_RELEASE:=1
-PKG_SOURCE:=pygobject-3.58.1.tar.gz
+PKG_SOURCE:=pygobject-3.58.2.tar.gz
 PKG_SOURCE_URL:=https://download.gnome.org/sources/pygobject/3.58/
-PKG_HASH:=4c80598ade17fbaa7798e01a25d0bf29ce109740786026a074c5c62bb3e79d23
+PKG_HASH:=8247a76cf09b259e604d2d57320aecd5f4e904c20ce85604030f8678e3ea49e9
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1

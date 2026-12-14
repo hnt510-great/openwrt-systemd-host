@@ -34,7 +34,10 @@ key="/etc/desktop/tls/$user.key"
 
 # Require configured KRdp user entry before listening.
 krdp_users="$(kreadconfig6 --file krdpserverrc --group General --key Users 2>/dev/null || :)"
-[ -n "$krdp_users" ] || exit 0
+if [ -z "$krdp_users" ]; then
+	printf 'KRdp is not configured. Run desktop-rdp-setup %s --session plasma as root.\n' "$user" >&2
+	exit 0
+fi
 
 # Ensure xdg-desktop-portal-kde MegaAuth permission is present so headless/LAN
 # RDP connections stream immediately without a local confirmation prompt.

@@ -57,6 +57,15 @@ def wan_response(token):
     sys.stdout.buffer.flush()
 
 
+def ovmf_files():
+    for directory in (Path('/usr/share/OVMF'), Path('/usr/share/edk2/ovmf')):
+        for suffix in ('_4M', ''):
+            code, variables = (directory / f'OVMF_{name}{suffix}.fd' for name in ('CODE', 'VARS'))
+            if code.is_file() and variables.is_file():
+                return code, variables
+    raise FileNotFoundError('OVMF CODE and VARS raw firmware files are required')
+
+
 class Guest:
     def __init__(self, name, work, runtime, base, netargs, memory):
         self.name, self.work = name, work
@@ -66,13 +75,14 @@ class Guest:
         if not disk.exists():
             subprocess.run(['/usr/bin/qemu-img', 'create', '-q', '-f', 'qcow2', '-F', 'raw',
                             '-b', str(base), str(disk)], check=True)
+        code, template = ovmf_files()
         if not variables.exists():
-            shutil.copyfile('/usr/share/OVMF/OVMF_VARS_4M.fd', variables)
+            shutil.copyfile(template, variables)
         serial = runtime / (name + '.serial')
         self.output = (work / (name + '.qemu.log')).open('ab')
         args = ['/usr/bin/qemu-system-x86_64', '-name', 'openwrt-scheduled-' + name,
             '-machine', 'q35,accel=kvm', '-cpu', 'host', '-m', str(memory), '-smp', '2',
-            '-drive', 'if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd',
+            '-drive', 'if=pflash,format=raw,readonly=on,file=' + str(code),
             '-drive', 'if=pflash,format=raw,file=' + str(variables),
             '-drive', 'if=virtio,format=qcow2,file=' + str(disk),
             '-display', 'none', '-vga', 'std', '-monitor', 'none',
@@ -235,7 +245,7 @@ def disable_external_integrations(guest):
               "systemctl cat $unit >/dev/null 2>&1 && systemctl start --no-block $unit; done; true")
 
 
-def test_image(image, work):
+def test_image(image, work, kernel_manifest=None):
     work.mkdir(parents=True, exist_ok=False)
     work.chmod(0o700)
     image = image.resolve()
@@ -278,6 +288,11 @@ def test_image(image, work):
             # Disable external integrations only inside this disposable VM.
             disable_external_integrations(router)
             receipt['checks']['router-services'] = True
+            if kernel_manifest is not None:
+                release = json.loads(kernel_manifest.read_text())['kernel_release']
+                probe = Path(__file__).with_name('tests') / 'test-native-kernel-guest.sh'
+                router.run('set -- ' + shlex.quote(release) + '\n' + probe.read_text(), timeout=180)
+                receipt['kernel_module_probe'] = {'release': release, 'status': 'passed'}
             router.run(network_config())
             router.run("for n in $(seq 1 40); do ubus call network.interface.wan status | grep -q '\"up\": true' && ip -4 addr show dev br-lan | grep -q '192.0.2.1/24' && exit 0; sleep 2; done; exit 1", timeout=100)
             router.run("uci set dhcp.lan.interface=lan; uci set dhcp.lan.ignore=0; uci set dhcp.lan.start=100; uci set dhcp.lan.limit=20; uci add_list dhcp.@dnsmasq[0].address='/scheduler.test/10.203.0.100'; uci commit dhcp; /etc/init.d/dnsmasq restart; /etc/init.d/firewall restart")
@@ -373,6 +388,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--image', type=Path)
     parser.add_argument('--work-dir', type=Path)
+    parser.add_argument('--kernel-manifest', type=Path,
+                        help='Check this kernel release and build, load and unload a module in the guest')
     parser.add_argument('--wan-response', help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.wan_response:
@@ -380,4 +397,4 @@ if __name__ == '__main__':
     elif not args.image or not args.work_dir:
         parser.error('--image and --work-dir are required')
     else:
-        print(json.dumps(test_image(args.image, args.work_dir.resolve()), indent=2))
+        print(json.dumps(test_image(args.image, args.work_dir.resolve(), args.kernel_manifest), indent=2))

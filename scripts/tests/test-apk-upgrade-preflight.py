@@ -45,7 +45,9 @@ class PreflightTests(unittest.TestCase):
             root = Path(temp)
             self.baseline_root(root, {'schema': 1, 'phase': 'ready', 'pending': None,
                                       'generations': {GEN: {'release': GEN, 'abi': NEW}}})
+            (root / 'lib/apk/db/lock').unlink()
             legacy = self.baseline_in(root)
+            self.assertTrue((root / 'lib/apk/db/lock').is_file())
             self.assertEqual((legacy['model'], legacy['abi']), ('generations', NEW))
             self.baseline_root(root, {'schema': 2, 'phase': 'ready', 'kernels': {GEN: {'kind': 'package'}}})
             packaged = self.baseline_in(root)

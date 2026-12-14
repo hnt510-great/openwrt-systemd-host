@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=krdp
 PKG_VERSION:=6.8.4
-PKG_RELEASE:=1
+PKG_RELEASE:=3
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
 PKG_HASH:=bbfe6ed90ebb405d5a0d46e01b4cbd198af9c286dfc98b3b93c97ba2982bfd47

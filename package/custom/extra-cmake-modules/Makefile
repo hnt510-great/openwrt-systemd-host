@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=extra-cmake-modules
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=305f4e2b82eb073be6ac3e50ace85578b3c0c409be262ccc51d445449e3d9312
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=fac715dbed88a9faa8ca0c43d7c2fc83d748707a5038178c472ed469cef6fd12
 PKG_LICENSE:=BSD-3-Clause
 PKG_INSTALL:=1
 

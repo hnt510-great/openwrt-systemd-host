@@ -297,6 +297,7 @@ def inspect_user_and_credentials(username, session_info=None):
         'keyring_required': requires_keyring,
         'keyring_credential': 'missing' if requires_keyring else 'not_applicable',
         'tls_present': False,
+        'rdp_configured': None,
         'error': None,
     }
     if not username:
@@ -350,6 +351,13 @@ def inspect_user_and_credentials(username, session_info=None):
     crt = TLS_DIR / f'{username}.crt'
     key = TLS_DIR / f'{username}.key'
     info['tls_present'] = is_safe_regular_file(crt, nonempty=True) and is_safe_regular_file(key, nonempty=True)
+    if (session_info or {}).get('id') == 'plasma' and os.geteuid() in (0, uid):
+        # Match the wrapper's check without reading the user's RDP password.
+        res = run_cmd(['kreadconfig6', '--file', 'krdpserverrc', '--group', 'General', '--key', 'Users'],
+                      timeout=3, user=uid, group=gid,
+                      env={'HOME': home, 'PATH': '/usr/sbin:/usr/bin:/sbin:/bin'})
+        if res.returncode == 0:
+            info['rdp_configured'] = bool(res.stdout.strip())
     return info
 
 

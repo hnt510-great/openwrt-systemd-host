@@ -1,5 +1,7 @@
 # Kernel packages validation, 2026-11-02
 
+This record covers the bundled OpenWrt layout. See [M12](native-kernel-m12.md) for split amd64 packages.
+
 Validation of the distribution-style kernel packages described in
 [kernel-upgrade.md](kernel-upgrade.md): per-build `linux-image-<release>`
 packages that carry their modules, the `linux-image-openwrt` metapackage,

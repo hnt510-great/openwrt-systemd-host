@@ -11,6 +11,17 @@ The [udev and hotplug migration plan](systemd-udev-hotplug-migration-plan.md) an
 [migration validation record](systemd-udev-hotplug-migration-validation.md)
 record the ownership changes and acceptance results.
 
+## Driver loading on amd64
+
+After mounting the overlay, `openwrt-systemd-prepare` runs depmod and
+links `80-drivers.rules` into `/run/udev/rules.d/` for `*-amd64` releases.
+udev resolves device aliases. `systemd-modules-load` reads the explicit
+list in `/run/modules-load.d/10-native.conf`. Module options belong in
+modprobe configuration. Services with no hardware event can request a
+module directly, as zram-swap does. Check the [M12 boot policy](native-kernel-m12.md#follow-up-boot-policy)
+when reviewing drivers without aliases. Earlier OpenWrt generations
+retain their own saved module rules.
+
 ## Ownership and event flow
 
 - netifd owns network naming/configuration, addresses, routes and device network
@@ -48,8 +59,9 @@ are not alternate network configuration managers.
 ## Rule disposition
 
 Line numbers below refer to the generated upstream v262 `99-systemd.rules`
-(backlight template lines are identified separately). No net-setup-link,
-automatic driver-loading or persistent-storage rules are added by this change.
+(backlight template lines are identified separately). This subset omits net-setup-link, driver-loading
+and persistent-storage rules. The amd64 boot path enables driver loading
+separately through `80-drivers.rules`.
 
 | Upstream lines | Disposition and reason |
 | --- | --- |

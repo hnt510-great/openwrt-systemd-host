@@ -23,7 +23,7 @@ that, so it is not carried. An explicit `i915.enable_guc=` value still
 overrides the default. The [kernel patch review](mainline-kernel-patch-review.md)
 lists the patch with the other local Linux 7.3 changes.
 
-`kmod-drm-i915` now depends on `i915-firmware-guc` and `i915-firmware-huc`
+The i915 profile selection pulls in `i915-firmware-guc` and `i915-firmware-huc`
 (about 10 MB compressed together, every platform's blobs) next to
 `i915-firmware-dmc`. If the firmware is missing, i915 logs that GuC is
 uninitialized and keeps running without it, as before.
@@ -38,9 +38,9 @@ python3 scripts/build-and-publish.py build-only -j12 V=s
 ./scripts/publish-changed-feeds.sh --dry-run
 ```
 
-On the router, the APK upgrade that installs the new `kmod-drm-i915` also
-installs both firmware packages. The default takes effect after booting the
-new kernel.
+The amd64 group ships i915 in `linux-modules-<release>`. Verify that
+both firmware packages are installed separately. The new driver default
+takes effect after booting the new kernel.
 
 ## Check on the device
 
@@ -59,12 +59,9 @@ resolves the default per device.
 
 To return to the upstream behaviour, boot once with `i915.enable_guc=0`
 added to the kernel line in GRUB (`e` on the entry). To make it persistent,
-set the option for both module loaders:
-
-```sh
-echo 'options i915 enable_guc=0' >> /etc/modules.conf          # kmodloader
-echo 'options i915 enable_guc=0' > /etc/modprobe.d/i915-guc.conf  # kmod/udev
-```
+set `options i915 enable_guc=0` in `/etc/modprobe.d/i915-guc.conf`
+for amd64. Older OpenWrt generations using kmodloader also read
+`/etc/modules.conf`. Check for existing overrides before editing either file.
 
 The previous kernel generation stays available as the GRUB fallback.
 

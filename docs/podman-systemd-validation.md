@@ -131,3 +131,47 @@ The test desktop session ran its cleanup as its ordinary user while the bus
 was active, with no PAM failure for the stop hook. This regression used an
 offline container fixture and a test session plugin. Physical-router deployment
 and application-specific container shutdown were outside this validation.
+
+## VM-backed storage and rootless shutdown on 2026-12-10
+
+The retained December 8 VM journal shows that the old stop hook's two
+`systemctl --user --machine=…` queries failed during the reboot transaction.
+The shell treated each failed query as an inactive unit. The old acceptance
+check saw the container exit markers and a clean user-manager exit even
+though the hook had skipped both stop commands. On the physical router,
+GNOME also requested a user bus restart, and the CIFS mount and the QEMU
+scope stopped before the container services.
+
+An isolated KVM host upgraded the signed `openwrt-podman-rootless-3` and
+`libvirt-daemon-12.9.0-r2` packages with live containers and a running
+nested QEMU/vTPM guest. The fixture used an SMB 3.1.1 loopback server, a
+late mount under `/mnt`, a rootless Pod with a writable CIFS volume, two
+additional Quadlets and a standalone restart-policy container. It invoked
+GNOME's real logout-time D-Bus service during host shutdown. The nested
+guest recorded receipt of the ACPI power button and powered itself off.
+
+| Final reboot, monotonic seconds | Observed event |
+| --- | --- |
+| 151.865 | GNOME skipped its user bus restart during host shutdown. |
+| 152.957–154.621 | All four workload containers recorded their stop markers. The Pod's marker was readable from the SMB server after reboot. |
+| 154.699 | The user's system-level Podman stop service finished. |
+| 154.711 | The kernel CIFS mount finished unmounting. |
+| 154.716 | The libvirt guest shutdown helper began. |
+| 157.789–158.746 | The QEMU guest exited and the helper finished. |
+
+The final run used catatonit as the Pod's infra process. An earlier fixture
+used `sleep` as PID 1 and Podman had to kill that fixture process after its
+10-second timeout. The final journal contained no forced kill during the
+tested shutdown. The lingering user's enabled containers returned after boot.
+
+The physical router then upgraded only the two packages using a local signed
+index. Its boot ID and APK world hash stayed the same. The existing
+`windows-guest` scope acquired the libvirt target ordering and the active CIFS
+mount acquired the Podman storage ordering. Existing media services retained
+their service invocation IDs. The real Windows guest's next host shutdown
+remains a separate physical validation. After that reboot, check the previous
+boot with the [journal regression test](../scripts/tests/guest-storage-shutdown.py):
+
+```sh
+sudo python3 guest-storage-shutdown.py desktop-user /mnt/vm-storage windows-guest
+```

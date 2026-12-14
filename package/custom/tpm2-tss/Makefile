@@ -22,7 +22,7 @@ define Package/tpm2-tss
 endef
 
 NATIVE_DEV_DEPENDS:=libopenssl-dev libjson-c-dev util-linux-dev libusb-1.0-dev
-NATIVE_CONFIGURE_ARGS += --disable-doxygen-doc --disable-static --disable-fapi --disable-policy --disable-tcti-spi-helper --disable-tcti-i2c-helper --disable-tcti-pcap --with-udevrulesdir=/usr/lib/udev/rules.d --with-sysusersdir=/usr/lib/sysusers.d --with-tmpfilesdir=/usr/lib/tmpfiles.d
+NATIVE_CONFIGURE_ARGS += --disable-doxygen-doc --disable-static --disable-fapi --disable-policy --disable-tcti-i2c-helper --disable-tcti-pcap --with-udevrulesdir=/usr/lib/udev/rules.d --with-sysusersdir=/usr/lib/sysusers.d --with-tmpfilesdir=/usr/lib/tmpfiles.d
 
 define Package/tpm2-tss-dev
   SECTION:=devel

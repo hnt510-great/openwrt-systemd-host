@@ -116,10 +116,10 @@ define Kernel/Configure/Default
 	rm -f $(LINUX_DIR)/localversion
 	$(LINUX_CONF_CMD) > $(LINUX_DIR)/.config.target
 # copy CONFIG_KERNEL_* settings over to .config.target
-	awk '/^(#[[:space:]]+)?CONFIG_KERNEL/{sub("CONFIG_KERNEL_","CONFIG_");print}' $(TOPDIR)/.config >> $(LINUX_DIR)/.config.target
+	awk '/^(#[[:space:]]+)?CONFIG_KERNEL/{sub("CONFIG_KERNEL_","CONFIG_");print}' $(DOTCONFIG) >> $(LINUX_DIR)/.config.target
 	echo "# CONFIG_KALLSYMS_ALL is not set" >> $(LINUX_DIR)/.config.target
 	echo "CONFIG_KALLSYMS_UNCOMPRESSED=y" >> $(LINUX_DIR)/.config.target
-	$(SCRIPT_DIR)/package-metadata.pl kconfig $(TMP_DIR)/.packageinfo $(TOPDIR)/.config $(KERNEL_PATCHVER) > $(LINUX_DIR)/.config.override
+	$(SCRIPT_DIR)/package-metadata.pl kconfig $(TMP_DIR)/.packageinfo $(DOTCONFIG) $(KERNEL_PATCHVER) > $(LINUX_DIR)/.config.override
 	$(SCRIPT_DIR)/kconfig.pl 'm+' '+' $(LINUX_DIR)/.config.target /dev/null $(LINUX_DIR)/.config.override > $(LINUX_DIR)/.config.set
 	$(call Kernel/SetNoInitramfs)
 	rm -rf $(KERNEL_BUILD_DIR)/modules
@@ -152,12 +152,12 @@ KERNEL_MAKE_OUTPUTS_image = $(LINUX_DIR)/vmlinux $(foreach k,$(if $(KERNEL_IMAGE
 define Kernel/Make
 	{ \
 		stamp=$(LINUX_DIR)/.kbuild_$(1); \
-		key="$$$$(printf '%s' '$(subst ','\'',$(KERNEL_MAKE) $(2))' | $(MKHASH) md5)"; \
+		key="$$$$(printf '%s' '$(subst ','\'',$(KBUILD_INPUT_KEY) $(KERNEL_MAKE) $(2))' | $(MKHASH) md5)"; \
 		outputs_ok=1; \
 		for out in $(KERNEL_MAKE_OUTPUTS_$(1)); do \
 			[ -s "$$$$out" ] || { outputs_ok=0; break; }; \
 		done; \
-		[ "$$$$outputs_ok" = "1" ] && [ "$$$$(cat $$$$stamp 2>/dev/null)" = "$$$$key" ] && [ -z "$$$$(find $(LINUX_DIR) $(TOOLCHAIN_DIR)/bin \
+		[ "$$$$outputs_ok" = "1" ] && [ "$$$$(cat $$$$stamp 2>/dev/null)" = "$$$$key" ] && [ -z "$$$$(find $(LINUX_DIR) $(if $(TOOLCHAIN_DIR),$(TOOLCHAIN_DIR)/bin) \
 			$(KERNEL_MAKE_DEPENDS_$(1)) \
 			\( -path '$(LINUX_DIR)/.*' ! -path '$(LINUX_DIR)/.config' \
 			   -o -path '$(LINUX_DIR)/include/generated' \

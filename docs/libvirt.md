@@ -58,10 +58,12 @@ It also expects node devices, the default network filters and UEFI/vTPM
 domain capabilities to be reported.
 
 The host uses the existing OpenWrt shutdown
-sequence; a native helper first requests ACPI shutdown for guests and waits
-up to 60 seconds. The helper wants and is ordered after virtqemud, so a daemon
-restart does not stop the helper and shut down guests. Shut guests down explicitly before maintenance if they
-cannot handle ACPI shutdown.
+sequence. The native helper requests ACPI shutdown and polls the list of
+running guests for up to 60 seconds. Libvirt orders each QEMU machine scope
+before `virt-guest-shutdown.target`. The helper requires that target and
+starts after it, so on shutdown the scopes stay alive while the helper waits.
+A virtqemud restart leaves the helper and running domains active. Shut guests
+down explicitly before maintenance if they cannot handle ACPI shutdown.
 
 The secret service uses a 32-byte key generated on first boot under
 /srv/libvirt/state/secrets, mode 0600, and passes it through systemd's
@@ -224,7 +226,7 @@ virsh nodedev-list --cap usb_device
 virsh nodedev-dumpxml pci_0000_03_00_0
 ```
 
-PCI passthrough uses VFIO (`kmod-vfio-pci`). The IOMMU must be active:
+PCI passthrough uses the `vfio_pci` driver in the amd64 module group. The IOMMU must be active:
 
 - AMD hosts enable it by default.
 - Intel hosts need `intel_iommu=on iommu=pt` on the kernel command line.
@@ -349,9 +351,8 @@ to `O_PATH` file descriptors; this is expected.
 ### OpenWrt as a virtio-fs guest
 
 When this firmware itself runs as a QEMU/KVM guest (on this router or another
-host), `kmod-fs-virtiofs` provides the guest driver (`CONFIG_VIRTIO_FS`,
-module `virtiofs`, with `kmod-fuse`). It is selected in the native-systemd
-configuration; the module is loaded when the virtio-fs device appears. Mount
+host), the amd64 module group provides `virtiofs` (`CONFIG_VIRTIO_FS`)
+and FUSE. The guest driver loads when the virtio-fs device appears. Mount
 the host's target tag:
 
     mkdir -p /mnt/host

@@ -28,6 +28,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import secrets
 import shlex
 import shutil
@@ -69,7 +70,7 @@ def build_local_feed(work_feed, port):
     if work_feed.exists():
         shutil.rmtree(work_feed)
     work_feed.mkdir(parents=True, exist_ok=True)
-    apk = ROOT / 'staging_dir/host/bin/apk'
+    apk = ROOT / os.environ.get('NATIVE_HOST_ROOT', 'build_dir/native-host') / 'staging_dir/host/bin/apk'
     stage = work_feed / 'stage'
     stage.mkdir()
     userspace, channel, abi, _ = bap.project(ROOT, stage, apk)
@@ -140,9 +141,7 @@ def static_checks(iso, work):
     if network.sha256(repo_index) != manifest['repo_index_sha256']:
         raise ValueError('repo_index_sha256 mismatch in manifest')
     catalog = json.loads(comp_json.read_text())
-    apk = ROOT / 'build_dir/native-host/staging_dir/host/bin/apk'
-    if not apk.is_file():
-        apk = ROOT / 'staging_dir/host/bin/apk'
+    apk = ROOT / os.environ.get('NATIVE_HOST_ROOT', 'build_dir/native-host') / 'staging_dir/host/bin/apk'
     subprocess.run([str(apk), 'verify', '--keys-dir', str(comp_dir / 'keys'), str(repo_index)],
                    capture_output=True, check=True)
 
@@ -156,10 +155,21 @@ def static_checks(iso, work):
     )
     base_pkgs = {line[2:] for line in db_text.splitlines() if line.startswith('P:')}
     cfg = json.loads((ROOT / 'configs/installer-components.json').read_text())
-    missing = [p for p in cfg['base']['required_packages'] if p not in base_pkgs]
+    base_cfg = cfg['base']
+    release = manifest['kernel_release']
+    if release.endswith('-amd64'):
+        builder = runpy.run_path(str(ROOT / 'scripts/build-installer-components.py'))
+        base_cfg = builder['amd64_catalog'](base_cfg)
+        required = {f'linux-{kind}-{release}' for kind in ('base', 'binary', 'modules', 'image')}
+        if not required <= base_pkgs:
+            raise ValueError(f'Incomplete amd64 base kernel: {sorted(required - base_pkgs)}')
+        if {'kernel', 'linux-image-openwrt', 'kernel-dev-headers'} & base_pkgs or any(
+                name.startswith('kmod-') for name in base_pkgs):
+            raise ValueError('Legacy kernel packages in amd64 base squashfs')
+    missing = [p for p in base_cfg['required_packages'] if p not in base_pkgs]
     if missing:
         raise ValueError(f'Base squashfs missing required packages: {missing}')
-    leaked = [p for p in cfg['base']['forbidden_packages'] if p in base_pkgs]
+    leaked = [p for p in base_cfg['forbidden_packages'] if p in base_pkgs]
     if leaked:
         raise ValueError(f'Component packages leaked into base squashfs: {leaked}')
 
@@ -352,6 +362,8 @@ def main():
     p.add_argument('--static-only', action='store_true')
     p.add_argument('--offline-only', action='store_true', help='Test installation and first boot with no external WAN or upgrade feed')
     p.add_argument('--combined', type=Path)
+    p.add_argument('--check-session-switch', action='store_true',
+                   help='In full_desktop, switch the same user to Plasma and back to GNOME')
     a = p.parse_args()
     a.iso = a.iso.resolve()
     a.work = a.work.resolve()
@@ -498,6 +510,16 @@ def main():
                         )
                         installed.run('virsh --connect qemu:///system list --all >/dev/null && podman --version >/dev/null && flatpak --version >/dev/null')
                         installed.screenshot('gnome.png')
+                        if a.check_session_switch:
+                            plasma = runpy.run_path(str(ROOT / 'scripts/tests/test-kde-plasma-vm.py'))
+                            sessions = []
+                            for session, process in (('plasma', 'plasmashell'), ('gnome', 'gnome-shell')):
+                                installed.run(f'desktop-ctl switch --session {session}', timeout=120)
+                                plasma['wait_desktop_ready'](installed, session)
+                                installed.run(f'pgrep -u alice -x {process}')
+                                installed.screenshot(f'switch-{session}.png')
+                                sessions.append(session)
+                            receipt['cases'][name]['session_switch'] = sessions
                     elif name == 'headless_virt_containers':
                         req = base_req + ['libvirt-daemon', 'qemu-x86_64-softmmu', 'virsh', 'virt-install', 'luci-app-qemu', 'podman', 'openwrt-podman-rootless', 'distrobox', 'luci-app-podman']
                         forb = ['openwrt-desktop-core', 'gnome-shell', 'virt-manager', 'flatpak', 'openwrt-flatpak', 'openwrt-desktop-audio', 'openwrt-desktop-ime', 'sunshine', 'openwrt-appimage']

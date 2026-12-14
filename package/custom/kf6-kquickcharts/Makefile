@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kquickcharts
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kquickcharts-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=9f676e504f73fa43e394833e514522baac3f3ca2b8c63908eef7f6bdf1053046
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=159ffa25099f9bf45888e437ed48fc1a95cada9bb643bf49b78e224e24fc8f21
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=KQuickCharts

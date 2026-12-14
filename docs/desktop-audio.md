@@ -28,6 +28,17 @@ containers. Boot and sound-device events converge ACLs through
 which run the locked `/usr/libexec/desktop-audio-permissions` helper (clearing
 any previous user's ACL and updating its state atomically).
 
+The reconcile helper batches notifications for 200 ms before claiming
+the pending marker. Events during a scan request another pass. The oneshot
+allows 60 starts in 10 seconds. A successful idle state has the path unit
+waiting and the service inactive with `Result=success`. The package upgrade
+clears earlier rate-limit failures before starting the watcher.
+
+```sh
+systemctl show openwrt-desktop-audio-acl.path openwrt-desktop-audio-acl.service -p Id -p ActiveState -p Result
+journalctl -b -u openwrt-desktop-audio-acl.service --no-pager
+```
+
 Restart the desktop when ready to activate its RDP audio settings:
 
 ```sh

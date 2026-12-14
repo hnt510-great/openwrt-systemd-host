@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import socket
 import subprocess
 import tempfile
 import unittest
@@ -96,7 +97,11 @@ class DesktopAudio(unittest.TestCase):
         text = text.replace('/usr/bin/sunshine', str(sunshine))
         session = self.tmp / 'sunshine-session'
         session.write_text(text)
-        env = dict(self.env, XDG_RUNTIME_DIR=str(self.tmp), WAYLAND_DISPLAY='wayland-1',
+        wayland = socket.socket(socket.AF_UNIX)
+        self.addCleanup(wayland.close)
+        wayland.bind(str(self.tmp / 'wayland-1'))
+        self.tool('systemctl', '#!/bin/sh\nprintf "WAYLAND_DISPLAY=wayland-1\\nXDG_CURRENT_DESKTOP=GNOME\\n"\n')
+        env = dict(self.env, XDG_RUNTIME_DIR=str(self.tmp),
                    OPENWRT_DESKTOP_LAN_ADDRESS='192.0.2.1')
         cases = [([], False), ([('0x8086', '0x4e61')], True),
                  ([('0x8086', '0x1234')], False), ([('0x1002', '0x4e61')], False),

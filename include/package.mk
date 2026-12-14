@@ -97,7 +97,7 @@ ifneq ($(wildcard $(PKG_BUILD_DIR)/.source_dir),)
 endif
 
 include $(INCLUDE_DIR)/quilt.mk
-ifeq ($(NATIVE_BUILD),1)
+ifeq ($(NATIVE_USERSPACE_BUILD),1)
   APK_ELF_REBUILD_LEDGER := $(TOPDIR)/configs/native-apk-releases.mk
 else
   APK_ELF_REBUILD_LEDGER := $(TOPDIR)/configs/apk-elf-rebuilds.mk
@@ -205,7 +205,13 @@ ifeq ($(DUMP),)
     endif
     __pkg_source_makefile:=$(TOPDIR)/feeds/$(__pkg_feed_name)/$(__pkg_path)
   else ifeq ($(__pkg_provider_path), package)
-    __pkg_source_makefile:=$(TOPDIR)/feeds/base/$(patsubst package/%,%,$(__pkg_base_path))
+    # Track 1 historically used package/... in signed APKs. Firmware and
+    # the virtual kernel can keep their version across kernel generations.
+    ifeq ($(NATIVE_KERNEL_PHASE),1)
+      __pkg_source_makefile:=$(CURDIR)
+    else
+      __pkg_source_makefile:=$(TOPDIR)/feeds/base/$(patsubst package/%,%,$(__pkg_base_path))
+    endif
   endif
 endif
 
@@ -277,7 +283,7 @@ define Build/CoreTargets
   STAMP_PREPARED:=$$(STAMP_PREPARED)
   STAMP_CONFIGURED:=$$(STAMP_CONFIGURED)
 
-  $(if $(filter 1,$(NATIVE_BUILD)),$(Native/CoreTargets))
+  $(if $(filter 1,$(NATIVE_USERSPACE_BUILD)),$(Native/CoreTargets))
   $(if $(QUILT),$(Build/Quilt))
   $(call Build/Autoclean)
   $(call DefaultTargets)
@@ -295,7 +301,7 @@ define Build/CoreTargets
 	@-rm -rf $(PKG_BUILD_DIR)
 	@mkdir -p $(PKG_BUILD_DIR)
 	touch $$@_check
-	$(if $(filter 1,$(NATIVE_BUILD)),$(Native/RefreshOverlayForBuild))
+	$(if $(filter 1,$(NATIVE_USERSPACE_BUILD)),$(Native/RefreshOverlayForBuild))
 	$(foreach hook,$(Hooks/Prepare/Pre),$(call $(hook))$(sep))
 	$(Build/Prepare)
 	$(foreach hook,$(Hooks/Prepare/Post),$(call $(hook))$(sep))
@@ -307,7 +313,7 @@ define Build/CoreTargets
   $(STAMP_CONFIGURED): $(STAMP_PREPARED) $(STAMP_CONFIGURED_DEPENDS)
 	$(call BuildTimeLog,begin,configure)
 	rm -f $(STAMP_CONFIGURED_WILDCARD)
-	$(if $(filter 1,$(NATIVE_BUILD)),$(Native/RefreshOverlayForBuild))
+	$(if $(filter 1,$(NATIVE_USERSPACE_BUILD)),$(Native/RefreshOverlayForBuild))
 	$(foreach hook,$(Hooks/Configure/Pre),$(call $(hook))$(sep))
 	$(Build/Configure)
 	$(foreach hook,$(Hooks/Configure/Post),$(call $(hook))$(sep))
@@ -319,7 +325,7 @@ define Build/CoreTargets
 	$(call BuildTimeLog,begin,compile)
 	rm -f $$@
 	touch $$@_check
-	$(if $(filter 1,$(NATIVE_BUILD)),$(Native/RefreshOverlayForBuild))
+	$(if $(filter 1,$(NATIVE_USERSPACE_BUILD)),$(Native/RefreshOverlayForBuild))
 	$(foreach hook,$(Hooks/Compile/Pre),$(call $(hook))$(sep))
 	$(Build/Compile)
 	$(foreach hook,$(Hooks/Compile/Post),$(call $(hook))$(sep))
@@ -345,7 +351,7 @@ define Build/CoreTargets
 	touch $$@
 	$(call BuildTimeLog,end,install)
 
-  ifneq ($(NATIVE_BUILD),1)
+  ifneq ($(NATIVE_USERSPACE_BUILD),1)
     ifdef Build/InstallDev
       $(_pkg_target)compile: $(STAMP_INSTALLED)
     endif
@@ -373,7 +379,7 @@ define Build/DefaultTargets
 endef
 
 define BuildPackage
-  $(if $(filter 1,$(NATIVE_BUILD)),$(if $(strip $(NATIVE_SELECT_PACKAGES)),$(eval CONFIG_PACKAGE_$(1):=$(if $(filter $(1),$(NATIVE_SELECT_PACKAGES)),y,)),$(if $(filter 1,$(NATIVE_BUILD_ALL_SUBPKGS)),$(eval CONFIG_PACKAGE_$(1):=y),$(if $(filter $(1),$(NATIVE_EXTRA_PACKAGES)),$(if $(CONFIG_PACKAGE_$(1)),,$(eval CONFIG_PACKAGE_$(1):=m))))))
+  $(if $(filter 1,$(NATIVE_USERSPACE_BUILD)),$(if $(strip $(NATIVE_SELECT_PACKAGES)),$(eval CONFIG_PACKAGE_$(1):=$(if $(filter $(1),$(NATIVE_SELECT_PACKAGES)),y,)),$(if $(filter 1,$(NATIVE_BUILD_ALL_SUBPKGS)),$(eval CONFIG_PACKAGE_$(1):=y),$(if $(filter $(1),$(NATIVE_EXTRA_PACKAGES)),$(if $(CONFIG_PACKAGE_$(1)),,$(eval CONFIG_PACKAGE_$(1):=m))))))
   $(eval $(Package/Default))
   $(eval $(Package/$(1)))
   $(if $(and $(CONFIG_USE_APK),$(APK_ELF_REBUILD_LEDGER)),$(call CheckElfRebuildVersion,$(1),$(VERSION)))
@@ -429,7 +435,7 @@ Build/Install=$(if $(PKG_INSTALL),$(call Build/Install/Default,))
 Build/Dist=$(call Build/Dist/Default,)
 Build/DistCheck=$(call Build/DistCheck/Default,)
 
-ifeq ($(NATIVE_BUILD),1)
+ifeq ($(NATIVE_USERSPACE_BUILD),1)
   include $(INCLUDE_DIR)/native-package.mk
 endif
 

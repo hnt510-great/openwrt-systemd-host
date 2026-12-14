@@ -52,7 +52,15 @@ int main(int argc, char **argv) {
  return 0;
 }
 ''')
-        subprocess.run(['cc', '-static', str(helper), '-o', str(self.root / 'usr/sbin/kernelctl')], check=True)
+        # Some native hosts ship only shared glibc. Stage the helper's
+        # interpreter and runtime in the disposable chroot in that case.
+        self.cc = ['cc']
+        if Path(subprocess.check_output(['cc', '-print-file-name=libc.a'], text=True).strip()).is_file():
+            self.cc.append('-static')
+        binary = self.root / 'usr/sbin/kernelctl'
+        subprocess.run([*self.cc, helper, '-o', binary], check=True)
+        if '-static' not in self.cc:
+            self.copy_libraries(binary)
         records = self.installed()
         package = records['linux-image-generation-one']
         (self.root / 'etc/openwrt-kernel/protected').write_text('linux-image-generation-one><' + package['C'] + '\n')
@@ -264,7 +272,7 @@ int main(int argc, char **argv) {
     def test_package_script_failure_reaches_activation_policy(self):
         source = self.work / 'fail.c'; source.write_text('int main(void) { return 1; }\n')
         binary = self.work / 'fail'
-        subprocess.run(['cc', '-static', str(source), '-o', str(binary)], check=True)
+        subprocess.run([*self.cc, str(source), '-o', str(binary)], check=True)
         self.pkg('legacy-module', '1-r3', 'usr/share/legacy-tracker', b'failed script', script=binary)
         self.index()
         self.apk('upgrade', success=False)
@@ -280,10 +288,8 @@ int main(int argc, char **argv) {
         self.assertIn('Run kernelctl migrate', result.stdout + result.stderr)
         self.assertEqual(before, (self.root / 'lib/apk/db/installed').read_bytes())
 
-    def chroot_apk(self, *args):
-        binary = self.root / 'usr/bin/apk'; binary.parent.mkdir(parents=True)
-        shutil.copy2(APK, binary)
-        libraries = subprocess.check_output(['ldd', APK], text=True)
+    def copy_libraries(self, binary):
+        libraries = subprocess.check_output(['ldd', binary], text=True)
         for name in re.findall(r'(?:=>\s*)?(/[^\s()]+)', libraries):
             target = self.root / name.lstrip('/')
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -292,6 +298,11 @@ int main(int argc, char **argv) {
                 library = self.root / 'usr/lib' / Path(name).name
                 library.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(Path(name).resolve(), library)
+
+    def chroot_apk(self, *args):
+        binary = self.root / 'usr/bin/apk'; binary.parent.mkdir(parents=True)
+        shutil.copy2(APK, binary)
+        self.copy_libraries(APK)
         shutil.copytree(self.repo, self.root / 'repo')
         (self.root / 'keys').mkdir()
         shutil.copy2(self.work / 'public.pem', self.root / 'keys/public.pem')

@@ -8,19 +8,19 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gdb
-PKG_VERSION:=16.3
+PKG_VERSION:=18.1
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=@GNU/gdb
-PKG_HASH:=bcfcd095528a987917acf9fff3f1672181694926cc18d609c99d0042c00224c5
+PKG_HASH:=cd9fc3fe2b47743840e42c1592d3d87f8302eb18639c0b8b4ba0898002e2348f
 
 PKG_BUILD_PARALLEL:=1
 PKG_INSTALL:=1
 PKG_LICENSE:=GPL-3.0+
 PKG_CPE_ID:=cpe:/a:gnu:gdb
 
-NATIVE_DEV_DEPENDS += libgmp-dev libmpfr-dev libncurses-dev zlib-dev
+NATIVE_DEV_DEPENDS:=libgmp-dev libmpfr-dev libncurses-dev libreadline-dev zlib-dev
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/nls.mk
@@ -35,7 +35,7 @@ endef
 define Package/gdb
 $(call Package/gdb/Default)
   TITLE:=GNU Debugger
-  DEPENDS+=+libreadline +libncurses +zlib +libgmp +libmpfr
+  DEPENDS+=+libreadline +libncurses +zlib +libgmp +libmpfr +libatomic
 endef
 
 define Package/gdb/description
@@ -54,8 +54,7 @@ GDBSERVER is a program that allows you to run GDB on a different machine than th
 one which is running the program being debugged.
 endef
 
-# XXX: add --disable-werror to prevent build failure with arm
-CONFIGURE_ARGS+= \
+NATIVE_CONFIGURE_ARGS += \
 	--with-system-readline \
 	--with-system-zlib \
 	--without-expat \
@@ -68,23 +67,13 @@ CONFIGURE_ARGS+= \
 	--disable-source-highlight \
 	--without-isl \
 	--without-xxhash \
-	--with-libgmp-prefix=$(STAGING_DIR)/usr
+	--with-gmp=/usr \
+	--with-mpfr=/usr
 
-CONFIGURE_VARS+= \
-	ac_cv_search_tgetent="$(TARGET_LDFLAGS) -lncurses -lreadline"
-
-TARGET_LDFLAGS+= \
-	$(INTL_LDFLAGS) $(if $(INTL_FULL),-lintl) \
-	-static-libstdc++ \
-	-Wl,--gc-sections
-
-MAKE_VARS+= \
-	CPPFLAGS="$(TARGET_CPPFLAGS)"
+NATIVE_EXTRA_LDFLAGS += -static-libstdc++ -Wl,--gc-sections
 
 define Build/Install
-	$(MAKE) -C $(PKG_BUILD_DIR) \
-		DESTDIR="$(PKG_INSTALL_DIR)" \
-		install-gdb install-gdbserver
+	$(call Build/Install/Default,install-gdb install-gdbserver)
 endef
 
 define Package/gdb/install

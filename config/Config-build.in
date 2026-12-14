@@ -86,6 +86,21 @@ menu "Global build settings"
 		  Increase for EVERY publication, including configuration-only and
 		  external-module changes. Published generations are immutable.
 
+	config NATIVE_AMD64_KERNEL
+		bool "Native amd64 kernel with a single modules package"
+		depends on TARGET_x86_64 && OPENWRT_KERNEL_UPGRADE && !NATIVE_SEED_BUILD
+		select PACKAGE_kmod
+		help
+		  Use the common amd64 kernel configuration and linux-image-amd64.
+		  Drivers are shipped together in linux-modules. The kmod utility
+		  loads them. Existing kernel-dev-headers selections request the
+		  matching linux-headers-amd64 package.
+
+	config NATIVE_AMD64_HEADERS
+		bool "Install matching amd64 kernel headers" if PACKAGE_kernel-dev-headers!=y
+		depends on NATIVE_AMD64_KERNEL
+		default y if PACKAGE_kernel-dev-headers=y
+
 	config JSON_OVERVIEW_IMAGE_INFO
 		bool "Create JSON info file overview per target"
 		default y

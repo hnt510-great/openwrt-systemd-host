@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-frameworkintegration
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=frameworkintegration-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=874e13434e808cb0b2081af0f993e09236d0c3e44a6ae37d4fe724ee7547a912
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=68aeb790205bad804c5bf73e5edd76f6b8dbeca3688950dd6dce5535d43db367
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=Framework Integration

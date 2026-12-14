@@ -12,11 +12,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / 'scripts'
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+from native_build.runner import cli as native_run
 
 
 def _load_module(name: str, filename: str):
@@ -33,7 +35,6 @@ def _load_module(name: str, filename: str):
 
 checkout_lock = _load_module('checkout_lock', 'checkout-lock.py')
 native_seed = _load_module('native_seed', 'native-seed.py')
-native_run = _load_module('native_run', 'native-run.py')
 native_m2 = _load_module('native_m2', 'native-m2.py')
 native_m2_audit = _load_module('native_m2_audit', 'native-m2-audit.py')
 
@@ -296,8 +297,8 @@ class NativeM2GatesTests(unittest.TestCase):
             )
             assemble_step = plan_all['steps'][-1]
             self.assertEqual(len(assemble_step['repo_apks']), 32)
-            self.assertEqual(len(assemble_step['root_apks']), 27)
-            self.assertEqual(len(assemble_step['repo_only_apks']), 5)
+            self.assertEqual(len(assemble_step['root_apks']), 26)
+            self.assertEqual(len(assemble_step['repo_only_apks']), 6)
 
     def test_make_dry_run_native_m2_zero_writes(self):
         with tempfile.TemporaryDirectory() as td:
@@ -385,13 +386,15 @@ class NativeM2GatesTests(unittest.TestCase):
         )
         self.assertEqual(len(native_m2.M2_NON_GCC_REPO_APKS), 26)
         self.assertEqual(len(native_m2.GCC_APK_NAMES), 6)
-        self.assertEqual(len(native_m2.M2_ROOT_APKS), 27)
-        self.assertEqual(len(native_m2.M2_REPO_ONLY_APKS), 5)
+        self.assertEqual(len(native_m2.M2_ROOT_APKS), 26)
+        self.assertEqual(len(native_m2.M2_REPO_ONLY_APKS), 6)
         self.assertEqual(len(native_m2.M2_REPO_APKS), 32)
         self.assertEqual(len(set(native_m2.M2_REPO_APKS)), 32)
         self.assertNotIn('zlib-dev', native_m2.M2_ROOT_APKS)
         self.assertNotIn('libzstd-dev', native_m2.M2_ROOT_APKS)
         self.assertNotIn('libc-static', native_m2.M2_ROOT_APKS)
+        self.assertIn('ldd', native_m2.M2_REPO_ONLY_APKS)
+        self.assertNotIn('ldd', native_m2.M2_ROOT_APKS)
         self.assertIn('libquadmath1', native_m2.M2_ROOT_APKS)
         self.assertNotIn('libquadmath0', native_m2.M2_REPO_APKS)
 
@@ -419,29 +422,12 @@ class NativeM2GatesTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 native_m2.select_stage_apks(pkg_dir, ('libc',))
 
-    def test_overlay_requests_exact_candidate_versions(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            packages = root / 'packages'
-            packages.mkdir()
-            for name in ('gcc-15.3.0-r1.apk', 'libc-2.44-r1.apk'):
-                (packages / name).touch()
-            with patch.object(native_m2, '_run_logged') as run, \
-                    patch.object(native_m2, 'audit_overlay_layer'):
-                native_m2.install_overlay_layer(
-                    REPO_ROOT, root / 'seed', root / 'layer', packages,
-                    ('gcc', 'libc'), root / 'install.log')
-            self.assertEqual(run.call_args.args[0][-4:],
-                             ['--apk-pkg', 'gcc=15.3.0-r1', '--apk-pkg', 'libc=2.44-r1'])
-
-
 class NativeM2VerifyAndCompareTests(unittest.TestCase):
     def test_verify_m2_root_valid_and_tamper_cases(self):
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
             m2_dir, manifest = _build_synthetic_m2_dir(base)
             root_dir = m2_dir / native_m2.M2_ROOT_NAME
-            repo_dir = m2_dir / native_m2.M2_REPO_DIR_NAME
             manifest_path = m2_dir / native_m2.M2_MANIFEST_NAME
 
             # Baseline synthetic M2 root passes structural + hash verification.
@@ -790,7 +776,7 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
             self.assertEqual(res.returncode, 1)
             self.assertFalse(missing_m2.exists(), '--verify must be strictly read-only')
 
-            # native_run.verify_m2_root delegates to native_m2.verify_m2_root without demanding bash.
+            # The runner uses the M2 verifier without demanding bash.
             m2_dir, _ = _build_synthetic_m2_dir(Path(td))
             self.assertEqual(native_run.verify_m2_root(m2_dir, check_apk_verify=False), [])
 
@@ -1085,6 +1071,9 @@ class NativeM2RecipeDumpTests(unittest.TestCase):
         self.assertEqual(non_native.strip(), '', 'non-native glibc DUMP=1 must be empty')
 
         native_out = self._dump('package/libs/glibc', native=True)
+        ldd = native_out.split('Package: ldd\n', 1)[1].split('@@', 1)[0]
+        deps = next(line for line in ldd.splitlines() if line.startswith('Depends:'))
+        self.assertIn('+bash', deps.split())
         pkgs = [
             line.split(':', 1)[1].strip()
             for line in native_out.splitlines()
@@ -1157,50 +1146,10 @@ class NativeM2RecipeDumpTests(unittest.TestCase):
             [s.target for s in parallel_libs],
         )
 
-    def test_prepare_m1_crt_overlay_only_for_legacy_layout(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            seed_dir = root / 'seed'
-            layer_dir = root / 'm2-m1-crt-layer'
-            legacy = seed_dir / 'seed-root-m1/usr/lib/gcc/x86_64-openwrt-linux-gnu/15.3.0'
-            legacy.mkdir(parents=True)
-            for name in ('crt1.o', 'crti.o', 'crtn.o', 'libc.so', 'libmvec.so.1', 'libresolv.so.2', 'libgcc.a'):
-                (legacy / name).write_bytes(b'x')
-            # Existing /usr/lib/libresolv.so.2 in seed-root-m1 must not be shadowed.
-            std_lib = seed_dir / 'seed-root-m1/usr/lib'
-            (std_lib / 'libresolv.so.2').write_bytes(b'std')
-
-            upper = native_m2.prepare_m1_crt_overlay(seed_dir, layer_dir)
-            self.assertIsNotNone(upper)
-            assert upper is not None
-            self.assertTrue((upper / 'usr/lib/crti.o').is_symlink())
-            self.assertEqual(
-                str((upper / 'usr/lib/crti.o').readlink()),
-                'gcc/x86_64-openwrt-linux-gnu/15.3.0/crti.o',
-            )
-            self.assertFalse((upper / 'usr/lib/libresolv.so.2').exists())
-            self.assertFalse((upper / 'usr/lib/libgcc.a').exists())
-
-            # Once standard /usr/lib/crti.o exists, overlay is disabled (returns None).
-            (std_lib / 'crti.o').write_bytes(b'x')
-            self.assertIsNone(native_m2.prepare_m1_crt_overlay(seed_dir, layer_dir))
-
     def test_gcc_makefile_has_no_m1_shim_logic(self):
         gcc_mk = (REPO_ROOT / 'feeds/packages/devel/gcc/Makefile').read_text()
         self.assertNotIn('m1-crt-shim', gcc_mk)
         self.assertNotIn('/usr/lib/crti.o', gcc_mk)
-
-    def test_m1_historical_comment_regex(self):
-        self.assertIsNotNone(
-            native_m2_audit.M1_HISTORICAL_COMMENT_RE.match(
-                'GCC: (OpenWrt GCC 15.3.0 toolchain-d41d8cd98f) 15.3.0'
-            )
-        )
-        self.assertIsNone(
-            native_m2_audit.M1_HISTORICAL_COMMENT_RE.match(
-                'GCC: (Debian 14.2.0-19) 14.2.0'
-            )
-        )
 
 
 if __name__ == '__main__':

@@ -14,7 +14,7 @@ NATIVE_HOST_ROOT ?= $(TOPDIR)/build_dir/native-host
 NATIVE_HOST_DIR := $(NATIVE_HOST_ROOT)/staging_dir/host
 export OPENWRT_KCONFIG_HOSTCXX := $(or $(wildcard $(NATIVE_HOST_DIR)/bin/g++),g++)
 NATIVE_M2_DIR ?= $(TOPDIR)/build_dir/native-m2
-NATIVE_KERNEL_DIR ?= $(TOPDIR)/build_dir/kernel-tree
+NATIVE_KERNEL_DIR ?= $(NATIVE_WORK_DIR)/kernel
 NATIVE_KERNEL_MANIFEST ?= $(NATIVE_KERNEL_DIR)/kernel-manifest.json
 NATIVE_REPO_DIR ?= $(TOPDIR)/bin/systemd/packages/x86_64
 NATIVE_CONFIG_FILE := $(if $(NATIVE_CONFIG),$(if $(filter /%,$(NATIVE_CONFIG)),$(NATIVE_CONFIG),$(TOPDIR)/$(NATIVE_CONFIG)),$(TOPDIR)/.config)
@@ -259,10 +259,12 @@ native-effective-config: native-prep-kconfig
 	trap 'rm -f "$$tmp" "$$tmp.old"' EXIT; \
 	KCONFIG_CONFIG="$$tmp" OPENWRT_KCONFIG_TMP_DIR="$(NATIVE_TMP_DIR)" \
 		"$(TOPDIR)/scripts/config/conf" -s $(KCONF_FLAGS) --defconfig="$(NATIVE_CONFIG_FILE)" "$(TOPDIR)/Config.in"; \
+	python3 "$(TOPDIR)/scripts/native-kernel-profile.py" "$$tmp" "$(NATIVE_KERNEL_MANIFEST)"; \
 	if ! cmp -s "$$out" "$$tmp"; then mv "$$tmp" "$$out"; fi
 
 native-prep-world: NATIVE_WORLD_PREP=1
-native-prep native-prep-world: native-effective-config
+.PHONY: native-prep-kernel native-prep-bootstrap
+native-prep-bootstrap: native-effective-config
 	@if [ "$(NATIVE_WORLD_PREP):$(NATIVE_ALLOW_M2_EXPERIMENTAL)" = "1:1" ]; then \
 		echo "ERROR: M2 experiments require an isolated single-package target" >&2; exit 1; \
 	fi
@@ -275,11 +277,20 @@ native-prep native-prep-world: native-effective-config
 			--jobs "$(or $(NATIVE_JOBS),$(shell nproc))" \
 			$(if $(NATIVE_SEED_DIR),--seed-dir "$(NATIVE_SEED_DIR)"); \
 	fi
-	$(if $(NATIVE_WORLD_PREP),@python3 "$(TOPDIR)/scripts/native-kernel-track.py" \
-		--repo "$(TOPDIR)" --output-dir "$(NATIVE_KERNEL_DIR)" \
+
+.PHONY: native-prep-kernel-tools
+native-prep-kernel-tools: KERNEL_TOOLS_OPTION=--prepare-tools-only
+native-prep-kernel native-prep-kernel-tools: native-prep-bootstrap
+	@python3 "$(TOPDIR)/scripts/native-kernel-track.py" \
+		--repo "$(TOPDIR)" --output-dir "$(NATIVE_KERNEL_DIR)" --manifest "$(NATIVE_KERNEL_MANIFEST)" \
 		--config "$(NATIVE_TMP_DIR)/.effective.config" --packageinfo "$(NATIVE_TMP_DIR)/.packageinfo" \
-		--sync-repo "$(NATIVE_REPO_DIR)" \
-		$(if $(NATIVE_JOBS),-j "$(NATIVE_JOBS)"))
+		$(KERNEL_TOOLS_OPTION) --sync-repo "$(NATIVE_REPO_DIR)" --root-dir "$(NATIVE_ROOT_DIR)" \
+		--root-manifest "$(NATIVE_ROOT_MANIFEST)" --m2-dir "$(NATIVE_M2_DIR)" \
+		$(if $(NATIVE_JOBS),-j "$(NATIVE_JOBS)")
+
+native-prep-world: native-prep-kernel
+native-prep: native-prep-bootstrap
+native-prep native-prep-world:
 	@set -- prepare-workspace --repo "$(TOPDIR)" --m2-dir "$(NATIVE_M2_DIR)" \
 		--root-dir "$(NATIVE_ROOT_DIR)" --root-manifest "$(NATIVE_ROOT_MANIFEST)" \
 		--repo-dir "$(NATIVE_REPO_DIR)" --work-dir "$(NATIVE_WORK_DIR)"; \

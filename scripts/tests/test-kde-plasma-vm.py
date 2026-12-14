@@ -73,7 +73,8 @@ class DesktopGuest(iso_vm.Guest):
         serial = runtime / (name + '.serial')
         self.qmp = runtime / (name + '.qmp')
         variables = work / (name + '.vars.fd')
-        shutil.copyfile('/usr/share/OVMF/OVMF_VARS_4M.fd', variables)
+        code, template = network.ovmf_files()
+        shutil.copyfile(template, variables)
         render_node = '/dev/dri/renderD128'
         gpu_args = (
             ['-display', f'egl-headless,rendernode={render_node}', '-device', 'virtio-vga-gl']
@@ -87,7 +88,7 @@ class DesktopGuest(iso_vm.Guest):
             '-monitor', 'none', '-qmp', f'unix:{self.qmp},server=on,wait=off', '-no-reboot',
             '-chardev', f'socket,id=serial,path={serial},server=on,wait=off,logfile={work / (name + ".serial.log")},logappend=on',
             '-serial', 'chardev:serial',
-            '-drive', 'if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd',
+            '-drive', 'if=pflash,format=raw,readonly=on,file=' + str(code),
             '-drive', 'if=pflash,format=raw,file=' + str(variables),
             '-drive', f'if=none,id=target,format=qcow2,file={disk}',
             '-device', 'virtio-blk-pci,drive=target,bootindex=1',
@@ -414,6 +415,14 @@ def main():
                 st1 = wait_desktop_ready(g, 'plasma', timeout=180)
                 try_screenshot(g, 'step1-plasma.png')
 
+                run_as_alice(
+                    g,
+                    'for name in SystemPrompter PrivatePrompter; do '
+                    'gdbus call --session --timeout 10 --dest org.freedesktop.DBus '
+                    '--object-path /org/freedesktop/DBus '
+                    '--method org.freedesktop.DBus.StartServiceByName '
+                    '"org.gnome.keyring.$name" 0 || exit 1; done',
+                )
                 # Verify processes
                 procs1 = g.run('ps -u alice -o comm= | sort -u')
                 # Test Konsole execution inside Wayland session
@@ -443,6 +452,7 @@ def main():
                     'installed_count': len(installed),
                     'no_gnome_leaked': True,
                     'desktop_status': st1,
+                    'gcr_prompters_activated': True,
                     'alice_procs': procs1.splitlines(),
                     'konsole': konsole_out.strip(),
                     'ime': ime_out.strip(),
@@ -468,6 +478,14 @@ def main():
                 st_gnome = wait_desktop_ready(g, 'gnome', timeout=180)
                 try_screenshot(g, 'step2-gnome.png')
 
+                run_as_alice(
+                    g,
+                    'mkdir -p ~/.config/autostart; rm -f ~/plasma-autostart.ok; '
+                    'printf "%s\\n" "[Desktop Entry]" "Type=Application" '
+                    '"Name=OpenWrt Plasma autostart probe" "OnlyShowIn=KDE;" '
+                    '"Exec=/usr/bin/touch /home/alice/plasma-autostart.ok" '
+                    '> ~/.config/autostart/openwrt-plasma-probe.desktop',
+                )
                 # Switch GNOME -> Plasma
                 sw_plasma = luci_rpc(https_port, token, 'luci.desktop', 'switch', {
                     'session': 'plasma',
@@ -475,6 +493,14 @@ def main():
                 st_plasma2 = wait_desktop_ready(g, 'plasma', timeout=180)
                 try_screenshot(g, 'step2-plasma-back.png')
 
+                run_as_alice(
+                    g,
+                    'for attempt in $(seq 1 20); do '
+                    'test -f ~/plasma-autostart.ok && break; sleep 1; done; '
+                    'test -f ~/plasma-autostart.ok && '
+                    'systemctl --user is-active xdg-desktop-autostart.target && '
+                    'rm -f ~/.config/autostart/openwrt-plasma-probe.desktop ~/plasma-autostart.ok',
+                )
                 konsole_after = run_as_alice(
                     g,
                     'rm -f /tmp/konsole-ok2; timeout 20 konsole --nofork -e /bin/sh -c "echo KONSOLE_AFTER_SWITCH_OK > /tmp/konsole-ok2; sleep 1" >/dev/null 2>&1 || true; cat /tmp/konsole-ok2 2>/dev/null || echo MISSING',
@@ -486,6 +512,7 @@ def main():
                     'gnome_ready': st_gnome,
                     'switch_to_plasma_rpc': sw_plasma,
                     'plasma_back_ready': st_plasma2,
+                    'xdg_autostart_after_switch': True,
                     'konsole_after_switch': konsole_after.strip(),
                 }
                 print('    Step 2 done: Plasma -> GNOME -> Plasma OK')

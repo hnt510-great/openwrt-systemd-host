@@ -2,7 +2,6 @@
 """Unit tests for scripts/native-image.py."""
 
 import gzip
-import importlib.util
 import io
 from pathlib import Path
 import shutil
@@ -16,13 +15,74 @@ import uuid
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location('native_image', REPO_ROOT / 'scripts/native-image.py')
-assert SPEC is not None and SPEC.loader is not None
-native_image = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(native_image)
+sys.path.insert(0, str(REPO_ROOT / 'scripts'))
+from apk_world import finalize_world
+from native_build.hashing import sha256_file
+from native_build.image import audit, common, disk, selection
+from native_build.image.rootfs import prepare_rootfs
+from native_build.kernel import verification
 
 
 class NativeImageTest(unittest.TestCase):
+    def test_world_drops_only_image_pins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            world = root / 'etc/apk/world'
+            world.parent.mkdir(parents=True)
+            keep = 'kernel=old\nlibc-dev=2\nfoo@lan=1\nbar>=2\n'
+            world.write_text('base-files=1~abc\nlibc=2\ngcc=3\nlinux-image-amd64=4\n' + keep)
+            finalize_world(root, {'linux-image-amd64'})
+            self.assertEqual(world.read_text(), 'base-files\nlibc\ngcc\nlinux-image-amd64\n' + keep)
+            world.write_text('base-files=1\nlibc=2\n' + keep)
+            finalize_world(root)
+            self.assertEqual(world.read_text(), 'base-files\nlibc\n' + keep)
+
+    def test_media_ids_use_the_amd64_group_release_without_an_openwrt_abi_hash(self):
+        identity = disk.kernel_media_identity
+        self.assertEqual(identity({'schema_version': 2, 'vermagic': 'legacy'}), 'legacy')
+        group = {'schema_version': 3, 'kernel_release': '7.3.8-104-amd64'}
+        self.assertEqual(identity(group), group['kernel_release'])
+        self.assertNotEqual(disk.compute_part_ids(0, identity(group)),
+                            disk.compute_part_ids(0, '7.3.8-105-amd64'))
+
+    def test_kbuild_provider_is_unique_and_soname_is_exact(self):
+        entries = [{'name': 'libelf1', 'provides': ['so:libelf.so.1=0']}]
+        provider = audit.kbuild_helpers.provider
+        self.assertEqual(provider(entries, 'libelf.so.1')['name'], 'libelf1')
+        with self.assertRaisesRegex(ValueError, 'libelf.so.10'):
+            provider(entries, 'libelf.so.10')
+        with self.assertRaisesRegex(ValueError, 'Expected one signed provider'):
+            provider(entries * 2, 'libelf.so.1')
+
+    def test_audit_kbuild_helper_rejects_incompatible_elf(self):
+        metadata = ('Machine: Advanced Micro Devices X86-64\n'
+                    f'Requesting program interpreter: {audit.KBUILD_LOADER}]\n'
+                    '(NEEDED) Shared library: [libc.so.6]\n'
+                    'Version needs section\nFile: libc.so.6\nName: GLIBC_2.2.5\n')
+        cases = [
+            (metadata.replace(audit.KBUILD_LOADER, '/usr/local/ld.so'), 'Incompatible Kbuild ELF'),
+            (metadata + '(RPATH) Library rpath: [/tmp/lib]\n', 'Incompatible Kbuild ELF'),
+            (metadata.replace('GLIBC_2.2.5', 'GLIBC_99'), 'unsupported libc.so.6 version GLIBC_99'),
+            (metadata.replace('libc.so.6', 'libelf.so.1'), 'signed provider for libelf.so.1'),
+            (metadata.replace('libc.so.6', 'libunknown.so'), 'unapproved library libunknown.so'),
+        ]
+        for output, error in cases:
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as directory:
+                dest = Path(directory)
+                def run(cmd, **_):
+                    if cmd[1] == 'extract' and cmd[-1].name == 'headers.apk':
+                        helper = dest / 'headers/usr/src/linux-headers-test/scripts/basic/fixdep'
+                        helper.parent.mkdir(parents=True)
+                        helper.write_bytes(b'payload')
+                    if cmd[1] == '-VW':
+                        return 'Version definition section\nName: GLIBC_2.2.5\n'
+                    return output
+                with mock.patch.object(audit, 'run', side_effect=run), mock.patch.object(
+                    audit, 'inspect_elf_header', return_value=(True, 3)
+                ), self.assertRaisesRegex(RuntimeError, error):
+                    audit.audit_kbuild_helpers(Path('apk'), Path('keys'), Path('headers.apk'),
+                                                      Path('libc.apk'), dest, 'test')
+
     def test_prepare_rootfs_removes_post_installs_from_short_tar_records(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -50,7 +110,7 @@ class NativeImageTest(unittest.TestCase):
             # APK terminates the archive with two blocks and no record padding.
             scripts.write_bytes(gzip.compress(raw.getvalue()[:archive_end], mtime=0))
 
-            native_image.prepare_rootfs(
+            prepare_rootfs(
                 repo_root=REPO_ROOT, rootfs=rootfs, native_host_bin=host_bin,
                 source_date_epoch=0, systemd_enabled=False,
             )
@@ -70,19 +130,19 @@ class NativeImageTest(unittest.TestCase):
             candidate.write_bytes(b'new')
             iso.write_bytes(b'previous installer')
             iso_candidate.write_bytes(b'new installer')
-            original_replace = native_image.os.replace
+            original_replace = common.os.replace
 
             def fail_manifest(src, dst):
                 if Path(dst) == manifest:
                     raise OSError('injected manifest replacement failure')
                 original_replace(src, dst)
 
-            with mock.patch.object(native_image.os, 'replace', side_effect=fail_manifest):
+            with mock.patch.object(common.os, 'replace', side_effect=fail_manifest):
                 with self.assertRaisesRegex(OSError, 'injected'):
-                    native_image.commit_image_artifacts(
+                    common.commit_image_artifacts(
                         image, candidate, manifest, {
-                            'image_sha256': native_image.sha256_file(candidate),
-                            'installer_iso': {'sha256': native_image.sha256_file(iso_candidate)},
+                            'image_sha256': sha256_file(candidate),
+                            'installer_iso': {'sha256': sha256_file(iso_candidate)},
                         }, installer=(iso, iso_candidate),
                     )
             self.assertEqual(image.read_bytes(), b'previous')
@@ -90,15 +150,15 @@ class NativeImageTest(unittest.TestCase):
             self.assertEqual(iso.read_bytes(), b'previous installer')
 
     def test_format_abi_suffix(self):
-        self.assertEqual(native_image.format_abi_suffix('libgcc', '1'), '1')
-        self.assertEqual(native_image.format_abi_suffix('libbz2', '1.0'), '-1.0')
-        self.assertEqual(native_image.format_abi_suffix('libpython3', '3.14'), '-3.14')
-        self.assertEqual(native_image.format_abi_suffix('libubox', '20261127'), '20261127')
-        self.assertEqual(native_image.format_abi_suffix('kmod-fs-vfat', '1'), '')
-        self.assertEqual(native_image.format_abi_suffix('busybox', ''), '')
+        self.assertEqual(selection.format_abi_suffix('libgcc', '1'), '1')
+        self.assertEqual(selection.format_abi_suffix('libbz2', '1.0'), '-1.0')
+        self.assertEqual(selection.format_abi_suffix('libpython3', '3.14'), '-3.14')
+        self.assertEqual(selection.format_abi_suffix('libubox', '20261127'), '20261127')
+        self.assertEqual(selection.format_abi_suffix('kmod-fs-vfat', '1'), '')
+        self.assertEqual(selection.format_abi_suffix('busybox', ''), '')
 
     def test_compute_part_ids_matches_openwrt_rules(self):
-        sig, disk_guid, root_partuuid = native_image.compute_part_ids(
+        sig, disk_guid, root_partuuid = disk.compute_part_ids(
             1796300018, 'b2f83c88aa151760f4a709f84782e381'
         )
         self.assertEqual(len(sig), 8)
@@ -116,7 +176,7 @@ class NativeImageTest(unittest.TestCase):
             'CONFIG_GRUB_TIMEOUT': '2',
             'CONFIG_GRUB_TITLE': 'OpenWrt',
         }
-        rendered = native_image.render_grub_efi_cfg(
+        rendered = disk.render_grub_efi_cfg(
             REPO_ROOT / 'target/linux/x86/image/grub-efi.cfg',
             cfg,
             'PARTUUID=11111111-2222-3333-4444-555555555502',
@@ -133,15 +193,15 @@ class NativeImageTest(unittest.TestCase):
             td_path = Path(td)
             elf_rel = td_path / 'mod.ko'
             elf_rel.write_bytes(b'\x7fELF\x02\x01\x01' + b'\x00' * 9 + struct.pack('<H', 1) + b'\x00' * 4)
-            self.assertEqual(native_image.inspect_elf_header(elf_rel), (True, 1))
+            self.assertEqual(audit.inspect_elf_header(elf_rel), (True, 1))
 
             elf_dyn = td_path / 'lib.so'
             elf_dyn.write_bytes(b'\x7fELF\x02\x01\x01' + b'\x00' * 9 + struct.pack('<H', 3) + b'\x00' * 4)
-            self.assertEqual(native_image.inspect_elf_header(elf_dyn), (True, 3))
+            self.assertEqual(audit.inspect_elf_header(elf_dyn), (True, 3))
 
             txt = td_path / 'text.txt'
             txt.write_text('hello')
-            self.assertEqual(native_image.inspect_elf_header(txt), (False, None))
+            self.assertEqual(audit.inspect_elf_header(txt), (False, None))
 
             # Build minimal synthetic GPT image with 2 partitions.
             u1 = uuid.UUID('11111111-2222-3333-4444-555555555501')
@@ -160,7 +220,7 @@ class NativeImageTest(unittest.TestCase):
             buf[1152:1168] = b'\x02' * 16
             buf[1168:1184] = u2.bytes_le
             img.write_bytes(buf)
-            self.assertEqual(native_image.read_gpt_partition_uuids(img), [str(u1), str(u2)])
+            self.assertEqual(disk.read_gpt_partition_uuids(img), [str(u1), str(u2)])
 
     def test_resolve_install_requests_filters_non_packages_and_pins(self):
         with tempfile.TemporaryDirectory() as td:
@@ -213,7 +273,7 @@ class NativeImageTest(unittest.TestCase):
                     'linux-image-openwrt': {'version': '7.3.7-r1'},
                 }
             }
-            specs, pins = native_image.resolve_install_requests(
+            specs, pins = selection.resolve_install_requests(
                 config=cfg,
                 packageinfo_path=pkginfo_file,
                 pkginfo_dir=pkginfo_dir,
@@ -230,7 +290,7 @@ class NativeImageTest(unittest.TestCase):
             self.assertNotIn('dbus-utils', specs)
             self.assertNotIn('TAR_GZIP', specs)
             self.assertEqual(pins['libc'], '2.44-r1')
-            self.assertEqual(native_image.resolve_configured_package_names(
+            self.assertEqual(selection.resolve_configured_package_names(
                 config=cfg,
                 packageinfo_path=pkginfo_file,
                 pkginfo_dir=pkginfo_dir,
@@ -240,7 +300,7 @@ class NativeImageTest(unittest.TestCase):
             ), ['dbus-utils'])
             pkginfo_file.write_text(pkginfo_file.read_text().replace('Package: dbus\n', ''))
             with self.assertRaisesRegex(RuntimeError, 'CONFIG_PACKAGE_dbus=y is missing'):
-                native_image.resolve_install_requests(
+                selection.resolve_install_requests(
                     config=cfg,
                     packageinfo_path=pkginfo_file,
                     pkginfo_dir=pkginfo_dir,
@@ -252,7 +312,7 @@ class NativeImageTest(unittest.TestCase):
     def test_collect_missing_assets_reports_specific_paths(self):
         with tempfile.TemporaryDirectory() as td:
             td_path = Path(td)
-            missing = native_image.collect_missing_assets(
+            missing = common.collect_missing_assets(
                 config_path=td_path / '.config',
                 repo_dir=td_path / 'repo',
                 work_dir=td_path / 'work',
@@ -278,27 +338,27 @@ class NativeImageTest(unittest.TestCase):
             bz.write_bytes(b'bzimage-bytes\n')
             grub_dir = td_path / 'grub'
             grub_dir.mkdir()
-            for asset in native_image.REQUIRED_GRUB_ASSETS:
+            for asset in verification.REQUIRED_GRUB_ASSETS:
                 (grub_dir / asset).write_bytes(b'grub\n')
             km_path = td_path / 'kernel-manifest.json'
             km_path.write_text(json.dumps({
-                'public_key_sha256': native_image.sha256_file(pub_key),
+                'public_key_sha256': sha256_file(pub_key),
                 'bzimage_path': str(bz),
-                'bzimage_sha256': native_image.sha256_file(bz),
+                'bzimage_sha256': sha256_file(bz),
                 'grub_image_dir': str(grub_dir),
                 'grub_image_sha256': {
-                    name: native_image.sha256_file(grub_dir / name) for name in native_image.REQUIRED_GRUB_ASSETS
+                    name: sha256_file(grub_dir / name) for name in verification.REQUIRED_GRUB_ASSETS
                 },
                 'host_bin_dir': str(td_path / 'nonexistent-kernel-host-bin'),
                 'packages': {'kernel': {'version': '7.3.7-r1', 'arch': 'x86_64',
                                         'filename': 'kernel-7.3.7-r1.apk', 'sha256': '0',
                                         'source_path': 'kernel/linux'}},
             }), encoding='utf-8')
-            km = native_image.load_and_verify_kernel_manifest(km_path, pub_key)
-            self.assertEqual(km['bzimage_sha256'], native_image.sha256_file(bz))
+            km = verification.load_and_verify_kernel_manifest(km_path, pub_key)
+            self.assertEqual(km['bzimage_sha256'], sha256_file(bz))
             (grub_dir / 'bootx64.efi').write_bytes(b'damaged grub\n')
             with self.assertRaisesRegex(RuntimeError, 'GRUB asset SHA-256 mismatch'):
-                native_image.load_and_verify_kernel_manifest(km_path, pub_key)
+                verification.load_and_verify_kernel_manifest(km_path, pub_key)
 
     def test_resolve_install_requests_matches_shared_subpackages_under_active_variant(self):
         with tempfile.TemporaryDirectory() as td:
@@ -352,7 +412,7 @@ class NativeImageTest(unittest.TestCase):
                     'linux-image-openwrt': {'version': '7.3.7-r1'},
                 }
             }
-            specs, _ = native_image.resolve_install_requests(
+            specs, _ = selection.resolve_install_requests(
                 config=cfg,
                 packageinfo_path=pkginfo_file,
                 pkginfo_dir=pkginfo_dir,
@@ -369,7 +429,7 @@ class NativeImageTest(unittest.TestCase):
                 {'name': 'openssh-server', 'version': '10.6_p2-r2', 'arch': 'x86_64', 'filename': 'openssh-server-10.6_p2-r2.apk', 'sha256': 'x', 'track': 'userspace'}
             )
             with self.assertRaises(RuntimeError):
-                native_image.resolve_install_requests(
+                selection.resolve_install_requests(
                     config=cfg_bad,
                     packageinfo_path=pkginfo_file,
                     pkginfo_dir=pkginfo_dir,
@@ -380,7 +440,7 @@ class NativeImageTest(unittest.TestCase):
             hostapd_manifest.write_text('wpad-openssl\n')
             (pkginfo_dir / 'other.default.install').write_text('hostapd-utils\n')
             with self.assertRaisesRegex(RuntimeError, 'hostapd-utils.*expected in'):
-                native_image.resolve_install_requests(
+                selection.resolve_install_requests(
                     config=cfg,
                     packageinfo_path=pkginfo_file,
                     pkginfo_dir=pkginfo_dir,

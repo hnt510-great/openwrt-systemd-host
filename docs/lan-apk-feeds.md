@@ -1,23 +1,34 @@
 # Local LAN APK feeds
 
+## Native kernel inputs
+
+With `CONFIG_NATIVE_AMD64_KERNEL=y`, the standard workflow selects the
+[common amd64 kernel](native-kernel-m12.md) in
+`$(NATIVE_WORK_DIR)/kernel-amd64`. The image, binary, base, modules and
+headers go to the kernel channel. Firmware, GRUB and the `kmod` command
+remain available separately. The active userspace view retires individual
+`kmod-*` configurations and obsolete consumers only after checking for
+replacements. Previously signed releases remain available for rollback.
+
+Profiles using schema 2 use the signed batch under `$(NATIVE_WORK_DIR)/kernel`.
+An explicit `NATIVE_KERNEL_MANIFEST` takes precedence. Keep the complete
+adjacent `assets/` directory with a v2 manifest for offline verification.
+Run `scripts/native-release.py build-only --explain-kernel` before allocation.
+Migrating v1 preserves the recorded fingerprint. Changed phase rules or tool
+digests can require a new sequence. Never edit the published manifest to force reuse.
+
 ## Native M10 publishing
 
-M10 is complete. Subsequent upstream OpenWrt and feed merges will show whether
-the native build and release workflow stays reliable across upstream changes.
-See the [milestone record](native-userspace-build-redo-plan.md#m10-status).
+The M10 release coordinator also serves the unified M11 build and the
+[M12 amd64 group](native-kernel-m12.md). It freezes the signed repository,
+producer ledger and kernel manifest. Userspace and kernel indexes advance
+together under `/srv/openwrt-feeds/public/active` after the configured
+router passes simulation and a baseline recheck. Private receipts live in
+`/srv/openwrt-feeds/upgrade-receipts/`. See [publication readiness](publication-readiness.md).
 
-The build host serves the current native release at `http://apk.example.invalid:8088`
-(`192.0.2.119`). The two signed indexes are
+The standard endpoints at `http://apk.example.invalid:8088` are
 `/current/native/packages.adb` and `/kernel-upgrades/packages.adb`.
-The host configuration is `configs/lan-apk-feeds.json`. The active release
-is `/srv/openwrt-feeds/public/active`, with both public views following that
-pointer. Receipts are stored privately under `/srv/openwrt-feeds/upgrade-receipts/`.
-
-The native build writes one signed build repository. The release coordinator
-freezes its index, producer ledger, APKs and Track 1 manifest before preparing
-a native userspace index and a separate kernel index. Only the release
-coordinator switches the active pointer for both. Its receipt records the
-router simulation and the file hashes used for promotion.
+Check both indexes and download changed APKs over HTTP after promotion.
 
 ```sh
 python3 scripts/build-and-publish.py build-only --vm-artifacts /path/to/new-bundle -j16
@@ -25,14 +36,15 @@ python3 scripts/build-and-publish.py build-only --vm-artifacts /path/to/new-bund
 ./scripts/publish-changed-feeds.sh --artifacts /path/to/new-bundle
 ```
 
-For rolling builds, use `./scripts/build-and-publish.sh --rolling -j16`.
-Use `make rebuild-targets NATIVE_REBUILD_PACKAGES='PACKAGE …'` to pick
-userspace producers by APK name. On a same-version conflict,
-`--dry-run --allocate-rebuilds` previews a native release reservation.
-An authorized allocation writes `configs/native-apk-releases.mk` and
-rebuilds the affected recipes. Use `--approval FILE` for findings that
-require a digest-bound review. Recovery after a failed rebuild reuses
-the saved reservation.
+For rolling publication use `./scripts/build-and-publish.sh --rolling -j16`.
+For existing outputs use `./scripts/publish-changed-feeds.sh --dry-run`
+before promotion. Inspect same-version conflicts before allocating releases.
+Keep the original signed bytes for unchanged packages in a separate candidate.
+Changed content needs a new identity. See the
+[allocation workflow](apk-rebuild-release.md) for `--allocate-rebuilds`,
+digest-bound approvals and recovery. Use `make rebuild-targets NATIVE_REBUILD_PACKAGES='PACKAGE …'`
+for a targeted rebuild. Device upgrades require separate authorization.
+Check [existing base package constraints](base-files-upgrade.md) first.
 
 On Fedora install nginx and python3-pyelftools and install
 `configs/native-apk-feeds.nginx.conf` as `/etc/openwrt-feeds/nginx.conf`.
@@ -60,6 +72,40 @@ To restore a previously published feed batch, pass
 `--rollback native-RELEASE_ID` to `publish-changed-feeds.sh` with the
 recorded release ID.
 
+### Retaining reviewed development rebuilds
+
+When a local experiment produced a different signed APK under a published
+version, first establish which bytes the release should ship. To ship the
+local change, allocate a new version. To keep the existing release, record
+only the reviewed pairs in `$NATIVE_WORK_DIR/retain-published.json`
+(`build_dir/native/retain-published.json` by default). This optional local
+file maps each exact APK filename to the two full lowercase SHA-256 digests
+of the signed files. For example, replace both placeholders before use.
+
+```json
+{
+  "example-1-r1.apk": {
+    "local": "<SHA-256 of the local signed APK>",
+    "published": "<SHA-256 of the active current/native APK>"
+  }
+}
+```
+
+The coordinator reads this file for workspace publication and frozen VM
+artifacts. It never adds entries automatically. A match requires the exact
+local bytes, the active feed's manifest and the signed published file.
+Kernel and UAPI inputs are excluded. A new local digest or version follows
+the normal publication checks. A changed or missing published original
+stops the selection. Remove obsolete entries after a version change.
+
+With selections enabled, a full release runs the same package graph as
+`world` through `rolling-packages`, then runs `make images` against the
+isolated signed candidate. The image and ISO use the same index as the
+frozen release. The development repository and M2 remain intact. Ordinary
+local builds and already frozen `--artifacts` keep their original inputs.
+Use `./scripts/build-and-publish.sh --dry-run -j16` to check the selection
+and router simulation before promotion.
+
 ### Native first-release validation
 
 On 2026-12-07 the build host published `7.3.8-92-openwrt` as batch
@@ -72,6 +118,83 @@ DNS and source change, nginx recorded HTTP 200 for the router's
 1,527, the command returned the expected output, and the kernel remained
 at generation 92. The succeeding release is the baseline-upgrade test
 candidate.
+
+### Native GCC kernel publication on 2026-12-10
+
+Batch `native-f1uy0gne` advanced the feed from generation 94 to 95. The
+physical router passed the upgrade simulation while running generation 93
+and subsequently booted `7.3.8-95-openwrt`. The release coordinator verified
+both signed indexes before promotion, and their HTTP-served copies matched
+the published hashes. [Build and physical boot record](native-kernel-build-plan.md#第-95-代正式发布与实机启动2026-12-10)
+
+### Native upstream-sync publication on 2026-12-10
+
+Batch `native-h6v1dh0s` published the OpenWrt, packages and Passwall LuCI
+sync as `7.3.8-96-openwrt`. The SPI patch removal and TPM TIS package split
+required one Track 1 build with 304 signed APKs and 278 kmods. Both
+revision retries reused that generation. The M2 inputs, LLVM and Rust
+build stamps and 50 toolchain APK identities matched the pre-build state.
+
+The kernel sequence also invalidated the GRUB PC, EFI and userspace build
+stamps. Rebuilding them took about 126 seconds in total and produced the
+same APK and boot-file hashes. Lua 5.1 and 5.4 share a native build state
+directory and took about six seconds to rebuild during the last retry.
+
+The release reserved new revisions for 17 userspace APKs. The six optional
+systemd service packages now pin the effective `systemd=262-r3` release.
+The exact frozen disk image passed 11 UEFI QEMU checks, including TPM 2.0,
+Passwall and the rebuilt userspace packages. The router passed the
+coordinated upgrade simulation while running generation 95. Both HTTP
+indexes verified against the signing key and matched the promoted hashes.
+
+### Native generation 97 publication on 2026-12-11
+
+Batch `native-gs2ebmiv` published the OpenWrt and feed sync with
+`7.3.8-97-openwrt` and 52 new userspace APK identities. The candidate
+retained the published bytes of 164 same-version APKs, including seven M2
+outputs from the separate host GCC build validation. The updated upstream
+Wi-Fi scripts shipped as `wifi-scripts 1.0-r3`.
+
+UEFI QEMU booted the exact frozen disk image and verified systemd, PAM
+OpenSSH, mac80211 and Realtek module loading, hostapd, and WireGuard watchdog
+start and stop. The installer ISO was built from the same signed index.
+The physical router passed both publication simulations while running
+generation 96. Both HTTP indexes verified against the signing key and
+matched the promoted hashes. The router still ran generation 96 after
+publication.
+
+### Native amd64 publication on 2026-12-14
+
+Batch `native-zy_qit6a` published `7.3.8-105-amd64`. It supersedes
+`native-ch6e7hz0` and keeps the generation 98 and 99 images available
+for rollback. The candidate contained 1,630 signed APKs and retained
+the existing published bytes for 133 same-version identities. Compared
+with the previous active release, it introduced 83 userspace APKs, the
+seven-package Linux group and wireless-regdb. The channel includes the
+`kmod` utilities and no individual `kmod-*` drivers. See the
+[upgrade and VM results](native-kernel-m12.md#generation-105-validation)
+before migrating a legacy device. The physical router ran generation 99
+and passed the coordinated upgrade simulation with 81 planned changes.
+Publication did not install the upgrade on the router.
+
+Verifying the two signed indexes alone missed HTTP 403 responses for
+15 kernel-channel APKs. They had inherited `user_tmp_t` from the frozen
+bundle. Restoring the configured `httpd_sys_content_t` file contexts
+left the package hashes intact. All 2,168 userspace and 35 kernel-channel
+downloads then matched the published hashes. The publisher now copies
+the file contents into the feed directory with mode 0644, preserving
+the destination's SELinux labeling. An isolated replay from the temporary
+bundle reproduced the signed kernel index and served-file labels.
+
+### Follow-up releases on 2026-12-14
+
+The physical router subsequently adopted generation 105, with 99 as
+fallback and 92 as rescue. Batch `native-sl3kwz46` updated eight identities
+including the [boot and audio fixes](native-kernel-m12.md#follow-up-boot-policy).
+Batch `native-jd5rrze9` updated only [base-files](base-files-upgrade.md).
+Both reused generation 105 and passed the router preflight. The active
+software selection on a device also depends on its installed packages and
+APK world constraints.
 
 ## Legacy per-feed layout
 
@@ -442,7 +565,7 @@ sudo journalctl -u lan-apk-feeds.service
 ```
 
 The router has a dedicated DHCP reservation `dhcp.apk_server` for
-`9a:9e:28:ee:71:f3` at `192.0.2.165`. The build host's NetworkManager `br0`
+the build host bridge. The example reservation uses `192.0.2.165`. The build host's NetworkManager `br0`
 profile pins that bridge MAC so the reservation remains valid after reboot.
 The router's `dhcp.apk_feed_dns` record resolves `apk.example.invalid` to this
 address for clients using the router's DNS; no public DNS record is required.

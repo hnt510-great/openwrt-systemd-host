@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openwrt-desktop-plasma
 PKG_VERSION:=1
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_CONFIG_DEPENDS:=CONFIG_OPENWRT_SYSTEMD
 PKG_LICENSE:=MIT
 
@@ -12,6 +12,7 @@ define Package/openwrt-desktop-plasma-core
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=Shared KDE Plasma 6.8 Wayland desktop session (without RDP)
+  EXTRA_DEPENDS:=systemd (>=262-r2)
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC @OPENWRT_SYSTEMD +openwrt-desktop-base \
 	+openwrt-desktop-keyring +kwin +plasma-workspace +plasma-desktop \
 	+breeze +qqc2-breeze-style +kscreenlocker +polkit-kde-agent-1 \
@@ -50,6 +51,7 @@ define Package/openwrt-desktop-plasma-rdp
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=LAN RDP remote access for the shared KDE Plasma desktop
+  VERSION:=1-r3
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC @OPENWRT_SYSTEMD +openwrt-desktop-plasma-core \
 	+openwrt-desktop-rdp-base +krdp +openwrt-desktop-audio
 endef

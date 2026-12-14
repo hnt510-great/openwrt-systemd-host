@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kjobwidgets
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kjobwidgets-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=98eaee2846181b82b357067db00ac65e3bcf02c11322bb636aa6021a6eb65dd2
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=b53d1b10e6731f7f590442c12247cffea001d1f1b6941ca54d076b184e7eb49c
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=Job Widgets

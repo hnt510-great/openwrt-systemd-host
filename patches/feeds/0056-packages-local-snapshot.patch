@@ -109,6 +109,29 @@ index 13a5eb106d3384ba98a9ba2adecbd14ef0a95b64..d9b251d0d6db8ebfc9db8bc991f42823
  define Package/sudo/install
  	$(INSTALL_DIR) \
  		$(1)/etc/{init.d,sudoers.d} \
+diff --git a/admin/uapi/Makefile b/admin/uapi/Makefile
+index 0b00413f2585e587786ba51b11eee6292e104d47..08981dd91e1b8310ecdd71bce344d4cf225a2f91 100644
+--- a/admin/uapi/Makefile
++++ b/admin/uapi/Makefile
+@@ -12,6 +12,8 @@ PKG_MAINTAINER:=Guy Godfroy <guy.godfroy@gugod.fr>
+ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=LICENSE
+ 
++NATIVE_TOOL_DEPENDS:=python3
++
+ include $(INCLUDE_DIR)/package.mk
+ 
+ # uapi 4.x reads disabled 'true' on an interface as netifd applies it since e97e36f, which was
+@@ -43,8 +45,7 @@ endef
+ # installed without whitespace. The tool fails unless the copy parses to the
+ # same JSON value.
+ define Build/Compile
+-	$(STAGING_DIR_HOST)/bin/python3 $(PKG_BUILD_DIR)/tools/compact_json.py \
+-		$(PKG_BUILD_DIR)/build/openapi.json $(PKG_BUILD_DIR)/openapi.json
++	$(NATIVE_PKG_RUN) -- /usr/bin/python3 tools/compact_json.py build/openapi.json openapi.json
+ endef
+ 
+ define Package/uapi/install
 diff --git a/devel/autoconf/Makefile b/devel/autoconf/Makefile
 index c9208e87d957c1a73dfbcd59f6b830c883e5d7e5..ddb463c25ff40a9d700961d19989055ce1b2aa4e 100644
 --- a/devel/autoconf/Makefile
@@ -379,7 +402,7 @@ index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25
  $(eval $(call BuildPackage,flex))
 +$(eval $(call BuildPackage,flex-dev))
 diff --git a/devel/gcc/Makefile b/devel/gcc/Makefile
-index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb5687a693bc8 100644
+index 44516b60d26f356806d58ccc7c75acbe89b1b241..93d2b504a22f16350cf64aa9edd9672a20177ea8 100644
 --- a/devel/gcc/Makefile
 +++ b/devel/gcc/Makefile
 @@ -21,42 +21,28 @@
@@ -434,7 +457,7 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
    MENU:=1
  endef
  
-@@ -86,163 +72,259 @@ BUGURL=https://dev.openwrt.org/
+@@ -86,163 +72,276 @@ BUGURL=https://dev.openwrt.org/
  PKGVERSION=OpenWrt GCC $(PKG_VERSION)
  TARGET_CPPFLAGS += -D_GLIBCXX_INCLUDE_NEXT_C_HEADERS
  
@@ -458,6 +481,18 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
 +NATIVE_RO_SRC:=1
 +NATIVE_GCC_BOOTSTRAP?=1
 +NATIVE_GCC_PKGVERSION?=OpenWrt GCC $(PKG_VERSION) native-m2
++NATIVE_GCC_STAGE1_RUN = $(NATIVE_PKG_RUN) --extra-ro-bind "$(NATIVE_BOOTSTRAP_SEED)/stage1-driver:/work/host-gcc"
++NATIVE_GCC_CONFIGURE_RUN = $(if $(filter m1,$(NATIVE_BOOTSTRAP_STAGE)),$(NATIVE_GCC_STAGE1_RUN),$(NATIVE_PKG_RUN))
++NATIVE_GCC_FLAG_NAMES := STAGE1_CFLAGS BOOT_CFLAGS BOOT_LDFLAGS CFLAGS_FOR_TARGET CXXFLAGS_FOR_TARGET LDFLAGS_FOR_TARGET
++NATIVE_GCC_MAKE_FLAGS = $(foreach flag,$(NATIVE_GCC_FLAG_NAMES),$(flag)="$$$${$(flag)}")
++ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1)
++NATIVE_INPUT_FILES += $(CURDIR)/host-gcc-handoff.patch $(SCRIPT_DIR)/native-stage1-handoff.py
++NATIVE_GCC_HANDOFF_ARGS = --extra-ro-bind "$(NATIVE_WORK_DIR)/../../layers/m2-stage1-crt/inputs.json:/work/stage1.json" --extra-ro-bind "$(SCRIPT_DIR)/native-stage1-handoff.py:/work/verify-stage1.py"
++define Native/Gcc/PrepareHostGcc
++	patch -d $(PKG_BUILD_DIR) -p1 < $(CURDIR)/host-gcc-handoff.patch
++	sed -i "s,extra_mpfr_configure_flags='--with,extra_mpfr_configure_flags='--disable-lto --with," $(PKG_BUILD_DIR)/configure
++endef
++endif
  
 +GMPSRC:=gmp-6.3.0
  define Download/gmp
@@ -565,6 +600,7 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
 +	$(SED) 's,^MULTILIB_OSDIRNAMES,# MULTILIB_OSDIRNAMES,' $(PKG_BUILD_DIR)/gcc/config/*/t-*
 +	$(SED) 'd' $(PKG_BUILD_DIR)/gcc/DEV-PHASE
 +	$(SED) 's, DATESTAMP,,' $(PKG_BUILD_DIR)/gcc/genversion.cc
++	$(Native/Gcc/PrepareHostGcc)
  endef
  
 -CONFIGURE_ARGS += CXXFLAGS_FOR_TARGET="-g -O2 -D_GLIBCXX_INCLUDE_NEXT_C_HEADERS"
@@ -583,8 +619,9 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
 -			--with-pkgversion="$(PKGVERSION)" \
 +	rm -rf $(NATIVE_BUILD_DIR)
 +	mkdir -p $(NATIVE_BUILD_DIR)
-+	$(NATIVE_PKG_RUN) --script ' \
-+		/work/src/configure \
++	$(NATIVE_GCC_CONFIGURE_RUN) --script ' \
++		$(if $(filter m1,$(NATIVE_BOOTSTRAP_STAGE)),export CC=/work/host-gcc/bin/gcc CXX=/work/host-gcc/bin/g++;) \
++		../src/configure \
 +			--build=x86_64-openwrt-linux-gnu \
 +			--host=x86_64-openwrt-linux-gnu \
 +			--target=x86_64-openwrt-linux-gnu \
@@ -654,6 +691,10 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
  endef
  
 +ifeq ($(NATIVE_GCC_BOOTSTRAP),1)
++define Build/Compile
++	$(NATIVE_PKG_RUN) $(NATIVE_GCC_HANDOFF_ARGS) --script '/usr/bin/make -j$(NATIVE_JOBS) $(NATIVE_GCC_MAKE_FLAGS) bootstrap'
++endef
++else
  define Build/Compile
 -	export SHELL="$(BASH)"; $(MAKE_VARS) $(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
 -			DESTDIR="$(PKG_INSTALL_DIR)" $(MAKE_ARGS) all
@@ -668,18 +709,6 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
 -    else
 -	ENVCFLAGS+= -msoft-float
 -    endif
-+	$(NATIVE_PKG_RUN) --script ' \
-+		/usr/bin/make -j$(NATIVE_JOBS) \
-+			STAGE1_CFLAGS="$$$${STAGE1_CFLAGS}" \
-+			BOOT_CFLAGS="$$$${BOOT_CFLAGS}" \
-+			BOOT_LDFLAGS="$$$${BOOT_LDFLAGS}" \
-+			CFLAGS_FOR_TARGET="$$$${CFLAGS_FOR_TARGET}" \
-+			CXXFLAGS_FOR_TARGET="$$$${CXXFLAGS_FOR_TARGET}" \
-+			LDFLAGS_FOR_TARGET="$$$${LDFLAGS_FOR_TARGET}" \
-+			bootstrap'
-+endef
-+else
-+define Build/Compile
 +	$(NATIVE_PKG_RUN) --script ' \
 +		/usr/bin/make -j$(NATIVE_JOBS) \
 +			CFLAGS="$$$${BOOT_CFLAGS}" \
@@ -698,7 +727,12 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
 +define Build/Install
 +	rm -rf $(PKG_INSTALL_DIR)
 +	mkdir -p $(PKG_INSTALL_DIR)
-+	$(NATIVE_PKG_RUN) -- /usr/bin/make DESTDIR=/work/destdir install
++	$(NATIVE_PKG_RUN) $(NATIVE_GCC_HANDOFF_ARGS) -- /usr/bin/make DESTDIR=/work/destdir install
++	$(INSTALL_DATA) $(NATIVE_BUILD_DIR)/gmp/gmp.h $(PKG_BUILD_DIR)/mpfr/src/mpfr.h $(PKG_BUILD_DIR)/mpc/src/mpc.h \
++		$(PKG_INSTALL_DIR)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/plugin/include/
++	plugin="$(PKG_INSTALL_DIR)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/plugin"; \
++		sed -i 's|/work/src/|/usr/src/gcc-$(PKG_VERSION)/|g' "$$$$plugin/gtype.state" "$$$$plugin/include/tm-preds.h" && \
++		sed -i '/^#define __GMP_C/s|/work\([/=]\)|/usr/src/gcc-$(PKG_VERSION)\1|g' "$$$$plugin/include/gmp.h"
 +endef
  
 -define Package/gcc/install
@@ -805,6 +839,40 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..aca8a0065ad0e84b6f81527bb2bbb568
 +$(eval $(call BuildPackage,libgomp))
  
  $(eval $(call BuildPackage,gcc))
++
++ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1)
++.PHONY: native-gcc-stage1
++native-gcc-stage1: $(STAMP_CONFIGURED)
++	$(NATIVE_GCC_STAGE1_RUN) --script '/usr/bin/make OPENWRT_BUILD_STAGE1=1 -j$(NATIVE_JOBS) $(foreach flag,$(NATIVE_GCC_FLAG_NAMES),$(flag)="$${$(flag)}") stage1-bubble'
++endif
+diff --git a/devel/gcc/host-gcc-handoff.patch b/devel/gcc/host-gcc-handoff.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..8463285824d9b0b87e535db2b7e28725826bc84a
+--- /dev/null
++++ b/devel/gcc/host-gcc-handoff.patch
+@@ -0,0 +1,22 @@
++--- a/Makefile.in
+++++ b/Makefile.in
++@@ -64671,6 +64671,7 @@
++ # remade, but not reconfigured.  The next stage (if any) will not be
++ # reconfigured either.
++ .PHONY: stage1-bubble
+++ifeq ($(OPENWRT_BUILD_STAGE1),1)
++ stage1-bubble:: 
++ 	@r=`${PWD_COMMAND}`; export r; \
++ 	s=`cd $(srcdir); ${PWD_COMMAND}`; export s; \
++@@ -64680,6 +64681,11 @@
++ 	  $(MAKE) stage1-start; \
++ 	  $(MAKE) $(RECURSE_FLAGS_TO_PASS) all-stage1; \
++ 	fi
+++else
+++stage1-bubble::
+++	/usr/bin/python3 /work/verify-stage1.py /work/stage1.json
+++configure-fixincludes all-fixincludes: private CC = $(CURDIR)/gcc/xgcc -B$(CURDIR)/gcc/
+++endif
++ 
++ .PHONY: all-stage1 clean-stage1
++ do-clean: clean-stage1
 diff --git a/devel/gcc/patches-15.x/850-use_shared_libgcc.patch b/devel/gcc/patches-15.x/850-use_shared_libgcc.patch
 index 210c790d254c45864ede13b592a1218584d12c92..520a944b3d05beea42951b73640df6f74d3b2585 100644
 --- a/devel/gcc/patches-15.x/850-use_shared_libgcc.patch
@@ -877,6 +945,23 @@ index 0000000000000000000000000000000000000000..65e285f94a6a255905dcb85e8643426f
 + 	~_Disable_exceptions()
 + 	{ _M_os._M_exception = _M_exception; }
 + 
+diff --git a/devel/gcc/patches-15.x/991-remap-lto-compilation-directory.patch b/devel/gcc/patches-15.x/991-remap-lto-compilation-directory.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..a72f0a0266e287aa46302596a9db031d78c7c57e
+--- /dev/null
++++ b/devel/gcc/patches-15.x/991-remap-lto-compilation-directory.patch
+@@ -0,0 +1,11 @@
++--- a/gcc/lto-streamer-out.cc
+++++ b/gcc/lto-streamer-out.cc
++@@ -231,7 +231,7 @@
++ 	    }
++ 	  bp_pack_value (bp, stream_pwd, 1);
++ 	  if (stream_pwd)
++-	    bp_pack_string (ob, bp, get_src_pwd (), true);
+++	    bp_pack_string (ob, bp, remap_debug_filename (get_src_pwd ()), true);
++ 	  bp_pack_string (ob, bp, remapped, true);
++ 	  bp_pack_value (bp, xloc.sysp, 1);
++ 	}
 diff --git a/devel/m4/Makefile b/devel/m4/Makefile
 index 3c850e5461352e19dba6d3dd00a35881ff3bdc15..fd30659506d8de2bdaba49fa46c5435c2d6e5ee4 100644
 --- a/devel/m4/Makefile
@@ -1141,15 +1226,15 @@ index 512837a97c39384bb5720b5ea201bcbdcaa90bd4..12cf4c1a32c592b80053b42f374d67ea
  endif
  
 diff --git a/lang/golang/golang1.27/Makefile b/lang/golang/golang1.27/Makefile
-index da8f8694f920805a04e40bd0c15140d966a86b6d..4da5a0da2ae30db824fd51358e5eb01ffeb61aa2 100644
+index 769a62cb3a196e5942a65f7e2e2ee6526b543e40..c90605e22f43fa18611c865cded6efc25f5fcd6a 100644
 --- a/lang/golang/golang1.27/Makefile
 +++ b/lang/golang/golang1.27/Makefile
 @@ -10,7 +10,6 @@ PKG_NAME:=golang1.27
  GO_VERSION_MAJOR_MINOR:=1.27
- GO_VERSION_PATCH:=4
+ GO_VERSION_PATCH:=5
  GO_VERSION_RC:=
 -GO_BOOTSTRAP_VERSION:=bootstrap
- PKG_HASH:=73cfb8571aec0c01177687db87163d46aa20e9779672772891aa17654d9a6099
+ PKG_HASH:=72b8bac669666b1a72706f0703babf8936f316183afd4cdc479adb2a59b34779
  
  PKG_VERSION:=$(GO_VERSION_MAJOR_MINOR)$(if $(GO_VERSION_RC),.0)$(if $(GO_VERSION_PATCH),.$(GO_VERSION_PATCH))
 @@ -30,73 +29,179 @@ PKG_LICENSE:=BSD-3-Clause
@@ -1619,7 +1704,7 @@ index ac7311acfdba8c1f2a04650e9e424ad30058550c..02a437a0ecf36e99bb327ac3cf5bc8ee
  
  define Package/lyaml/install
 diff --git a/lang/perl/Makefile b/lang/perl/Makefile
-index c7abfd4bc64d628d67904025cd466c4519840152..3d58fc14bf62ccb0f0042a1ec4c408dc54a177ec 100644
+index c7abfd4bc64d628d67904025cd466c4519840152..14fd26a7df9fb203a9548c27fac278308b8b3662 100644
 --- a/lang/perl/Makefile
 +++ b/lang/perl/Makefile
 @@ -11,7 +11,7 @@ include perlver.mk
@@ -1675,7 +1760,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..3d58fc14bf62ccb0f0042a1ec4c408dc
  endef
  
  define Package/perl/description
-@@ -75,132 +79,55 @@ define Package/perl/config
+@@ -75,132 +79,56 @@ define Package/perl/config
  endef
  
  # Static host perl
@@ -1754,6 +1839,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..3d58fc14bf62ccb0f0042a1ec4c408dc
 +			-Dldflags="$$$${LDFLAGS}" \
 +			-Dlddlflags="-shared $$$${LDFLAGS}" \
 +			-Dnoextensions="$(NATIVE_PERL_NOEXTENSIONS)" \
++			$(if $(filter m1-host-tools,$(NATIVE_BOOTSTRAP_STAGE)),-Dlibs="-lpthread -ldl -lm -lc" -Dlibpth=/bootstrap/sysroot/usr/lib) \
 +			$(if $(NATIVE_BOOTSTRAP_PERL),-Ud_crypt) \
 +	'
  endef
@@ -2486,7 +2572,7 @@ index 4c947fe335dfc5bf780a29c459c5c6c4ddbf1cdb..3fb17fc693c19acc9dd038c2862dbeb3
  $(eval $(call BuildPackage,python3-hatch-vcs-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python-hatchling/Makefile b/lang/python/python-hatchling/Makefile
-index 2130887f36368b5c082f729de8d01d63d7a25146..7ce5b7ac3b34a7d82a6fa98555d5e050b105b007 100644
+index faffc27259326cc695877a40020a5f9070961ece..0a9f317f6cc606e61b91b7b11a012c88f67c444a 100644
 --- a/lang/python/python-hatchling/Makefile
 +++ b/lang/python/python-hatchling/Makefile
 @@ -18,22 +18,12 @@ PKG_LICENSE:=MIT
@@ -2687,7 +2773,7 @@ index c3a34a111663accbf17254c2b90d08a395e29ec6..78d47f4665e6e3c7f868180cd1947f7c
 -$(eval $(call BuildPackage,python3-jinja2-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python-lxml/Makefile b/lang/python/python-lxml/Makefile
-index 56495eeeb703e513ea01f4bb0208ba24b2914398..205b5fb7ec393ddad7fed2753dd62f3a947faeca 100644
+index a072c71f676ff258377734b44ed3782028eabcc2..7c91f40a7522ffb6134aebd26bbeab37bcc484db 100644
 --- a/lang/python/python-lxml/Makefile
 +++ b/lang/python/python-lxml/Makefile
 @@ -19,7 +19,8 @@ PKG_LICENSE_FILES:=LICENSES.txt
@@ -2704,7 +2790,7 @@ index 56495eeeb703e513ea01f4bb0208ba24b2914398..205b5fb7ec393ddad7fed2753dd62f3a
    SUBMENU:=Python
    TITLE:=Pythonic XML processing library
    URL:=https://lxml.de
--  DEPENDS:=+libxml2 +libxslt +libexslt +python3-light
+-  DEPENDS:=+libxml2 +libxslt +libexslt +python3-light +python3-urllib
 +  DEPENDS:=+libxml2 +libxslt +libexslt +python3
  endef
  
@@ -2804,7 +2890,7 @@ index af8d2a96a2d87432aca39678cb9108cf5fab74ae..1b3a68784f2ae7781539378a35d4ae6f
 -$(eval $(call BuildPackage,python3-markupsafe-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python-packaging/Makefile b/lang/python/python-packaging/Makefile
-index 9cf02568168e26d0effc2fc6368df94d68466344..11edf7a7856bb00a2385d22eda6c1bb068254f71 100644
+index 2b4b13f9bd971a3adbcbd20e80cc7572a6dedacf..341ca14761d96eb6b3e4137d154ad1ed141c0f62 100644
 --- a/lang/python/python-packaging/Makefile
 +++ b/lang/python/python-packaging/Makefile
 @@ -17,14 +17,11 @@ PKG_MAINTAINER:=Alexandru Ardelean <ardeleanalex@gmail.com>
@@ -2888,7 +2974,7 @@ index 6ff818568e2aff8c9710d81ed483fdbc2a23cf11..7747bb3eae7990e342b00c1f2b487d3b
  $(eval $(call BuildPackage,python3-pathspec-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python-pip/Makefile b/lang/python/python-pip/Makefile
-index 4c3a21751005476177606f9419f36ad520a3990e..74c6c813d79ece397e8cfa2c523d949399dbd5a9 100644
+index 546a63fac4a58ecfe538337f05c3c0bff102e9c6..1c7e63a8ec29b31d6f1d8e7e6ea2816312d7a3b0 100644
 --- a/lang/python/python-pip/Makefile
 +++ b/lang/python/python-pip/Makefile
 @@ -19,9 +19,10 @@ PKG_LICENSE_FILES:=LICENSE.txt
@@ -3119,17 +3205,17 @@ index 8b6abce413cb06ee41983fe449270148bee9ff2b..baaac99459dc6ba218a290a0f64e0e7c
  $(eval $(call BuildPackage,python3-setuptools-scm-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python-setuptools/Makefile b/lang/python/python-setuptools/Makefile
-index b40917d853c0b168523c16d7c0f1b12486d83c41..cb7ec0aa42bdd98a43df97dbb1cc5add61c35d22 100644
+index 3c13b353000eeb36a96cc3769a6bb93f810572f0..23d204c6c2bb6acd80deed2fbe850dfa9e1c6408 100644
 --- a/lang/python/python-setuptools/Makefile
 +++ b/lang/python/python-setuptools/Makefile
 @@ -10,6 +10,7 @@ include $(TOPDIR)/rules.mk
  PKG_NAME:=python-setuptools
- PKG_VERSION:=84.0.0
+ PKG_VERSION:=84.2.1
  PKG_RELEASE:=1
 +PKG_BUILD_DEPENDS:=python3 python-build python-installer python-wheel python-packaging
  
  PYPI_NAME:=setuptools
- PKG_HASH:=f4695c21257f0d9b537ec2692c941d02ee143b7cc1276941349a546573b2ef73
+ PKG_HASH:=3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc
 @@ -19,16 +20,9 @@ PKG_LICENSE_FILES:=LICENSE
  PKG_MAINTAINER:=Alexandru Ardelean <ardeleanalex@gmail.com>
  PKG_CPE_ID:=cpe:/a:python:setuptools
@@ -3538,18 +3624,9 @@ index 968c3472cf4f9db5093c9a4375f5c5cc60456533..4c8f281ea592ef008f0f68e13bbc91de
 +
  endmenu
 diff --git a/lang/python/python3/Makefile b/lang/python/python3/Makefile
-index fd2686a46c8732e664a899c9a8703d174844c2df..5c3ac2d203792848306289ec188cdae8e6dedd8d 100644
+index fd2686a46c8732e664a899c9a8703d174844c2df..ebdeba5c047434a7654f9b7d116a88b652c4f2e3 100644
 --- a/lang/python/python3/Makefile
 +++ b/lang/python/python3/Makefile
-@@ -11,7 +11,7 @@ include $(TOPDIR)/rules.mk
- include ../python3-version.mk
- 
- PKG_NAME:=python3
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- PKG_VERSION:=$(PYTHON3_VERSION).$(PYTHON3_VERSION_MICRO)
- 
- PKG_SOURCE:=Python-$(PKG_VERSION).tar.xz
 @@ -24,26 +24,29 @@ PKG_LICENSE_FILES:=LICENSE Doc/copyright.rst Doc/license.rst Modules/_ctypes/dar
  PKG_CPE_ID:=cpe:/a:python:python
  
@@ -3628,7 +3705,7 @@ index fd2686a46c8732e664a899c9a8703d174844c2df..5c3ac2d203792848306289ec188cdae8
  define Py3BasePackage
    PYTHON3_PACKAGES+=$(1)
    ifeq ($(3),)
-@@ -132,245 +101,100 @@ define Py3BasePackage
+@@ -132,245 +101,103 @@ define Py3BasePackage
    Py3Package/$(1)/install?=:
  endef
  
@@ -3675,7 +3752,11 @@ index fd2686a46c8732e664a899c9a8703d174844c2df..5c3ac2d203792848306289ec188cdae8
 -CONFIGURE_VARS += \
 -	py_cv_module__tkinter=n/a \
 -	py_cv_module_nis=n/a
--
++NATIVE_DEV_DEPENDS:= \
++	zlib-dev libzstd-dev libbz2-dev liblzma-dev libffi-dev libexpat-dev \
++	libncurses-dev libreadline-dev libcrypt-compat-dev libopenssl-dev \
++	libsqlite3-dev libgdbm-dev util-linux-dev
+ 
 -# Workaround for hardfloat mips
 -# https://bugs.python.org/issue46265
 -ifneq ($(findstring mips,$(CONFIG_ARCH)),)
@@ -3684,14 +3765,12 @@ index fd2686a46c8732e664a899c9a8703d174844c2df..5c3ac2d203792848306289ec188cdae8
 -	ax_cv_check_cflags___fno_semantic_interposition=no
 -endif
 -endif
--
++# GAS also emits DWARF directory tables for the fat LTO objects in libpython.a.
++NATIVE_EXTRA_CFLAGS += -Wa,--debug-prefix-map=/work=/usr/src/python3-$(PKG_VERSION)
+ 
 -MAKE_VARS += \
 -	PYTHONSTRICTEXTENSIONBUILD=1
-+NATIVE_DEV_DEPENDS:= \
-+	zlib-dev libzstd-dev libbz2-dev liblzma-dev libffi-dev libexpat-dev \
-+	libncurses-dev libreadline-dev libcrypt-compat-dev libopenssl-dev \
-+	libsqlite3-dev libgdbm-dev util-linux-dev
- 
+-
 -CONFIGURE_ARGS += \
 -	--enable-optimizations \
 +NATIVE_CONFIGURE_ARGS:= \
@@ -5982,7 +6061,7 @@ index 0000000000000000000000000000000000000000..e450a474a7d6f2d92a0e394348fbf167
 + ;
 + int const gdbm_version_number[3] = {
 diff --git a/libs/giflib/Makefile b/libs/giflib/Makefile
-index c5b396cbac465433bd8d9659a23326102054b110..75bcb9e07142a9e1a2dcab5a6214dfe1af62ee35 100644
+index c5b396cbac465433bd8d9659a23326102054b110..80458d5c6ed0492586d3a80f1fa2ad4457102278 100644
 --- a/libs/giflib/Makefile
 +++ b/libs/giflib/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -5994,24 +6073,30 @@ index c5b396cbac465433bd8d9659a23326102054b110..75bcb9e07142a9e1a2dcab5a6214dfe1
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=@SF/giflib
-@@ -49,13 +49,8 @@ define Package/giflib-utils/description
+@@ -49,30 +49,26 @@ define Package/giflib-utils/description
    These are the utilities that come with giflib.
  endef
  
 -TARGET_CFLAGS += $(FPIC)
 -TARGET_LDFLAGS += -Wl,--as-needed
--
++NATIVE_EXTRA_LDFLAGS += -Wl,--as-needed
++NATIVE_MAKE_INSTALL_FLAGS += PREFIX=/usr
+ 
 -MAKE_FLAGS += \
 -	CFLAGS="$(TARGET_CFLAGS)" \
 -	LDFLAGS="$(TARGET_LDFLAGS)" \
 -	PREFIX=$(CONFIGURE_PREFIX)
-+NATIVE_EXTRA_LDFLAGS += -Wl,--as-needed
-+NATIVE_MAKE_INSTALL_FLAGS += PREFIX=/usr
- 
- ## Avoid 'convert' invocation during the build
- define Build/Prepare
-@@ -63,16 +58,23 @@ define Build/Prepare
- 	touch $(PKG_BUILD_DIR)/doc/giflib-logo.gif
+-
+-## Avoid 'convert' invocation during the build
+-define Build/Prepare
+-	$(call Build/Prepare/Default)
+-	touch $(PKG_BUILD_DIR)/doc/giflib-logo.gif
++define Package/giflib-dev
++  SECTION:=devel
++  CATEGORY:=Development
++  SUBMENU:=Libraries
++  TITLE:=Development files for giflib
++  DEPENDS:=+giflib
  endef
  
 -define Build/InstallDev
@@ -6019,14 +6104,6 @@ index c5b396cbac465433bd8d9659a23326102054b110..75bcb9e07142a9e1a2dcab5a6214dfe1
 -	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgif.so* $(1)/usr/lib
 -	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/libgif.a $(1)/usr/lib
 -	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/include/*.h $(1)/usr/include
-+define Package/giflib-dev
-+  SECTION:=devel
-+  CATEGORY:=Development
-+  SUBMENU:=Libraries
-+  TITLE:=Development files for giflib
-+  DEPENDS:=+giflib
-+endef
-+
 +define Package/giflib-dev/install
 +	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 +	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,gif_lib.h) $(1)/usr/include/
@@ -6040,12 +6117,46 @@ index c5b396cbac465433bd8d9659a23326102054b110..75bcb9e07142a9e1a2dcab5a6214dfe1
  endef
  
  define Package/giflib-utils/install
-@@ -81,4 +83,5 @@ define Package/giflib-utils/install
+@@ -81,4 +77,5 @@ define Package/giflib-utils/install
  endef
  
  $(eval $(call BuildPackage,giflib))
 +$(eval $(call BuildPackage,giflib-dev))
  $(eval $(call BuildPackage,giflib-utils))
+diff --git a/libs/giflib/patches/210-skip-unpackaged-manuals.patch b/libs/giflib/patches/210-skip-unpackaged-manuals.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..43121fe035218738654d0c334b949e0739d0e0c6
+--- /dev/null
++++ b/libs/giflib/patches/210-skip-unpackaged-manuals.patch
+@@ -0,0 +1,28 @@
++OpenWrt packages only the GIF library, headers and tools.
++Skip the manual targets so the build needs no xmlto or ImageMagick.
++
++--- a/Makefile
+++++ b/Makefile
++@@ -88,10 +88,6 @@
++ endif
++ 
++ all: $(LIBGIFSO) libgif.a $(LIBUTILSO) libutil.a $(UTILS)
++-ifeq ($(UNAME), Darwin)
++-else
++-	$(MAKE) -C doc
++-endif
++ 
++ $(UTILS):: libgif.a libutil.a
++ 
++@@ -129,11 +125,7 @@
++ 
++ # Installation/uninstallation
++ 
++-ifeq ($(UNAME), Darwin)
++ install: all install-bin install-include install-lib
++-else
++-install: all install-bin install-include install-lib install-man
++-endif
++ 
++ install-bin: $(INSTALLABLE)
++ 	$(INSTALL) -d "$(DESTDIR)$(BINDIR)"
 diff --git a/libs/glib-networking/Makefile b/libs/glib-networking/Makefile
 index 7fb32d82ef4a21488f1958944b9bc6342c703793..5feb47c32121b6ed47808a5594da522d80a872d1 100644
 --- a/libs/glib-networking/Makefile
@@ -6062,7 +6173,7 @@ index 7fb32d82ef4a21488f1958944b9bc6342c703793..5feb47c32121b6ed47808a5594da522d
  include $(INCLUDE_DIR)/meson.mk
  include $(INCLUDE_DIR)/nls.mk
 diff --git a/libs/glib2/Makefile b/libs/glib2/Makefile
-index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b367690101887610f83 100644
+index f10f7422385b5892f151357a42cd6d515f86ea4a..51b4d398e32305a160dbabc78565a57d1cfd1550 100644
 --- a/libs/glib2/Makefile
 +++ b/libs/glib2/Makefile
 @@ -8,12 +8,12 @@
@@ -6080,7 +6191,7 @@ index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b3676901018
  
  PKG_MAINTAINER:=Peter Wagner <tripolar@gmx.at>
  PKG_LICENSE:=LGPL-2.1-or-later
-@@ -21,199 +21,165 @@ PKG_LICENSE_FILES:=COPYING
+@@ -21,199 +21,177 @@ PKG_LICENSE_FILES:=COPYING
  PKG_CPE_ID:=cpe:/a:gnome:glib
  
  PKG_BUILD_DIR:=$(BUILD_DIR)/glib-$(PKG_VERSION)
@@ -6108,63 +6219,72 @@ index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b3676901018
  endef
  
 -define Package/glib2-core
-+define Package/glib2
- $(call Package/glib2/default)
+-$(call Package/glib2/default)
 -  TITLE:=GLib 2.0 core library
 -  DEPENDS:=$(ICONV_DEPENDS) $(INTL_DEPENDS) +libattr +libpcre2
-+  TITLE:=Full GLib 2.0 library
-+  DEPENDS:=+libpcre2 +libffi +libattr +zlib +libmount
- endef
- 
+-endef
+-
 -define Package/glib2-gmodule
 -$(call Package/glib2/default)
 -  TITLE:=GLib 2.0 gmodule library
 -  DEPENDS:=+glib2-core
-+define Package/glib2/description
-+  The GLib library of C routines.
- endef
- 
+-endef
+-
 -define Package/glib2-gthread
-+define Package/glib2-utils
++define Package/glib2
  $(call Package/glib2/default)
 -  TITLE:=GLib 2.0 gthread library
 -  DEPENDS:=+glib2-core
-+  TITLE:=GLib runtime settings and cache utilities
-+  DEPENDS:=+glib2
++  TITLE:=Full GLib 2.0 library
++  DEPENDS:=+libpcre2 +libffi +libattr +zlib +libmount
  endef
  
 -define Package/glib2-gobject
 -$(call Package/glib2/default)
 -  TITLE:=GLib 2.0 gobject library
 -  DEPENDS:=+glib2-core +libffi
++define Package/glib2/description
++  The GLib library of C routines.
+ endef
+ 
+-define Package/glib2-gio
++define Package/glib2-utils
+ $(call Package/glib2/default)
+-  TITLE:=GLib 2.0 gio library
+-  DEPENDS:=+glib2-core +glib2-gobject +glib2-gmodule +zlib +libffi
++  TITLE:=GLib runtime settings and cache utilities
++  DEPENDS:=+glib2
+ endef
+ 
+-define Package/glib2
+-$(call Package/glib2/default)
+-  TITLE:=Full GLib 2.0 library
+-  DEPENDS:=+glib2-gthread +glib2-gio
 +define Package/glib2-utils/description
 +  GLib runtime schema compiler, GIO module cache tool, and gsettings utility.
  endef
  
--define Package/glib2-gio
--$(call Package/glib2/default)
--  TITLE:=GLib 2.0 gio library
--  DEPENDS:=+glib2-core +glib2-gobject +glib2-gmodule +zlib +libffi
+-define Package/glib2-core/description
+-  Common code and core library for GLib library of C routines
 +define Package/gdbus
 +  $(call Package/glib2/default)
 +  TITLE:=GDBus command-line utility
 +  DEPENDS:=+glib2
  endef
  
--define Package/glib2
-+define Package/glib2-dev
- $(call Package/glib2/default)
--  TITLE:=Full GLib 2.0 library
--  DEPENDS:=+glib2-gthread +glib2-gio
--endef
--
--define Package/glib2-core/description
--  Common code and core library for GLib library of C routines
--endef
--
 -define Package/glib2-gmodule/description
 -  GLib library module functions
++define Package/gio
++  $(call Package/glib2/default)
++  TITLE:=GIO command-line utility
++  DEPENDS:=+glib2
+ endef
+ 
+-define Package/glib2-gthread/description
+-  GLib library thread functions
 -endef
++define Package/glib2-dev
++$(call Package/glib2/default)
 +  SECTION:=devel
 +  CATEGORY:=Development
 +  SUBMENU:=Libraries
@@ -6191,16 +6311,8 @@ index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b3676901018
 +	-Dnls=disabled \
 +	-Db_lto=true
  
--define Package/glib2-gthread/description
--  GLib library thread functions
--endef
--
 -define Package/glib2-gobject/description
 -  GLib library object functions
--endef
--
--define Package/glib2-gio/description
--  GLib library io functions
 +define Package/glib2/install
 +	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/libexec
 +	$(CP) \
@@ -6213,8 +6325,8 @@ index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b3676901018
 +	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/libexec/gio-launch-desktop $(1)/usr/libexec/
  endef
  
--define Package/glib2/description
--  The GLib library of C routines
+-define Package/glib2-gio/description
+-  GLib library io functions
 +define Package/glib2-utils/install
 +	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/libexec $(1)/etc/uci-defaults
 +	$(INSTALL_BIN) \
@@ -6224,6 +6336,13 @@ index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b3676901018
 +		$(1)/usr/bin/
 +	$(INSTALL_BIN) ./files/glib2-cache-update $(1)/usr/libexec/
 +	$(INSTALL_BIN) ./files/glib2-cache-update $(1)/etc/uci-defaults/95-glib2-cache
+ endef
+ 
+-define Package/glib2/description
+-  The GLib library of C routines
++define Package/gdbus/install
++	$(INSTALL_DIR) $(1)/usr/bin
++	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/gdbus $(1)/usr/bin/
  endef
  
 -COMP_ARGS:=
@@ -6256,11 +6375,11 @@ index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b3676901018
 -MESON_ARGS += $(COMP_ARGS) -Dxattr=true -Db_lto=true -Dnls=$(if $(CONFIG_BUILD_NLS),en,dis)abled
 -
 -define Build/InstallDev
-+define Package/gdbus/install
++define Package/gio/install
  	$(INSTALL_DIR) $(1)/usr/bin
 -	$(CP) \
 -		$(PKG_INSTALL_DIR)/usr/bin/* \
-+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/gdbus $(1)/usr/bin/
++	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/gio $(1)/usr/bin/
 +endef
 +
 +define Package/glib2-dev/install
@@ -6391,6 +6510,7 @@ index f10f7422385b5892f151357a42cd6d515f86ea4a..1814d38ad00b553cfa6b2b3676901018
  $(eval $(call BuildPackage,glib2))
 +$(eval $(call BuildPackage,glib2-utils))
 +$(eval $(call BuildPackage,gdbus))
++$(eval $(call BuildPackage,gio))
 +$(eval $(call BuildPackage,glib2-dev))
 +$(eval $(call BuildPackage,libgirepository2))
 +$(eval $(call BuildPackage,libgirepository2-dev))
@@ -6668,7 +6788,7 @@ index fed509486661128900357855f42b7d3ffe23d07f..dbe0a8a48fb0d741430ee3592e141ac3
  $(eval $(call BuildPackage,libgpgme))
 +$(eval $(call BuildPackage,libgpgme-dev))
 diff --git a/libs/icu/Makefile b/libs/icu/Makefile
-index 6498d30d4fbab84982b369e27d803f477bee4753..e8f7c0ae51139cc2441059ab4cf36bf386a6742c 100644
+index cf101031b6106c3b3198c09482b9e25baec5b480..c0527c8e57f674f98e137c0bc7700b292edb4ec3 100644
 --- a/libs/icu/Makefile
 +++ b/libs/icu/Makefile
 @@ -25,13 +25,9 @@ PKG_MAINTAINER:=Hirokazu MORIKAWA <morikw2@gmail.com>
@@ -8498,7 +8618,7 @@ index a651b080553b4bddf036f8f1cb50e00fb0c05970..fea222ce78f207eb67200a05948d4f1c
 +
 +$(eval $(call BuildPackage,libpciaccess-dev))
 diff --git a/libs/libpng/Makefile b/libs/libpng/Makefile
-index 6d395bbe2f1387459688a1cd8af13dab5c4a0295..8681379b243df07a5ecc0c8730d98f71c4c3f965 100644
+index 6ed61f35c0cc9bd70ac411ad05506bfcac40db92..2b6a518da1aa188699932b32f6df0ebf74d5fda0 100644
 --- a/libs/libpng/Makefile
 +++ b/libs/libpng/Makefile
 @@ -20,6 +20,8 @@ PKG_LICENSE:=Libpng GPL-2.0-or-later BSD-3-Clause
@@ -9118,6 +9238,92 @@ index 0f77604bd9d4ac8b44a4fd535d65986b9969ff39..ee3695904152a297d4be7c2de24b2288
 -$(eval $(call HostBuild))
  $(eval $(call BuildPackage,libtirpc))
 +$(eval $(call BuildPackage,libtirpc-dev))
+diff --git a/libs/libtirpc/patches/210-keep-configure-templates-on-distclean.patch b/libs/libtirpc/patches/210-keep-configure-templates-on-distclean.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..a849406e5f79b4f0cf480f013d951e3e2175cb0f
+--- /dev/null
++++ b/libs/libtirpc/patches/210-keep-configure-templates-on-distclean.patch
+@@ -0,0 +1,80 @@
++Keep the templates from the source archive when the native build reconfigures.
++
++--- a/Makefile.am
+++++ b/Makefile.am
++@@ -49,4 +49,4 @@
++ pkgconfig_DATA = libtirpc.pc
++ 
++ CLEANFILES	       = cscope.* *~
++-DISTCLEANFILES	       = Makefile.in libtirpc*.tar.gz
+++DISTCLEANFILES	       = libtirpc*.tar.gz
++--- a/Makefile.in
+++++ b/Makefile.in
++@@ -416,7 +416,7 @@
++ pkgconfigdir = $(libdir)/pkgconfig
++ pkgconfig_DATA = libtirpc.pc
++ CLEANFILES = cscope.* *~
++-DISTCLEANFILES = Makefile.in libtirpc*.tar.gz
+++DISTCLEANFILES = libtirpc*.tar.gz
++ all: config.h
++ 	$(MAKE) $(AM_MAKEFLAGS) all-recursive
++ 
++--- a/src/Makefile.am
+++++ b/src/Makefile.am
++@@ -65,4 +65,4 @@
++ libtirpc_la_SOURCES += netname.c netnamer.c rpcdname.c rtime.c
++ 
++ CLEANFILES	       = cscope.* libtirpc.map *~
++-DISTCLEANFILES	       = Makefile.in
+++
++--- a/src/Makefile.in
+++++ b/src/Makefile.in
++@@ -500,7 +500,7 @@
++ @GSS_TRUE@libtirpc_la_LIBADD = $(GSSAPI_LIBS)
++ @GSS_TRUE@libtirpc_la_CFLAGS = -DHAVE_RPCSEC_GSS $(GSSAPI_CFLAGS)
++ CLEANFILES = cscope.* libtirpc.map *~
++-DISTCLEANFILES = Makefile.in
+++
++ all: $(BUILT_SOURCES)
++ 	$(MAKE) $(AM_MAKEFLAGS) all-am
++ 
++--- a/man/Makefile.am
+++++ b/man/Makefile.am
++@@ -27,4 +27,4 @@
++ EXTRA_DIST		= publickey.3t publickey.5 rpc.5
++ 
++ CLEANFILES		= cscope.* *~
++-DISTCLEANFILES		= Makefile.in
+++
++--- a/man/Makefile.in
+++++ b/man/Makefile.in
++@@ -317,7 +317,7 @@
++ 	$(am__append_1)
++ EXTRA_DIST = publickey.3t publickey.5 rpc.5
++ CLEANFILES = cscope.* *~
++-DISTCLEANFILES = Makefile.in
+++
++ all: all-am
++ 
++ .SUFFIXES:
++--- a/doc/Makefile.am
+++++ b/doc/Makefile.am
++@@ -1,7 +1,6 @@
++ dist_sysconf_DATA	= netconfig bindresvport.blacklist 
++ 
++ CLEANFILES	       = cscope.* *~
++-DISTCLEANFILES	       = Makefile.in
++ 
++ if ! INET6
++ install-exec-hook:
++--- a/doc/Makefile.in
+++++ b/doc/Makefile.in
++@@ -290,7 +290,7 @@
++ top_srcdir = @top_srcdir@
++ dist_sysconf_DATA = netconfig bindresvport.blacklist 
++ CLEANFILES = cscope.* *~
++-DISTCLEANFILES = Makefile.in
+++
++ all: all-am
++ 
++ .SUFFIXES:
 diff --git a/libs/liburcu/Makefile b/libs/liburcu/Makefile
 index c44c0fb2181eb73d8216b7ed07691172f05e70b7..1e0e131e7c6d4aeedc1694b841a3ecaa966b7ea3 100644
 --- a/libs/liburcu/Makefile
@@ -10841,13 +11047,13 @@ index c8b06daeec86a71a48f925fc09af6320c2045341..b03d5b2020f942b4662d0f0543a0e3ec
  $(eval $(call BuildPackage,libspice-server))
 +$(eval $(call BuildPackage,libspice-server-dev))
 diff --git a/libs/sqlite3/Makefile b/libs/sqlite3/Makefile
-index 1f2925a05bd7597d4db2a37b1b24a7be817be976..2f856b80267009a54b97032061c35e21e65d1827 100644
+index 89b2060baca124de8d459b0cdbf763945616c170..491b9dccdd9255847ece4127f5032b269cdff94b 100644
 --- a/libs/sqlite3/Makefile
 +++ b/libs/sqlite3/Makefile
 @@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
  PKG_NAME:=sqlite
- PKG_VERSION:=3.54.1
- PKG_SRC_VERSION:=3540100
+ PKG_VERSION:=3.55.0
+ PKG_SRC_VERSION:=3550000
 -PKG_RELEASE:=1
 +PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
  
@@ -11256,9 +11462,18 @@ index df23300ee216e0324ad1f28b4951d1598856bf46..74bbf06ef6027c1f40117838a96f9ec3
  comment "Transport layer security"
  
 diff --git a/multimedia/ffmpeg/Makefile b/multimedia/ffmpeg/Makefile
-index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..35e1d8ef0735cb84f4700b4915744eeac8b57ed8 100644
+index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..a045badc80704bc01e9198ccc7267e46f9c4956e 100644
 --- a/multimedia/ffmpeg/Makefile
 +++ b/multimedia/ffmpeg/Makefile
+@@ -25,7 +25,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ffmpeg
+ PKG_VERSION:=9.1
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
+ PKG_SOURCE_URL:=https://ffmpeg.org/releases/
 @@ -38,6 +38,19 @@ PKG_LICENSE_FILES:=COPYING.GPLv2 COPYING.GPLv3 COPYING.LGPLv2.1 COPYING.LGPLv3
  PKG_CPE_ID:=cpe:/a:ffmpeg:ffmpeg
  
@@ -11311,7 +11526,24 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..35e1d8ef0735cb84f4700b4915744eea
  	--arch="$(ARCH)" \
  	$(if $(REAL_CPU_TYPE),--cpu=$(REAL_CPU_TYPE),) \
  	--target-os=linux \
-@@ -511,10 +519,7 @@ ifeq ($(BUILD_VARIANT),default)
+@@ -385,6 +393,7 @@ FFMPEG_CONFIGURE:= \
+ 	--enable-pthreads \
+ 	--enable-zlib \
+ 	--disable-doc \
++	--disable-txtpages \
+ 	--disable-debug \
+ 	--disable-checkasm \
+ 	--disable-vdpau \
+@@ -466,6 +475,8 @@ endif
+ 
+ ifeq ($(ARCH),x86_64)
+ 	FFMPEG_CONFIGURE+= --enable-lto
++	# GCC otherwise gives each LTO object in the static libraries a random ID.
++	NATIVE_MAKE_FLAGS += 'ECFLAGS=-frandom-seed=$$$$@'
+ endif
+ 
+ # e500 cores (8540, 8548) trap on dcbzl and on the 4xx maclhw/mullhw.
+@@ -511,10 +522,7 @@ ifeq ($(BUILD_VARIANT),default)
    # option. Kodi requires it.
    # v4l2-request/libudev: options from patches/120-v4l2-request-*.patch, see
    # the common block above.
@@ -11323,7 +11555,7 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..35e1d8ef0735cb84f4700b4915744eea
    FFMPEG_CONFIGURE+= \
  	$(call FFMPEG_OPT,FFMPEG_GPL,gpl) \
  	$(call FFMPEG_OPT,FFMPEG_GPL,postproc) \
-@@ -526,7 +531,7 @@ ifeq ($(BUILD_VARIANT),default)
+@@ -526,7 +534,7 @@ ifeq ($(BUILD_VARIANT),default)
  	$(call FFMPEG_OPT,FFMPEG_V4L2_M2M,v4l2-m2m) \
  	$(call FFMPEG_OPT,FFMPEG_V4L2_REQUEST,v4l2-request) \
  	$(call FFMPEG_OPT,FFMPEG_V4L2_REQUEST,libudev) \
@@ -11332,7 +11564,7 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..35e1d8ef0735cb84f4700b4915744eea
  	$(call FFMPEG_OPT,FFMPEG_LIBV4L2,libv4l2) \
  	$(call FFMPEG_OPT,FFMPEG_TLS_GNUTLS,gnutls) \
  	$(call FFMPEG_OPT,FFMPEG_TLS_OPENSSL,openssl) \
-@@ -574,6 +579,7 @@ ifeq ($(BUILD_VARIANT),default)
+@@ -574,6 +582,7 @@ ifeq ($(BUILD_VARIANT),default)
  		$(if $(CONFIG_FFMPEG_TLS_NONE),,--enable-protocol=tls --enable-protocol=https) \
  		$(if $(CONFIG_FFMPEG_V4L2_M2M),--enable-decoder=*_v4l2m2m --enable-encoder=*_v4l2m2m) \
  		$(if $(CONFIG_FFMPEG_V4L2_REQUEST),--enable-hwaccel=*_v4l2request) \
@@ -11340,7 +11572,7 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..35e1d8ef0735cb84f4700b4915744eea
  		$(if $(CONFIG_FFMPEG_LIBOPUS),--enable-decoder=libopus --enable-encoder=libopus) \
  		$(if $(CONFIG_FFMPEG_LIBVORBIS),--enable-encoder=libvorbis) \
  		$(if $(CONFIG_FFMPEG_LIBVPX),--enable-decoder=libvpx_vp8 --enable-decoder=libvpx_vp9 --enable-encoder=libvpx_vp8 --enable-encoder=libvpx_vp9) \
-@@ -621,38 +627,27 @@ ifneq ($(CONFIG_TARGET_x86),)
+@@ -621,38 +630,27 @@ ifneq ($(CONFIG_TARGET_x86),)
  endif
  
  define Build/Configure
@@ -11393,7 +11625,7 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..35e1d8ef0735cb84f4700b4915744eea
  define Package/ffmpeg/install
  	$(INSTALL_DIR) $(1)/usr/bin
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/ffmpeg $(1)/usr/bin/ffmpeg
-@@ -675,4 +670,5 @@ Package/libffmpeg-mini/install = $(Package/libffmpeg/install/Default)
+@@ -675,4 +673,5 @@ Package/libffmpeg-mini/install = $(Package/libffmpeg/install/Default)
  $(eval $(call BuildPackage,ffmpeg))
  $(eval $(call BuildPackage,ffprobe))
  $(eval $(call BuildPackage,libffmpeg))
@@ -11806,19 +12038,6 @@ index 149e4432a5d02247fa5c525067471b99a9528406..4822776667e83601765cf38bc50019a8
  
 -$(eval $(call RustBinPackage,aardvark-dns))
  $(eval $(call BuildPackage,aardvark-dns))
-diff --git a/net/acme-acmesh/Makefile b/net/acme-acmesh/Makefile
-index e665a049d9eca5446b8e66dab3bf82de48d59933..4735ce893f6210467e7dfbc3017bec05094b9aaa 100644
---- a/net/acme-acmesh/Makefile
-+++ b/net/acme-acmesh/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=acme-acmesh
- PKG_VERSION:=3.1.4
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
- PKG_SOURCE_URL:=https://codeload.github.com/acmesh-official/acme.sh/tar.gz/$(PKG_VERSION)?
 diff --git a/net/bind/Makefile b/net/bind/Makefile
 index 1dba2c5b95533ca9c27870d4d9e4fd65f08f1320..87943c95653a1c04253c12c1b1d51a9ee3d7017f 100644
 --- a/net/bind/Makefile
@@ -11933,102 +12152,87 @@ index 62c00aa8d4577e701e7b30ffe26bcacfa9aac329..f2be2695fe4a0cdffd3eced4775e3fc5
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-download
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-backup
 diff --git a/net/curl/Makefile b/net/curl/Makefile
-index ae63fd72d3c0476a63a73edeb936a3e4eee51a43..6eb48cff4263b83d803b2fb0a14818c502e3b7c4 100644
+index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..2ddc053eb486f2964f88f060952013d0cd70dfd8 100644
 --- a/net/curl/Makefile
 +++ b/net/curl/Makefile
-@@ -6,11 +6,10 @@
+@@ -6,7 +6,6 @@
  #
  
  include $(TOPDIR)/rules.mk
 -include $(INCLUDE_DIR)/nls.mk
  
  PKG_NAME:=curl
- PKG_VERSION:=8.23.0
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://github.com/curl/curl/releases/download/curl-$(subst .,_,$(PKG_VERSION))/ \
-@@ -75,6 +74,13 @@ PKG_CONFIG_DEPENDS:= \
+ PKG_VERSION:=8.24.0
+@@ -74,6 +73,14 @@ PKG_CONFIG_DEPENDS:= \
  
  include $(INCLUDE_DIR)/package.mk
  
 +NATIVE_TOOL_DEPENDS:=autoconf automake libtool pkgconf
-+NATIVE_DEV_DEPENDS:= \
++NATIVE_DEV_DEPENDS/default:= \
 +	LIBCURL_OPENSSL:libopenssl-dev \
 +	LIBCURL_ZLIB:zlib-dev \
 +	LIBCURL_ZSTD:libzstd-dev \
 +	LIBCURL_HTTP2:libnghttp2-dev
++NATIVE_DEV_DEPENDS/gnutls:=libgnutls-dev libidn2-dev zlib-dev
 +
  define Package/curl/Default
    SECTION:=net
    CATEGORY:=Network
-@@ -109,121 +115,47 @@ define Package/libcurl/config
+@@ -108,6 +115,16 @@ define Package/libcurl/config
    source "$(SOURCE)/Config.in"
  endef
  
--define Package/libcurl-gnutls
 +define Package/libcurl-dev
++  $(call Package/curl/Default)
++  SECTION:=devel
++  CATEGORY:=Development
++  SUBMENU:=Libraries
++  TITLE+= development files
++  DEPENDS:=+libcurl +LIBCURL_OPENSSL:libopenssl-dev +LIBCURL_ZLIB:zlib-dev +LIBCURL_ZSTD:libzstd-dev +LIBCURL_HTTP2:libnghttp2-dev
++  VARIANT:=default
++endef
++
+ define Package/libcurl-gnutls
    $(call Package/curl/Default)
--  SECTION:=libs
--  CATEGORY:=Libraries
--  DEPENDS:=+libgnutls +libidn2 +zlib
--  TITLE+= library (GnuTLS)
--  ABI_VERSION:=$(PKG_ABI_VERSION)
--  VARIANT:=gnutls
--endef
--
+   SECTION:=libs
+@@ -118,20 +135,17 @@ define Package/libcurl-gnutls
+   VARIANT:=gnutls
+ endef
+ 
 -TARGET_CFLAGS += $(FPIC)
 -TARGET_LDFLAGS += -Wl,--gc-sections
 -
--ifeq ($(BUILD_VARIANT),gnutls)
--
--# libcurl-gnutls has a fixed feature set, the LIBCURL_* options do not apply
+ ifeq ($(BUILD_VARIANT),gnutls)
+ 
+ # libcurl-gnutls has a fixed feature set, the LIBCURL_* options do not apply
 -CONFIGURE_ARGS += \
--	$(call autoconf_bool,CONFIG_IPV6,ipv6) \
++NATIVE_CONFIGURE_ARGS += \
+ 	$(call autoconf_bool,CONFIG_IPV6,ipv6) \
 -	--with-gnutls="$(STAGING_DIR)/usr" \
 -	--with-libidn2="$(STAGING_DIR)/usr" \
 -	--with-zlib="$(STAGING_DIR)/usr" \
--	--with-ca-path="/etc/ssl/certs/" \
--	--enable-shared \
++	--with-gnutls \
++	--with-libidn2 \
++	--with-zlib \
+ 	--with-ca-path="/etc/ssl/certs/" \
+ 	--enable-shared \
 -	--enable-static \
--	--without-brotli \
--	--without-libssh2 \
--	--without-winidn \
--	--without-nghttp2 \
--	--without-nghttp3 \
--	--without-wolfssl \
--	--without-libpsl \
--	--without-openssl \
--	--without-schannel \
--	--without-zstd \
--	--disable-libcurl-option \
--	--disable-ares \
--	--disable-sspi \
--	--disable-basic-auth \
--	--disable-bearer-auth \
--	--disable-digest-auth \
--	--disable-kerberos-auth \
--	--disable-negotiate-auth \
--	--disable-aws \
--	--disable-ntlm \
--	--disable-ldap \
--	--disable-ldaps \
--	--disable-mqtt \
--	--disable-rtsp \
--	--disable-dict \
--	--disable-telnet \
--	--disable-tftp \
--	--disable-pop3 \
--	--disable-imap \
--	--disable-smtp \
--	--disable-gopher \
--	--disable-file \
--	--disable-ftp \
--	--disable-debug \
--	--disable-manual \
--	--disable-verbose
--
++	--disable-static \
+ 	--without-brotli \
+ 	--without-libssh2 \
+ 	--without-winidn \
+@@ -142,6 +156,7 @@ CONFIGURE_ARGS += \
+ 	--without-openssl \
+ 	--without-schannel \
+ 	--without-zstd \
++	--without-gssapi \
+ 	--disable-libcurl-option \
+ 	--disable-ares \
+ 	--disable-sspi \
+@@ -168,58 +183,44 @@ CONFIGURE_ARGS += \
+ 	--disable-manual \
+ 	--disable-verbose
+ 
 -define Build/Compile
 -	$(call Build/Compile/Default)
 -	patchelf --set-soname 'libcurl-gnutls.so.$(PKG_ABI_VERSION)' $(PKG_BUILD_DIR)/lib/.libs/libcurl.so.$(PKG_ABI_VERSION).*
@@ -12046,19 +12250,14 @@ index ae63fd72d3c0476a63a73edeb936a3e4eee51a43..6eb48cff4263b83d803b2fb0a14818c5
 -	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
 -	$(CP) $(PKG_INSTALL_DIR)/usr/include/curl $(1)/usr/include/
 -	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcurl.so.$(PKG_ABI_VERSION).* $(1)/usr/lib/libcurl-gnutls.so.$(PKG_ABI_VERSION)
--	$(LN) libcurl-gnutls.so.$(PKG_ABI_VERSION) $(1)/usr/lib/libcurl-gnutls.so
-+  SECTION:=devel
-+  CATEGORY:=Development
-+  SUBMENU:=Libraries
-+  TITLE+= development files
-+  DEPENDS:=+libcurl +LIBCURL_OPENSSL:libopenssl-dev +LIBCURL_ZLIB:zlib-dev +LIBCURL_ZSTD:libzstd-dev +LIBCURL_HTTP2:libnghttp2-dev
-+  VARIANT:=default
++define Package/libcurl-gnutls/install
++	$(INSTALL_DIR) $(1)/usr/lib
++	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/libcurl.so.$(PKG_ABI_VERSION).* $(1)/usr/lib/libcurl-gnutls.so.$(PKG_ABI_VERSION)
++	$(STAGING_DIR_HOST)/bin/patchelf --set-soname libcurl-gnutls.so.$(PKG_ABI_VERSION) $(1)/usr/lib/libcurl-gnutls.so.$(PKG_ABI_VERSION)
+ 	$(LN) libcurl-gnutls.so.$(PKG_ABI_VERSION) $(1)/usr/lib/libcurl-gnutls.so
  endef
  
--else
--
--TARGET_CPPFLAGS += $(if $(CONFIG_LIBCURL_NTLM),,-DCURL_DISABLE_NTLM)
-+NATIVE_EXTRA_CPPFLAGS += $(if $(CONFIG_LIBCURL_NTLM),,-DCURL_DISABLE_NTLM)
+ else
  
 -CONFIGURE_ARGS += \
 +NATIVE_CONFIGURE_ARGS += \
@@ -12106,7 +12305,7 @@ index ae63fd72d3c0476a63a73edeb936a3e4eee51a43..6eb48cff4263b83d803b2fb0a14818c5
  	\
  	$(call autoconf_bool,CONFIG_LIBCURL_DICT,dict) \
  	$(call autoconf_bool,CONFIG_LIBCURL_FILE,file) \
-@@ -247,20 +179,7 @@ CONFIGURE_ARGS += \
+@@ -243,20 +244,7 @@ CONFIGURE_ARGS += \
  	$(call autoconf_bool,CONFIG_LIBCURL_PROXY,proxy) \
  	$(call autoconf_bool,CONFIG_LIBCURL_THREADED_RESOLVER,threaded-resolver) \
  	$(call autoconf_bool,CONFIG_LIBCURL_UNIX_SOCKETS,unix-sockets) \
@@ -12128,7 +12327,7 @@ index ae63fd72d3c0476a63a73edeb936a3e4eee51a43..6eb48cff4263b83d803b2fb0a14818c5
  
  define Package/curl/install
  	$(INSTALL_DIR) $(1)/usr/bin
-@@ -272,12 +191,14 @@ define Package/libcurl/install
+@@ -268,12 +256,17 @@ define Package/libcurl/install
  	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcurl.so.* $(1)/usr/lib/
  endef
  
@@ -12144,10 +12343,12 @@ index ae63fd72d3c0476a63a73edeb936a3e4eee51a43..6eb48cff4263b83d803b2fb0a14818c5
 +	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libcurl.pc $(1)/usr/lib/pkgconfig/
  endef
  
++endif
++
  $(eval $(call BuildPackage,libcurl))
  $(eval $(call BuildPackage,curl))
--$(eval $(call BuildPackage,libcurl-gnutls))
 +$(eval $(call BuildPackage,libcurl-dev))
+ $(eval $(call BuildPackage,libcurl-gnutls))
 diff --git a/net/git/Makefile b/net/git/Makefile
 index 0c11f7de164afa3479ff0381acc9b1d9be72978f..a2150f4e808c96cf7046a80aeabe01463f6ab230 100644
 --- a/net/git/Makefile
@@ -12625,7 +12826,7 @@ index ff1e82eae336e198c5b4359701548de2bbe105bc..de052440365c60c8a9721f9287decccf
  $(eval $(call BuildPackage,nginx-ssl))
  $(eval $(call BuildPackage,nginx-full))
 diff --git a/net/nlbwmon/Makefile b/net/nlbwmon/Makefile
-index bcc17bfe370da7990349ce781c61e8c4b87b4e5b..398bd478d6b9ad9377ea23d0e38aba1af15cf73f 100644
+index 3389c651d777bf25bced14a95a31a4ef11a5c1b8..bddc7a24581e6d7ef672213b6e3953423c869b76 100644
 --- a/net/nlbwmon/Makefile
 +++ b/net/nlbwmon/Makefile
 @@ -1,7 +1,7 @@
@@ -12637,7 +12838,7 @@ index bcc17bfe370da7990349ce781c61e8c4b87b4e5b..398bd478d6b9ad9377ea23d0e38aba1a
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL:=https://github.com/jow-/nlbwmon.git
-@@ -15,11 +15,15 @@ PKG_MAINTAINER:=Jo-Philipp Wich <jo@mein.io>
+@@ -15,11 +15,15 @@ PKG_MAINTAINER:=
  PKG_LICENSE:=ISC
  PKG_LICENSE_FILES:=COPYING
  
@@ -13223,13 +13424,13 @@ index 0000000000000000000000000000000000000000..e3219384dce39d28b6d52d4e69f65b3b
 +         tvp = NULL;
 +         /* We pass these temporary descriptor sets to fselect, since fselect
 diff --git a/net/openssh/Makefile b/net/openssh/Makefile
-index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606852b2741 100644
+index 9f3b56c3444f17a48138e93f33e5feae7e7c20e6..7527271017be4e621bff3fd2fed97ae51e2c2495 100644
 --- a/net/openssh/Makefile
 +++ b/net/openssh/Makefile
 @@ -11,6 +11,7 @@ PKG_NAME:=openssh
  PKG_REALVERSION:=10.6p2
  PKG_VERSION:=10.6_p2
- PKG_RELEASE:=2
+ PKG_RELEASE:=3
 +PKG_CONFIG_DEPENDS:=CONFIG_OPENWRT_SYSTEMD
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_REALVERSION).tar.gz
@@ -13269,7 +13470,7 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
    DEFAULT_VARIANT:=1
    CONFLICTS:=openssh-client-gssapi
  endef
-@@ -74,6 +83,9 @@ define Package/openssh-client-gssapi
+@@ -75,6 +84,9 @@ define Package/openssh-client-gssapi
    DEFAULT_VARIANT:=
    CONFLICTS:=
    PROVIDES:=openssh-client
@@ -13279,7 +13480,7 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
  endef
  
  define Package/openssh-client-gssapi/description
-@@ -159,6 +171,7 @@ define Package/openssh-server-gssapi
+@@ -160,6 +172,7 @@ define Package/openssh-server-gssapi
    DEFAULT_VARIANT:=
    CONFLICTS:=openssh-server-pam-gssapi
    PROVIDES:=openssh-server
@@ -13287,7 +13488,7 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
  endef
  
  define Package/openssh-server-gssapi/description
-@@ -178,6 +191,7 @@ define Package/openssh-server-pam-gssapi
+@@ -179,6 +192,7 @@ define Package/openssh-server-pam-gssapi
    DEFAULT_VARIANT:=
    CONFLICTS:=
    PROVIDES:=openssh-server-pam
@@ -13295,7 +13496,7 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
  endef
  
  define Package/openssh-server-pam-gssapi/description
-@@ -234,8 +248,9 @@ define Package/openssh-sk-helper/description
+@@ -235,8 +249,9 @@ define Package/openssh-sk-helper/description
    provided by a FIDO U2F or FIDO2 hardware token over USB.
  endef
  
@@ -13306,7 +13507,7 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
  	--with-privsep-user=sshd \
  	--with-privsep-path=/var/empty \
  	--disable-strip \
-@@ -247,37 +262,36 @@ CONFIGURE_ARGS += \
+@@ -248,37 +263,36 @@ CONFIGURE_ARGS += \
  	--disable-wtmpx \
  	--without-bsd-auth \
  	--with-stackprotect \
@@ -13347,13 +13548,13 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
  endif
  
 -CONFIGURE_VARS += LD="$(TARGET_CC)" PATH_PASSWD_PROG="/bin/passwd"
-+NATIVE_EXTRA_ENV += PATH_PASSWD_PROG=/usr/bin/passwd
-+NATIVE_MAKE_INSTALL_FLAGS += STRIP_OPT= $(NATIVE_MAKE_FLAGS)
- 
+-
 -ifneq ($(filter with-pam with-pam-gssapi,$(BUILD_VARIANT)),)
 -TARGET_LDFLAGS += -lpthread
 -endif
--
++NATIVE_EXTRA_ENV += PATH_PASSWD_PROG=/usr/bin/passwd
++NATIVE_MAKE_INSTALL_FLAGS += STRIP_OPT= $(NATIVE_MAKE_FLAGS)
+ 
 -define Build/Compile
 -	$(MAKE) -C $(PKG_BUILD_DIR) \
 -		DESTDIR="$(PKG_INSTALL_DIR)" \
@@ -13364,8 +13565,8 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
  endef
  
  define Package/openssh-moduli/install
-@@ -289,15 +303,18 @@ define Package/openssh-client/install
- 	install -d -m0755 $(1)/etc/ssh
+@@ -290,18 +304,19 @@ define Package/openssh-client/install
+ 	install -d -m0755 $(1)/etc/ssh $(1)/etc/ssh/ssh_config.d
  	$(CP) $(PKG_INSTALL_DIR)/etc/ssh/ssh_config $(1)/etc/ssh/
  	$(INSTALL_DIR) $(1)/usr/libexec
 -	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/ssh $(1)/usr/libexec/ssh-openssh
@@ -13374,10 +13575,11 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
 +	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/scp $(1)/usr/libexec/scp-openssh$(2)
  endef
  
--Package/openssh-client-gssapi/install=$(Package/openssh-client/install)
-+define Package/openssh-client-gssapi/install
+ define Package/openssh-client-gssapi/install
+-	$(call Package/openssh-client/install,$(1))
 +	$(call Package/openssh-client/install,$(1),-gssapi)
-+endef
+ 	$(INSTALL_DATA) ./files/ssh_config-gssapi.conf $(1)/etc/ssh/ssh_config.d/50-gssapi.conf
+ endef
  
  define Package/openssh-client-utils/install
  	$(INSTALL_DIR) $(1)/usr/bin
@@ -13386,7 +13588,7 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
  endef
  
  define Package/openssh-keygen/install
-@@ -310,27 +327,54 @@ define Package/openssh-sk-helper/install
+@@ -314,26 +329,53 @@ define Package/openssh-sk-helper/install
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/ssh-sk-helper $(1)/usr/lib/
  endef
  
@@ -13439,8 +13641,7 @@ index 7d76d45af6d6458683f8a94bff88f8f840052c4f..7626fa6b174369c1a204f6568a71d606
 +
  define Package/openssh-server-pam/install
  	$(call Package/openssh-server/install,$(1))
- 	sed -i 's,#PasswordAuthentication yes,PasswordAuthentication no,g' $(1)/etc/ssh/sshd_config
- 	sed -i 's,#UsePAM no,UsePAM yes,g' $(1)/etc/ssh/sshd_config
+ 	$(INSTALL_DATA) ./files/sshd_config-pam.conf $(1)/etc/ssh/sshd_config.d/50-pam.conf
  	$(INSTALL_DIR) $(1)/etc/pam.d
  	$(INSTALL_DATA) ./files/sshd.pam $(1)/etc/pam.d/sshd
 +	$(if $(CONFIG_OPENWRT_SYSTEMD),$(SED) '/^session.*include.*common-session/a session optional pam_systemd.so' $(1)/etc/pam.d/sshd)
@@ -13679,10 +13880,19 @@ index 708ac59013167c354994f424e64f281e4625f9a2..581786da93669869b27d76e322e0589c
  	--without-included-zlib \
  	--disable-debug \
 diff --git a/net/samba4/Makefile b/net/samba4/Makefile
-index d58fa81a0a9deed5955c3bcf571a57e256f67361..8401f8d9cac7b6f76ce2feb92e9510ecf8682890 100644
+index d58fa81a0a9deed5955c3bcf571a57e256f67361..39958ba78849c5bcbb4ca62399165063deaf0432 100644
 --- a/net/samba4/Makefile
 +++ b/net/samba4/Makefile
-@@ -19,11 +19,18 @@ PKG_LICENSE:=GPL-3.0-only
+@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=samba
+ PKG_VERSION:=4.24.5
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:= \
+@@ -19,17 +19,25 @@ PKG_LICENSE:=GPL-3.0-only
  PKG_LICENSE_FILES:=COPYING
  PKG_CPE_ID:=cpe:/a:samba:samba
  
@@ -13704,7 +13914,14 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..8401f8d9cac7b6f76ce2feb92e9510ec
  	CONFIG_SAMBA4_SERVER_NETBIOS \
  	CONFIG_SAMBA4_SERVER_AVAHI \
  	CONFIG_SAMBA4_SERVER_QUOTAS \
-@@ -37,10 +44,8 @@ PKG_CONFIG_DEPENDS:= \
+ 	CONFIG_SAMBA4_SERVER_VFS \
+ 	CONFIG_SAMBA4_SERVER_VFSX \
+ 	CONFIG_SAMBA4_SERVER_AD_DC \
++	CONFIG_NATIVE_AMD64_KERNEL \
+ 	CONFIG_PACKAGE_kmod-fs-btrfs \
+ 	CONFIG_PACKAGE_kmod-fs-xfs \
+ 	CONFIG_KERNEL_IO_URING
+@@ -37,10 +45,8 @@ PKG_CONFIG_DEPENDS:= \
  PYTHON3_PKG_BUILD:=0
  
  include $(INCLUDE_DIR)/package.mk
@@ -13715,7 +13932,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..8401f8d9cac7b6f76ce2feb92e9510ec
  include ../../lang/python/python3-package.mk
  include ../../lang/perl/perlver.mk
  
-@@ -144,133 +149,34 @@ define Package/samba4-utils/description
+@@ -144,133 +150,34 @@ define Package/samba4-utils/description
    Utilities collection
  endef
  
@@ -13863,7 +14080,23 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..8401f8d9cac7b6f76ce2feb92e9510ec
  		--disable-python \
  		--nopyc \
  		--nopyo \
-@@ -319,18 +225,14 @@ endif
+@@ -297,13 +204,13 @@ ifeq ($(CONFIG_SAMBA4_SERVER_VFS),y)
+ ifeq ($(CONFIG_SAMBA4_SERVER_QUOTAS),y)
+ 	SAMBA4_VFS_MODULES_SHARED :=$(SAMBA4_VFS_MODULES_SHARED)vfs_default_quota,
+ endif
+-ifdef CONFIG_PACKAGE_kmod-fs-btrfs
++ifneq ($(CONFIG_NATIVE_AMD64_KERNEL)$(CONFIG_PACKAGE_kmod-fs-btrfs),)
+ 	SAMBA4_VFS_MODULES_SHARED :=$(SAMBA4_VFS_MODULES_SHARED)vfs_btrfs,
+ endif
+ endif
+ ifeq ($(CONFIG_SAMBA4_SERVER_VFSX),y)
+ 	SAMBA4_VFS_MODULES_SHARED :=$(SAMBA4_VFS_MODULES_SHARED)vfs_virusfilter,vfs_shell_snap,vfs_commit,vfs_worm,vfs_netatalk,vfs_dirsort,vfs_fileid,
+-ifdef CONFIG_PACKAGE_kmod-fs-xfs
++ifneq ($(CONFIG_NATIVE_AMD64_KERNEL)$(CONFIG_PACKAGE_kmod-fs-xfs),)
+ 	SAMBA4_VFS_MODULES_SHARED :=$(SAMBA4_VFS_MODULES_SHARED)vfs_linux_xfs_sgid,
+ endif
+ endif
+@@ -319,18 +226,14 @@ endif
  SAMBA4_MODULES :=${SAMBA4_VFS_MODULES}${SAMBA4_AUTH_MODULES}${SAMBA4_PDB_MODULES}
  SAMBA4_MODULES_SHARDED :=${SAMBA4_VFS_MODULES_SHARED}
  
@@ -13883,7 +14116,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..8401f8d9cac7b6f76ce2feb92e9510ec
  SYSTEM_PRIVATE_BUNDLED_LIBS:=talloc,tevent,tevent-util,texpect,tdb,ldb,tdr,cmocka,replace,com_err
  SYSTEM_BUNDLED_LIBS:=
  PYTHON_BUNDLED_LIBS:=pytalloc-util.cpython-$(PY_VER),pyldb-util.cpython-$(PY_VER)
-@@ -339,50 +241,11 @@ ifdef CONFIG_KERNEL_IO_URING
+@@ -339,50 +242,11 @@ ifdef CONFIG_KERNEL_IO_URING
  	SYSTEM_BUNDLED_LIBS:=,uring
  endif
  ifeq ($(CONFIG_SAMBA4_SERVER_AD_DC),y)
@@ -13937,7 +14170,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..8401f8d9cac7b6f76ce2feb92e9510ec
  
  define Build/Prepare
  	$(Build/Prepare/Default)
-@@ -398,35 +261,33 @@ endif
+@@ -398,36 +262,35 @@ endif
  endef
  
  define Build/Configure
@@ -13988,9 +14221,11 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..8401f8d9cac7b6f76ce2feb92e9510ec
 -	# rpath-install
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so.* $(1)/usr/lib/
  	$(CP) $(PKG_INSTALL_DIR)/usr/lib/samba $(1)/usr/lib/
++	$(if $(filter --without-winbind,$(SAMBA_CONFIGURE_ARGS)),rm -f $(1)/usr/lib/samba/libidmap-private-samba.so)
  endef
  
-@@ -456,6 +317,9 @@ define Package/samba4-server/install
+ define Package/samba4-client/install
+@@ -456,6 +319,9 @@ define Package/samba4-server/install
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/{smbpasswd,pdbedit,testparm} $(1)/usr/bin/
  	$(INSTALL_DIR) $(1)/usr/sbin
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/smbd $(1)/usr/sbin/
@@ -14000,7 +14235,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..8401f8d9cac7b6f76ce2feb92e9510ec
  ifeq ($(CONFIG_SAMBA4_SERVER_NETBIOS),y)
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/nmbd $(1)/usr/sbin/
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/nmblookup $(1)/usr/bin/
-@@ -475,7 +339,27 @@ endif
+@@ -475,7 +341,27 @@ endif
  	$(INSTALL_DIR) $(1)/etc/config $(1)/etc/samba $(1)/etc/init.d
  	$(INSTALL_CONF) ./files/samba.config $(1)/etc/config/samba4
  	$(INSTALL_DATA) ./files/smb.conf.template $(1)/etc/samba
@@ -14029,7 +14264,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..8401f8d9cac7b6f76ce2feb92e9510ec
  endef
  
  define Package/samba4-server/conffiles
-@@ -490,9 +374,10 @@ define Package/samba4-server/conffiles
+@@ -490,9 +376,10 @@ define Package/samba4-server/conffiles
  /etc/krb5.conf
  endef
  
@@ -16044,7 +16279,7 @@ index 65c620bd67bff47c5f32b0c9252208c9dac1895f..8dcd88422fdecf8099aa2ec97b210078
  
  define Package/conmon/description
 diff --git a/utils/coreutils/Makefile b/utils/coreutils/Makefile
-index 460fb1353f2894e27fc902f1dc5c19756828e54a..5b6814c05c5137fb107506d49235df9b1619d216 100644
+index 61b850032f965f8437bbbb909590ce70f6b78ff1..3aeccd589376ff6e2c734e6dbf8bcac101627bff 100644
 --- a/utils/coreutils/Makefile
 +++ b/utils/coreutils/Makefile
 @@ -9,7 +9,8 @@ include $(TOPDIR)/rules.mk
@@ -16080,14 +16315,17 @@ index 460fb1353f2894e27fc902f1dc5c19756828e54a..5b6814c05c5137fb107506d49235df9b
  CONFIGURE_VARS += \
  	gl_cv_func_mbrtowc_incomplete_state=yes \
  	gl_cv_func_mbrtowc_retval=yes \
-@@ -133,8 +137,34 @@ CONFIGURE_ARGS += \
+@@ -133,8 +137,37 @@ CONFIGURE_ARGS += \
  
  TARGET_CFLAGS += -std=gnu17
  
 +NATIVE_DEV_DEPENDS:=libacl-dev libcap-dev libgmp-dev
 +NATIVE_EXTRA_CFLAGS := -std=gnu17
-+NATIVE_MAKE_FLAGS += MAKEINFO=true
-+NATIVE_MAKE_INSTALL_FLAGS += MAKEINFO=true
++# The APK ships the executable targets and libstdbuf. Omit the manual targets.
++NATIVE_MAKE_FLAGS += INFO_DEPS= MANS=
++define Build/Install
++	$(call Build/Install/Default,install-exec)
++endef
 +NATIVE_CONFIGURE_ARGS += \
 +	--enable-threads=posix \
 +	--enable-acl \
@@ -16116,7 +16354,7 @@ index 460fb1353f2894e27fc902f1dc5c19756828e54a..5b6814c05c5137fb107506d49235df9b
  endef
  
  define BuildPlugin
-@@ -151,5 +181,3 @@ define BuildPlugin
+@@ -151,5 +184,3 @@ define BuildPlugin
  endef
  
  $(eval $(call BuildPackage,coreutils))
@@ -16397,7 +16635,7 @@ index d0a0413f9c7b83f99496113fd67f41bf0b4aae68..4ea388035e9d2ef87273c78305142565
  
  define Package/exfatprogs/Default
 diff --git a/utils/findutils/Makefile b/utils/findutils/Makefile
-index 121b0f91772f9aaa2b45a854eaa904ae6668848d..9b163d95b6a68afb57d605a7d52a11b70b01f35f 100644
+index 121b0f91772f9aaa2b45a854eaa904ae6668848d..e2c6f800c7ce8f77fa476b8be7a9f8431ad80911 100644
 --- a/utils/findutils/Makefile
 +++ b/utils/findutils/Makefile
 @@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
@@ -16442,7 +16680,7 @@ index 121b0f91772f9aaa2b45a854eaa904ae6668848d..9b163d95b6a68afb57d605a7d52a11b7
  endef
  
  define Package/findutils-find/install
-@@ -83,13 +89,16 @@ define Package/findutils-xargs/install
+@@ -83,13 +89,21 @@ define Package/findutils-xargs/install
  endef
  
  define Package/findutils-locate/install
@@ -16459,10 +16697,15 @@ index 121b0f91772f9aaa2b45a854eaa904ae6668848d..9b163d95b6a68afb57d605a7d52a11b7
 +	fi
  endef
  
- $(eval $(call BuildPackage,findutils))
--$(eval $(call BuildPackage,findutils-find))
- $(eval $(call BuildPackage,findutils-locate))
--$(eval $(call BuildPackage,findutils-xargs))
+-$(eval $(call BuildPackage,findutils))
++ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1-host-tools)
+ $(eval $(call BuildPackage,findutils-find))
+-$(eval $(call BuildPackage,findutils-locate))
+ $(eval $(call BuildPackage,findutils-xargs))
++else
++$(eval $(call BuildPackage,findutils))
++endif
++$(eval $(call BuildPackage,findutils-locate))
 diff --git a/utils/fontconfig/Makefile b/utils/fontconfig/Makefile
 index 982ae367598147ac95d6bf641aed4ea8890c7cdd..2fcfefe5566425a65f8b1aa8ff1fea5ad4a4e8d7 100644
 --- a/utils/fontconfig/Makefile
@@ -16620,7 +16863,7 @@ index 626d10dba726b883daac71c08c791f140caba555..29806997b8897d68441280aeef9aae11
 +$(eval $(call BuildPackage,libfuse3-dev))
  $(eval $(call BuildPackage,fuse3-utils))
 diff --git a/utils/gawk/Makefile b/utils/gawk/Makefile
-index f98a04cf832b6865613d55de60eb028c7188e650..1c7c4037cf32f1d3e5d930de8e52b9115458a4b2 100644
+index f98a04cf832b6865613d55de60eb028c7188e650..2682f93738cd330e1be51313ece50548c7dae5c6 100644
 --- a/utils/gawk/Makefile
 +++ b/utils/gawk/Makefile
 @@ -5,12 +5,13 @@
@@ -16645,14 +16888,14 @@ index f98a04cf832b6865613d55de60eb028c7188e650..1c7c4037cf32f1d3e5d930de8e52b911
    URL:=https://www.gnu.org/software/gawk/
    TITLE:=GNU awk
 -  DEPENDS:=+libncursesw +libreadline
-+DEPENDS:=+libncursesw +libreadline +libmpfr +libgmp
++  DEPENDS:=+libreadline $(if $(filter m1-host-tools,$(NATIVE_BOOTSTRAP_STAGE)),+libncurses,+libncursesw +libmpfr +libgmp)
    ALTERNATIVES:=200:/usr/bin/awk:/usr/bin/gawk
  endef
  
-+NATIVE_DEV_DEPENDS:=libncurses-dev libreadline-dev libmpfr-dev libgmp-dev
++NATIVE_DEV_DEPENDS:=libncurses-dev libreadline-dev $(if $(filter-out m1-host-tools,$(or $(NATIVE_BOOTSTRAP_STAGE),native)),libmpfr-dev libgmp-dev)
 +NATIVE_CONFIGURE_ARGS += \
 +	--libexecdir=/usr/lib \
-+	--with-mpfr \
++	$(if $(filter m1-host-tools,$(NATIVE_BOOTSTRAP_STAGE)),--without-mpfr,--with-mpfr) \
 +	--disable-nls
 +
  CONFIGURE_ARGS+= --disable-mpfr
@@ -17380,7 +17623,7 @@ index e32847c51189161cf99db52e17754432f0f0b3f3..8a40fa753644ae0dc8ab86a59e44c6f8
    Full version of GNU less utility
  endef
 diff --git a/utils/lm-sensors/Makefile b/utils/lm-sensors/Makefile
-index e9da0d19d42100c15997ed8d084f06ea215be938..0e16350dc71539919fa7c81a38c3a38232fb1dd1 100644
+index 6eb436e300cc0ad57b381d4604aea85b7b0f0672..926cba244a430d9fca1643a8bfec5b69523f4b4a 100644
 --- a/utils/lm-sensors/Makefile
 +++ b/utils/lm-sensors/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -17388,7 +17631,7 @@ index e9da0d19d42100c15997ed8d084f06ea215be938..0e16350dc71539919fa7c81a38c3a382
  PKG_NAME:=lm-sensors
  PKG_VERSION:=3.6.2
 -PKG_RELEASE:=6
-+PKG_RELEASE:=1
++PKG_RELEASE:=3
  
  PKG_VERSION_SUBST=$(subst .,-,$(PKG_VERSION))
  PKG_SOURCE_URL:=https://codeload.github.com/hramrach/lm-sensors/tar.gz/V$(PKG_VERSION_SUBST)?
@@ -17476,6 +17719,19 @@ index e9da0d19d42100c15997ed8d084f06ea215be938..0e16350dc71539919fa7c81a38c3a382
 +endef
 +
 +$(eval $(call BuildPackage,libsensors-dev))
+diff --git a/utils/lm-sensors/files/lm-sensors.init b/utils/lm-sensors/files/lm-sensors.init
+index 5ac7a72401d79c38f426576ff2a6bfb47f1a3db2..66ffc00a86d14ef50d2e26095b9d6f67263325a1 100644
+--- a/utils/lm-sensors/files/lm-sensors.init
++++ b/utils/lm-sensors/files/lm-sensors.init
+@@ -7,7 +7,7 @@ STOP=
+ PROG=/usr/sbin/sensors
+ 
+ start() {
+-	[ -f /etc/sensors.conf -o -f /etc/sensors3.conf ] || return
++	[ -f /etc/sensors.conf ] || [ -f /etc/sensors3.conf ] || return 0
+ 
+ 	$PROG -s
+ }
 diff --git a/utils/lsof/Makefile b/utils/lsof/Makefile
 index 6062b32e4cf4bf56e99cd780e0458ea1377a064b..4f5895344dca271ec0065c349a974bf3b1c63a71 100644
 --- a/utils/lsof/Makefile
@@ -17541,6 +17797,35 @@ index 06878e306291e6a490111dbc13de829fa67da6c3..40961f4218a053400860a6bed5643716
  include $(INCLUDE_DIR)/package.mk
  
  define Package/nano/Default
+diff --git a/utils/nano/patches/210-skip-unpackaged-documentation.patch b/utils/nano/patches/210-skip-unpackaged-documentation.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..d17aaa6f878c19de33416e822a6ed8a7db5dbf58
+--- /dev/null
++++ b/utils/nano/patches/210-skip-unpackaged-documentation.patch
+@@ -0,0 +1,23 @@
++Nano APKs include the editor and selected syntax files. Skip the manuals.
++
++--- a/Makefile.am
+++++ b/Makefile.am
++@@ -1,6 +1,6 @@
++ AUTOMAKE_OPTIONS = gnu no-dependencies
++ 
++-SUBDIRS = doc lib m4 po src
+++SUBDIRS = lib m4 po src
++ 
++ if USE_COLOR
++ SUBDIRS += syntax
++--- a/Makefile.in
+++++ b/Makefile.in
++@@ -2266,7 +2266,7 @@
++ top_builddir = @top_builddir@
++ top_srcdir = @top_srcdir@
++ AUTOMAKE_OPTIONS = gnu no-dependencies
++-SUBDIRS = doc lib m4 po src $(am__append_1)
+++SUBDIRS = lib m4 po src $(am__append_1)
++ EXTRA_DIST = IMPROVEMENTS
++ ACLOCAL_AMFLAGS = -I m4
++ all: config.h
 diff --git a/utils/nvme-cli/Makefile b/utils/nvme-cli/Makefile
 index 810817728bfad11a839fbb3579d2d1b7e6394850..66cc57cee67e116de9c5b33ede423b43f1b6b939 100644
 --- a/utils/nvme-cli/Makefile
@@ -17589,6 +17874,53 @@ index 159ff197852316f674ecc0f27cc30e6e0aed60fe..f23b0883897da7d2bb14b467e77b873b
  	$(if $(CONFIG_PARTED_READLINE),--with-readline,--without-readline) \
  	$(if $(CONFIG_PARTED_LVM2),--enable-device-mapper,--disable-device-mapper)
  
+diff --git a/utils/parted/patches/001-link-fs-resize-with-libparted.patch b/utils/parted/patches/001-link-fs-resize-with-libparted.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1c4ef4f43a9818c47c100217cd44c65acea7ec9
+--- /dev/null
++++ b/utils/parted/patches/001-link-fs-resize-with-libparted.patch
+@@ -0,0 +1,41 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Native build <native-build@localhost.invalid>
++Date: Mon, 14 Dec 2026 10:55:00 +0800
++Subject: [PATCH] libparted: link the resize library against libparted
++
++Build the internal libfs archive before libparted, then build and
++install the resize library after its provider.
++
++Upstream-Status: Inappropriate [local change to release Makefile templates]
++--- a/libparted/fs/Makefile.in
+++++ b/libparted/fs/Makefile.in
++@@ -1951,8 +1951,8 @@ libparted_fs_resize_la_LDFLAGS = \
++   -Wl,--version-script=$(sym_file)		\
++   -version-info $(CURRENT):$(REVISION):$(AGE)
++ 
++-libparted_fs_resize_la_DEPENDENCIES = $(sym_file)
++-libparted_fs_resize_la_LIBADD = $(UUID_LIBS)
+++libparted_fs_resize_la_DEPENDENCIES = $(sym_file) ../libparted.la
+++libparted_fs_resize_la_LIBADD = $(UUID_LIBS) ../libparted.la
++ libparted_fs_resize_la_SOURCES = \
++   r/filesys.c			\
++   r/fat/bootsector.c		\
++--- a/libparted/Makefile.in
+++++ b/libparted/Makefile.in
++@@ -1913,7 +1913,7 @@ top_srcdir = @top_srcdir@
++ SUBDIRS_CHECK = $(am__append_1)
++ ARCH_SOURCE = arch/$(OS).c
++ AM_CFLAGS = $(WARN_CFLAGS) $(WERROR_CFLAGS)
++-SUBDIRS = labels fs . $(SUBDIRS_CHECK)
+++SUBDIRS = labels . fs $(SUBDIRS_CHECK)
++ partedincludedir = \
++   -I$(top_srcdir)/lib -I$(top_builddir)/include -I$(top_srcdir)/include
++ 
++@@ -2442,3 +2442,7 @@ uninstall-am: uninstall-libLTLIBRARIES
++ %:: RCS/%
++ %:: s.%
++ %:: SCCS/s.%
+++
+++.PHONY: force-libfs
+++fs/libfs.la: force-libfs
+++	$(MAKE) -C fs libfs.la
 diff --git a/utils/pciutils/Makefile b/utils/pciutils/Makefile
 index 7cf2e2846c6e9aa09d287df26986b6030a23cae8..e46a687dce9dee4561449b96b1868d470361f949 100644
 --- a/utils/pciutils/Makefile
@@ -19193,7 +19525,7 @@ index ff5738a01265192dfea262fd83d85ce7c158afa4..c9a78528a2d3451118c2eb91eae84a8d
  endef
  
 diff --git a/utils/ttyd/Makefile b/utils/ttyd/Makefile
-index c6733c47e90d933e681ce007c4780fd9b7f47870..75cb5f508884a375c31fb1649ed80122a21c1eec 100644
+index df2d297b97f80ac5eb529fdc637bfbc51cc27eaa..8fecdbaca4f30c93d20d8381a4bb2a9d5d8b852f 100644
 --- a/utils/ttyd/Makefile
 +++ b/utils/ttyd/Makefile
 @@ -20,6 +20,8 @@ PKG_LICENSE:=MIT
@@ -19286,32 +19618,6 @@ index 0000000000000000000000000000000000000000..ddb095d98f538aef7acdda417d71be1e
 +
 +uci -q commit ttyd
 +exit 0
-diff --git a/utils/ttyd/patches/200-loop-lws-service-for-lws-5.1.patch b/utils/ttyd/patches/200-loop-lws-service-for-lws-5.1.patch
-new file mode 100644
-index 0000000000000000000000000000000000000000..aab86e530afb32a7541c03a7c9470eda070e2bf0
---- /dev/null
-+++ b/utils/ttyd/patches/200-loop-lws-service-for-lws-5.1.patch
-@@ -0,0 +1,20 @@
-+From: OpenWrt local fix
-+Subject: [PATCH] server: loop lws_service() until force_exit for libwebsockets 5.1+
-+
-+libwebsockets 5.1 changed elops_run_pt_uv() from UV_RUN_DEFAULT to
-+UV_RUN_ONCE so each lws_service() call runs a single event-loop turn.
-+Loop lws_service() while !force_exit so ttyd stays running until
-+SIGINT/SIGTERM or --once triggers force_exit.
-+
-+--- a/src/server.c
-++++ b/src/server.c
-+@@ -610,7 +610,8 @@ int main(int argc, char **argv) {
-+     uv_signal_start(&signals[i], signal_cb, sig_nums[i]);
-+   }
-+ 
-+-  lws_service(context, 0);
-++  while (!force_exit && lws_service(context, 0) >= 0) {
-++  }
-+ 
-+   for (int i = 0; i < sig_count; i++) {
-+     uv_signal_stop(&signals[i]);
 diff --git a/utils/unzip/Makefile b/utils/unzip/Makefile
 index df47224ecdf62839874ade55fdd60a906e90416a..1b4df9ef8b568a46014519f01db761ce0c1cc11f 100644
 --- a/utils/unzip/Makefile
@@ -19552,7 +19858,7 @@ index 21e22ec4ba1357fcf00306053e3384e8a282c56f..a5baa378f0e5df2fa4f1cc329aae360f
 +$(eval $(call BuildPackage,libxxhash-dev))
  $(eval $(call BuildPackage,xxhash))
 diff --git a/utils/xz/Makefile b/utils/xz/Makefile
-index fdbeddff15b0dac97271cb50d9472ed07943c2f8..3963e6ed58e2663244e9a9aaf2a6ed7fa79c1ea8 100644
+index fdbeddff15b0dac97271cb50d9472ed07943c2f8..bbc90147011fbbaeae5482fccef84268cacd32d7 100644
 --- a/utils/xz/Makefile
 +++ b/utils/xz/Makefile
 @@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
@@ -19635,6 +19941,14 @@ index fdbeddff15b0dac97271cb50d9472ed07943c2f8..3963e6ed58e2663244e9a9aaf2a6ed7f
  $(eval $(call BuildSubPackage,lzmadec, +liblzma,))
  $(eval $(call BuildSubPackage,lzmainfo, +liblzma,))
  $(eval $(call BuildSubPackage,xz, +liblzma, lzcat lzma unlzma unxz xzcat))
+@@ -128,3 +136,7 @@ $(eval $(call BuildSubPackage,xzdiff, +xz, lzcmp lzdiff xzcmp))
+ $(eval $(call BuildSubPackage,xzgrep, +xz, lzegrep lzfgrep lzgrep xzegrep xzfgrep))
+ $(eval $(call BuildSubPackage,xzless, +xz, lzless))
+ $(eval $(call BuildSubPackage,xzmore, +xz, lzmore))
++
++ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1-host-tools)
++$(eval $(call BuildPackage,xz-utils))
++endif
 diff --git a/utils/yq/Makefile b/utils/yq/Makefile
 index aff1c79baa10e5511a73e103fa57ec047b6db40c..cfd96d0da68e25687056747c6d1a9a5ab83dbac7 100644
 --- a/utils/yq/Makefile
@@ -19808,7 +20122,7 @@ index d47c48376eb87a083e4cf37a3956450dc05a254f..4ef2028083c95f94054553d54d758bdc
  	$(CP) $(PKG_INSTALL_DIR)/$(CONFIGURE_PREFIX)/lib/zsh/$(PKG_VERSION)/zsh/net/* $(1)/$(CONFIGURE_PREFIX)/lib/zsh/$(PKG_VERSION)/zsh/net/
  	$(CP) $(PKG_INSTALL_DIR)/$(CONFIGURE_PREFIX)/lib/zsh/$(PKG_VERSION)/zsh/param/* $(1)/$(CONFIGURE_PREFIX)/lib/zsh/$(PKG_VERSION)/zsh/param/
 diff --git a/utils/zstd/Makefile b/utils/zstd/Makefile
-index c839ac299155ce46b34428e6cf04a187577134ac..a2f38b63802302525d20a16cb20db129c11f1481 100644
+index c839ac299155ce46b34428e6cf04a187577134ac..944a095c3a127f417170ba3be48ab12f20be828f 100644
 --- a/utils/zstd/Makefile
 +++ b/utils/zstd/Makefile
 @@ -2,7 +2,13 @@ include $(TOPDIR)/rules.mk
@@ -19817,7 +20131,7 @@ index c839ac299155ce46b34428e6cf04a187577134ac..a2f38b63802302525d20a16cb20db129
  PKG_VERSION:=1.6.0
 -PKG_RELEASE:=1
 +ZSTD_LIB_RELEASE:=1
-+ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1)
++ifneq ($(filter m1 m2-base,$(NATIVE_BOOTSTRAP_STAGE)),)
 +PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),$(ZSTD_LIB_RELEASE))
 +else
 +PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
@@ -19874,7 +20188,7 @@ index c839ac299155ce46b34428e6cf04a187577134ac..a2f38b63802302525d20a16cb20db129
 -	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
 -	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libzstd.pc $(1)/usr/lib/pkgconfig
 +NATIVE_FLAGS_PROFILE:=opt-o3
-+ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1)
++ifneq ($(filter m1 m2-base,$(NATIVE_BOOTSTRAP_STAGE)),)
 +include $(CURDIR)/bootstrap.mk
 +NATIVE_INPUT_FILES += $(CURDIR)/bootstrap.mk
 +else
@@ -19918,7 +20232,7 @@ index c839ac299155ce46b34428e6cf04a187577134ac..a2f38b63802302525d20a16cb20db129
  $(eval $(call BuildPackage,libzstd))
 +$(eval $(call BuildPackage,libzstd-dev))
  $(eval $(call BuildPackage,zstd))
-+else ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1)
++else ifneq ($(filter m1 m2-base,$(NATIVE_BOOTSTRAP_STAGE)),)
 +$(eval $(call BuildPackage,libzstd))
 +$(eval $(call BuildPackage,libzstd-dev))
 +else

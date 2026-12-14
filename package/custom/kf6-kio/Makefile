@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kio
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kio-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=d16d302a3db7a140703082f0a9a7c7127a5bff795c497f2ae7f8cbb53b100b59
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=2b4460a06d667d818e2f957386d3c3cca896c21d3672d39dddaa2c6967b892d7
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=KIO

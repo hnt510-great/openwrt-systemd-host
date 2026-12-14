@@ -63,7 +63,7 @@ def installed_records(data):
 
 def image_sequence(name):
     """Build number of a kernel image name in either naming scheme."""
-    match = re.fullmatch(r'linux-image-.+-(?:g([0-9]+)|([0-9]+)-openwrt)', name)
+    match = re.fullmatch(r'linux-image-.+-(?:g([0-9]+)|([0-9]+)-(?:openwrt|amd64))', name)
     if not match:
         raise ValueError('Invalid kernel image name: ' + name)
     return int(match[1] or match[2])
@@ -158,7 +158,13 @@ BASELINE = r'''
 import fcntl,hashlib,json,os,pathlib
 def h(b): return hashlib.sha256(b).hexdigest()
 root=pathlib.Path('/')
-with open('/lib/apk/db/lock','rb') as lock:
+lock_path='/lib/apk/db/lock'
+try:
+ lock=open(lock_path,'rb')
+except FileNotFoundError:
+ # APK creates this file on its first write transaction.
+ lock=open(lock_path,'ab')
+with lock:
  fcntl.flock(lock,fcntl.LOCK_SH)
  paths={'world':'/etc/apk/world','installed':'/lib/apk/db/installed',
         'protected':'/etc/openwrt-kernel/protected','state':'/etc/openwrt-kernel/state.json'}
@@ -444,7 +450,7 @@ def validate_reused_generation(baseline, simulation, reused_generation):
         before = change.get('before')
         after = change.get('after')
         if name in ('kernel', 'linux-image-openwrt', 'kernel-dev-headers') or name.startswith(
-                ('linux-image-', 'linux-headers-', 'kmod-')):
+                ('linux-image-', 'linux-headers-', 'linux-base-', 'linux-binary-', 'linux-modules-', 'kmod-')):
             touched.append(f'{name} ({before} -> {after})')
     if touched:
         raise ValueError(

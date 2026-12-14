@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import os
 from pathlib import Path
 import subprocess
@@ -17,18 +16,8 @@ SCRIPTS_DIR = REPO_ROOT / 'scripts'
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import native_flags  # noqa: E402
-
-
-def _load_mod(name: str, filename: str):
-    spec = importlib.util.spec_from_file_location(name, SCRIPTS_DIR / filename)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-native_run = _load_mod('native_run', 'native-run.py')
-checkout_lock = _load_mod('checkout_lock', 'checkout-lock.py')
+from native_build.compat import checkout_lock
+from native_build.runner.sandbox import build_bwrap_ro_cmd
 
 
 class TestNativeFlags(unittest.TestCase):
@@ -139,13 +128,13 @@ class TestNativeRun(unittest.TestCase):
             work.mkdir()
             upper.mkdir()
 
-            ro_cmd = native_run.build_bwrap_ro_cmd(seed, work, env, ['/bin/sh', '-c', 'true'])
+            ro_cmd = build_bwrap_ro_cmd(seed, work, env, ['/bin/sh', '-c', 'true'])
             self.assertIn('--unshare-user', ro_cmd)
             self.assertIn('--unshare-net', ro_cmd)
             self.assertIn('--ro-bind', ro_cmd)
             self.assertIn('--clearenv', ro_cmd)
 
-            ovl_cmd = native_run.build_bwrap_ro_cmd(
+            ovl_cmd = build_bwrap_ro_cmd(
                 seed, work, env, ['/bin/sh', '-c', 'true'], overlay_upper=upper
             )
             self.assertIn('--overlay-src', ovl_cmd)

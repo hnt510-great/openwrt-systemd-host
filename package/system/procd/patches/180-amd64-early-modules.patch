@@ -1,0 +1,46 @@
+Subject: [PATCH] init: defer amd64 device probing to systemd-udevd
+
+Preserve early module loading for legacy rescue systems. The amd64 kernel
+includes storage and EFI drivers and lets udev handle other devices.
+
+---
+--- a/initd/init.c
++++ b/initd/init.c
+@@ -12,6 +12,8 @@
+  * GNU General Public License for more details.
+  */
+ 
++#include <string.h>
++#include <sys/utsname.h>
+ #include <sys/wait.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+@@ -121,6 +123,7 @@
+ int
+ main(int argc, char **argv)
+ {
++	struct utsname kernel;
+ 	pid_t pid;
+ 
+ 	ulog_open(ULOG_KMSG, LOG_DAEMON, "init");
+@@ -136,6 +139,12 @@
+ 	cmdline();
+ 	if (!openwrt_systemd_requested())
+ 		watchdog_init(1);
++
++	/* amd64 has built-in root and EFI drivers. udev handles coldplug. */
++	if (openwrt_systemd_requested() && !uname(&kernel) &&
++	    strlen(kernel.release) >= 6 &&
++	    !strcmp(kernel.release + strlen(kernel.release) - 6, "-amd64"))
++		goto start_preinit;
+ 
+ 	pid = fork();
+ 	if (!pid) {
+@@ -161,6 +170,7 @@
+ 			watchdog_ping();
+ 		}
+ 	}
++start_preinit:
+ 	uloop_init();
+ 	preinit();
+ 	uloop_run();

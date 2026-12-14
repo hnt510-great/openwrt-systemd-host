@@ -88,7 +88,7 @@ Signed-off-by: Balázs Triszka <info@balika011.hu>
  MODULE_DESCRIPTION("Realtek PHY driver");
  MODULE_AUTHOR("Johnson Leung");
 @@ -3277,6 +3300,125 @@
- 	return rtlgen_is_c45_match(phydev, RTL_8251B, true);
+ 	return 0;
  }
  
 +static int rtl8251l_match_phy_device(struct phy_device *phydev,

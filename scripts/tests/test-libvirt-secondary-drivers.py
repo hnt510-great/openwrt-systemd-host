@@ -7,6 +7,7 @@ NO_SUPPORT, allowing clients such as virt-manager to distinguish absent
 capabilities from broken services. Node devices, network filters and the
 UEFI/vTPM domain capabilities must be available.
 """
+import subprocess
 import unittest
 
 import libvirt
@@ -36,6 +37,14 @@ class SecondaryDrivers(unittest.TestCase):
         self.assertIsInstance(self.conn.listAllDomains(0), list)
         self.assertIsInstance(self.conn.listAllStoragePools(0), list)
         self.assertIsInstance(self.conn.listAllSecrets(0), list)
+
+    def test_host_shutdown_order(self):
+        target = 'virt-guest-shutdown.target'
+        subprocess.run(['systemctl', 'is-active', '--quiet', target], check=True)
+        after = subprocess.check_output(
+            ['systemctl', 'show', 'libvirt-openwrt-guests.service', '-p', 'After', '--value'],
+            text=True).split()
+        self.assertIn(target, after)
 
     def test_node_devices_are_listed(self):
         names = [dev.name() for dev in self.conn.listAllDevices(0)]

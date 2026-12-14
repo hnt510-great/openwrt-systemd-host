@@ -64,7 +64,7 @@ def check_modules():
 
 def check_hyperv_start():
     # No guest disks or network devices are opened. This exercises the exact
-    # CPU flags that triggered win2k25's KVM_SET_MSRS assertion before boot.
+    # CPU flags that triggered the Windows guest's KVM_SET_MSRS assertion before boot.
     command = [
         "qemu-system-x86_64", "-name", "desktop-hyperv-smoke", "-nodefaults",
         "-machine", "q35", "-accel", "kvm", "-cpu",

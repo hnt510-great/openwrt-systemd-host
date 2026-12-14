@@ -14,3 +14,4 @@ while [ "$remaining" -gt 0 ]; do
 	remaining=$((remaining - 2))
 done
 echo "libvirt: guests did not all shut down before the host shutdown deadline" >&2
+exit 1

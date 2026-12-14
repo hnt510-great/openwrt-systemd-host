@@ -434,11 +434,11 @@ int otto_dsa_fast_age(struct otto_dsa_priv *priv, int port, int vid)
 {
 	int err;
 
-	if (!priv->r->fast_age)
+	if (!priv->r->l2_fast_age)
 		return -EOPNOTSUPP;
 
 	scoped_guard(mutex, &priv->reg_mutex)
-		err = priv->r->fast_age(priv, port, vid);
+		err = priv->r->l2_fast_age(priv, port, vid);
 
 	otto_l3_fast_aged(priv);
 
@@ -459,11 +459,11 @@ static int otto_dsa_port_pre_bridge_flags(struct dsa_switch *ds, int port,
 
 	pr_debug("%s: %d %lX\n", __func__, port, flags.val);
 
-	if (priv->r->enable_flood)
+	if (priv->r->l2_enable_flood)
 		features |= BR_FLOOD;
-	if (priv->r->enable_mcast_flood)
+	if (priv->r->l2_enable_mcast_flood)
 		features |= BR_MCAST_FLOOD;
-	if (priv->r->enable_bcast_flood)
+	if (priv->r->l2_enable_bcast_flood)
 		features |= BR_BCAST_FLOOD;
 	if (flags.mask & ~(features))
 		return -EINVAL;
@@ -515,8 +515,8 @@ static int otto_dsa_port_bridge_flags(struct dsa_switch *ds, int port,
 		otto_dsa_port_set_salrn(priv, port, !!(cached_flags & BR_LEARNING));
 	}
 
-	if (priv->r->enable_flood)
-		priv->r->enable_flood(priv, port, !!(cached_flags & BR_FLOOD));
+	if (priv->r->l2_enable_flood)
+		priv->r->l2_enable_flood(priv, port, !!(cached_flags & BR_FLOOD));
 
 	/* Trap frames with an unknown source address on a locked port to the
 	 * CPU, so that an authenticator can inspect them and add an FDB entry.
@@ -526,11 +526,11 @@ static int otto_dsa_port_bridge_flags(struct dsa_switch *ds, int port,
 
 	priv->r->l2_enable_learning(priv, port, !!(cached_flags & BR_LEARNING));
 
-	if (priv->r->enable_mcast_flood)
-		priv->r->enable_mcast_flood(priv, port, !!(cached_flags & BR_MCAST_FLOOD));
+	if (priv->r->l2_enable_mcast_flood)
+		priv->r->l2_enable_mcast_flood(priv, port, !!(cached_flags & BR_MCAST_FLOOD));
 
-	if (priv->r->enable_bcast_flood)
-		priv->r->enable_bcast_flood(priv, port, !!(cached_flags & BR_BCAST_FLOOD));
+	if (priv->r->l2_enable_bcast_flood)
+		priv->r->l2_enable_bcast_flood(priv, port, !!(cached_flags & BR_BCAST_FLOOD));
 
 	if (flags.mask & BR_ISOLATED) {
 		struct net_device *bridge_dev = dsa_port_bridge_dev_get(dp);
@@ -1050,10 +1050,6 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 
 		/* TRAP 802.1X frames (EAPOL) to the CPU-Port, bypass STP and VLANs */
 		regmap_write(priv->map, priv->r->spcl_trap_eapol_ctrl, 7);
-
-		rtl838x_dbgfs_init(priv);
-	} else {
-		rtl930x_dbgfs_init(priv);
 	}
 
 	otto_fdb_dbgfs_init(priv);

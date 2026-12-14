@@ -1,5 +1,9 @@
 # base-files immutable version validation — 2026-11-21
 
+For the later native release and removal of installation-time constraints
+see [the December router upgrade](base-files-upgrade.md#native-router-upgrade-on-2026-12-14).
+The build version remains exact during assembly.
+
 ## Scope
 
 This records the fix for recurring `base-files` same-version publication failures.

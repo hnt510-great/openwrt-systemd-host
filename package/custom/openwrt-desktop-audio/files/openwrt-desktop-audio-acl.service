@@ -1,5 +1,7 @@
 [Unit]
 Description=Reconcile OpenWrt desktop audio device ACLs
+StartLimitIntervalSec=10s
+StartLimitBurst=60
 
 [Service]
 Type=oneshot

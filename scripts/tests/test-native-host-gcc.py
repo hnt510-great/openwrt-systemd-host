@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Negative controls for the host-GCC bootstrap acceptance checks."""
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS))
+
+from native_build.compat import load_script, native_seed as seed
+from native_build.paths import find_host_apk
+
+audit = load_script('native-batch-audit')
+migration = load_script('verify-bootstrap-migration')
+
+
+class HostGccAuditTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+
+    def test_m1_copies_only_build_python_runtime(self):
+        bootstrap_type = load_script('native-host-gcc').Bootstrap
+        builder = bootstrap_type.__new__(bootstrap_type)
+        builder.output = self.root
+        source = self.root / 'python-install/usr'
+        for path in ('bin/python3.14', 'bin/python3-config', 'include/python3.14/Python.h',
+                     'lib/libpython3.14.a', 'lib/python3.14/json/__init__.py',
+                     'lib/python3.14/lib-dynload/_hashlib.so',
+                     'lib/python3.14/config-3.14/Makefile', 'share/man/man1/python3.14.1'):
+            file = source / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+        (source / 'bin/python3').symlink_to('python3.14')
+        for name in ('sysroot', 'm2-tools-root'):
+            target = self.root / name
+            builder.install_python_runtime(target)
+            installed = {file.relative_to(target).as_posix() for file in target.rglob('*') if file.is_file()}
+            self.assertEqual(installed, {'usr/bin/python3', 'usr/bin/python3.14',
+                                         'usr/lib/python3.14/json/__init__.py',
+                                         'usr/lib/python3.14/lib-dynload/_hashlib.so'})
+            self.assertEqual((target / 'usr/bin/python3').readlink(), Path('python3.14'))
+
+    def test_stage1_handoff_rejects_missing_or_replaced_runtime(self):
+        handoff = load_script('native-stage1-handoff')
+        (self.root / 'stage_current').write_text('stage1')
+        receipt = self.root / 'receipt.json'
+        with self.assertRaisesRegex(ValueError, 'missing required outputs'):
+            handoff.inventory(self.root)
+        for name in handoff.REQUIRED:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'example')
+            path.chmod(0o755)
+        receipt.write_text(json.dumps({'stage1_files': handoff.inventory(self.root)}))
+        handoff.verify(self.root, receipt)
+        runtime = self.root / handoff.TARGET / 'libgcc/libgcc.a'
+        extra = runtime.with_name('unrecorded.o')
+        extra.write_bytes(b'extra')
+        with self.assertRaisesRegex(ValueError, 'unrecorded.o'):
+            handoff.verify(self.root, receipt)
+        extra.unlink()
+        runtime.write_bytes(b'replacement')
+        with self.assertRaisesRegex(ValueError, 'libgcc.a'):
+            handoff.verify(self.root, receipt)
+
+    def test_stage1_source_link_matches_outside_the_build_namespace(self):
+        handoff = load_script('native-stage1-handoff')
+        source = self.root / 'gcc-15'
+        source.mkdir()
+        header = source / 'sample.h'
+        header.write_text('initial')
+        build = self.root / 'gcc-15-build'
+        build.mkdir()
+        (build / 'stage_current').write_text('stage1')
+        for name in handoff.REQUIRED:
+            file = build / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch(mode=0o755)
+        (build / 'gcc/sample.h').symlink_to('/work/src/sample.h')
+        inventory = handoff.inventory(build)
+        self.assertEqual(inventory['gcc/sample.h'], {'link': '/work/src/sample.h', 'source_sha256': handoff.checksum(header)})
+        receipt = self.root / 'manifest'
+        receipt.write_text(json.dumps({'stage1_files': inventory}))
+        header.write_text('changed')
+        with self.assertRaisesRegex(ValueError, 'gcc/sample.h'):
+            handoff.verify(build, receipt)
+
+    def test_metadata_and_independent_baseline_checks(self):
+        metadata = self.root / 'probe.pc'
+        metadata.write_text(f'prefix={self.root}/host-only\n')
+        problems = []
+        audit.scan_payload(metadata, 'fixture.apk:/usr/lib/pkgconfig/probe.pc',
+                           (bytes(self.root),), problems, {}, {})
+        self.assertEqual(problems, ['fixture.apk:/usr/lib/pkgconfig/probe.pc: host or build path in installed metadata'])
+        script = self.root / 'tool'
+        script.write_text('#!/bin/sh\nexec /work/src/bin/helper "$@"\n')
+        problems = []
+        audit.scan_payload(script, 'fixture.apk:/usr/bin/tool', (), problems, {}, {})
+        self.assertEqual(problems, ['fixture.apk:/usr/bin/tool: host or build path in installed script'])
+        args = argparse.Namespace(repo=self.root / 'checkout', root_dir=self.root / 'root',
+                                  m2_dir=self.root / 'candidate-m2')
+        with self.assertRaisesRegex(RuntimeError, 'reference points to the candidate'):
+            migration.verify_baseline(self.root, args, '/unused')
+        args.root_dir = self.root / 'candidate'
+        with self.assertRaises(FileNotFoundError):
+            migration.verify_baseline(self.root, args, '/unused')
+
+    def test_removed_signed_sibling_remains_in_old_abi(self):
+        apk = find_host_apk(SCRIPTS.parent)
+        old = self.root / 'old'
+        old.mkdir()
+        keys = self.root / 'keys'
+        keys.mkdir()
+        private = self.root / 'key.pem'
+        subprocess.run(['openssl', 'ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', private], check=True)
+        subprocess.run(['openssl', 'pkey', '-in', private, '-pubout', '-out', keys / 'test.pem'], check=True)
+        payload = self.root / 'payload'
+        lib = payload / 'usr/lib'
+        lib.mkdir(parents=True)
+        present = old / 'group-1-r1.apk'
+        absent = old / 'group-runtime-1-r1.apk'
+
+        def package(name, output):
+            subprocess.run([apk, 'mkpkg', '--info', f'name:{name}', '--info', 'version:1-r1',
+                            '--info', 'origin:group', '--info', 'arch:x86_64', '--files', payload,
+                            '--sign-key', private, '--output', output], check=True)
+
+        package('group', present)
+        source = self.root / 'fixture.c'
+        source.write_text('int fixture(void) { return 1; }\n')
+        subprocess.run(['cc', '-shared', '-fPIC', source, '-Wl,-soname,libfixture.so.1',
+                        '-o', lib / 'libfixture.so.1'], check=True)
+        package('group-runtime', absent)
+        subprocess.run([apk, 'mkndx', '--keys-dir', keys, '--sign-key', private,
+                        '--output', old / 'packages.adb', present, absent], check=True)
+        proof = migration.signed_library_abi(apk, old, keys, [present], keys)
+        self.assertTrue(proof[absent.name + '/libfixture.so.1']['missing_soname'])
+
+    def test_apk_filenames_keep_numeric_name_components(self):
+        for filename, name in (('libpcre2-16-10.49-r1.apk', 'libpcre2-16'),
+                               ('liblz4-1-1.11.1-r1.apk', 'liblz4-1'), ('accel-support-1.apk', 'accel-support')):
+            self.assertEqual(seed.apk_package_name(filename), name)
+
+    def test_historical_manifest_cannot_satisfy_host_gcc(self):
+        (self.root / seed.MANIFEST_NAME).write_text(json.dumps({'stage': 'm1'}))
+        errors = seed.verify_host_gcc_seed(self.root, self.root / 'config')
+        self.assertEqual(len(errors), 2)
+        self.assertIn(seed.HOST_GCC_M2_MANIFEST, errors[0])
+        self.assertIn(seed.HOST_GCC_M3_MANIFEST, errors[1])
+
+
+if __name__ == '__main__':
+    unittest.main()

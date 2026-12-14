@@ -37,4 +37,4 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
 +dma-shared-buffer-y				+= sync_file.o
 +endif
  dma-shared-buffer-$(CONFIG_SW_SYNC)		+= sw_sync.o sync_debug.o
- dma-shared-buffer-$(CONFIG_UDMABUF)		+= udmabuf.o
+ obj-$(CONFIG_UDMABUF)		+= udmabuf.o

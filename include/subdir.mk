@@ -43,6 +43,7 @@ native_quiet_world = $(and $(filter 1,$(NATIVE_BUILD)),$(filter world,$(MAKECMDG
 # 4: build variant
 # 5: all variants
 subdir_make = \
+	$(if $(and $(filter 1,$(NATIVE_BUILD)),$(filter compile,$(2)),$(if $(3)$(NATIVE_BOOTSTRAP_STAGE)$(NATIVE_KERNEL_PHASE)$(NATIVE_KERNEL_TOOLS)$(NATIVE_ALLOW_M2_EXPERIMENTAL)$(QUILT),,1)),python3 "$(SCRIPT_DIR)/native_overlay.py" "$(NATIVE_WORK_DIR)" "$(1)$(if $(4),:$(4))") \
 	$(if $(native_compile_wrapper),$(native_compile_wrapper) --recipe "$(1)" --) \
 	$(SUBMAKE) $(subdir_make_opts) $(if $(3),$(3)-)$(2)
 

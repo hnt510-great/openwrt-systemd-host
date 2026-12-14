@@ -12,6 +12,51 @@
 | Related host tests | Desktop audio, Sunshine, RTKit, and the custom package updater suites passed. The APK source version suite reproduced eight existing release-check failures on the unchanged baseline. Both changed APK versions advance over their installed versions. |
 | Physical router installation | Installed both signed APKs over SSH and matched the installed payloads against the packages. The APK world file and desktop configuration retained their pre-install hashes. The existing PipeWire-Pulse, Sunshine, and KRdp processes remained active. Client tests with the patched processes under the original workload are pending. |
 
+## ACL event bursts, 2026-12-14
+
+The VM reproduced the original start limit. With `openwrt-desktop-audio-1-r2`,
+80 notifications after upgrade and another 80 after reboot left the path
+watching with no queued marker. The physical router processed a burst of 20,
+then completed six passes during the next boot. The control device retained
+the enrolled user's read/write ACL. This checks access control only.
+See the [boot results](native-kernel-m12.md#follow-up-boot-policy).
+
+## Native x86/64 remote audio, 2026-12-10
+
+The native branch ports Gitea main commit `71821a9f4fe6f47a126e192c71f85e6814d5b609`
+with `sunshine-2026.914.233613-r4` and `krdp-6.8.4-r3`. The signed APKs,
+EFI image and installer ISO built with the existing `7.3.8-96-openwrt`
+kernel. The build reused the M2 toolchain and Track 1 assets.
+
+| Check | Result |
+| --- | --- |
+| Source checks | 78 tests passed and one was skipped. The KRdp queue probe also passed wraparound, partial PCM frame, full queue and 100,000 concurrent handoffs. |
+| Frozen EFI image | Booted to native systemd in a disposable two-vCPU KVM guest. Both package identities and the installed Sunshine rule matched the build. |
+| PipeWire-Pulse capture at 48 kHz | Identical capture probes requested a short fragment. The executable named `sunshine` negotiated 1024 frames and the control negotiated 256. |
+| KRdp initial connection | FreeRDP 3.34.2 received RDPSND PCM and recorded the 997 Hz test tone with a peak amplitude of 12,000. |
+| KRdp reconnect under CPU load | With six CPU load processes in the guest, FreeRDP reconnected and recorded the same tone with a peak amplitude of 16,791. |
+
+Published LAN APK batch `native-9hwip4ud`. The coordinated router upgrade
+simulation passed. Both served indexes and the three new APKs passed
+signature verification. The audio APKs and revision-stamped `base-files`
+matched the frozen build. The physical router continued running
+`7.3.8-95-openwrt`.
+
+Moonlight streaming and the original physical-router compile workload remain
+outside this validation run.
+
+## Sunshine underruns under compile load on the main branch, 2026-12-05
+
+| Check | Result |
+| --- | --- |
+| Physical router journal, 12:33:04–12:33:42 +08 | 23 Sunshine capture underruns with `avail:0` |
+| Router capture and kernel counters | Sunshine requested 256 frames at 48 kHz. The archive shows a swap-out peak of 626980 KiB/s and memory PSI `full` rising by 244 ms in one sample. Sunshine's Pulse thread accumulated 546 ms of runnable wait in one sample. The three recorded UDP receive/send error counters did not grow. |
+| Isolated PipeWire-Pulse 1.6.12 with a virtual sink monitor | Two clients with the same application name and 240-frame capture request negotiated 256 and 1024 frames. Only the client executable named `sunshine` matched the package rule. |
+| KRdp source patch | Zero-fuzz application to 6.8.4. ASan/UBSan queue exercise covered a full queue, a wrapped input buffer, partial PCM frames, and 100000 concurrent handoffs. |
+| OpenWrt package builds | `sunshine-2026.914.233613-r20` and `krdp-6.8.4-r2` compiled and passed APK signature verification. The Sunshine APK contains the tested rule. |
+| Related host tests | Desktop audio, Sunshine, RTKit, and the custom package updater suites passed. The APK source version suite reproduced eight existing release-check failures on the unchanged baseline. Both changed APK versions advance over their installed versions. |
+| Physical router installation | Installed both signed APKs over SSH and matched the installed payloads against the packages. The APK world file and desktop configuration retained their pre-install hashes. The existing PipeWire-Pulse, Sunshine, and KRdp processes remained active. Client tests with the patched processes under the original workload are pending. |
+
 ## GNOME RDP Opus preference and Remmina gaps, 2026-11-12
 
 Remmina 1.4.43 with FreeRDP 3.33.0 on a Fedora 45 client had periodic music

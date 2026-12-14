@@ -255,105 +255,30 @@ The default mode retains the original syslog and kernel readers.
  	uloop_done();
 --- a/log/logread.c
 +++ b/log/logread.c
-@@ -59,6 +59,10 @@ static const struct blobmsg_policy log_p
+@@ -61,7 +61,7 @@
  };
  
- static struct uloop_timeout retry;
-+static struct uloop_timeout read_timeout;
-+static struct ustream_fd log_stream;
-+static bool log_stream_open;
-+static int read_status;
- static struct uloop_fd sender;
- static regex_t regexp_preg;
- static const char *log_file, *log_ip, *log_port, *log_prefix, *pid_file, *hostname, *regexp_pattern;
-@@ -277,13 +281,45 @@ static void logread_fd_state_cb(struct u
+ /* how long logd gets to send the stream of a read request */
+-#define LOGD_REPLY_TIMEOUT	10000
++#define LOGD_REPLY_TIMEOUT	3000
  
- static void logread_fd_cb(struct ubus_request *req, int fd)
- {
--	static struct ustream_fd test_fd;
-+	memset(&log_stream, 0, sizeof(log_stream));
-+	log_stream.stream.notify_read = logread_fd_data_cb;
-+	log_stream.stream.notify_state = logread_fd_state_cb;
-+	ustream_fd_init(&log_stream, fd);
-+	log_stream_open = true;
-+}
-+
-+static void logread_stream_close(void)
-+{
-+	int fd;
-+
-+	if (!log_stream_open)
-+		return;
-+	/* Remove the old pipe watcher before reusing the ustream on reconnect. */
-+	fd = log_stream.fd.fd;
-+	ustream_free(&log_stream.stream);
-+	close(fd);
-+	log_stream_open = false;
-+}
- 
--	memset(&test_fd, 0, sizeof(test_fd));
-+static void logread_request_done(struct ubus_request *req, int status)
-+{
-+	uloop_timeout_cancel(&read_timeout);
-+	read_status = status;
-+	if (!status && log_stream_open)
-+		return;
-+	if (!status)
-+		read_status = UBUS_STATUS_UNKNOWN_ERROR;
-+	if (log_follow)
-+		logd_conn_tries = LOGD_CONNECT_RETRY;
-+	uloop_end();
-+}
- 
--	test_fd.stream.notify_read = logread_fd_data_cb;
--	test_fd.stream.notify_state = logread_fd_state_cb;
--	ustream_fd_init(&test_fd, fd);
-+static void logread_request_timeout(struct uloop_timeout *timeout)
-+{
-+	read_status = UBUS_STATUS_TIMEOUT;
-+	if (log_follow)
-+		logd_conn_tries = LOGD_CONNECT_RETRY;
-+	uloop_end();
- }
- 
- static void logread_setup_output(void)
-@@ -403,7 +439,7 @@ int main(int argc, char **argv)
- 	else if (log_follow)
- 		blobmsg_add_u32(&b, "lines", 0);
- 
--	/* ugly ugly ugly ... we need a real reconnect logic */
-+	read_timeout.cb = logread_request_timeout;
- 	do {
- 		struct ubus_request req = { 0 };
- 
-@@ -416,11 +452,26 @@ int main(int argc, char **argv)
- 		logd_conn_tries = 0;
- 		logread_setup_output();
- 
+ static struct uloop_timeout reply_timeout;
+ static bool got_stream;
+@@ -574,7 +574,13 @@ int main(int argc, char **argv)
+ 		got_stream = false;
+ 		read_status = 0;
+ 		reply_timeout.cb = logread_reply_timeout;
 -		ubus_invoke_async(ctx, id, "read", b.head, &req);
 +		ret = ubus_invoke_async(ctx, id, "read", b.head, &req);
 +		if (ret) {
-+			if (log_follow)
-+				logd_conn_tries = LOGD_CONNECT_RETRY;
-+			sleep(1);
++			if (!log_follow || !logread_wait(1000))
++				break;
++			logd_conn_tries = LOGD_CONNECT_RETRY;
 +			continue;
 +		}
  		req.fd_cb = logread_fd_cb;
-+		req.complete_cb = logread_request_done;
-+		read_status = UBUS_STATUS_TIMEOUT;
-+		uloop_timeout_set(&read_timeout, 3000);
+ 		req.complete_cb = logread_complete_cb;
  		ubus_complete_request_async(ctx, &req);
- 
- 		uloop_run();
-+		uloop_timeout_cancel(&read_timeout);
-+		ubus_abort_request(ctx, &req);
-+		logread_stream_close();
-+		ret = read_status;
-+		if (logd_conn_tries)
-+			usleep(100000);
- 
- 	} while (logd_conn_tries--);
- 
 --- /dev/null
 +++ b/log/journal.c
 @@ -0,0 +1,447 @@

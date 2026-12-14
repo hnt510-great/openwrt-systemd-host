@@ -1,0 +1,85 @@
+{
+  "compare": {
+    "compared_objects": 2504,
+    "differing_objects": 0,
+    "missing_stage2": 0,
+    "missing_stage3": 0,
+    "passed": true,
+    "schema_version": 3,
+    "status": "pass"
+  },
+  "feeds": {
+    "luci": "8778d9c3c9fa01aab476d8f42cea23253990ef9a",
+    "packages": "3ab3891cbd116da7cffdf6f26777094bb37d913d",
+    "passwall_luci": "92f5b86dfda4d83832229b982b740dcf981eab8b",
+    "passwall_packages": "1dabf1a0618f8be2e1316f9d9edb5f3f04761239",
+    "routing": "ea8633da9c461a9bdc62a0323439d31180762e03",
+    "taskplan": "58d44892a9b7c1f355aa9de74a0d439ece616b91",
+    "telephony": "fa3a5f0dc9ad04de19533f50de368a0a9c15ceab",
+    "video": "1573ceb1a34b6b81a77a989f7ae247b661ec763f"
+  },
+  "inputs": "d8e93c967d87046a80c2752c3bdb57d03529d6959734c6e66cdcefc1a9fcfa11",
+  "m2_generation": "m2-4513bc425a0f0e4b",
+  "m2_root": "cb12ef0906090ab74ba5480bb685b97a8e306c620bc03ab78edcf8ce47a5b380",
+  "main": "cc59317ded93efac01772b51f454c7a2b1fd291a",
+  "native_generation": "root-2349198dcc61c96d",
+  "native_root": "2349198dcc61c96d2a77491defcd1eb72b44b47d781e530a1c6fdbe81ecef1c7",
+  "runs": {
+    "cold": {
+      "m1": 1,
+      "m2": 1,
+      "seconds": 1364.9
+    },
+    "logging": {
+      "m1": 0,
+      "m2": 0,
+      "seconds": 5.63
+    },
+    "same": {
+      "m1": 0,
+      "m2": 0,
+      "seconds": 9.73
+    }
+  },
+  "seed_root": "306be3c990c9d5eea5563fdbfdbca87b4a0fd760f2b06df301f6f523c6a9bc7f",
+  "sha256": {
+    "m2/m2-manifest.json": "57a901e9168b90d948612fcd46bf363f9cd338e0386654d0b32373e656ab6101",
+    "m2/repo/ar-2.46.1-r1.apk": "7a69424adad21ae12e0351aa51133c282d921c160c769841ee7270dc4ee80914",
+    "m2/repo/binutils-2.46.1-r1.apk": "b1f2db4ae518cbcebdeb2f1bb5f7a3c89d777df183b61ed1a2139eb5f7051305",
+    "m2/repo/gcc-15.3.0-r1.apk": "a3f9ca829202c85ae0bcac86a2e9c5d68878f062d8326953f41f6e3ce179388f",
+    "m2/repo/glibc-extra-libs-2.44-r1.apk": "b2fb3af4d936476ebed411e9cccfb69dc09841e80a08768cc0c85d3011631d4b",
+    "m2/repo/glibc-gconv-2.44_p1-r1.apk": "91b59b076ded647a509362b217e357f04bbfcf22bd7c51851ac4b4dcc2742f98",
+    "m2/repo/glibc-getent-2.44_p3-r1.apk": "d7eefe506d22c41744e9c865fb14465ed0c9563ddc920c4d8224336fc932624f",
+    "m2/repo/glibc-locale-utf8-2.44_p2-r1.apk": "336b82cd2284f0a92f0a5398bd32211a686262176299efa590933fc8459e7d60",
+    "m2/repo/ldconfig-2.44-r1.apk": "ac9ab3b02ae2786cb25adad108a3cfb428290a0eea68c5ecf89741b194cf3c1f",
+    "m2/repo/ldd-2.44-r1.apk": "24e5ab4d466e69a6536b618527f98d1de4a4c19ccd913dfb96e94a1589e41b3a",
+    "m2/repo/libatomic1-15.3.0-r1.apk": "f8aff9226ebf859d28d87855bf8bd0c4f14b49a5df2b38faeabe148d9eef0ce4",
+    "m2/repo/libbfd-2.46.1-r1.apk": "2f12b87982622fa37a58a8b699d34a2080440c748c0bc3050f8d30a1921d69d1",
+    "m2/repo/libc-2.44-r1.apk": "bed45a10c552a9d0d88e4cc2933efe20c311dc372b36998e61f1c9ba4e197e74",
+    "m2/repo/libc-dev-2.44-r1.apk": "3098968a9bb86339c67666bdf75f61c60fa930070dbd368dbc9076b34088bc3e",
+    "m2/repo/libc-static-2.44-r1.apk": "fce8de0c8b7c48f58e4cf0d9e5a56703a3e7ece55744d246a301b50df668a63b",
+    "m2/repo/libctf-2.46.1-r1.apk": "b3c305a62b10d555345d9e11529629618ca9cc2abfeda102fdfed2813de51123",
+    "m2/repo/libgcc1-15.3.0-r1.apk": "1682595b6670b6110681e5cf0a81564eaca92898b2b65095e21acf836c8e8cf9",
+    "m2/repo/libgomp1-15.3.0-r1.apk": "ff028b60c15fe6b70b0cabc22f1f48186b040629ec17d0617954d0898aaa784e",
+    "m2/repo/libopcodes-2.46.1-r1.apk": "d14737827644cbef1255dad3144da6d317b69150027366dc65cedc7bdbacdf4a",
+    "m2/repo/libpkgconf-1.8.0-r1.apk": "5ce2f59a8a009e5904af56cb5424871c73edf6cfbd23e6f10c99593f1d177818",
+    "m2/repo/libpthread-2.44-r1.apk": "dafa2906e65526b1ff29683dd0588c131238fd14860b508d22322195d4b631c0",
+    "m2/repo/libquadmath1-15.3.0-r1.apk": "8a186d72bcd3e031523ade6ac2b78f2f0c5fc432c36ede98728c275dcd9f8a36",
+    "m2/repo/librt-2.44-r1.apk": "3a48c1832173ef2ab05224e6688ebad47bf5c4d9fd2ef64d4b5a681075a15f3d",
+    "m2/repo/libstdcpp6-15.3.0-r1.apk": "a5854bc2eac5caab5861df9bdd1219366f921fc168198f53a82a830a0dcb8d05",
+    "m2/repo/libthread-db-2.44-r1.apk": "ebbfd339aebf05df895568b6d4ebc5e36b032c18f44a6d909baa5956bc79d18b",
+    "m2/repo/libzstd-1.6.0-r1.apk": "4413f04985346afc642cc662d50f112cd88ed928a856c58342b413704e039195",
+    "m2/repo/libzstd-dev-1.6.0-r1.apk": "a44333708fdad465adc4bc8c452255c058667355b1a89107a47e462118775e21",
+    "m2/repo/linux-uapi-headers-7.3.8-r1.apk": "a570f06c062f8451f0e02d887d3b5fa894a6eb85c2f658e395ebc30c5586cd2e",
+    "m2/repo/make-4.4.1-r1.apk": "a55ef624ae5417ea0954cf88ac0826270f522cea5e0afd3b3fc6d95c86422721",
+    "m2/repo/objdump-2.46.1-r1.apk": "db22a9d65d5eb4ec50afcafeefc0c4232dd7841b6b78741e764a30389cb5795f",
+    "m2/repo/packages.adb": "5ee8db6fe1a4757390bc62fd698c1eff2fd8256b744d9e8efe76d241a89d4202",
+    "m2/repo/pkgconf-1.8.0-r1.apk": "5bd3b1b5648d81d399c7af80ba1a1380598a02c9db6024227f12529023dcabd9",
+    "m2/repo/zlib-2.3.3-r1.apk": "cf978273da47501ebdded9efb9f1b06f4b9040edd181e43740193d3b5524e25e",
+    "m2/repo/zlib-dev-2.3.3-r1.apk": "442561f413f803ab7ec218a647d4e4af784edd42108b572c53d52d79e52453f4",
+    "repo/packages.adb": "4f2ad3dfd006497d1baba6b0bf2d966084a96de4ed3511774526a77d02d6c211",
+    "root.json": "ae9765761a9d7e454959789426a3155b567d7fdc7d248f732034646bfb6a4829",
+    "work/tmp/.compiler-inputs": "e8392a4882054116eb7cf53b96e848421f60d60863b33be1dceb4b7920daa451",
+    "work/tmp/.effective.config": "2999978d25b075efb6e63f18d2c4e901d2df9d751149add9155073288eb224ca"
+  }
+}

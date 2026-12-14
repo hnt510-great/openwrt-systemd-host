@@ -104,11 +104,13 @@ def index_dir(args):
     apks = sorted(p.name for p in directory.iterdir() if p.name.endswith('.apk') and p.is_file())
     adb = directory / 'packages.adb'
     index_json = directory / 'index.json'
+    packages_manifest = directory / 'Packages.manifest'
     stamp = directory / '.index.manifest'
 
     if not apks:
         adb.unlink(missing_ok=True)
         index_json.unlink(missing_ok=True)
+        packages_manifest.unlink(missing_ok=True)
         stamp.unlink(missing_ok=True)
         return
 
@@ -125,6 +127,7 @@ def index_dir(args):
         not args.force
         and stamp.is_file()
         and stamp.read_text() == manifest
+        and (not args.make_index_json or (packages_manifest.is_file() and packages_manifest.stat().st_size))
         and validate_index_json(index_json)
         and validate_adb(args.apk, adb)
     ):
@@ -161,17 +164,17 @@ def index_dir(args):
             if dump.returncode != 0:
                 sys.stderr.write(dump.stderr.decode(errors='replace'))
                 raise ValueError(f'{directory}: apk adbdump failed with exit {dump.returncode}')
-            gen = subprocess.run(
-                [str(args.make_index_json), '-f', 'apk', '-a', args.arch, '-'],
-                input=dump.stdout,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                check=False,
-            )
-            if gen.returncode != 0:
-                sys.stderr.write(gen.stderr.decode(errors='replace'))
-                raise ValueError(f'{directory}: make-index-json.py failed with exit {gen.returncode}')
-            tmp_json.write_bytes(gen.stdout)
+            tmp_packages = tmp_path / 'Packages.manifest'
+            for output, flags in ((tmp_json, []), (tmp_packages, ['-p'])):
+                gen = subprocess.run(
+                    [str(args.make_index_json), '-f', 'apk', '-a', args.arch, *flags, '-'],
+                    input=dump.stdout,
+                    stdout=subprocess.PIPE,
+                    check=True,
+                )
+                if not gen.stdout:
+                    raise ValueError(f'{directory}: generated empty {output.name}')
+                output.write_bytes(gen.stdout)
             if not validate_index_json(tmp_json):
                 raise ValueError(f'{directory}: generated invalid index.json')
 
@@ -179,6 +182,7 @@ def index_dir(args):
         os.replace(tmp_adb, adb)
         if args.make_index_json:
             os.replace(tmp_json, index_json)
+            os.replace(tmp_packages, packages_manifest)
         os.replace(tmp_stamp, stamp)
 
 

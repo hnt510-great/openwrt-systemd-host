@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kconfigwidgets
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kconfigwidgets-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=9d7f60aec2c8153e944d0916852942abb7a28459146b1383f3c540e49dd3da8d
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=d246dcbace007223a10714db6f21a41c08ea6c5cb1254cc4b434c20495893bea
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=Config Widgets

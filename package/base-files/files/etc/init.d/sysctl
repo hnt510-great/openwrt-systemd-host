@@ -43,6 +43,14 @@ apply_defaults() {
 
 start() {
 	apply_defaults
+	if [ -f /run/amd64-modules ]; then
+		for CONF in /run/sysctl.d/1[12]-*.conf; do
+			[ -L "$CONF" ] && [ ! -e "/etc/sysctl.d/${CONF##*/}" ] || continue
+			case "$(readlink "$CONF")" in
+				/usr/lib/kernel/sysctl-*) sysctl -e -p "$CONF" >/dev/null ;;
+			esac
+		done
+	fi
 	for CONF in /etc/sysctl.d/*.conf /etc/sysctl.conf; do
 		[ -f "$CONF" ] && sysctl -e -p "$CONF" >/dev/null
 	done

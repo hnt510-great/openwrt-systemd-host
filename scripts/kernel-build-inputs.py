@@ -200,7 +200,8 @@ def fingerprint(tree, config, make_args=()):
             field, value = line.split(': ', 1)
             # The sequence is an output of this decision, not a new input.
             package_info[package][field] = re.sub(r'^1000\.[0-9]+\.', '1000.GENERATION.', value)
-    wanted = {p for p in selected if p.startswith('kmod-') or p == 'kernel-dev-headers'}
+    wanted = {p for p in selected if p.startswith('kmod-')}
+    wanted |= selected & {'kernel-dev-headers', 'mac80211-uapi-headers'}
     wanted |= selected & kernel_packages
     for package in wanted:
         if not providers.get(package):

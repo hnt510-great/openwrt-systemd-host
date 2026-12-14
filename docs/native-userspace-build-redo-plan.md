@@ -1,5 +1,9 @@
 # x86_64 OpenWrt 原生用户态构建 M1–M10 重做计划
 
+本文保留各阶段的原始目标和验收基线。当前入口见[构建指南](local-build.md)。
+M11 已统一构建路径，M12 增加[通用 amd64 内核](native-kernel-m12.md)，
+原有模块分包数量只适用于当时的配置。
+
 **执行起点（2026-11-29；2026-12-01 重构为 M1–M3 分层自举；2026-12-02 M2 放行后修订 M3+ 为可维护演化的基础根与纯原生新版本包粒度；2026-12-03 M3 放行后细化 M4 为通用 x64 Linux 纯路由分阶段方案；2026-12-04 修订 M5+：M4.4 验收后正式告别实验阶段，新增 M5 收敛为最终 6 组件架构、顶层 `make -j16` 入口、全量 277 kmod 内核与 Seed 开发工具链 Kconfig 入 rootfs，原 M5–M8 顺延为 M6–M9；2026-12-05 细化 M6：切换为桌面双蓝本基线，合并打通 LLVM/Clang/LLD、显卡驱动全栈、Rust/Cargo 与 Systemd BPF 并将 LLVM/Rust 工具链 Kconfig 化装入目标 rootfs；2026-12-05 在 M6 放行后插入虚拟化与应用运行环境 M7，原 M7–M9 顺延为 M8–M10；M8 细化为 Qt 6、目标机 Qt 6 开发环境与 Plasma）**　从实施前基线重新实施，逐关验收。旧 M1–M4 代码、包和 VM 记录作为原型参考。新一轮的放行以本文件、各阶段细化方案（[M1](native-userspace-m1-plan.md) · [M2](native-userspace-m2-plan.md) · [M3](native-userspace-m3-plan.md) · [M4](native-userspace-m4-plan.md) · [M5](native-userspace-m5-plan.md) · [M6](native-userspace-m6-plan.md) · [M7](native-userspace-m7-plan.md) · [M8](native-userspace-m8-plan.md) · [M9](native-userspace-m9-plan.md)）和对应批次的实测证据为准。
 
 目标是由宿主机交叉构建 **M1 阶段 0 临时基本组件**（`seed-root-m1`，一次性引导跳板），随后**只读挂载 `seed-root-m1`**，在隔离沙箱内完成 **M2 GCC 15.3.0 严格三阶段自举、原生 `glibc`/`binutils`/核心工具链重编与冻结**（`m2-toolchain-root`），再以 M2 自举工具链构建 **M3 完整原生 Shell、GNU 基础工具与全量编译体系**，剥离独立宿主打包资产并**彻底物理退场 M1**，按**方案 A（自举工具链 + 全部 M3 纯构建工具，严格排除非 libc 库 `-dev` 头）** 组装 **可维护升级、不冻结的基础构建根 `seed-root-m3`**。自 M3 起原生构建作为独立新版本推进：不再背负 OpenWrt 交叉编译兼容包袱，按实际发行需求合理合并/拆分包粒度并同步调整纯路由与桌面 `.config`，且基础构建根磁盘本身不冻结（发现基础依赖或 flag 缺口时可经刷新入口增量更新，无需触发全仓重编）。此后 **M4** 在隔离的实验期内先交付可独立冷启动的纯路由镜像并完成 R1–R7 总验收；**自 M5 起正式告别实验阶段**，将系统收敛为长期演进的最终 6 组件形态（`native-host` / `native-m2` / `native-root` / `kernel-tree` / `packages` / `images`），彻底消除构建系统运行时的阶段概念、直接切换根目录 `Makefile` 与 `.config` 恢复标准 `make defconfig/menuconfig && make -j16` 体验并退役 `native.mk`，对齐 `/srv/openwrt-validation/openwrt` 纳入全量 277 kmod 与 `kernel-dev-headers`（复用 `linux-image-*-openwrt` 机制），同时将全部 seed 开发工具、编译工具链、基础库 `*-dev` 与原生 `zsh` 做到 Kconfig 可配置并装入开发版 rootfs。无论 M4 还是收敛后的 M5–M10，单包编译进入 `bwrap` 沙箱时始终以只读视图挂载基础构建根（有包级 `-dev` 增量依赖时经非特权内核 OverlayFS 叠层），确保未声明依赖绝不被公共环境掩盖。**M6** 告别纯路由配置、直接以桌面双蓝本为基线打通 LLVM/Clang/LLD、显卡驱动全栈、Rust/Cargo 与 Systemd BPF 并将 LLVM/Rust 工具链全量 Kconfig 化装入目标 rootfs；**M7** 恢复桌面虚拟化、rootless Podman、Flatpak 与 AppImage；**M8** 在统一的桌面基线上迁移 Qt 6、目标机 Qt 6 开发环境、KF6 与 Plasma，**M9** 接续 GNOME 和双桌面切换，**M10** 完成离线安装 ISO、rolling、LAN Feed 正式发布与升级基线验收。Linux、外部 kmod、内核专用工具、宿主签名和镜像组装沿用既有流程。OpenWrt 构建系统分层边界与源码入口见[架构原则、OpenWrt 构建系统边界与源码入口](#arch-and-entries)，修复前 ABI 复现命令见[附录](#appendix-abi-probe)。
@@ -269,6 +273,67 @@ G6-1–G6-8 已通过。M7 以 M6.5 的桌面镜像、有效配置、同代 Trac
 **后续观察项**是主仓能否持续稳定地合并 OpenWrt 上游、各 feed 能否同步上游变更，
 以及合并后原生构建和适用的发布预检能否持续通过。用后续实际合并和验证结果判断稳定性。
 
+- 2026-12-10 晚间同步合入 OpenWrt main `dbb8aa82ac`、packages
+  `be4b2e107` 和 Passwall LuCI `9024cd96`，其余六个 feed 已包含各自的上游提交。
+  packages 原生分支 `fec1c93973` 和 Passwall LuCI 原生分支 `2ac8b7d9cd`
+  已录入 [可重放快照](../configs/feed-mirrors-snapshot.json)。
+  三个原生 profile 的隔离 `defconfig` 均保留原选包。38 个更新的用户态
+  APK 和隔离索引验签通过。内核保持 7.3.8，本次合并移除旧 SPI ioctl 补丁，
+  并纳入 TPM TIS 共用模块分包。桌面磁盘镜像和安装 ISO 构建通过。UEFI QEMU
+  从磁盘镜像启动 `7.3.8-60001-openwrt`，验证了 TPM 2.0、GDB/strace、
+  UCI/ucode、hostapd、uhttpd P-384 证书、更新后的 Python 包和 Passwall LAN
+  直连开关。[内核审查与构建记录](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-dbb8aa82ac-2026-12-10)
+
+- 2026-12-11 同步合入 OpenWrt main `28cabc6858`、packages `5c8ae217e`、
+  LuCI `7ff2e3ba0f`、Passwall LuCI `799bda60` 和 Passwall packages
+  `21737c8`。routing、telephony、taskplan 和 video 已包含各自的上游提交。
+  四个更新后的原生 feed 均可从[快照](../configs/feed-mirrors-snapshot.json)重放。
+  Custom 包 WirePlumber 升至 0.5.21。三个原生 profile 的现有选包均保留。
+  Linux 仍为 7.3.8，x86/64 启用 ACPI EC，并移植桥接 ARP 和 RTL8251B PHY
+  修正。hostapd 通过签名 APK 使用与内核 mac80211 backports 一致的 nl80211
+  头文件。隔离环境构建并验签了 56 个用户态 APK，并生成桌面 EFI 镜像和安装 ISO。
+  三个 profile 均选用带 PAM 的 OpenSSH。Dropbear 及 curl 的 GnuTLS 变体另以
+  `m` 验证配方。QEMU 从桌面 EFI 镜像启动，核对 OpenSSH 安装集和内核模块，
+  并验证 hostapd、WireGuard 看门狗启停以及 WirePlumber、curl、SQLite、
+  pip 和 lxml。WireGuard 用来宾内的回环端点验证。
+  [内核审查](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-28cabc6858-2026-12-11)
+  正式批次 `native-gs2ebmiv` 已发布第 97 代内核及 52 个新用户态 APK 身份，
+  沿用 164 个同版本包已发布的签名字节。冻结镜像通过 QEMU 测试，路由器升级预演
+  及线上索引验签通过。[发布记录](lan-apk-feeds.md#native-generation-97-publication-on-2026-12-11)
+
+- 2026-12-12 合入 OpenWrt main `d5ef2f6245`、packages `c73ff30d5`、
+  LuCI `b4afcdef6f` 和 Passwall LuCI `4c8de81e`。其余五个 Git feed
+  已包含各自的上游提交。六个[原生 feed 快照](../configs/feed-mirrors-snapshot.json)
+  均能精确重放。三个 profile 的选包与 12 月 11 日一致。
+  [内核审查](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-d5ef2f6245-2026-12-12)
+  确认保留 Linux 7.3.8，无需新增移植补丁。
+  APK 3.0.5-r5 采用上游 libuclient 修正，删除重复的本地补丁。隔离根内通过
+  回环 HTTP 下载验签和 404 测试。util-linux 升至 2.42.4，保留原生修订号覆盖。
+  ECM 和 54 个 KF6 配方升至 6.33.0，KConfig 显式依赖 Qt Concurrent。
+  桌面配置下验签了 156 个有变化的 APK，其中 KWin、Plasma Workspace 和
+  Dolphin 为同版本开发重建。隔离环境启动 KWin 虚拟输出、Plasma Shell 和
+  Dolphin，D-Bus 查询返回一块屏幕。可选包配置另验签了 15 个新增或变化的
+  APK，其中 uapi 用签名 Python 工具压缩 OpenAPI 文件，解析后内容一致。
+  旧版 APK 修订号测试使用历史 ELF 分配表，合并前后相同的 10 项断言失败。
+  本次仅验证源码、构建和隔离运行，未制镜、启动 VM、实机部署或发布。
+- 2026-12-13 合入 OpenWrt main `afb0e4724a`、packages `41e35c6a2`、
+  LuCI `fde109ce24`、video `64e7054`、Passwall packages `c3dc849`
+  和 Passwall LuCI `44d7e44f`。其余三个 Git feed 已同步，六个
+  [本地快照](../configs/feed-mirrors-snapshot.json) 均可精确重放。
+  custom 检查未发现当前维护线内的升级，保留 23 项跨系列提示。
+  原生签名索引增加 `Packages.manifest`，安装器兼容新旧 GRUB 配置。
+  适配 netifd、odhcp6c、ubox 和 OpenSSH，保留日志集成和重连逻辑。
+  [内核审查](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-afb0e4724a-2026-12-13)
+  记录 Linux 7.3.8 的 DMA-BUF 移植及 359 个补丁的零模糊度验证。
+  本次按要求只同步和检查源码，未编译、启动 VM、部署或发布。
+- 2026-12-14 合入 OpenWrt main `16caa1fe55`、packages `2cdd21341`、
+  LuCI `87d7143d75` 和 Passwall LuCI `e4b4564e`。其余五个 Git feed
+  已同步，六个本地快照均可精确重放。保留 libmd 原生修订号、OpenSSL
+  的 Perl 构建依赖和 Passwall 独立版本规则。索引仍选用本地 systemd
+  版 PipeWire 和 WirePlumber。PyGObject 升至 3.58.2，保留 23 项跨系列提示。
+  [内核审查](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-16caa1fe55-2026-12-14)
+  确认 6.18 无需向 7.3.8 移植新补丁。仅做静态检查，未编译、运行或发布。
+
 ### 实施步骤
 
 1. 在 M5 已完成顶层 `Makefile` 默认原生入口收敛的基础上，接通 `rolling-packages`、`rebuild-targets` 与正式发布/重建诊断工作流，确保同一正式批次内每个 APK 身份只有一个生产者且满足正式不可变规则。
@@ -289,6 +354,10 @@ G6-1–G6-8 已通过。M7 以 M6.5 的桌面镜像、有效配置、同代 Trac
 - 有上一批原生发行物时，同代用户态升级先模拟，再于一次性环境实际执行。原有安装选择保留，ELF/ucode 依赖可满足。核对代际判定以及对应的内核 bundle、kmod、headers 和既有回退路径；指纹改变时记录实际输入。[内核复用](kernel-generation-reuse-plan.md) · [发布预检](publication-readiness.md)
 - 核对正式纯路由与桌面镜像的关键运行组件归属和摘要，含 `/usr/bin/apk`，追溯到本批正式清单。按下表引用 M4/M5 的纯路由与开发工具链运行证据，按影响范围重验变化项。
 - **最终产出**为纯路由/开发/桌面正式介质、离线安装 ISO、rolling/发布流水线、首个原生签名发行基线与 M1–M10 验证记录。源码/包、VM、物理设备三类结果分别填写。
+
+## M11　原生构建系统统一与磁盘空间优化（已切换）
+
+三份配置已完成构建、制镜和一次性 VM 验证，内核阶段已并入顶层原生 Make。旧镜像清单仍引用 v1 工作树，暂留原目录。详见 [M11 实施计划](native-build-m11-plan.md)及[验收和退役清单](native-build-m11-validation.md)。
 
 ## 验收去重与包对比
 

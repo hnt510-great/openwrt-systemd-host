@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kirigami
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kirigami-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=1cb13ef3ad1885726c383bcd1a35c494db3e9c2cf87b49398ea34d63129cf6d7
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=2c92fcac6ba5361257920aa85b1395dac34b89932fffa3e471a546968d432e01
 PKG_LICENSE:=GPL-2.0-or-later LGPL-2.0-or-later LGPL-2.1-or-later (LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL)
 PKG_LICENSE_FILES:=LICENSES/GPL-2.0-or-later.txt LICENSES/LGPL-2.0-or-later.txt \
 	LICENSES/LGPL-2.1-or-later.txt LICENSES/LGPL-2.1-only.txt \

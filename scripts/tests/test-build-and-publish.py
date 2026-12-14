@@ -59,6 +59,7 @@ class BuildPublicationTests(unittest.TestCase):
             path.write_text('PKG_RELEASE:=1\n# CONFIG_PACKAGE_NIC_DEBUG\n')
         self.make_package('kernel', ABI, content='ORIGINAL kernel stub')
         self.make_package('user-probe', '1-r1')
+        self.make_package('openwrt-kernel-upgrade', '1-r1')
         self.data = {'destination': self.server, 'base_url': 'http://127.0.0.1:8088'}
         (self.tree / 'configs').mkdir()
         (self.tree / 'configs/lan-apk-feeds.json').write_text(json.dumps(
@@ -476,7 +477,7 @@ class BuildPublicationTests(unittest.TestCase):
 
     def test_cli_progress_keeps_json_stdout_and_can_be_disabled(self):
         before = self.aliases()
-        command = ['python3', str(TREE / 'scripts/build-and-publish.py'),
+        command = ['python3', str(TREE / 'scripts/build-and-publish.py'), '--legacy',
                    '--source-root', str(self.tree), '--destination', str(self.server),
                    '--base-url', self.data['base_url'], '--dry-run']
         for options in ([], ['--no-progress']):

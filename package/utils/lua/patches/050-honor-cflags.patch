@@ -5,7 +5,7 @@
  
  $(LUA_SO): $(CORE_O) $(LIB_O)
 -	$(CC) -o $@.$(PKG_VERSION) -Wl,-Bsymbolic-functions -shared -Wl,-soname="$@.$(PKG_VERSION)" $?
-+	$(CC) -o $@.$(PKG_VERSION) -Wl,-Bsymbolic-functions $(MYLDFLAGS) -shared -Wl,-soname="$@.$(PKG_VERSION)" $?
++	$(CC) -o $@.$(PKG_VERSION) -Wl,-Bsymbolic-functions $(MYLDFLAGS) -shared -Wl,-soname="$@.$(PKG_VERSION)" $? -lm
  	ln -fs $@.$(PKG_VERSION) $@
  
  $(LUA_T): $(LUA_O) $(LUA_SO)

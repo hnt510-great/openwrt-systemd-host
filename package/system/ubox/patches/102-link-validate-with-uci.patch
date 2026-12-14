@@ -1,0 +1,10 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -43,6 +43,7 @@ INSTALL(TARGETS lsbloader
+ )
+ 
+ ADD_LIBRARY(validate SHARED validate/validate.c)
++TARGET_LINK_LIBRARIES(validate uci)
+ INSTALL(TARGETS validate
+ 	LIBRARY DESTINATION lib
+ )

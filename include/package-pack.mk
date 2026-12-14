@@ -289,7 +289,7 @@ ifneq ($(PKG_NAME),toolchain)
 		) > "$$(IDIR_$(1)).needed"; \
 		while IFS= read -r FILE; do \
 			grep -qxF "$$$$FILE" $(PKG_INFO_DIR)/$(1).provides || \
-				$(if $(and $(filter 1,$(NATIVE_BUILD)),$(ELF_ABI_BOOTSTRAP_ROOT)),[ -e "$(ELF_ABI_BOOTSTRAP_ROOT)/usr/lib/$$$$FILE" ] || ) \
+				$(if $(and $(filter 1,$(NATIVE_USERSPACE_BUILD)),$(ELF_ABI_BOOTSTRAP_ROOT)),[ -e "$(ELF_ABI_BOOTSTRAP_ROOT)/usr/lib/$$$$FILE" ] || ) \
 				echo "$$$$FILE" >> $(PKG_INFO_DIR)/$(1).missing; \
 		done < "$$(IDIR_$(1)).needed"; \
 		rm -f "$$(IDIR_$(1)).needed"; \
@@ -322,7 +322,7 @@ else
 endif
     IDIR_$(1):=$(PKG_BUILD_DIR)/ipkg-$(PKGARCH)/$(1)
     ADIR_$(1):=$(PKG_BUILD_DIR)/apk-$(PKGARCH)/$(1)
-ifneq ($(and $(CONFIG_USE_APK),$(filter 1,$(NATIVE_BUILD))),)
+ifneq ($(and $(CONFIG_USE_APK),$(filter 1,$(NATIVE_USERSPACE_BUILD))),)
     STAGE_PACK_$(1):=$$(ADIR_$(1))/$$(notdir $$(PACK_$(1)))
     PACK_TARGET_$(1):=$$(STAGE_PACK_$(1))
 else
@@ -381,7 +381,7 @@ endif
     ifdef do_install
       ifneq ($(CONFIG_PACKAGE_$(1))$(DEVELOPER),)
         IPKGS += $(1)
-ifneq ($(and $(CONFIG_USE_APK),$(filter 1,$(NATIVE_BUILD))),)
+ifneq ($(and $(CONFIG_USE_APK),$(filter 1,$(NATIVE_USERSPACE_BUILD))),)
         NATIVE_PUBLISH_PKGS += $(1)
         $(NATIVE_PUBLISH_STAMP): $$(STAGE_PACK_$(1)) $$(if $$(shell test -s "$$(PACK_$(1))" && ! test "$$(PACK_$(1))" -nt "$(NATIVE_PUBLISH_STAMP)" && echo y),,FORCE) $$(if $$(call native_dev_packages,$(1)),$$(if $$(wildcard $(PKG_INFO_DIR)/$(1).dev-hash),,FORCE))
         $$(PACK_$(1)): $(NATIVE_PUBLISH_STAMP)
@@ -425,7 +425,11 @@ endif
     endif
 
     DEPENDS:=$(call PKG_FIXUP_DEPENDS,$(1),$(DEPENDS))
+    # A generic amd64 image supplies the kernel features for all profiles.
     IDEPEND_$(1):=$$(call filter_deps,$$(DEPENDS))
+    ifeq ($(CONFIG_NATIVE_AMD64_KERNEL),y)
+      IDEPEND_$(1):=$$(patsubst kernel-dev-headers,linux-headers-amd64,$$(filter-out kmod-%,$$(IDEPEND_$(1))))
+    endif
     IDEPEND += $$(patsubst %,$(1):%,$$(IDEPEND_$(1)))
     $(FixupDependencies)
     $(FixupReverseDependencies)
@@ -440,6 +444,7 @@ endif
     $(PKG_BUILD_DIR)/.pkgdir/$(1).installed: $(STAMP_BUILT) $(INCLUDE_DIR)/package-pack.mk $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),$(if $(wildcard $(PKG_BUILD_DIR)/.pkgdir/$(1).sibling-abi),,FORCE),$(if $(TMP_DIR),$(TMP_DIR)/.config-packages,$(DOTCONFIG))) $(if $(CONFIG_OPENWRT_SYSTEMD),$(SCRIPT_DIR)/merge-usr.py) $(if $(CONFIG_USE_APK),$(SCRIPT_DIR)/elf-abi.py $(TOPDIR)/configs/elf-abi-policy.json $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key $(if $(QUILT)$(DUMP),,$(call find_private_library_dependencies,$(1))))
 	rm -rf $$@ $(PKG_BUILD_DIR)/.pkgdir/$(1)
 	mkdir -p $(PKG_BUILD_DIR)/.pkgdir/$(1)
+	$(call Native/RefreshOverlayForPack,$(1))
 	$(call Package/$(1)/install,$(PKG_BUILD_DIR)/.pkgdir/$(1))
 	$(call Package/$(1)/install_lib,$(PKG_BUILD_DIR)/.pkgdir/$(1))
 	$(if $(CONFIG_OPENWRT_SYSTEMD),$(if $(wildcard $(STAGING_DIR_HOST)/bin/python3),$(STAGING_DIR_HOST)/bin/python3,python3) $(SCRIPT_DIR)/merge-usr.py $(PKG_BUILD_DIR)/.pkgdir/$(1) --package $(1) $(if $(filter base-files,$(1)),--aliases))
@@ -564,7 +569,8 @@ ifeq ($$(CONFIG_USE_APK),)
 	$$(call remove_ipkg_files,$(1),$$(call opkg_package_files,$(call gen_package_wildcard,$(1))))
 endif
 	mkdir -p $(PACKAGE_DIR) $$(IDIR_$(1)) $(PKG_INFO_DIR)
-	$(if $(filter 1,$(NATIVE_BUILD)),chmod 0755 $$(IDIR_$(1)))
+	$(if $(filter 1,$(NATIVE_USERSPACE_BUILD)),chmod 0755 $$(IDIR_$(1)))
+	$(call Native/RefreshOverlayForPack,$(1))
 	$(call Package/$(1)/install,$$(IDIR_$(1)))
 	$(if $(Package/$(1)/install-overlay),mkdir -p $(PACKAGE_DIR) $$(IDIR_$(1))/rootfs-overlay)
 	$(call Package/$(1)/install-overlay,$$(IDIR_$(1))/rootfs-overlay)
@@ -747,7 +753,7 @@ endif
 
 	@[ -s $$(PACK_TARGET_$(1)) ]
 ifneq ($(CONFIG_USE_APK),)
-ifeq ($(NATIVE_BUILD),)
+ifeq ($(NATIVE_USERSPACE_BUILD),)
 	$$(call remove_ipkg_files,$(1),$$(filter-out $$(PACK_$(1)),$$(call apk_package_files,$(call gen_package_wildcard,$(1)))))
 endif
 endif
@@ -762,7 +768,7 @@ $(BuildTarget/ipkg/disabled)
     $(1)-clean:
 ifeq ($(CONFIG_USE_APK),)
 	$$(call remove_ipkg_files,$(1),$$(call opkg_package_files,$(call gen_package_wildcard,$(1))))
-else ifneq ($(NATIVE_BUILD),1)
+else ifneq ($(NATIVE_USERSPACE_BUILD),1)
 	$$(call remove_ipkg_files,$(1),$$(call apk_package_files,$(call gen_package_wildcard,$(1))))
 else
 	@:

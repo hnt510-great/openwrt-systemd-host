@@ -3,7 +3,6 @@
 import argparse
 from contextlib import contextmanager
 import fcntl
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -13,26 +12,33 @@ import subprocess
 import sys
 import tempfile
 
+if '--explain-m2' in sys.argv or '--explain-kernel' in sys.argv:
+    sys.dont_write_bytecode = True
+
 TREE = Path(__file__).resolve().parent.parent
+if str(TREE / 'scripts') not in sys.path:
+    sys.path.insert(0, str(TREE / 'scripts'))
+
+from native_build.compat import checkout_lock as LOCK, load_script
+from native_build.image import repository as IMAGE
+from native_build.image.selection import parse_packageinfo
+from native_build.kernel.decision import same_originals
+from native_build.kernel.history import manifest_at, published_history
+from native_build.kernel.profile import default_kernel_dir
+from native_build.release.kernel import explain, normalize, plan_kernel
+from native_build.kernel.verification import validate_amd64_packages, validate_release_record, verify_assets
+from native_build.release.retention import published_replacements, reviewed_apks
+from native_build.root.repository.producers import read_producers_ledger, write_producers_ledger
+
 KERNEL_SUPPORT = {
     'apk-openssl', 'ubox', 'systemd-openwrt', 'lan-apk-feeds',
     'openwrt-kernel-upgrade', 'grub2', 'grub2-efi', 'grub2-editenv',
 }
 
 
-def load(filename):
-    spec = importlib.util.spec_from_file_location(filename[:-3], TREE / 'scripts' / filename)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-IMAGE = load('native-image.py')
-TRACK = load('native-kernel-track.py')
-LAN = load('publish-lan-apk-feeds.py')
-KERNEL = load('publish-kernel-upgrade-feed.py')
-GUARD = load('apk-upgrade-preflight.py')
-LOCK = load('checkout-lock.py')
+LAN = load_script('publish-lan-apk-feeds')
+KERNEL = load_script('publish-kernel-upgrade-feed')
+GUARD = load_script('apk-upgrade-preflight')
 
 
 def read_json(path):
@@ -51,15 +57,21 @@ def layout(tree, make_args=()):
         return (tree / overrides.get(key, os.environ.get(key, default))).resolve()
 
     host = path('NATIVE_HOST_ROOT', 'build_dir/native-host')
-    kernel = path('NATIVE_KERNEL_DIR', 'build_dir/kernel-tree')
+    work = path('NATIVE_WORK_DIR', 'build_dir/native')
+    config = path('NATIVE_CONFIG', '.config')
+    kernel = path('NATIVE_KERNEL_DIR', default_kernel_dir(work, config))
     images = path('NATIVE_IMAGES_DIR', 'bin/systemd/targets/x86/64-glibc')
     return argparse.Namespace(
         repo=path('NATIVE_REPO_DIR', 'bin/systemd/packages/x86_64'),
         apk=path('NATIVE_HOST_DIR', host / 'staging_dir/host') / 'bin/apk',
         keys=host / 'keys',
-        work=path('NATIVE_WORK_DIR', 'build_dir/native'),
+        work=work,
+        m2=path('NATIVE_M2_DIR', 'build_dir/native-m2'),
+        root=path('NATIVE_ROOT_DIR', 'build_dir/native-root'),
+        kernel_dir=kernel,
         kernel=path('NATIVE_KERNEL_MANIFEST', kernel / 'kernel-manifest.json'),
-        config=path('NATIVE_CONFIG', '.config'),
+        config=config,
+        root_manifest=path('NATIVE_ROOT_MANIFEST', 'build_dir/native-root.manifest.json'),
         images=images,
         image_manifest=path('NATIVE_IMAGE_MANIFEST',
                             images / 'openwrt-x86-64-generic-squashfs-combined-efi.manifest.json'),
@@ -72,7 +84,36 @@ def copy_checked(source, target, digest):
         raise ValueError(f'Artifact changed during capture: {source}')
 
 
-def freeze(paths, output, *, include_media=False, inventory=None):
+def workspace_kernel(paths):
+    if paths.kernel.with_name(paths.kernel.name + '.pending').exists():
+        raise RuntimeError('Incomplete kernel transaction')
+    return read_json(paths.kernel) if paths.kernel.is_file() else {}
+
+
+def stage_packages(paths, verified, repo, active, reviewed):
+    """Preserve development outputs and rebuild only the isolated candidate index."""
+    selected = published_replacements(active, reviewed, verified['packages'])
+    for entry in verified['packages']:
+        name = entry['filename']
+        source, digest = selected.get(name, (entry['path'], entry['sha256']))
+        copy_checked(source, repo / name, digest)
+    if not selected:
+        copy_checked(paths.repo / 'packages.adb', repo / 'packages.adb', verified['index_sha256'])
+        shutil.copyfile(paths.repo / IMAGE.PRODUCERS_LEDGER_NAME, repo / IMAGE.PRODUCERS_LEDGER_NAME)
+        return verified['index_sha256']
+
+    producers = read_producers_ledger(paths.repo)
+    for entry in verified['packages']:
+        if entry['filename'] in selected:
+            producers[entry['name']]['sha256'] = selected[entry['filename']][1]
+    write_producers_ledger(repo, producers)
+    LAN.index_repository(paths.apk, paths.keys, paths.keys, repo,
+                         changed=[repo / name for name in selected])
+    print(f'Retained {len(selected)} reviewed signed APKs from the active feed', file=sys.stderr, flush=True)
+    return LAN.sha256(repo / 'packages.adb')
+
+
+def freeze(paths, output, *, include_media=False, inventory=None, active=None, reviewed=None, build_media=None):
     """Read the signed APK index, Track 1 and media under the workspace locks."""
     if output.exists() or output.is_symlink():
         raise ValueError(f'Artifact directory already exists: {output}')
@@ -84,25 +125,29 @@ def freeze(paths, output, *, include_media=False, inventory=None):
         with (paths.repo / '.repo-index.flock').open('rb') as lock:
             fcntl.flock(lock, fcntl.LOCK_SH)
             kernel_sha = LAN.sha256(paths.kernel)
-            kernel = read_json(paths.kernel)
+            kernel = workspace_kernel(paths)
+            validate_release_record(kernel)
+            if kernel.get('schema_version') in (2, 3):
+                verify_assets(TREE, paths.kernel, paths.keys / 'public-key.pem', paths.apk)
             verified = IMAGE.load_and_verify_unified_repo(
                 host_apk=paths.apk, pub_keys_dir=paths.keys, repo_dir=paths.repo, kernel_manifest=kernel)
             if inventory is not None:
                 check_make_inventory(inventory, verified['packages'])
                 shutil.copytree(inventory, bundle / 'make-inventory')
-            for entry in verified['packages']:
-                copy_checked(entry['path'], repo / entry['filename'], entry['sha256'])
-            copy_checked(paths.repo / 'packages.adb', repo / 'packages.adb', verified['index_sha256'])
-            shutil.copyfile(paths.repo / IMAGE.PRODUCERS_LEDGER_NAME, repo / IMAGE.PRODUCERS_LEDGER_NAME)
+            index_sha = stage_packages(paths, verified, repo, active, reviewed or {})
             copy_checked(paths.kernel, bundle / 'kernel-manifest.json', kernel_sha)
             pubkey = LAN.sha256(paths.keys / 'public-key.pem')
             if kernel['public_key_sha256'] != pubkey:
                 raise ValueError('Kernel and userspace signing keys disagree')
-            if include_media:
+            if build_media:
+                build_media(repo)
+                (repo / '.repo-index.flock').unlink(missing_ok=True)
+            if include_media or build_media:
                 media = read_json(paths.image_manifest)
                 if (media['repo_index_sha256'], media['kernel_manifest_sha256'], media['public_key_sha256']) != (
-                        verified['index_sha256'], kernel_sha, pubkey):
+                        index_sha, kernel_sha, pubkey):
                     raise ValueError('Media and native APKs are from different builds')
+            if include_media:
                 config = Path(media['config_path'])
                 copy_checked(config, bundle / 'effective.config', media['config_sha256'])
                 iso = media.get('installer_iso') or {}
@@ -118,7 +163,7 @@ def freeze(paths, output, *, include_media=False, inventory=None):
         manifest = {
             'schema': 1, 'layout': 'native', 'sequence': kernel['sequence'],
             'release': kernel['kernel_release'], 'public_key_sha256': pubkey,
-            'index_sha256': verified['index_sha256'], 'files': files,
+            'index_sha256': index_sha, 'files': files,
         }
         write_json(bundle / 'manifest.json', manifest)
         bundle.rename(output)
@@ -155,7 +200,10 @@ def verify_bundle(paths, bundle):
         raise ValueError('Frozen native release is incomplete or changed')
     if manifest['public_key_sha256'] != LAN.sha256(paths.keys / 'public-key.pem'):
         raise ValueError('Frozen release signing key differs from native-host')
-    kernel = read_json(bundle / 'kernel-manifest.json')
+    kernel = manifest_at(bundle / 'kernel-manifest.json')
+    validate_release_record(kernel)
+    if kernel['public_key_sha256'] != manifest['public_key_sha256']:
+        raise ValueError('Frozen release and kernel signing keys disagree')
     if (manifest['sequence'], manifest['release']) != (kernel['sequence'], kernel['kernel_release']):
         raise ValueError('Frozen release and kernel generation disagree')
     repo = bundle / 'packages'
@@ -232,14 +280,13 @@ def verify_release_identities(public, paths, views):
 
 def prepare_generation(data, native, kernel, packages, path):
     public = data['destination'] / 'public'
-    current = public / 'active/kernel-manifest.json'
-    if current.exists():
-        old = read_json(current)
-        if kernel['sequence'] < old['sequence']:
-            raise ValueError('Kernel generation is older than the active release')
-        if kernel['sequence'] == old['sequence'] and any(
-            kernel[k] != old[k] for k in ('kernel_release', 'kernel_inputs_sha256', 'bzimage_sha256', 'packages')
-        ):
+    validate_release_record(kernel)
+    active = manifest_at(public / 'active/kernel-manifest.json')
+    history = published_history(public, active)
+    if active and kernel['sequence'] < active['sequence']:
+        raise ValueError('Kernel generation is older than the active release')
+    if previous := history.get(kernel['sequence']):
+        if not same_originals(kernel, previous):
             raise ValueError('Selected Track 1 artifacts changed within the published generation')
     path.mkdir()
     info = {p['name']: p for p in IMAGE.adbdump_json(native.apk, packages / 'packages.adb')['packages']}
@@ -247,6 +294,9 @@ def prepare_generation(data, native, kernel, packages, path):
         if LAN.kernel_channel_package(entry) or entry['name'] in KERNEL_SUPPORT:
             filename = LAN.package_filename(entry)
             LAN.link_file(packages / filename, path / filename)
+    if kernel.get('schema_version') == 3:
+        validate_amd64_packages(kernel, info, info)
+        return info['linux-image-amd64']['version']
     if 'kernel' not in info:
         raise ValueError('Frozen repository lacks the kernel ABI tracker')
     return info['kernel']['version']
@@ -344,7 +394,7 @@ def coordinate(tree, data, paths, bundle, *, dry_run, progress):
                     source_root=tree, host_apk=paths.apk, signing_dir=paths.keys,
                     native_repo=bundle / 'packages', kernel=abi, destination=destination,
                     base_url=data['base_url'], incremental=True, dry_run=True,
-                    kernel_upgrade_view=True, stage_only=True))
+                    kernel_upgrade_view=True, stage_only=True, amd64=kernel.get('schema_version') == 3))
                 prepared.append(userspace)
                 userspace = stage_view(userspace, candidate / 'current')
                 progress(50, 'Prepare native kernel index')
@@ -423,6 +473,13 @@ def rollback(data, paths, release):
         receipt = read_json(destination / 'upgrade-receipts' / (release + '.json'))
         if receipt.get('status') != 'passed' or not receipt.get('baseline'):
             raise ValueError('Rollback target lacks an approved publication receipt')
+        kernel_path = target / 'kernel-manifest.json'
+        kernel = manifest_at(kernel_path)
+        validate_release_record(kernel)
+        frozen = read_json(target / 'manifest.json')
+        if (frozen['files']['kernel-manifest.json'] != LAN.sha256(kernel_path)
+                or (frozen['sequence'], frozen['release']) != (kernel['sequence'], kernel['kernel_release'])):
+            raise ValueError('Published rollback kernel manifest changed')
         for directory, kind in (('current', 'userspace'), ('kernel-upgrades', 'kernel')):
             view = target / directory
             if GUARD.snapshot_hashes(view) != receipt['stages'][kind]['files']:
@@ -431,37 +488,6 @@ def rollback(data, paths, release):
         release_aliases(public, initialize=True)
         atomic_link(public / 'active', target.relative_to(public))
         return {'status': 'rolled-back', 'active': 'releases/' + release}
-
-
-def plan_kernel(tree, data, paths, temporary):
-    public = data['destination'] / 'public'
-    published = public / 'active/kernel-manifest.json'
-    existing = read_json(paths.kernel) if paths.kernel.is_file() else {}
-    active = read_json(published) if published.is_file() else {}
-    config = paths.config.read_text()
-    match = re.search(r'^CONFIG_OPENWRT_KERNEL_SEQUENCE=(\d+)$', config, re.MULTILINE)
-    if not match:
-        raise ValueError('Native rolling builds require CONFIG_OPENWRT_KERNEL_SEQUENCE')
-    intended = max(int(match[1]), (active or existing).get('sequence', 0))
-    result = temporary / 'native-release.config'
-
-    def set_sequence(sequence):
-        result.write_text(config[:match.start(1)] + str(sequence) + config[match.end(1):])
-
-    set_sequence(intended)
-    wanted = TRACK.select_packages(tree, result, paths.work / 'tmp/.packageinfo')
-    fingerprint = TRACK.compute_kernel_build_inputs_sha256(tree, result, wanted)
-    history = {record['sequence']: record for path in (public / 'releases').glob('*/kernel-manifest.json')
-               for record in [read_json(path)]}
-    if active:
-        history[active['sequence']] = active
-    matching = history.get(intended)
-    if not matching or matching['kernel_inputs_sha256'] != fingerprint:
-        planned = max(intended, existing.get('sequence', 0), max(history, default=0) + 1)
-        if planned > 999999:
-            raise ValueError('No kernel generation remains available')
-        set_sequence(planned)
-    return result
 
 
 @contextmanager
@@ -473,7 +499,7 @@ def checkout(tree):
 def rebuild_targets(args):
     ledger_path = args.packages_dir / IMAGE.PRODUCERS_LEDGER_NAME
     ledger = read_json(ledger_path)['packages'] if ledger_path.is_file() else {}
-    metadata, _ = IMAGE.parse_packageinfo(args.packageinfo)
+    metadata, _ = parse_packageinfo(args.packageinfo)
     targets = {}
     selected = []
     for name in args.packages.split():
@@ -502,6 +528,37 @@ def rebuild_targets(args):
                        int(os.environ[name]) for name in (LOCK.ENV_FD,) if name in os.environ))
 
 
+def explain_m2(tree, paths):
+    from native_build.m2 import toolchain
+    from native_build.hashing import sha256_file
+
+    scan = paths.work / 'tmp'
+    conf = tree / 'scripts/config/conf'
+    required = [paths.config, conf, tree / 'Config.in',
+                *(scan / name for name in ('.packageinfo', '.config-package.in',
+                                            '.config-target.in', '.config-feeds.in'))]
+    missing = [str(path) for path in required if not path.is_file()]
+    result = dict(decision='unknown', missing_inputs=missing, verification=[], changes=[],
+                  unchecked=['host', 'signatures', 'M2 root', 'native root'])
+    if missing:
+        return result
+    try:
+        with tempfile.TemporaryDirectory(prefix='native-m2-plan-') as tmp:
+            effective = normalize(tree, paths, Path(tmp), workspace_kernel(paths))
+            result['config_sha256'] = sha256_file(effective)
+            current = toolchain.effective_build_inputs(tree, effective)
+            def verify():
+                if not paths.apk.is_file():
+                    raise FileNotFoundError(str(paths.apk))
+                result['unchecked'] = ['host identity', 'native root']
+                return toolchain.verify_m2_root(paths.m2, repo=tree, host_apk=paths.apk)
+
+            result.update(toolchain.decide(paths.m2 / toolchain.M2_MANIFEST_NAME, current, verify))
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+        missing.append(str(exc))
+    return result
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == 'rebuild-targets':
@@ -522,6 +579,7 @@ def main(argv=None):
     parser.add_argument('--incremental', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--no-progress', action='store_true')
     parser.add_argument('--artifacts', type=Path)
+    parser.add_argument('--explain-m2', action='store_true')
     parser.add_argument('--explain-kernel', action='store_true')
     parser.add_argument('--allocate-rebuilds', action='store_true')
     parser.add_argument('--approval', type=Path, help='Digest-bound approval for an allocation under review')
@@ -535,36 +593,36 @@ def main(argv=None):
     tree = args.source_root.resolve()
     if args.allocate_rebuilds and (args.artifacts or mode == 'build-only'):
         parser.error('Release allocation requires a publication from rebuildable local inputs')
+    if args.explain_m2:
+        if mode != 'build-only' or args.explain_kernel or args.rollback:
+            parser.error('--explain-m2 requires build-only and runs independently')
+        print(json.dumps(explain_m2(tree, layout(tree, make_args)), indent=2))
+        return
     data = read_json(args.config)
     data['destination'] = (args.destination or Path(data['destination'])).resolve()
     data['base_url'] = args.base_url or data['base_url']
     paths = layout(tree, make_args)
+    if args.explain_kernel:
+        if args.rollback or args.allocate_rebuilds or args.artifacts:
+            parser.error('--explain-kernel runs independently')
+        print(json.dumps(explain(tree, data, paths), indent=2))
+        return
     if args.rollback:
         if mode != 'publish' or args.dry_run or args.artifacts or args.allocate_rebuilds:
             parser.error('Rollback is a standalone publication operation')
         print(json.dumps(rollback(data, paths, args.rollback), indent=2))
         return
-    if args.explain_kernel:
-        published = data['destination'] / 'public/active/kernel-manifest.json'
-        fields = ('sequence', 'kernel_release', 'kernel_inputs_sha256', 'bzimage_sha256')
-        result = {}
-        for label, path in (('local', paths.kernel), ('published', published)):
-            manifest = read_json(path) if path.is_file() else None
-            result[label] = {key: manifest.get(key) for key in fields} if manifest else None
-        if (paths.work / 'tmp/.packageinfo').is_file():
-            with tempfile.TemporaryDirectory(prefix='native-kernel-plan-') as temporary:
-                config = plan_kernel(tree, data, paths, Path(temporary))
-                result['planned_sequence'] = int(re.search(
-                    r'^CONFIG_OPENWRT_KERNEL_SEQUENCE=(\d+)$', config.read_text(), re.MULTILINE)[1])
-        print(json.dumps(result, indent=2))
-        return
-    legacy = load('build-and-publish.py')
+    legacy = load_script('build-and-publish')
     scratch = paths.work.parent
     scratch.mkdir(parents=True, exist_ok=True)
     with checkout(tree) as (fd, env), tempfile.TemporaryDirectory(prefix='.native-release-', dir=scratch) as tmp, \
             legacy.Progress(enabled=not args.no_progress) as progress:
         temporary = Path(tmp)
         inventory = None
+        reviewed = {}
+        build_media = None
+        if not args.artifacts and (mode != 'build-only' or args.vm_artifacts):
+            reviewed = reviewed_apks(paths.work)
 
         def make(arguments):
             subprocess.run(['make', *arguments], cwd=tree, check=True, env=env,
@@ -574,14 +632,22 @@ def main(argv=None):
             targets = [arg for arg in make_args if not arg.startswith('-') and '=' not in arg and not arg.isdecimal()]
             if (args.rolling or args.vm_artifacts) and targets:
                 parser.error('Rolling and VM artifact builds require the default package selection')
-            if not targets or targets == ['world']:
-                make([*make_args, 'prepare-tmpinfo'])
-                config = plan_kernel(tree, data, paths, temporary)
-                make_args = [*make_args, f'NATIVE_CONFIG={config}']
+            if not targets or targets in (['world'], ['native-kernel'], ['kernel-tree']):
+                make([*(arg for arg in make_args if arg not in ('world', 'native-kernel', 'kernel-tree')), 'kernel-tools'])
+                config = plan_kernel(tree, data, paths, temporary, config_path=paths.work / 'tmp/.effective.config')
+                make_args = [*make_args, f'NATIVE_CONFIG={config}', f'NATIVE_KERNEL_PLAN={temporary}/kernel-plan.json']
             if args.rolling or args.vm_artifacts:
                 inventory = temporary / 'make-inventory'
                 make_args = [*make_args, f'ROLLING_APK_DIR={inventory}']
-            make([*make_args, *(['rolling-packages'] if args.rolling else [])])
+            if reviewed and not args.rolling and (not targets or targets == ['world']):
+                # The same package graph as world. Assemble both media from the
+                # reviewed repository instead of the development repository.
+                make_args = [arg for arg in make_args if arg != 'world']
+
+                def build_media(repo):
+                    make([*make_args, f'NATIVE_REPO_DIR={repo}', 'images'])
+
+            make([*make_args, *(['rolling-packages'] if args.rolling or build_media else [])])
             if mode == 'build-only' and not (args.vm_artifacts or args.rolling):
                 return
         bundle = args.artifacts.resolve() if args.artifacts else temporary / 'artifacts'
@@ -591,7 +657,8 @@ def main(argv=None):
         for attempt in range(4):
             if not args.artifacts:
                 manifest = freeze(paths, bundle, include_media=mode != 'publish' and bool(args.vm_artifacts),
-                                  inventory=inventory)
+                                  inventory=inventory, active=data['destination'] / 'public/active',
+                                  reviewed=reviewed, build_media=build_media)
             if mode == 'build-only':
                 result = {'status': 'built', 'release': manifest['release'],
                           **({'artifacts': str(bundle)} if args.vm_artifacts else {})}
@@ -614,7 +681,10 @@ def main(argv=None):
                 for entry in allocation:
                     if producers[entry['name']]['version'] != entry['after']:
                         raise ValueError(f"Native rebuild did not produce {entry['name']}-{entry['after']}")
-                make([*rebuild_options, 'rolling-packages'])
+                make([*rebuild_options, 'kernel-tools'])
+                config = plan_kernel(tree, data, paths, temporary, config_path=paths.work / 'tmp/.effective.config')
+                make_args = [*rebuild_options, f'NATIVE_CONFIG={config}', f'NATIVE_KERNEL_PLAN={temporary}/kernel-plan.json']
+                make([*make_args, 'rolling-packages'])
         print(json.dumps(result, indent=2))
 
 

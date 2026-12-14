@@ -1,0 +1,1090 @@
+{
+  "before_migration": {
+    "changed_tool_packages": [
+      "libmd0",
+      "libopenssl-conf",
+      "libopenssl3",
+      "libsqlite3-0",
+      "libuuid1",
+      "openssl-util",
+      "perl",
+      "python3"
+    ],
+    "config_sha256": "f2ea2d044afdab49418d25be26e20d02a90f94bc925782e055620e0cabd09fb3",
+    "decision": "build",
+    "kernel_inputs_sha256": "312397ada8de8f88f6f1fff8001ae5ba3c94ce922112b3350b73aaf632a51fbe",
+    "planned_sequence": 106
+  },
+  "common_tool_apks": {
+    "native-root": {
+      "m2": {
+        "m2": {
+          "ar-2.46.1-r1.apk": "7a69424adad21ae12e0351aa51133c282d921c160c769841ee7270dc4ee80914",
+          "binutils-2.46.1-r1.apk": "b1f2db4ae518cbcebdeb2f1bb5f7a3c89d777df183b61ed1a2139eb5f7051305",
+          "gcc-15.3.0-r1.apk": "a3f9ca829202c85ae0bcac86a2e9c5d68878f062d8326953f41f6e3ce179388f",
+          "libatomic1-15.3.0-r1.apk": "f8aff9226ebf859d28d87855bf8bd0c4f14b49a5df2b38faeabe148d9eef0ce4",
+          "libbfd-2.46.1-r1.apk": "2f12b87982622fa37a58a8b699d34a2080440c748c0bc3050f8d30a1921d69d1",
+          "libc-2.44-r1.apk": "bed45a10c552a9d0d88e4cc2933efe20c311dc372b36998e61f1c9ba4e197e74",
+          "libc-dev-2.44-r1.apk": "3098968a9bb86339c67666bdf75f61c60fa930070dbd368dbc9076b34088bc3e",
+          "libctf-2.46.1-r1.apk": "b3c305a62b10d555345d9e11529629618ca9cc2abfeda102fdfed2813de51123",
+          "libgcc1-15.3.0-r1.apk": "1682595b6670b6110681e5cf0a81564eaca92898b2b65095e21acf836c8e8cf9",
+          "libgomp1-15.3.0-r1.apk": "ff028b60c15fe6b70b0cabc22f1f48186b040629ec17d0617954d0898aaa784e",
+          "libopcodes-2.46.1-r1.apk": "d14737827644cbef1255dad3144da6d317b69150027366dc65cedc7bdbacdf4a",
+          "libpkgconf-1.8.0-r1.apk": "5ce2f59a8a009e5904af56cb5424871c73edf6cfbd23e6f10c99593f1d177818",
+          "libpthread-2.44-r1.apk": "dafa2906e65526b1ff29683dd0588c131238fd14860b508d22322195d4b631c0",
+          "libquadmath1-15.3.0-r1.apk": "8a186d72bcd3e031523ade6ac2b78f2f0c5fc432c36ede98728c275dcd9f8a36",
+          "librt-2.44-r1.apk": "3a48c1832173ef2ab05224e6688ebad47bf5c4d9fd2ef64d4b5a681075a15f3d",
+          "libstdcpp6-15.3.0-r1.apk": "a5854bc2eac5caab5861df9bdd1219366f921fc168198f53a82a830a0dcb8d05",
+          "libzstd-1.6.0-r1.apk": "4413f04985346afc642cc662d50f112cd88ed928a856c58342b413704e039195",
+          "make-4.4.1-r1.apk": "a55ef624ae5417ea0954cf88ac0826270f522cea5e0afd3b3fc6d95c86422721",
+          "objdump-2.46.1-r1.apk": "db22a9d65d5eb4ec50afcafeefc0c4232dd7841b6b78741e764a30389cb5795f",
+          "pkgconf-1.8.0-r1.apk": "5bd3b1b5648d81d399c7af80ba1a1380598a02c9db6024227f12529023dcabd9",
+          "zlib-2.3.3-r1.apk": "cf978273da47501ebdded9efb9f1b06f4b9040edd181e43740193d3b5524e25e"
+        }
+      },
+      "userspace": {
+        "package/devel/linux-uapi-headers": {
+          "linux-uapi-headers-7.3.8-r1.apk": "a570f06c062f8451f0e02d887d3b5fa894a6eb85c2f658e395ebc30c5586cd2e"
+        },
+        "package/feeds/packages/acl": {
+          "libacl-2.4.0-r1.apk": "f5f69b1646a54a3274ff08a4399ee1a661f7e38837704f4bb8be8ef2ef60f43c"
+        },
+        "package/feeds/packages/attr": {
+          "libattr-2.6.0-r1.apk": "d6ab0ccf71796c031826d6157e950f21b7ea96451e6e0f9a4016e3f67fc67fd5"
+        },
+        "package/feeds/packages/bash": {
+          "bash-5.3-r1.apk": "d848584f2455bcd1119275ff6bac2184d0f0fa15d7481ca8f9a8dbaabe46918a"
+        },
+        "package/feeds/packages/bc": {
+          "bc-1.08.2-r1.apk": "a1a3f2242148aedc7ba24e13f455b9377fdc9fa3c98ad5cfb7e1cf77a16c86f5"
+        },
+        "package/feeds/packages/bison": {
+          "bison-3.8.2-r1.apk": "4a6324c582c13f0eb967ad0fa8ec7a6e9b30ea3582af99cfe0f5c0b4886499a4"
+        },
+        "package/feeds/packages/coreutils": {
+          "coreutils-9.12-r2.apk": "8523141fb803224570bb8f014b72d63498f53d7d05e1a171b395aa3bc3e34ece"
+        },
+        "package/feeds/packages/diffutils": {
+          "diffutils-3.10-r1.apk": "7ef573a5486715e8239c2ef014c90e9ee296d05e1c828668fb51f857f42b19b5"
+        },
+        "package/feeds/packages/expat": {
+          "libexpat-2.8.5-r1.apk": "57d0d896c63d1ad158eac214f6e4b6e2eeeec9a2fff4a28f70f8b230a7f82192"
+        },
+        "package/feeds/packages/findutils": {
+          "findutils-4.10.0-r1.apk": "174ba0a792b82e3abfb0f9b388712bb4aeabb2d23fd4395c732db794acd1627e"
+        },
+        "package/feeds/packages/flex": {
+          "flex-2.6.4-r1.apk": "fd885070a5d9f1b98bba603f6824eba01d7eb30313ebf59929e7c21cbea77fd0"
+        },
+        "package/feeds/packages/gawk": {
+          "gawk-5.4.2-r1.apk": "f8b59e5d22a7a530a0c5ede4ee5e788e9deb2ad9caedf1c43c9efa8484a05d5b"
+        },
+        "package/feeds/packages/gdbm": {
+          "libgdbm-1.25-r1.apk": "6be1a7164e591c6642efd73cc937e89973423c2ef2f24b352f788c0737f8d834"
+        },
+        "package/feeds/packages/grep": {
+          "grep-3.12-r1.apk": "518f14c09b40c9f534f15d7624c8cfd0085be4530012c2e254a1b9e137670b7e"
+        },
+        "package/feeds/packages/m4": {
+          "m4-1.4.19-r1.apk": "977f9709b872ecdf91157f5edd0da626b83bc55546f70367eee5c71a1073ec7d"
+        },
+        "package/feeds/packages/perl": {
+          "perl-5.44.0-r1.apk": "e4f57d2f25eef4495a588ea199ad54458fff795fd9d902603835b1781de1ebda"
+        },
+        "package/feeds/packages/python3": {
+          "libpython3-3.14-3.14.10-r2.apk": "0a8d41345ee48172101f04984962fc785e1ccff8baebab435d4fe11c381d1c25",
+          "python3-3.14.10-r2.apk": "8d216c2b8d43d36abaf079d38232d5908629c6f25da71705a1a3f2252fabf0cb"
+        },
+        "package/feeds/packages/sed": {
+          "sed-4.10-r1.apk": "85222cd48584e942ec64df9e716e85d5619cbbdc21a1b46e55abdf45b4c23a43"
+        },
+        "package/feeds/packages/sqlite3": {
+          "libsqlite3-0-3.55.0-r1.apk": "d72019b41f25822dabfe1673b07d2bf156deaaddf541c1e920b95015298124d3"
+        },
+        "package/feeds/packages/xz": {
+          "liblzma-5.8.5-r1.apk": "9b11b7e38eeed1bdc2748ed297d77737fd797e9ee0706bb06a036f5b2a1e845f",
+          "xz-5.8.5-r1.apk": "56c7db17cf8ac6ef09d162e1da23006419cc6607b9f3b64c856c611f14ce3483"
+        },
+        "package/libs/elfutils": {
+          "libasm1-0.196-r1.apk": "ac330fe8ee266b9156c910e7c203cd67a0081fafb1324fea1193a50f004f3daf",
+          "libdw1-0.196-r1.apk": "d04cfdb4a1276711fb39537481d2f48ab2e484bb01fd7953cdff4fb92f02b209",
+          "libelf1-0.196-r1.apk": "0d7c80d369b057443bd816c3e0bdc149289717dceff88baef739059d42aa1969"
+        },
+        "package/libs/gmp": {
+          "libgmp10-6.3.0-r1.apk": "4c8ac16ce1e0d1e91e2eefdc068abf5d64552ba56a8e7ff617ea8dfe9d921d6d"
+        },
+        "package/libs/libbsd": {
+          "libbsd0-0.12.2-r1.apk": "60ade29197816ee5641db99f44718392b6b80aef5586549e0e7bd6885ab01e36"
+        },
+        "package/libs/libcap": {
+          "libcap-2.78-r1.apk": "8464ccc412ed7176811c90168539b1204f6d06ffb465a03a97db0f3f2515c72a"
+        },
+        "package/libs/libffi": {
+          "libffi-3.8.3-r1.apk": "f0bc6b84d9a269fc297190e8836f315564eac689deacb6331ba8a8dff342e641"
+        },
+        "package/libs/libmd": {
+          "libmd0-1.3.0-r1.apk": "aa5d92a988afc7446eb56deafe23c451bb5b1bce189d8f9a87cb7554e3af9e35"
+        },
+        "package/libs/mpfr": {
+          "libmpfr6-4.2.2-r1.apk": "d99b26afb3615eb455510f7f234a27e70ac9076aadad5d88c80737e16b94f722"
+        },
+        "package/libs/ncurses": {
+          "libncurses6-6.6.20260801-r1.apk": "78197e68720a7ba6a3c104ada0ba99ac31614e9c0041ea98619132f3b1a58b0f",
+          "terminfo-6.6.20260801-r1.apk": "77985b6de2f7d240e7682f7fd52e02d6598aadb2d5e69353ba38a030866e9737"
+        },
+        "package/libs/openssl": {
+          "libopenssl-conf-3.5.10-r1.apk": "2e14611f406e13c3afb72b7e6152afd70f6dd94d751f760e4743600b9a171943",
+          "libopenssl3-3.5.10-r1.apk": "ebca9111203c0197ee136193f34a2e1e7103c665f3eecaa7c726c044dc5047a9",
+          "openssl-util-3.5.10-r1.apk": "c272272c8f4d8e890ecba2d1298c4b03a32f8033122673ad3e947a10f6815ae0"
+        },
+        "package/libs/pcre2": {
+          "libpcre2-10.49-r1.apk": "80b101b6c83b886aa434115b20cf4692e8cc9410b3a007b6fdd75af4e8c1e95f"
+        },
+        "package/libs/readline": {
+          "libreadline8-8.3-r1.apk": "787407182e94f1b1df8a55fc887eeb1a7ccdb0abf76e87735fded5343613d9e2"
+        },
+        "package/libs/xcrypt/libcrypt-compat": {
+          "libcrypt-compat-4.4.38-r1.apk": "7f0f9c5cf34ea164e0b7c29ba6371bb27f830e0c8eef73db5c4208ba1ccd5d3d"
+        },
+        "package/utils/bzip2": {
+          "libbz2-1.0-1.0.8-r1.apk": "c301edc75a45c2060408b97b8e27739070f09641ef0c00b4b956075eca43096e"
+        },
+        "package/utils/util-linux": {
+          "libuuid1-2.42.4-r1.apk": "d57afed3f34218a60e5795f091b87c0b853de182d2ec0e8543ac39dd5c08b19b"
+        }
+      }
+    },
+    "overlay": {
+      "m2": {
+        "m2": {
+          "libzstd-dev-1.6.0-r1.apk": "a44333708fdad465adc4bc8c452255c058667355b1a89107a47e462118775e21",
+          "zlib-dev-2.3.3-r1.apk": "442561f413f803ab7ec218a647d4e4af784edd42108b572c53d52d79e52453f4"
+        }
+      },
+      "userspace": {
+        "package/custom/cpio": {
+          "cpio-2.15-r1.apk": "10a954a7faf0af843a17726af09cb0bef23332610ebbd93339a0410fd74d166a"
+        },
+        "package/devel/pahole": {
+          "pahole-1.31-r1.apk": "47a0795041fdd9f1e4a506dd7981a77d9e4fcda58c4a284a066d85918e909d3c"
+        },
+        "package/feeds/packages/kmod": {
+          "kmod-34.3-r1.apk": "e9eecd49bf8dcdf729e2e0ffcd2e97d1be46d722b986ec755e4e4fc37be195c1"
+        },
+        "package/feeds/packages/xz": {
+          "liblzma-dev-5.8.5-r1.apk": "cd4256a3e18abca8b240da0ceecb1d3b989afe676916e34411438c4dcbb27c18"
+        },
+        "package/libs/elfutils": {
+          "elfutils-dev-0.196-r1.apk": "41db91cafeea0731af016e82d0067e37c90c71ca60217e51a149e25d963643d5"
+        },
+        "package/libs/libbpf": {
+          "libbpf1-1.8.0-r1.apk": "21a92f8c9bc30250a44af23d320697a1f0f5319a7ce6b2ef5a72c45e5bc1c37a"
+        },
+        "package/libs/popt": {
+          "libpopt0-1.19-r1.apk": "27c4f3be10facbdb1d04f1916b4c710282235c717700214ab1e22a1798dd176a"
+        },
+        "package/utils/bzip2": {
+          "libbz2-dev-1.0.8-r1.apk": "64d19802b00149dcd2b5c31ba9fe4850d28921aae853011a80c3be63f1a042d9"
+        }
+      }
+    }
+  },
+  "default": {
+    "assets_verified": true,
+    "decision": "unknown",
+    "local": {
+      "bzimage_sha256": "410e74c13cefdad5806aab6c19ff31414d75816fc3bb27cf00f6eaca42365fc2",
+      "kernel_inputs_sha256": "c03550298d01d3af524927d3533fd49719b6bc6573eb219edb66a989a09d623b",
+      "kernel_release": "7.3.8-105-amd64",
+      "schema_version": 3,
+      "sequence": 105,
+      "support_inputs_sha256": "6ce2460d536f0abcd5084742c033f956193148bc259fadc6ef418e3bc6f9adfa"
+    },
+    "missing_inputs": [
+      "M2: input format changed"
+    ],
+    "published": {
+      "bzimage_sha256": "410e74c13cefdad5806aab6c19ff31414d75816fc3bb27cf00f6eaca42365fc2",
+      "kernel_inputs_sha256": "c03550298d01d3af524927d3533fd49719b6bc6573eb219edb66a989a09d623b",
+      "kernel_release": "7.3.8-105-amd64",
+      "schema_version": 3,
+      "sequence": 105,
+      "support_inputs_sha256": "6ce2460d536f0abcd5084742c033f956193148bc259fadc6ef418e3bc6f9adfa"
+    }
+  },
+  "feeds": {
+    "luci": "8778d9c3c9fa01aab476d8f42cea23253990ef9a",
+    "packages": "3ab3891cbd116da7cffdf6f26777094bb37d913d",
+    "passwall_luci": "92f5b86dfda4d83832229b982b740dcf981eab8b",
+    "passwall_packages": "1dabf1a0618f8be2e1316f9d9edb5f3f04761239",
+    "routing": "ea8633da9c461a9bdc62a0323439d31180762e03",
+    "taskplan": "58d44892a9b7c1f355aa9de74a0d439ece616b91",
+    "telephony": "fa3a5f0dc9ad04de19533f50de368a0a9c15ceab",
+    "video": "1573ceb1a34b6b81a77a989f7ae247b661ec763f"
+  },
+  "host_sha256": {
+    "apk": "83eda6383c5412e53584a5cec194a1a21023adf6cd85e863c5b799ed705083d0",
+    "ar": "819e3ccef2f1a42cbd66ca964e6c74070c2f06da9a1806ea15466cd3419df677",
+    "as": "362aa51a70a51952cefec1f7fe7db394a6c4c114394981d02be38a316d75e733",
+    "bison": "ffc2b775fec26cc6ed57c3a50b34a174dec95a774f6ad417fd6ce0dbc2e3beff",
+    "fakeroot": "8f9213fb0aac4492f1b1b3d179bb2720134de2f7c6ec87eb60e0d1c2b52eac73",
+    "flex": "54b99c0885ff132e87b52c2a7cc5628779301c325273cd5e196850158793ed69",
+    "g++": "1ad8469b205daace0f9f9f001f5ec2ab01012e79abe4648f7f0a3d298e9cd79b",
+    "gcc": "6f1857076194b73a8a73606c8d13f6f2f4f104c063231bc57850ee5584aec519",
+    "grub-mkimage": "8e2f4689dbda3a6fff930f0fc3eec25af9379e9cf8c19ab1e1f569f056df67e9",
+    "iucode_tool": "8e156d1c6f86a7413c5c66e374e08640a426f71e53c36d6e454d61ba293a4aa1",
+    "ld": "5f645b8ac8d8e2efdd1a86df0a7b97da2701cc1639bd96d90f75fcc56b8c758d",
+    "m4": "ec98dc9bc6ac679d4d9ba7001025ec8d3cfef0603ba2645cc5c9427e962e14f5",
+    "mkhash": "2ddcd4f156a7194c5c729e183de461aee1213a64575748c212d957c4d5397de7",
+    "objcopy": "95fc029af5ca15bd6e635f1c7a6a80856fb4bb8f043a7e97f62d5b15627e5040",
+    "patch": "17013a863719c9e136b061d38d94a8c3d0f4e2b3616d6769606f493e0fce98b1",
+    "patchelf": "d4d9052bf8f58278f719f4c4bf35261686771413c9f5196ee7a50f9a5bbcfae0",
+    "pkg-config": "fd8f35b74ff83929a0654be5ededdc81977a40d7ac9e07edb3f47ce7b3b3d6ce",
+    "pkg-config.real": "7dc64f74a91af7c9923c8dac04d523ac579b853e0b5cc8b7566f45dc6dfac0fa",
+    "quilt": "447bc6fa713c266832e649a7cedff1023c2fa455ebcdb6a909b227b02d73c880",
+    "sed": "62a282b304ddbc50172cfeb0c0c9fab4659726887ea27ffd0a9877697823a81e",
+    "share/bison/README.md": "cd063573f09ea45704d1519f90e86bd48a90f86b1192bf17fdc8f3498bb3a874",
+    "share/bison/bison-default.css": "c20d18c885554d8f1981fba66294b26149fe4688ffe149a818dde867c6fa300d",
+    "share/bison/m4sugar/foreach.m4": "f853cfbca513526863b0fbfb9388ac7c22d84305163d344e3daa68cc86560ee8",
+    "share/bison/m4sugar/m4sugar.m4": "8fdb20cf13d61b98037c710a9d962c067db115cd54868b6bfa1d6457536074bf",
+    "share/bison/skeletons/bison.m4": "a3056074b9d6da3866e4dff3d8fba2b9d81d1ca2ca74920718586822d60df767",
+    "share/bison/skeletons/c++-skel.m4": "0eb87848bfed0bd60c2377bd6508a503ba6843f19caa1237c351ef2f662a80df",
+    "share/bison/skeletons/c++.m4": "ee0120e686161120207113183e77019abddd7f9e74de57428839a5cdf99dab8a",
+    "share/bison/skeletons/c-like.m4": "a1b5c38e07851529110c5720a4fb86fe05ab7c49c2765919effd207c58108973",
+    "share/bison/skeletons/c-skel.m4": "ec60e7d29b61b0cf752f19a88eecda5e32f5cd5d9fe326901000370c0f06fbc8",
+    "share/bison/skeletons/c.m4": "328d06afdea69ce9604790634abb406d55c0da0a4f39a103defba8084637a67f",
+    "share/bison/skeletons/d-skel.m4": "648bc3362d2c8fed246fcdfc911c0bfa83fb37eb07be98ffd6ef6dc86da1feae",
+    "share/bison/skeletons/d.m4": "7b313e97927d4f3b0a4b57725ecc12c034f27813c386804c7822c4166ba688a6",
+    "share/bison/skeletons/glr.c": "0af615595a0e0ed252e893ec88b5eb44912f685e30e1cb57f132a811a84b346f",
+    "share/bison/skeletons/glr.cc": "2171d3d3bb670cbe3a6f09d999c8281b383f1c286657a3ea58eacf2cf5846536",
+    "share/bison/skeletons/glr2.cc": "7c63a6ba9d9908b401e54ccad6bedbd1cd8d4f549010e5e98a41cec2c2414223",
+    "share/bison/skeletons/java-skel.m4": "8774449ff4864f61cf6355684146bb57d77292b789fb4f08be78f5571774504c",
+    "share/bison/skeletons/java.m4": "8952f572e346315183392421a4aee23ac211890f794774689dafcaad6afb9787",
+    "share/bison/skeletons/lalr1.cc": "67142c22036d1eb995ebe0aa1a266b2cb749208c9970af2b24f2039174ab9a23",
+    "share/bison/skeletons/lalr1.d": "442f2e5e05f842ea5e7176293877c019f611e60c6b110378105f6dbab438eb00",
+    "share/bison/skeletons/lalr1.java": "4edd5b536cba7e7574b4b1c0156d0d69574fe4902c8a132a9b9b3b98d55c7627",
+    "share/bison/skeletons/location.cc": "70ca8b2c5783d462cb662252177b969f1132cf7a6f1b15f1bc63b795b142d696",
+    "share/bison/skeletons/stack.hh": "d8bff95c9fbd9120102533dc8e35bcf62b5b10200ac7cb11cff1ac271078f6ae",
+    "share/bison/skeletons/traceon.m4": "8211489b86df152b93e9af60d838efc2f17481f2d4307ab815dfb67a4dcf1292",
+    "share/bison/skeletons/variant.hh": "a21303c3c4a0401777204b3037b623de79d59c713e03b2b817f8417d28df5b5f",
+    "share/bison/skeletons/yacc.c": "998d3a462761d5e6b9c408b6744b8741dc5b59eb7df47e9057055de45ee799df",
+    "share/bison/xslt/bison.xsl": "d49605e30acdcb7d904988701c95eb4fd2af1df7bc586c918f15dd98b8b6cc31",
+    "share/bison/xslt/xml2dot.xsl": "5f8ba954a77a15749d074f5ad0fb0d7293279d6da1d90ac6757653d6f823a06b",
+    "share/bison/xslt/xml2text.xsl": "20d5a491fb73dd6f9a96e3a1167c115a6f544c0c7a50245d6cc4f488ac5fe961",
+    "share/bison/xslt/xml2xhtml.xsl": "e8da37276ae95942de9d260f3f90c7efc3cfc3e5677796f183edd534f66d05d7",
+    "strip": "36a5df1a906171035a3e7068fc8b96b6bcdcabe303a640df89e15b78986df67a",
+    "tar": "59fbe47e7bd7957a9fa6fa9ef9f65bc9d1492223d7a413385e40e0cc927a928a",
+    "xz": "39240754db3920a1357fd692b0448b09a2ebc1259bebfcec1e225cd711c08202",
+    "zstd": "a3ba76dc0ded96f4da25f6ba5c321af29e7f247cb6a32d40946b8772f3c274fc"
+  },
+  "images": {
+    "media": {
+      "bzimage_sha256": "b4eabb338679c4a8b336ce8b24cd48fbeffcfc5551ce99be9425c8fd08ca3d26",
+      "config_sha256": "fe89396d142f414cddf7c29959d5ddbc8f0b23e245eed4daef0f2c089d0dd8e1",
+      "esp_vmlinuz_sha256": "b4eabb338679c4a8b336ce8b24cd48fbeffcfc5551ce99be9425c8fd08ca3d26",
+      "frozen_packages": 1630,
+      "image_sha256": "0e4c0b0a62c2c898201524b465b3fc2f2686f559e50f04c9a3bbcab5dd414e8b",
+      "installed_package_count": 1251,
+      "installer_iso_sha256": "511c6f64b50e3956bd664aac4abe61ee6b04b5ceee219c5694bef1a3a1bf8fcb",
+      "kernel_manifest_sha256": "669865eee872cd1da901908dbdedcaf8e654d9cb52ec8a8b1c5ff102a8c5bd33",
+      "kernel_release": "7.3.8-106-amd64",
+      "offline_index_sha256": "06d3714d769d8b78bc23698841e18d7ac3c60ae19aca7f565866f38bf3e6eed1",
+      "raw_image_sha256": "042d297a4382863ffa5703e0ed13026dafce92a6e10c071dc47d7eabb283bb82",
+      "repo_index_sha256": "f55e890ec79b768896e71112486cee4e1532b3ba0fc6b83245e40c70bc131bcb",
+      "rootfs_vmlinuz_sha256": "b4eabb338679c4a8b336ce8b24cd48fbeffcfc5551ce99be9425c8fd08ca3d26",
+      "source_date_epoch": 1797249176,
+      "track_counts": {
+        "kernel": 28,
+        "m2": 30,
+        "userspace": 1193
+      },
+      "wall_seconds": 226.58
+    },
+    "media2": {
+      "bzimage_sha256": "b4eabb338679c4a8b336ce8b24cd48fbeffcfc5551ce99be9425c8fd08ca3d26",
+      "config_sha256": "fe89396d142f414cddf7c29959d5ddbc8f0b23e245eed4daef0f2c089d0dd8e1",
+      "esp_vmlinuz_sha256": "b4eabb338679c4a8b336ce8b24cd48fbeffcfc5551ce99be9425c8fd08ca3d26",
+      "frozen_packages": 1630,
+      "image_sha256": "dc0f5359c098722e63bf3cd96a0a8d530c23f4c353547ff3e456befa424a312a",
+      "installed_package_count": 1251,
+      "installer_iso_sha256": "54631384e2ac2f092e490bcbce580ffa4949d083eb7715e42c4c2bcbc48b2c38",
+      "kernel_manifest_sha256": "669865eee872cd1da901908dbdedcaf8e654d9cb52ec8a8b1c5ff102a8c5bd33",
+      "kernel_release": "7.3.8-106-amd64",
+      "offline_index_sha256": "06d3714d769d8b78bc23698841e18d7ac3c60ae19aca7f565866f38bf3e6eed1",
+      "raw_image_sha256": "042d297a4382863ffa5703e0ed13026dafce92a6e10c071dc47d7eabb283bb82",
+      "repo_index_sha256": "f55e890ec79b768896e71112486cee4e1532b3ba0fc6b83245e40c70bc131bcb",
+      "rootfs_vmlinuz_sha256": "b4eabb338679c4a8b336ce8b24cd48fbeffcfc5551ce99be9425c8fd08ca3d26",
+      "source_date_epoch": 1797249176,
+      "track_counts": {
+        "kernel": 28,
+        "m2": 30,
+        "userspace": 1193
+      },
+      "wall_seconds": 444.17
+    }
+  },
+  "isolated_toolchain": {
+    "m2_generation": "m2-4513bc425a0f0e4b",
+    "m2_inputs_sha256": "d8e93c967d87046a80c2752c3bdb57d03529d6959734c6e66cdcefc1a9fcfa11",
+    "main_base": "cc59317ded93efac01772b51f454c7a2b1fd291a",
+    "root_generation": "root-2349198dcc61c96d"
+  },
+  "kernel": {
+    "amd64": {
+      "asset_dir": "assets/06492a9b5eae4ce48622d556ea02f1de398baf7e620b0a0ca152c7c57f6a4cb9",
+      "bzimage_sha256": "b4eabb338679c4a8b336ce8b24cd48fbeffcfc5551ce99be9425c8fd08ca3d26",
+      "config_sha256": "c6e62f98ff0a84a3d25a4b6d2db45cdeffde64a1a51119a71e2b60fa6af04de2",
+      "decision": "build",
+      "effective_config_sha256": "f2ea2d044afdab49418d25be26e20d02a90f94bc925782e055620e0cabd09fb3",
+      "grub_image_sha256": {
+        "boot.img": "6343b7e9f06388566ea5b6e8a3535fbaec1f695a0b3793caee5386237d4d3450",
+        "boot_hybrid.img": "2d3027be0a695db635d0bdccaf0a5184636956a0769bb634f26429908c9cfd1d",
+        "bootx64.efi": "83f059b1f411ae46fed297c81cc02e36c85ef2ef4a4498ebe62f7e59c8815e0e",
+        "gpt-core.img": "22c7c33f752dc46a9b7edfa705884328b7b003fa302d797e320016f820e1ae80",
+        "installer-bootx64.efi": "5edec8627113bcaa3cf628ea9a9f787e4c34945cd6b7ccaa2b87ffef68dcc5e1",
+        "installer-eltorito.img": "5edb7d34749758ea6494b5ed9686c9b969ecd8802a89bcc95a59aa5d5c6755bf"
+      },
+      "index_sha256": "3acc2b39caeb5055712f8f219fbe275ac91e8386afacb8c73a4d161f0b360793",
+      "input_config_sha256": "7459ad281a437e02b9771368459d25e9018854b772fd261e768a97b22122a47a",
+      "kernel_inputs_sha256": "f024af5081a9fd0a8826d3faf11c0c90c5cb5ef39e1730f21d51ea9e54de9ece",
+      "kernel_inputs_version": 1,
+      "kernel_release": "7.3.8-106-amd64",
+      "linux_config_sha256": "c6e62f98ff0a84a3d25a4b6d2db45cdeffde64a1a51119a71e2b60fa6af04de2",
+      "linux_inputs_sha256": "5b9dcd15ae85bfe119da6b2fe57bc1f830a70d27b67992b21860928289c6c9d4",
+      "local_sequence": 105,
+      "manifest_sha256": "669865eee872cd1da901908dbdedcaf8e654d9cb52ec8a8b1c5ff102a8c5bd33",
+      "module_count": 390,
+      "packages_sha256": {
+        "linux-base-7.3.8-106-amd64-7.3.8-r106.apk": "a4985108e8ffc19c903b4c8d7400f02d9d9ffe7b4442f750a3f5e3f61f10a6ba",
+        "linux-binary-7.3.8-106-amd64-7.3.8-r106.apk": "117509782c6e790159e5180561851e75de4ca04835d7d8e9a4db8994867befe5",
+        "linux-headers-7.3.8-106-amd64-7.3.8-r106.apk": "ea197026b8338e27930fad6090f049f394c453b75a18866f36dafb4fd451d6ca",
+        "linux-headers-amd64-7.3.8-r106.apk": "88de9125e6e2c75f84bec39b5a0e3cd9a4fd9001801fe6476041ca000bbed3ea",
+        "linux-image-7.3.8-106-amd64-7.3.8-r106.apk": "a80dfda1e3df8804821bfdd19a852986e58d6fb1345a98454549cbc437555c31",
+        "linux-image-amd64-7.3.8-r106.apk": "e2c06876ff53e55f937a3f17d2a45a6cae6e7d6ede227be6fc6bf9bc7d3a6dc2",
+        "linux-modules-7.3.8-106-amd64-7.3.8-r106.apk": "72510edd16f60bce7cadab52a20410c65cd6437ce9874e68234b09a66f5f8d37"
+      },
+      "packaging_inputs_sha256": "84ebebb9a67d02b02c378c76538ac154bc3dd09d878e5b16610000d9e7ffca84",
+      "published_sequence": 105,
+      "reuse_wall_seconds": 44.24,
+      "schema_version": 3,
+      "sequence": 106,
+      "support_inputs_sha256": "9dc2a6e8f3113ba72afa6bae021219a4827eaef140fb458b0f0002b3573ff3ca",
+      "support_packages_sha256": {
+        "bnx2-firmware-20261124-r1.apk": "e71239de161b3c1db67e34a8cabc879eecba771d57c556904a16cf81e2ccf090",
+        "grub2-2.12-r2.apk": "c1937ec9932684791c8246c7baa0ad699a9ddb05042e7264fe39441f45e318cc",
+        "grub2-efi-2.12-r2.apk": "775ad02a4b666403f6b686ab63b397b299bff77a395bcedb3f8fc657ecca0381",
+        "i915-firmware-dmc-20261124-r1.apk": "195bae7af8f0e7a2b89d169a107e8898d150d61ffe0bd149cc4d08299e756179",
+        "i915-firmware-guc-20261124-r1.apk": "f05d0eeba6a4e589754f3c814956cfaab9f231299345fbc4247ac988ae993657",
+        "i915-firmware-huc-20261124-r1.apk": "1cb169b668c6538be261058c1bf9423c8b52bf16a34b55c87dfc953f5c432827",
+        "ibt-firmware-20261124-r1.apk": "0a3320478594669aa8971a815d1e2eb57a4095015a92dcd5371916e8df2d33a8",
+        "intel-microcode-20260925-r1.apk": "63d3ee5fed561e1750ada70e37218d6e95f6ccd00c0c1b70deae71aa2ee53d14",
+        "iwlwifi-firmware-ax101-20261124-r1.apk": "964c7b23efcf6561247f27c0053b9013d9d76799cb8278e1f20cf0e065fb4e22",
+        "iwlwifi-firmware-ax200-20261124-r1.apk": "81d8e145a4cbee4fd026d7031899336d494e2880c4a619d2fe9385b53d408404",
+        "iwlwifi-firmware-ax201-20261124-r1.apk": "d9c41aa574a5bcaad86d7563fdfa7dfe916c7d02337ed1d5417d33e40cf790bb",
+        "iwlwifi-firmware-ax210-20261124-r1.apk": "58ba29a25534eaa86ed1628dc117d1902b8fa2eae228776b193d5b588b6e8f90",
+        "iwlwifi-firmware-ax411-20261124-r1.apk": "0dff1153c5dd522117b55c584cb875b0562deeeffd997d3d6deabc9496a7e2d0",
+        "iwlwifi-firmware-be200-20261124-r1.apk": "933a426dae052b4678bd04d614bcf2b535d388395eaf02352eb8d57df9f6e848",
+        "iwlwifi-firmware-iwl7265d-20261124-r1.apk": "2b82c5a14f12a1b6994b9d21d1ef77950d2177f1b9a97079f38748d39a7fc681",
+        "iwlwifi-firmware-iwl8265-20261124-r1.apk": "473d4996ab97b677a5164cad29053cfa9271314b2045bd411501504c909506c9",
+        "iwlwifi-firmware-iwl9260-20261124-r1.apk": "f6a0da98741b530e42ce9bc336bdf396905e1a47f36436e02f1665848423a2c5",
+        "r8152-firmware-20261124-r1.apk": "88872b2e70f6fe009439b41cb9e31737766ea9bce715b4f719865adec653d885",
+        "r8169-firmware-20261124-r1.apk": "d0d7b854798b5d8f766c7684f94cf71daeadbd46659480270b7027083076e55b",
+        "rtl8761bu-firmware-20261124-r1.apk": "8d8ccd871025f4138ba2e6dcfc83d2a5463f32a200b5927fe82248a90ad39dd5",
+        "wireless-regdb-2026.09.03-r2.apk": "1bc03e9606530d600f79a5f2b5cdace9b21cd53571511ebd06a607624e9332c0"
+      },
+      "tools_sha256": "ce42d7f002b055e7c429a0dfcad2dbc3ea3eba87b78eacb7c3834fe4799fa15e",
+      "wall_seconds": 437.11
+    },
+    "amd64_support_only": {
+      "asset_dir": "assets/a92f737f71f15013cfbb35b81dbaab53936a8913cd7d30ca6adfd0dce0bd341f",
+      "bzimage_sha256": "b4eabb338679c4a8b336ce8b24cd48fbeffcfc5551ce99be9425c8fd08ca3d26",
+      "config_sha256": "c6e62f98ff0a84a3d25a4b6d2db45cdeffde64a1a51119a71e2b60fa6af04de2",
+      "decision": "support",
+      "effective_config_sha256": "5be0c7a502dc73747b7ffda40cb21656a4e0638a031fa4d34696784cb331222b",
+      "grub_image_sha256": {
+        "boot.img": "6343b7e9f06388566ea5b6e8a3535fbaec1f695a0b3793caee5386237d4d3450",
+        "boot_hybrid.img": "2d3027be0a695db635d0bdccaf0a5184636956a0769bb634f26429908c9cfd1d",
+        "bootx64.efi": "83f059b1f411ae46fed297c81cc02e36c85ef2ef4a4498ebe62f7e59c8815e0e",
+        "gpt-core.img": "22c7c33f752dc46a9b7edfa705884328b7b003fa302d797e320016f820e1ae80",
+        "installer-bootx64.efi": "5edec8627113bcaa3cf628ea9a9f787e4c34945cd6b7ccaa2b87ffef68dcc5e1",
+        "installer-eltorito.img": "5edb7d34749758ea6494b5ed9686c9b969ecd8802a89bcc95a59aa5d5c6755bf"
+      },
+      "index_sha256": "3acc2b39caeb5055712f8f219fbe275ac91e8386afacb8c73a4d161f0b360793",
+      "input_config_sha256": "a2dbd5b8a90f9660f85d7cd2fc960850aee1bd88e3106e3d308ffc089466773a",
+      "kernel_inputs_sha256": "f024af5081a9fd0a8826d3faf11c0c90c5cb5ef39e1730f21d51ea9e54de9ece",
+      "kernel_inputs_version": 1,
+      "kernel_release": "7.3.8-106-amd64",
+      "linux_config_sha256": "c6e62f98ff0a84a3d25a4b6d2db45cdeffde64a1a51119a71e2b60fa6af04de2",
+      "linux_inputs_sha256": "5b9dcd15ae85bfe119da6b2fe57bc1f830a70d27b67992b21860928289c6c9d4",
+      "local_sequence": 106,
+      "manifest_sha256": "404ce05e0afae3eb743dbbb60e04cc0e30647849a121df243675ad58b684168b",
+      "module_count": 390,
+      "packaging_inputs_sha256": "84ebebb9a67d02b02c378c76538ac154bc3dd09d878e5b16610000d9e7ffca84",
+      "published_sequence": 105,
+      "schema_version": 3,
+      "sequence": 106,
+      "support_inputs_sha256": "bb1628de0a8afd8dbd5513c004d43922f66c99166470f1f08209966aa15b672e",
+      "support_packages_changed_sha256": {
+        "iwlwifi-firmware-iwl3160-20261124-r1.apk": "ff485e496426cc69d6a523f500d128cfe693161be056a5f05782af3e15c5556e"
+      },
+      "tools_sha256": "ce42d7f002b055e7c429a0dfcad2dbc3ea3eba87b78eacb7c3834fe4799fa15e",
+      "wall_seconds": 136.62
+    },
+    "schema2": {
+      "asset_dir": "assets/35bf79c0817f0909fcfb2ade0a8156ca4fedbc40cba9f8a4303e9cd4e68d5149",
+      "bzimage_sha256": "5949078752ecbe225bf5d3ea124c22b01847cb7fefcc14034418d0064557e5d1",
+      "config_sha256": "9cb418f9a0bfbf0a5a6c7f3e31d7c7b4af774d91ce02c27badcfd10b7b1755b7",
+      "decision": "build",
+      "effective_config_sha256": "25772e8958842b42b729d9ea47d29187321ee1fc32efe9a12251097d09b89b19",
+      "grub_image_sha256": {
+        "boot.img": "6343b7e9f06388566ea5b6e8a3535fbaec1f695a0b3793caee5386237d4d3450",
+        "boot_hybrid.img": "2d3027be0a695db635d0bdccaf0a5184636956a0769bb634f26429908c9cfd1d",
+        "bootx64.efi": "83f059b1f411ae46fed297c81cc02e36c85ef2ef4a4498ebe62f7e59c8815e0e",
+        "gpt-core.img": "22c7c33f752dc46a9b7edfa705884328b7b003fa302d797e320016f820e1ae80",
+        "installer-bootx64.efi": "5edec8627113bcaa3cf628ea9a9f787e4c34945cd6b7ccaa2b87ffef68dcc5e1",
+        "installer-eltorito.img": "5edb7d34749758ea6494b5ed9686c9b969ecd8802a89bcc95a59aa5d5c6755bf"
+      },
+      "index_sha256": "59f972ff7d90f4a913f6e2c0ab0d62b89c7d755edd4eb84f9964de7adb80ef8d",
+      "input_config_sha256": "1c29eabdc18dd95d8f12539826e9d1a3a001a1b009aba5b9fe8eeebb110f3248",
+      "kernel_inputs_sha256": "287ad088a3646889c96bc6ab8cd135d1184a7c070d523c2168c35a2ee07c7727",
+      "kernel_inputs_version": 1,
+      "kernel_release": "7.3.8-108-openwrt",
+      "kmod_count": 278,
+      "linux_config_sha256": "6a3bbf08ce4dd0fe2ed50c1144151b19441ce9cffcdf3c30e532cf2e6ed6e27c",
+      "local_sequence": 107,
+      "manifest_sha256": "11ecb0ef295117f1d2d03bb831e2c27779d4101b8881f4456124dee7d11782cc",
+      "packages_sha256": {
+        "bnx2-firmware-20261124-r1.apk": "e71239de161b3c1db67e34a8cabc879eecba771d57c556904a16cf81e2ccf090",
+        "grub2-2.12-r2.apk": "c1937ec9932684791c8246c7baa0ad699a9ddb05042e7264fe39441f45e318cc",
+        "grub2-efi-2.12-r2.apk": "775ad02a4b666403f6b686ab63b397b299bff77a395bcedb3f8fc657ecca0381",
+        "i915-firmware-dmc-20261124-r1.apk": "195bae7af8f0e7a2b89d169a107e8898d150d61ffe0bd149cc4d08299e756179",
+        "i915-firmware-guc-20261124-r1.apk": "f05d0eeba6a4e589754f3c814956cfaab9f231299345fbc4247ac988ae993657",
+        "i915-firmware-huc-20261124-r1.apk": "1cb169b668c6538be261058c1bf9423c8b52bf16a34b55c87dfc953f5c432827",
+        "ibt-firmware-20261124-r1.apk": "0a3320478594669aa8971a815d1e2eb57a4095015a92dcd5371916e8df2d33a8",
+        "intel-microcode-20260925-r1.apk": "63d3ee5fed561e1750ada70e37218d6e95f6ccd00c0c1b70deae71aa2ee53d14",
+        "iwlwifi-firmware-ax101-20261124-r1.apk": "964c7b23efcf6561247f27c0053b9013d9d76799cb8278e1f20cf0e065fb4e22",
+        "iwlwifi-firmware-ax200-20261124-r1.apk": "81d8e145a4cbee4fd026d7031899336d494e2880c4a619d2fe9385b53d408404",
+        "iwlwifi-firmware-ax201-20261124-r1.apk": "d9c41aa574a5bcaad86d7563fdfa7dfe916c7d02337ed1d5417d33e40cf790bb",
+        "iwlwifi-firmware-ax210-20261124-r1.apk": "58ba29a25534eaa86ed1628dc117d1902b8fa2eae228776b193d5b588b6e8f90",
+        "iwlwifi-firmware-ax411-20261124-r1.apk": "0dff1153c5dd522117b55c584cb875b0562deeeffd997d3d6deabc9496a7e2d0",
+        "iwlwifi-firmware-be200-20261124-r1.apk": "933a426dae052b4678bd04d614bcf2b535d388395eaf02352eb8d57df9f6e848",
+        "iwlwifi-firmware-iwl7265d-20261124-r1.apk": "2b82c5a14f12a1b6994b9d21d1ef77950d2177f1b9a97079f38748d39a7fc681",
+        "iwlwifi-firmware-iwl8265-20261124-r1.apk": "473d4996ab97b677a5164cad29053cfa9271314b2045bd411501504c909506c9",
+        "iwlwifi-firmware-iwl9260-20261124-r1.apk": "f6a0da98741b530e42ce9bc336bdf396905e1a47f36436e02f1665848423a2c5",
+        "kernel-7.3.8~d6a262c1198c6fd2522f40a480fe92db-r1.apk": "8ba9ad5c389df88332f3cd5aea827056b8eb14f69506ec36450678faf5cbd041",
+        "kernel-dev-headers-1000.108.7.3.8~d6a262c1198c6fd2522f40a480fe92db-r1.apk": "16bf8d9998b85e5eb47c2d38a70acb5a0f01a2d82b26f8127660d1ab4a29267a",
+        "kmod-9pnet-1000.108.7.3.8-r1.apk": "f0cd3bd20701ea1ddf3d638d37e941e37c6d1f390a69709e2902699328021d11",
+        "kmod-acpi-video-1000.108.7.3.8-r1.apk": "7083af0c6bcc7b721f90047c87207d36c16518ae6971569572592572468fd64e",
+        "kmod-amazon-ena-1000.108.7.3.8-r1.apk": "556260a2cace7b9d4d9392697f84f7af567be2a5dcb07025a7f1c49439e7e737",
+        "kmod-amd-xgbe-1000.108.7.3.8-r1.apk": "4b967276adc54da064ae549749c48e5f8d722409138f9ca5a8bfd070148aaea3",
+        "kmod-asn1-decoder-1000.108.7.3.8-r1.apk": "b9075a392a47d7729163276e40dbddffb348daaca626cba8bd0df9d4cb9d2954",
+        "kmod-ata-core-1000.108.7.3.8-r1.apk": "2633cd169bacfdae25fe39e5b214dfc222391ab396b18c264b95289b364af4eb",
+        "kmod-backlight-1000.108.7.3.8-r1.apk": "82997fbdcd09cc587154d3cb3689017f5e3b83729383b00d88f39305bcfc8573",
+        "kmod-bluetooth-1000.108.7.3.8-r1.apk": "8d51dbd125b8402cc5b71d81fc5029387b74da258aeda00bbddfbdeaa8d17b64",
+        "kmod-bnx2-1000.108.7.3.8-r1.apk": "f20c3a8ae206d9131f25ed81bb23805fd71221a314246bec76ab80997e1ef662",
+        "kmod-br-netfilter-1000.108.7.3.8-r1.apk": "dceebd9ccf6e79539baa3578074233380c643812f6267b69fb7540aecaa85833",
+        "kmod-btmtk-1000.108.7.3.8-r1.apk": "8b624be1aa6212ccd66e351baf00a1c979751e2818b4d447f23518d53ad0aec0",
+        "kmod-btusb-1000.108.7.3.8-r1.apk": "f3f6924b0e9322140318bc1ba8505be9942d928c40f3a0efbec7d545f43c90ff",
+        "kmod-button-hotplug-1000.108.7.3.8-r2.apk": "9c2e753696dcce1bd441cdd8512000be7bb5bd61592105703f9386da89b55adf",
+        "kmod-cdrom-1000.108.7.3.8-r1.apk": "64a36d45fecd0c5e4b40e850738a0e604bdb852068eb221a6fe3e040314f5f26",
+        "kmod-cec-core-1000.108.7.3.8-r1.apk": "404f55deed22a7793a07ff4ccdc762782f63680fa00d6d3f653af7f01e53df81",
+        "kmod-cfg80211-1000.108.7.3.8.7.2-r22.apk": "ce29822e7da2c792eb09384c7d7edf5d0122fdedec44e757868b7088a4d2212c",
+        "kmod-crypto-acompress-1000.108.7.3.8-r1.apk": "b363fc9b28101bdc66db78e83bacb52a86bb5b54cf96b4dcf4653f212c463bde",
+        "kmod-crypto-aead-1000.108.7.3.8-r1.apk": "b2f6b277b1dd097cfe38ef3f413c307a35fbcfd6b044b5dd4e684f11d587d449",
+        "kmod-crypto-blake2b-1000.108.7.3.8-r1.apk": "b909371df969e051ff4e7ae823b9941eaf031b858334af6f50dc243522e7d1bb",
+        "kmod-crypto-cbc-1000.108.7.3.8-r1.apk": "f0e058107fd31cb8f4018efbeec5b2d158cd9ea88a233ac99b45add4bca81400",
+        "kmod-crypto-ccm-1000.108.7.3.8-r1.apk": "34c3cc0626a1288bd1d19d79f696b66e0618a5b2707f76bbfc37b6aeff2dfa42",
+        "kmod-crypto-cmac-1000.108.7.3.8-r1.apk": "1581ba5819c1e1bd25412525d15a6c27cf3a4b34d1b9676d934b2a99b541ea11",
+        "kmod-crypto-crc32c-1000.108.7.3.8-r1.apk": "8ff2d5b87088714ee6997ff79f6eee8e706a613ba19aac40cb7433a31837f020",
+        "kmod-crypto-ctr-1000.108.7.3.8-r1.apk": "8aed5e9d15e0fba3221aa1305c6fb8fa9d0a02643bd91faed85ec31d229c7f0b",
+        "kmod-crypto-des-1000.108.7.3.8-r1.apk": "daa31da3d1f31e035d07bcf6c98a2fe807c96bc70cf8eb40927151153eb697b4",
+        "kmod-crypto-ecb-1000.108.7.3.8-r1.apk": "2b7ccae62bcbb534558ec09aaecd335dc1a48a61dfda79d671a9966d4be419b2",
+        "kmod-crypto-ecdh-1000.108.7.3.8-r1.apk": "2ea58e3092ef8a5993cce9bf3a47fc3e581bc24f456b1cf8233bc073dc7cf1a2",
+        "kmod-crypto-gcm-1000.108.7.3.8-r1.apk": "bd43d8f6485f5eb9182e7973b6258639f2cc23b14da90c5a6f9aa0c2f2f288cb",
+        "kmod-crypto-geniv-1000.108.7.3.8-r1.apk": "b0ee71da32b8b2e20c2829c1f67fcab9b29e8733550c429723a64332e6985177",
+        "kmod-crypto-gf128-1000.108.7.3.8-r1.apk": "4c045ea438579735b58a3c3b253af88f51cfd37fddb9b0302289dacf9f11ef8c",
+        "kmod-crypto-ghash-1000.108.7.3.8-r1.apk": "45271c3a5c291a5d38df54bb3f14a66777059382ff07296599b105e13cf26491",
+        "kmod-crypto-hash-1000.108.7.3.8-r1.apk": "939706243bd11fe9d61c8091836d56515c99a215c6aa561aa8a71d7b3ff6c33e",
+        "kmod-crypto-hmac-1000.108.7.3.8-r1.apk": "1d15932c739a78ad40c3b90d3af760aaec9bc07d05cd6e3a8177554b1657d5c4",
+        "kmod-crypto-kpp-1000.108.7.3.8-r1.apk": "418a58a433c120b9d0be05e66034cebf5090427c07f65a8b42333086cc594f49",
+        "kmod-crypto-lib-chacha20-1000.108.7.3.8-r1.apk": "d7f5f6250777b9c138765122da43817feae15df70c7c279f7dd99275b611255b",
+        "kmod-crypto-lib-chacha20poly1305-1000.108.7.3.8-r1.apk": "62e18b95fb63f5b48d586290337b0bab0886187332f09a9edc99bcfe0e365323",
+        "kmod-crypto-lib-curve25519-1000.108.7.3.8-r1.apk": "72841c4ba82fdd46abaf659c4049eecf310bb2844c94fc183114a30af9d4ce29",
+        "kmod-crypto-lib-poly1305-1000.108.7.3.8-r1.apk": "f28f0e8d147234211178cec51c1e2f346389e559ca62d4716a5f59d4dda85b35",
+        "kmod-crypto-manager-1000.108.7.3.8-r1.apk": "59abb24d15c0d83e228ae8e354df28b99bd748d6c295c5a7cca7601e8a8c257d",
+        "kmod-crypto-md5-1000.108.7.3.8-r1.apk": "89e7c855f275a10bfac17f4aa1e5bfefd1a72a0e026af5a137227a83f94e697b",
+        "kmod-crypto-null-1000.108.7.3.8-r1.apk": "dc487f0996bc3ce370aea67818b84a4b047be78cc1be656f0796997c968097d7",
+        "kmod-crypto-rng-1000.108.7.3.8-r1.apk": "1200b38c116183b77debd4d998d339d42e500e7a20dc932cb03283035ecc58e9",
+        "kmod-crypto-seqiv-1000.108.7.3.8-r1.apk": "8bdca43320f6c4a02af004d568c812eabc35d352c2fbd6f412c9e82d95af00f8",
+        "kmod-crypto-sha1-1000.108.7.3.8-r1.apk": "8847c07b3d4f50745f169bda015b031c4db3f9ac31c13189973ffc68ca3e4dc8",
+        "kmod-crypto-sha256-1000.108.7.3.8-r1.apk": "5af19145adb51ff04fec5bf8aa81f44542b3e61ea1e47feb96c43fc3c541cb0a",
+        "kmod-crypto-sha3-1000.108.7.3.8-r1.apk": "ca1c2d0be2b65aa4beadf4a055401c798c187dded876f28d9012e0e93df7eb26",
+        "kmod-crypto-sha512-1000.108.7.3.8-r1.apk": "55d2cbc6cd620f2f2e78d16152bdb46e67cf93c4bcc2bbd505ed4e8f359dabaf",
+        "kmod-crypto-xxhash-1000.108.7.3.8-r1.apk": "bc15814d878d090b642f5a5e3398799ad9f6de9199f821e968e0b1ef1ad2967a",
+        "kmod-dax-1000.108.7.3.8-r1.apk": "bea8beb2cf70c2343d2b4e575513560a38174ef76b9d0a7d7fc0382056788e33",
+        "kmod-dm-1000.108.7.3.8-r1.apk": "be5b20a4dc4688e418c23465c08ee9e18e342a6d07db59f7aec5e813b0698fc1",
+        "kmod-dma-buf-1000.108.7.3.8-r1.apk": "78d90243ae8d51bad24f16216cee474b003700f8c0a23c2ab13341c7eddba94f",
+        "kmod-dnsresolver-1000.108.7.3.8-r1.apk": "7747fb06ffcbc013cd0797358abcf1b89549d2fd41f17c7f08f511819138cc79",
+        "kmod-drm-1000.108.7.3.8-r1.apk": "06b8f48911bdf446234fe268906996587d9d52fc6a65da998eb9f80d61c42a12",
+        "kmod-drm-buddy-1000.108.7.3.8-r1.apk": "27f078d4bdb44177aef17dfd646fc7e1b69a229ee89de70634de8fa8acde09a3",
+        "kmod-drm-display-helper-1000.108.7.3.8-r1.apk": "546425e6da5564a4968df76a0ba132a72b408d05ae27f7e2cbe2fee0ce094411",
+        "kmod-drm-exec-1000.108.7.3.8-r1.apk": "5d0fcc27960e9cad14c7ab1a9e88b053133c898bb185a220ac945bfe3270f1a2",
+        "kmod-drm-i915-1000.108.7.3.8-r1.apk": "8451e9e182db954536ed313ae97a7f881c4bd6546eca4186fab982eac5ac52fd",
+        "kmod-drm-kms-helper-1000.108.7.3.8-r1.apk": "bd39ee3cd98e1c0ff7e2edfe0cf9a74ebe91ad44de3bf92900506d0fcf7fabf4",
+        "kmod-drm-mipi-dsi-1000.108.7.3.8-r1.apk": "98010ae0739ee77c267ff5e226607bae70ca0346c7957c50b1b1ffb611ce515e",
+        "kmod-drm-suballoc-helper-1000.108.7.3.8-r1.apk": "d14795b3ef997998c743f31520547190311f96af6e1fbac6c7474ade66e6070f",
+        "kmod-drm-ttm-1000.108.7.3.8-r1.apk": "fa8686d8bf338e5ef59d1190a293e22ecce37725abca3dfd1cea82c4fa78254f",
+        "kmod-drm-ttm-helper-1000.108.7.3.8-r1.apk": "d0623dc2d05840338684a69d9e3fda87ada375f444504465e75e1d38ead2e035",
+        "kmod-drm-vkms-1000.108.7.3.8-r1.apk": "68129d2130d1944b05b1287eab6f921d11915b05da6e2bda876e8240dfdc0990",
+        "kmod-dummy-1000.108.7.3.8-r1.apk": "b47387afe702d3845d5224e72ba313a6faddd8d687e7b7173f04c7c59028007b",
+        "kmod-dwmac-intel-1000.108.7.3.8-r1.apk": "2954159217cfb353e7152f9a3f3f81223fe35c89ef11f497797022bb85c5b31a",
+        "kmod-e1000-1000.108.7.3.8-r1.apk": "84c2d71b2921ef473b1434752d0554467a7a22afc4d7f45ddfed02e2f5f0d37e",
+        "kmod-e1000e-1000.108.7.3.8-r1.apk": "33e71ad08b59e3848bb50e2b6fbbe9d0ff53211825fdc3a1259643b785cc07ee",
+        "kmod-forcedeth-1000.108.7.3.8-r1.apk": "0580780b9bc99c50385f30a96f82d35bddde0d7d13c8e884c8f65e5cea30db19",
+        "kmod-fs-9p-1000.108.7.3.8-r1.apk": "604bbc479edb046e69df010b2ceb9be1ca6965eed9140b28579708aba48160ba",
+        "kmod-fs-autofs4-1000.108.7.3.8-r1.apk": "44e62bf598741385d911a7f71aa8b5ba511b5c1b59f0afac2e500da4b5fafe53",
+        "kmod-fs-btrfs-1000.108.7.3.8-r1.apk": "98cc58e8e49106d9d3ad07f5bd39854079c8804e9c67b2de5742cb18871b5582",
+        "kmod-fs-cifs-1000.108.7.3.8-r1.apk": "bc09cb2463547038805e2dc4210141433e6f8172ed2b4adf4a936231b30cebde",
+        "kmod-fs-configfs-1000.108.7.3.8-r1.apk": "7e2f54b2e57b8a0b8d9d72880cdc342ebb8f0826514a5a6ddb842caf39b51681",
+        "kmod-fs-exfat-1000.108.7.3.8-r1.apk": "987959cf1e5430576733ad3ca90931e43f46117f7bb69b61a58885fd9383bb86",
+        "kmod-fs-exportfs-1000.108.7.3.8-r1.apk": "8c62aedd3227d775b7c4add33549c631c9b3f8dee6f57d0935e28f315a4a5b98",
+        "kmod-fs-netfs-1000.108.7.3.8-r1.apk": "2fdc1343e0cfda1e9001c18905a9c89ae91da9d3751a602c7893896a8ed66c31",
+        "kmod-fs-nfs-1000.108.7.3.8-r1.apk": "42e47b6abd5fe024982b415334b3fd0eea1630a0cbea7a8aa599ae059a6d92b7",
+        "kmod-fs-nfs-common-1000.108.7.3.8-r1.apk": "96a7bc8aee7aa57b4e20b67323a1ddbe53d673daf7d36d14d19c1cdaeec087f6",
+        "kmod-fs-nfs-v3-1000.108.7.3.8-r1.apk": "cfe5512efd480728f58632965391e125a6980cbde0ff48da8ffbab3d1267213d",
+        "kmod-fs-nfs-v4-1000.108.7.3.8-r1.apk": "054859e031125239cb02cb50873f0db2b79b86545a94584d143a383966045685",
+        "kmod-fs-ntfs3-1000.108.7.3.8-r1.apk": "3bfabe5d7e1537ed66d4bdc72582b9bc1a252d5fb9cdc1cba9503186bdea8c57",
+        "kmod-fs-smbfs-common-1000.108.7.3.8-r1.apk": "d9632a932c71e5783153ec6b4e99fbed74540a854c877b5ab8be9f5e3271b254",
+        "kmod-fs-udf-1000.108.7.3.8-r1.apk": "bf3e56d566da978c3c35a819c300b29ae852e82da43cfb16fb2dd07918744b58",
+        "kmod-fs-vfat-1000.108.7.3.8-r1.apk": "7b955ee4fc98e57ae353703abcc60ae00b978665988ef8d64e00ea9ddd057a42",
+        "kmod-fs-virtiofs-1000.108.7.3.8-r1.apk": "9b7ada8032555e6a62088b26749d05366e931c62d8d9d6ba7622d552f632a5c9",
+        "kmod-fs-xfs-1000.108.7.3.8-r1.apk": "f90b7b8307ea3e42324348eccce46dc6f42a7b75f9036652660e19df1f92bf15",
+        "kmod-fuse-1000.108.7.3.8-r1.apk": "0f0e547ec3668a8ec46e4fa46c5433a60eb6b54f88e0fed71b0ebaec36cc2efe",
+        "kmod-hdmi-1000.108.7.3.8-r1.apk": "794f74245265a5028793371bf24b7851bc5fb67b743b6ab3234f0812dc104fff",
+        "kmod-hid-1000.108.7.3.8-r1.apk": "232857eb07b489caabb1e6d3d2d4605e87fa1d5f5c631b2d2e914f581bcb0370",
+        "kmod-hid-generic-1000.108.7.3.8-r1.apk": "6e9c0c4b7b42fd85fc444919fde687caaf10becf8741105a2cef2fb8e6c3f09f",
+        "kmod-hid-logitech-1000.108.7.3.8-r1.apk": "a397ae0e15228df17768e2be11c85f1977462eb461bb7fa5ea798c6c1a85496b",
+        "kmod-hid-multitouch-1000.108.7.3.8-r1.apk": "a3255092db21d8b416de30731a626bf8d70488b85d50a26541d7f0dc4c43b7f0",
+        "kmod-hid-nintendo-1000.108.7.3.8-r1.apk": "d255e4ee48fed06442a626e950d4cdea39326bdea54a2b8979bb86bb0ed75bf9",
+        "kmod-hid-playstation-1000.108.7.3.8-r1.apk": "7140f60d45e8279be278356cb226d1ab82a7e53ca006923e5c11e4e909290622",
+        "kmod-hwmon-core-1000.108.7.3.8-r1.apk": "f5a4fbd076c02fe1eaa48f7cc5ce26b6d3f3e46d6e6feca9d8aae0ee604bdce9",
+        "kmod-hwmon-coretemp-1000.108.7.3.8-r1.apk": "016c8425a647979c79336d97047b6fbbde22c36f7da7261786ae0ee31dace22e",
+        "kmod-hwmon-drivetemp-1000.108.7.3.8-r1.apk": "42ee9c20992d858d997957457c15f31326e4db22e660afc4d2eb9da53ee92159",
+        "kmod-hwmon-it87-1000.108.7.3.8-r1.apk": "897a8f18ac7cfdadf7fec3e6e31a8bc5055dc9c3e114868a38fd24b534b5b498",
+        "kmod-hwmon-nct6775-1000.108.7.3.8-r1.apk": "63f9029493b4027e6278df7c1f7d3e71874ede3c41247e36b7fb7fbf0e96a9fa",
+        "kmod-hwmon-vid-1000.108.7.3.8-r1.apk": "abd326430d7cec5ba75a13526361136cc54bc6fe229d7ac27d06d92051d70145",
+        "kmod-i2c-algo-bit-1000.108.7.3.8-r1.apk": "4e51879f01f40b29122bfa4ad4e0e3ceba592773fcd4e086ef73451b70f93d27",
+        "kmod-i2c-core-1000.108.7.3.8-r1.apk": "37017e2b183c3e3623af59cfe4c87a45c60468e6d6dfbb9c0a94add7375fedd2",
+        "kmod-ifb-1000.108.7.3.8-r1.apk": "7f59b2b05742c30246a78296aa744612c2a04fe00b844c86052856532cd46923",
+        "kmod-igb-1000.108.7.3.8-r1.apk": "163d57d857c5845d8b1e3b98d65c3f4025dd5aaa5742a35f3a48f51047c845d2",
+        "kmod-igc-1000.108.7.3.8-r1.apk": "e8ec7ed7e64afa1797f19a0b38b6ec2a54ae183206b75ef0a4a5790458ef8215",
+        "kmod-ikconfig-1000.108.7.3.8-r1.apk": "c41a9d2688942306f4e5d8e5862ab16a4ce751752b2791e44161674ec80cfded",
+        "kmod-inet-diag-1000.108.7.3.8-r1.apk": "18d8616f86629781752f86dccb011319999bace2dcdd10082cfbddd83fef6438",
+        "kmod-input-core-1000.108.7.3.8-r1.apk": "10cd8af70695d3d5694a8ea524505be1de8a51dc08a6986c92eed2a2b022f348",
+        "kmod-input-evdev-1000.108.7.3.8-r1.apk": "21ec42c72f1be9415fd45cdee232353f8f323ba1ca867d861aad757351cf5de0",
+        "kmod-input-ff-memless-1000.108.7.3.8-r1.apk": "fbbf0fd1d71cfb27c8c513b604637d5f78fcc17fb6d8c0b94da491e57366c1d6",
+        "kmod-input-joydev-1000.108.7.3.8-r1.apk": "5e83c45930d88fc86aa9da54462261a3716e133a3fed080a334e86ce202e114b",
+        "kmod-input-mouse-ps2-1000.108.7.3.8-r1.apk": "87fed6a523560791c3f170863496faeb5a98d396127befb9725ad93f3d6f17e4",
+        "kmod-input-serio-1000.108.7.3.8-r1.apk": "12f9bb70fc6e9461caa1be640caed980c410f0d04b8c1c3535cb5063f8a19ff5",
+        "kmod-input-serio-libps2-1000.108.7.3.8-r1.apk": "4ba59f6dba9442176920e2d0e4fa3beb0e0df143e0f344c2821fc26d64e8f54b",
+        "kmod-input-uinput-1000.108.7.3.8-r1.apk": "7edf0caed971e7513a9e8da4cb678f47449b3dfaa1cd4d1912fd404d5042e251",
+        "kmod-input-xpad-1000.108.7.3.8-r1.apk": "5b9816b2a981e19ee108278203321f52be25c32c94c210bce7b1f76733b84cb9",
+        "kmod-iosched-bfq-1000.108.7.3.8-r1.apk": "5ae8a6273097e37dda43dfd7f536593b5c01feaec12bda5fa66f580111b02880",
+        "kmod-ipt-core-1000.108.7.3.8-r1.apk": "40298b19604f86a00a945b7ecbef5b2757605f025ba18a32027cf2a8774e5d63",
+        "kmod-ipt-ipopt-1000.108.7.3.8-r1.apk": "ff5c5552e942668dead53de4f597a0c3e10289eecca304264c97587e1ec811a0",
+        "kmod-ipt-nat-1000.108.7.3.8-r1.apk": "356ceb8bdb29666f295f42c41e2aa357b1dff51b0538d640c0f28f219e3a5ac1",
+        "kmod-ipt-physdev-1000.108.7.3.8-r1.apk": "c4797a5ecc1a9f54242e7d17c38bd9eae87378c2698d39eb41fde5ed4ea60ff4",
+        "kmod-iptables-1000.108.7.3.8-r1.apk": "a9389bddf6c0afc21da0969473316d0727b6372d731f97dc098ab5625e7dcc9c",
+        "kmod-ipvlan-1000.108.7.3.8-r1.apk": "d531f65f9cb784e4e2b25fe3e6f77eba84fad99c0a1953d8f4e576cfb3dda9ae",
+        "kmod-irqbypass-1000.108.7.3.8-r1.apk": "5569a63ca7449ada3660471cfa09df916fad1e981a8fc26995c908947e0593b9",
+        "kmod-iwlwifi-1000.108.7.3.8.7.2-r22.apk": "a1d4c7f8b76a074949f92d1a81502c79e0e026ffc73695b7b77477317e7598e5",
+        "kmod-ixgbe-1000.108.7.3.8-r1.apk": "53403122f94756164cb80c963c4930e368102e7181532cf2e2bfaecbea20ce4a",
+        "kmod-keys-encrypted-1000.108.7.3.8-r1.apk": "ecf540424f0bed6adeb67aa3c5e449a9dc7e5f7af805a2863c611282337c075c",
+        "kmod-keys-trusted-1000.108.7.3.8-r1.apk": "69b96df38962500f113d183cd1c198d6359d9f3fecdf0f9e0e73dba56fab6e67",
+        "kmod-lib-crc-ccitt-1000.108.7.3.8-r1.apk": "08d7bc1acc8e273b45b31d30f5e1a83e619d087e105a7f2130776006ca7ed485",
+        "kmod-lib-crc-itu-t-1000.108.7.3.8-r1.apk": "a138ca23ae7fe949de2a4cbd6d8d9dff2472112f2970a40810c7d69c1e757b8d",
+        "kmod-lib-crc16-1000.108.7.3.8-r1.apk": "d6733bc1545cd614290114a517672043e818877bd3fcc1bdb192b79514c6a445",
+        "kmod-lib-lz4-1000.108.7.3.8-r1.apk": "1fa054ca8072491518ac7093b45c3f73e7ecf4f6361194ebae49b9906d468737",
+        "kmod-lib-lz4-decompress-1000.108.7.3.8-r1.apk": "87a4075af56fd86cc94b5bd221aa8991a9b9d195d00048582e7fae1e7f4744ec",
+        "kmod-lib-lzo-1000.108.7.3.8-r1.apk": "f3fc9a193a8074b9d6be4e0b1bc2b8186ede6dc7e05b29f3306d6433bd7a7992",
+        "kmod-lib-raid6-1000.108.7.3.8-r1.apk": "3d08b6b438af718ec3e02dc578b4a4d010755992ca47d8f0a2ca4dd20722194b",
+        "kmod-lib-rational-1000.108.7.3.8-r1.apk": "d49a0acf3080989f731e0f47de1bc4bae816a1d16187bb9355f09ebdce64f056",
+        "kmod-lib-textsearch-1000.108.7.3.8-r1.apk": "d86262c9209852444fb5e8516bbabe0c0f18f7a74ae5a39cc107903ab7af027f",
+        "kmod-lib-xor-1000.108.7.3.8-r1.apk": "fe58c8b225c7fa012d9b58d7d079c9a7f61db61d3a13a3ef592cbdb35403c0ff",
+        "kmod-lib-xxhash-1000.108.7.3.8-r1.apk": "2448af6b0d62e845377dacafa20ebf1d3d2a977637c7630bc2faffb91d593d31",
+        "kmod-lib-zlib-deflate-1000.108.7.3.8-r1.apk": "0e1c12c1797b858cb1544b68b55ba2a67b52879f61550e85a16edc9175e6f676",
+        "kmod-lib-zlib-inflate-1000.108.7.3.8-r1.apk": "5e0db6a29defb8efcc8026606845b9b3d7c1aa83811365aacd4865d3b23d3469",
+        "kmod-lib-zstd-1000.108.7.3.8-r1.apk": "d326f1450c149ac9e11b95ea4a94021b3779a55274485c9e5aef349284ba3cb4",
+        "kmod-libeth-1000.108.7.3.8-r1.apk": "dcc67fcd7b1c362aea515f32f5c801c335558790a6aff3187d60ec683254ed2c",
+        "kmod-libie-1000.108.7.3.8-r1.apk": "36fba172e736a63aa0bc885321dc1216e42fa75c994ec04ae36c7c3e3d1c3e7e",
+        "kmod-libie-fwlog-1000.108.7.3.8-r1.apk": "77b257504f46558765459dcf4b588caab732162b8b5860ff89cabf4280bad052",
+        "kmod-libphy-1000.108.7.3.8-r1.apk": "5de033256ff1a3e23f655fa7cc8c8fd726586db461f280a1f9d4f56b163d40d9",
+        "kmod-loop-1000.108.7.3.8-r1.apk": "d96b490c16b3a5bba17211a5374517ab4e4a794063ac8d8d736aa73ae61de22e",
+        "kmod-mac80211-1000.108.7.3.8.7.2-r22.apk": "a83a7d25dfe917a1c304a0cc0eb807c6b7ca47e8e76b16f4398483537e9193f2",
+        "kmod-macvlan-1000.108.7.3.8-r1.apk": "7313c0c3a310ae58cf62be3ad57ccc08004157ad68c2173bb088e5fa0fd3ee16",
+        "kmod-macvtap-1000.108.7.3.8-r1.apk": "248c58dbd03ecf74409ba2bef76b8bc93d18aceb42e939611dfdf091ac9f56fa",
+        "kmod-mdio-1000.108.7.3.8-r1.apk": "dbe616f6d26823984605c9caf647f56e1ad253437d6a25baf782aa79cab107f7",
+        "kmod-mdio-devres-1000.108.7.3.8-r1.apk": "b44ea819950a38ec1636e793cf731e11026fa01e558b9e87803799f94ecdff9e",
+        "kmod-media-controller-1000.108.7.3.8-r1.apk": "7102ca686f873ee675802848bd523d8939b8918ce168d469b21089f3ffdc4b19",
+        "kmod-mii-1000.108.7.3.8-r1.apk": "0f8e090c8c4aca8ebde02809b6563e2fa7c958124bb2fb329d24402fc65ed0fb",
+        "kmod-nbd-1000.108.7.3.8-r1.apk": "04b81294abfb60daec863a5145221675e428cd76bf8f657ad71de52f862fdcb2",
+        "kmod-net-selftests-1000.108.7.3.8-r1.apk": "e7d109bb2cbffd8421d84da13116a5983c350d16cf91339947a3003138c54741",
+        "kmod-netlink-diag-1000.108.7.3.8-r1.apk": "2dc89260d08ed6924180d638a43ba3f1d74b6a78567177983ff8ca204d563e9b",
+        "kmod-nf-conntrack-1000.108.7.3.8-r1.apk": "92056dacdcd8cbf22b94036c5fb5ef3253144cc6ad0b933d985770d4b8129d6c",
+        "kmod-nf-conntrack-netlink-1000.108.7.3.8-r1.apk": "0e507322ca89250ebb98dca495389706adcbbef09e69b0bbee7cd757bc5520fc",
+        "kmod-nf-flow-1000.108.7.3.8-r1.apk": "39562c6dc4159257763911c9a257c53aeda3691ee161e02823dd910aad7a377d",
+        "kmod-nf-ipt-1000.108.7.3.8-r1.apk": "59fd6fff2391476b13e87cc9719cd8b39d2ddc3598c8ee6b29e667b32cfd7aa0",
+        "kmod-nf-log-1000.108.7.3.8-r1.apk": "e4dae95c81f87547718f1c84024d30feddf106a4b519d9716fd0751be5661c09",
+        "kmod-nf-log6-1000.108.7.3.8-r1.apk": "6d6691d5b7d7f99867df06ccd65f053e4fa801f8ac147ee9d2a6af9025111b2e",
+        "kmod-nf-nat-1000.108.7.3.8-r1.apk": "9d8834a13d42426c2e4231916fb290ec0bbfe81c9e6b7eabe392334c1b223291",
+        "kmod-nf-reject-1000.108.7.3.8-r1.apk": "04e161e7cf31f191cf0edf193e813ea066b06fdc0a9404fb10630e834e35ed89",
+        "kmod-nf-reject6-1000.108.7.3.8-r1.apk": "4725fda0de39df72dbcd6dfeeac87d04b54d51f4f85851cf2dad956e5fa57dbe",
+        "kmod-nf-socket-1000.108.7.3.8-r1.apk": "64ef543789705fe01aa9b4e04d7e98d05df5f8241d8296cd21747f0d82a6fa2f",
+        "kmod-nf-tproxy-1000.108.7.3.8-r1.apk": "07d361f74e022d6fbf941e1d2b75a2819e367b720f5f3594f500d538e72a3166",
+        "kmod-nf-xtables-1000.108.7.3.8-r1.apk": "deedd8f6dea6d7642adeed7980482dd0ce3a707ac13e00ee0b8e7b37c9c05994",
+        "kmod-nfnetlink-1000.108.7.3.8-r1.apk": "357f445650e59539934005009fd30f43b0622d5d0cc51e8d6fa8329b7b25aa61",
+        "kmod-nft-bridge-1000.108.7.3.8-r1.apk": "2a7b6350f94914e3d88620f9a562eabd2b2e921da1d1542acc3e506efeab3913",
+        "kmod-nft-compat-1000.108.7.3.8-r1.apk": "727f300544131bebf081e81a58e75cd01881faa07e798da4acd8587a47d0df3a",
+        "kmod-nft-core-1000.108.7.3.8-r1.apk": "7cf3b72c87b8bfad2a87e3cf585b4bedba6f5c4a7bb18e9b585260ff5f74e2fa",
+        "kmod-nft-fib-1000.108.7.3.8-r1.apk": "4e892ff47f8abcec2cf40723bc843bf39bc36d5fee6ca95c0d192ae012e3a83f",
+        "kmod-nft-nat-1000.108.7.3.8-r1.apk": "c8f9f8517c2ac3802ed52bb028fb80393572583ed8aeddd88592b6eb326c0b20",
+        "kmod-nft-offload-1000.108.7.3.8-r1.apk": "5d68e65d5cf988365fd7b289eca3b157771894ce463ae9d82b5d1890cc7d2480",
+        "kmod-nft-socket-1000.108.7.3.8-r1.apk": "8234705a8f4b60c9823abfff9c79d1b0b91b070ac8f90568125fd5eed3c34fc6",
+        "kmod-nft-tproxy-1000.108.7.3.8-r1.apk": "ee40eef6bc98fd51b5096f1140fa6bd6aa666ff5975d901c378e180135d14677",
+        "kmod-nls-base-1000.108.7.3.8-r1.apk": "96362e7ee8b3713be08c500eee139f095a6113f1867d99c61a444e2f7ebddcdb",
+        "kmod-nls-cp437-1000.108.7.3.8-r1.apk": "4d57631f2a59aabddd01ae6efda6c53741769fd9965ea5968ac57fa84e9ed445",
+        "kmod-nls-iso8859-1-1000.108.7.3.8-r1.apk": "3ff8a04a328c07178b9941d04e7fbb79a990d534afd18b49684571dbcdbfd2a1",
+        "kmod-nls-ucs2-utils-1000.108.7.3.8-r1.apk": "d1b0802092bda10530b42252e73382946394d90d178366827984ef62c02742d6",
+        "kmod-nls-utf8-1000.108.7.3.8-r1.apk": "52bc30cebb4ea18242930bf432bea9520a9cc3a89a5994b903dd430ed1045b33",
+        "kmod-nvme-1000.108.7.3.8-r1.apk": "bb2faab82bceb14d597a401e2ebee460c45398251538a7da85ea5e8fb2f17f39",
+        "kmod-oid-registry-1000.108.7.3.8-r1.apk": "afab892f2e1ae10849adc21872f42f736f4129a1ca197b6e841183fe862bd7bc",
+        "kmod-packet-diag-1000.108.7.3.8-r1.apk": "449727fe7b2ce53fa4ec671551338d856b52be317e6625f456d4aa3b8db7ae31",
+        "kmod-pcs-xpcs-1000.108.7.3.8-r1.apk": "877e96de8f53a7de0f9d673dc9614a456f51d09491304302c11ab5a15f57c06c",
+        "kmod-phy-package-1000.108.7.3.8-r1.apk": "8521929f98a72522334a86b252dd2338e8a64aa78c278d5fa28b05df7a098b44",
+        "kmod-phy-realtek-1000.108.7.3.8-r1.apk": "ab47f50da62d7c3e19a72d54d72fb6cfb2ed511302f016820a99e5cb5bdf13f3",
+        "kmod-phylink-1000.108.7.3.8-r1.apk": "e76ae5a6c93b5d9ef3a68f63bf36fa1c5df540635db27b1290942333c409ed65",
+        "kmod-ppp-1000.108.7.3.8-r1.apk": "84f0934870283a9291c24d8c2d0dcd879fb2a6893ee493ce5628514eb04549f2",
+        "kmod-pppoe-1000.108.7.3.8-r1.apk": "10da2abe674948baf0b10aebadb5970fe5f1f69337fb1d51f283f9633a37d2c8",
+        "kmod-pppox-1000.108.7.3.8-r1.apk": "60131bed8feff003c928aa0fae011ed8d510e51b9279171ecf4bc535919b54be",
+        "kmod-pps-1000.108.7.3.8-r1.apk": "c3b6c0277a312a200124bc90cb836a0e92712ca2eae003438c1b5483787e7a0d",
+        "kmod-ptp-1000.108.7.3.8-r1.apk": "80d3183d0bd42d779c89592a5757d71697fce86a893050176efbad3e4b4fe3fa",
+        "kmod-r8169-1000.108.7.3.8-r1.apk": "13b2edb9cdf6e022124b9605b7501442d4b86efc7c0550f96a8b5043882dc709",
+        "kmod-random-core-1000.108.7.3.8-r1.apk": "644776858a4abfe4e4854dc0e9b6e211c986ea0bc150191450a5ab86a0bfb7d6",
+        "kmod-regmap-core-1000.108.7.3.8-r1.apk": "559b11ba00a865e14abe7cdf626f55ace1baebe647e1f565ed377074cab0ee09",
+        "kmod-rfkill-1000.108.7.3.8-r1.apk": "354157f022f16f55f1165e14174e807da9492d13594f304ba83a15ebd49b01f8",
+        "kmod-sched-1000.108.7.3.8-r1.apk": "a18fc8e536b8854c4731d5b39067a0589b29a68f74230041ecf569624e4c83b4",
+        "kmod-sched-act-pedit-1000.108.7.3.8-r1.apk": "7c666933b55dbf7a76768ce9fbe1a14bd26d4278bb334acd89eef8636d0d4a1b",
+        "kmod-sched-bpf-1000.108.7.3.8-r1.apk": "99524874642e1ebc3b98421edf2dfb499be270df3da95c28751160223beacef7",
+        "kmod-sched-cake-1000.108.7.3.8-r1.apk": "2584e5e2f3a949c9f709aff73667cfa4cc418a2406c5d92757fe823dece74f98",
+        "kmod-sched-core-1000.108.7.3.8-r1.apk": "6aad0fb73e891166ad20dab8562e74b928df8757e3a875f2fbcb6d66e1b37643",
+        "kmod-sched-ets-1000.108.7.3.8-r1.apk": "c43aaee27065c1c97ac4bf5adcb75fc1cc0c9805bd8d3bdb9eb35e67cfb8a16d",
+        "kmod-sched-gred-1000.108.7.3.8-r1.apk": "1533ada010523ff9c9743288dbf02be0acc27c7168ad4f416e21d068944d910f",
+        "kmod-scsi-cdrom-1000.108.7.3.8-r1.apk": "27f90a3b2a5266c754bb2fa9e24de6d40250e5b3eeea57e136d4824b491b25dc",
+        "kmod-scsi-core-1000.108.7.3.8-r1.apk": "503fc04beeb4f4afe67b27d7a77d29c5bb053873b7df45fde25074abdafaa27c",
+        "kmod-scsi-generic-1000.108.7.3.8-r1.apk": "27a8fc4038c9a94591dc35ff55bb83d87a906a1d95cfec5d27cd09715e25128b",
+        "kmod-slhc-1000.108.7.3.8-r1.apk": "b575f13eaca2bdba242ab18fb41960b2687028f7a5e5325e72e56239a57a8202",
+        "kmod-snd-hda-scodec-component-1000.108.7.3.8-r1.apk": "f6f30a19891eafad96b576302c965fe9abccb5a80a3f92db056152923ce4319c",
+        "kmod-sound-aloop-1000.108.7.3.8-r1.apk": "19a15547d5bcf64b17f3ecc13bd412004ebb7a2795d8382493c452a0adb42486",
+        "kmod-sound-core-1000.108.7.3.8-r1.apk": "5c8ab0bd4aa44168aa5d04293788842979033b5284e6fae2ccc106d5558b6fd9",
+        "kmod-sound-hda-codec-analog-1000.108.7.3.8-r1.apk": "d300765aa44dc875972533e77571bd4fb0cc1cb72b074b39e2f64fc856551ee0",
+        "kmod-sound-hda-codec-cirrus-1000.108.7.3.8-r1.apk": "286b990f12f1f89d7488fd4acd567fca3f7d627227960bb808d255ddfb4cf2a2",
+        "kmod-sound-hda-codec-cmedia-1000.108.7.3.8-r1.apk": "97bc8a8df77624fd26bba3a9fe3c15d43052a86ef83c0995d7a314345a03af97",
+        "kmod-sound-hda-codec-conexant-1000.108.7.3.8-r1.apk": "8e4a164397d3f09fa3aa8076d6e43cfae34b2f5787c866ebde2f18051b798038",
+        "kmod-sound-hda-codec-hdmi-1000.108.7.3.8-r1.apk": "ccc90640ec9418f97384abcac70a47118568e9d22f692bcf4921f3c22bb81889",
+        "kmod-sound-hda-codec-idt-1000.108.7.3.8-r1.apk": "5fa2fefcbf910b16c98b908898d34fe4a4ae6caf9569784f5986cc67adcefb78",
+        "kmod-sound-hda-codec-realtek-1000.108.7.3.8-r1.apk": "ba1477f5970c015153dcec5a1a4ea4d12db12921e458f550f3818a01675b2a3a",
+        "kmod-sound-hda-codec-via-1000.108.7.3.8-r1.apk": "36edbb4da80dfce8664cf0f7152518f48184ab4c6bdd72af493bfd3d99b98af7",
+        "kmod-sound-hda-core-1000.108.7.3.8-r1.apk": "c8f7ad8b4d5bdb34cb895034abf8877f0310fb90e11efcc343f70fe7c3d31597",
+        "kmod-sound-hda-intel-1000.108.7.3.8-r1.apk": "4e95ff2251ea1380b9ec4c4f329abbd96fe74c4dbc7fd3369b2cf3e0c5082863",
+        "kmod-sound-hrtimer-1000.108.7.3.8-r1.apk": "db1a4a0e9717cae2e053b0001a3f953d40d0b04f837e81243df1e1d8969238ab",
+        "kmod-sound-seq-1000.108.7.3.8-r1.apk": "651eb11445b6a3d3e4f0f417455dc109b0fff3ab004ef3517fdb290f57a8f860",
+        "kmod-stmmac-core-1000.108.7.3.8-r1.apk": "06cc47ebf4babc48edd234c6cd8ba1b7f55a1fc1756ac833bce70f781d667d8f",
+        "kmod-tap-1000.108.7.3.8-r1.apk": "d59493947c8b884fb8eee176d6c1deb030b7fe91b176da8b6515910ae81c7d22",
+        "kmod-tcp-bbr-1000.108.7.3.8-r1.apk": "925340914baee6753f633a04d691fb035c61efd847e15d3ac04f4e19d731f004",
+        "kmod-tg3-1000.108.7.3.8-r1.apk": "8997239d6cd7f2db30f9fd9f33626c48d1fdc7e0a937a34ee37b474561a1611f",
+        "kmod-tls-1000.108.7.3.8-r1.apk": "810d4454c3d36e4f02f46ff8d8d4da7de0a49b717a132429e41607129bfba336",
+        "kmod-tpm-1000.108.7.3.8-r1.apk": "5b1660e017d64fe7047d520941508af459728650018a48aeb1f8ef2f40f3d2e2",
+        "kmod-tpm-crb-1000.108.7.3.8-r1.apk": "ad8c6b70bd1427ce8687f2875637b6b19890f1b034296899c1dbe5475647cf8d",
+        "kmod-tpm-tis-1000.108.7.3.8-r1.apk": "02f109bcc67a298cd49d674a75dfd4c480c6f0385bea17433f226b62b9aa6bce",
+        "kmod-tpm-tis-core-1000.108.7.3.8-r1.apk": "576e706b037b110c1a062b8f66f2e65484a10c6f42de88a8fe16040285f74252",
+        "kmod-tun-1000.108.7.3.8-r1.apk": "399eba17aa750f2436dadf8a5d32d19418277ec4780522721275e3363d7cb580",
+        "kmod-udptunnel4-1000.108.7.3.8-r1.apk": "0de5d18086895f4fb65e02af4117c276bb5d429d308a8488ead694c261340637",
+        "kmod-udptunnel6-1000.108.7.3.8-r1.apk": "7f80942bc91dd66f6ec2e66b5e10c281093fab54fb71af607b5982edabb02dfe",
+        "kmod-uhid-1000.108.7.3.8-r1.apk": "2b337d06a2ba9cce2422b49a169a054a16ecf2947f59dc81d1967a795962d55c",
+        "kmod-unix-diag-1000.108.7.3.8-r1.apk": "59f8fd542b2b7247adfcb0fad5b984790a3fe0256feaad0261a64b8a71fa1664",
+        "kmod-usb-acm-1000.108.7.3.8-r1.apk": "56f27d9b3fe640a11bf00faeed5bebabc3885a0d60a1224c5981dc28b65a7821",
+        "kmod-usb-audio-1000.108.7.3.8-r1.apk": "687db0396ccfb79e31d3da0e0bd9116c285f8f23505a415636be8f576df96859",
+        "kmod-usb-common-1000.108.7.3.8-r1.apk": "a8e7e6b02260cd1c9fa160d624ac9ffe65321ef34e9e0ad17a784a06dc1bcf48",
+        "kmod-usb-core-1000.108.7.3.8-r1.apk": "d36f26f9f392f2ca02c2b858ebec922562868efa142f80e814a925bfd1b2881a",
+        "kmod-usb-ehci-1000.108.7.3.8-r1.apk": "4e962b17a93cae2d332b786dfc898179d8232b66b95af67d9df3b566e336b386",
+        "kmod-usb-net-1000.108.7.3.8-r1.apk": "6ca86bf1573fec79ed42424eed809effc2f2cf4b87da80320e69db4bb427f5d4",
+        "kmod-usb-net-asix-ax88179-1000.108.7.3.8-r1.apk": "890b11686f49b1f2f7fd41a6d22def2f18e671395c88bf1ddb4c7a4d19c2570d",
+        "kmod-usb-net-cdc-ether-1000.108.7.3.8-r1.apk": "4dc7dc95132dccace9af0f56040a4868dc2889c65682b894f88dde24817baaa2",
+        "kmod-usb-net-cdc-ncm-1000.108.7.3.8-r1.apk": "2c92c11e04cfe164c61a789d8b6aa4f6f7eb9450f762108924607e0fa898a576",
+        "kmod-usb-net-rndis-1000.108.7.3.8-r1.apk": "6de84b215cb60c7c3963bf67abe5a192f2d5b6adf90105f7475c9112dba33064",
+        "kmod-usb-net-rtl8150-1000.108.7.3.8-r1.apk": "7754ef6e596a75cba1abfdd961a6db995a334d12fc6325c9c3156899b838e765",
+        "kmod-usb-net-rtl8152-1000.108.7.3.8-r1.apk": "43307bf74a8e01e52319e423e7b3b6b512aca0c0599ee2db2ff23f4522fcce8c",
+        "kmod-usb-printer-1000.108.7.3.8-r1.apk": "1df5edccc5a6006511925c9fc27f872c2566c17fe3e1d404243658868204554f",
+        "kmod-usb-serial-1000.108.7.3.8-r1.apk": "1a165451133739407422bfe5c76b756e30b226398c878bfac0dfa8d74d935ca0",
+        "kmod-usb-serial-ch341-1000.108.7.3.8-r1.apk": "847e3c465d18dc54bd612ffb27d2ccd928490f602cecebcf1cef613caca0dc0c",
+        "kmod-usb-serial-cp210x-1000.108.7.3.8-r1.apk": "0ea2f9723c620144619f57afa1a810b858dd798d9e9cb02e6ff52610f130b321",
+        "kmod-usb-serial-ftdi-1000.108.7.3.8-r1.apk": "3fe78930190ab2078a0a066bb22cbd1a45e9eecf0d51785c7fda8c5ce2ede37a",
+        "kmod-usb-serial-pl2303-1000.108.7.3.8-r1.apk": "bf0d6f70a4e3f9afc01006183bccc068962d2ef3537183a2d50408037c84ad36",
+        "kmod-usb-storage-1000.108.7.3.8-r1.apk": "f1afc0e590de5cbceb7db80d16c4b4fe9683fde4aa1a88ab7249077a019fe4a9",
+        "kmod-usb-storage-extras-1000.108.7.3.8-r1.apk": "6fae6d34a72ba47a6b2009e3f097e919d1a9c1ef389ebed6699be3458dfd16ac",
+        "kmod-usb-storage-uas-1000.108.7.3.8-r1.apk": "a507a3632785366a20f4cf68bdb6acc60ef124b61f07e3066ebdee3c4ef23e6e",
+        "kmod-usb-xhci-hcd-1000.108.7.3.8-r1.apk": "333ff4eb9b1d01592769557a28af52b32940258f96addb1598dad2ed80593ad2",
+        "kmod-usb2-1000.108.7.3.8-r1.apk": "2dc9936dd488d322229e71cbdc0487d8434b8fe582674b80513a68e9f7c97e33",
+        "kmod-usb3-1000.108.7.3.8-r1.apk": "cc8813be5ed27fb5d15961d930c928349d605cb10d231b7020dc939211584fe9",
+        "kmod-veth-1000.108.7.3.8-r1.apk": "a06f41a647853b89fdf65a2e3eefb265798b934bb82732bccd1bfd450957ef45",
+        "kmod-vfio-1000.108.7.3.8-r1.apk": "47079e53e61e663930a8edad563aed792747314446a099ad315d74fef215d717",
+        "kmod-vfio-pci-1000.108.7.3.8-r1.apk": "ba24f7f617c01ee59891c32fc67a5d4f35e60243d3812d706c8384c04f6f1410",
+        "kmod-vhost-1000.108.7.3.8-r1.apk": "00992b920aec7bd25a9363d49fc18df95c5d2cdfd34fb93ed2d64f56b147a951",
+        "kmod-vhost-net-1000.108.7.3.8-r1.apk": "8f36889ed589a824a7cc31349e2b11740cb484b0479ee5c34826fc81938e38b3",
+        "kmod-vhost-vsock-1000.108.7.3.8-r1.apk": "ddf81766456ed2befa9d7afe42d86a19c2e123d47cf20373ccc12040342bf020",
+        "kmod-video-core-1000.108.7.3.8-r1.apk": "34bcfa887705434c3f5cc175e1aace7746bf68c154ad71c2f62e1d336bb8277d",
+        "kmod-video-uvc-1000.108.7.3.8-r1.apk": "39fe9bfb14c21d1be6a6cadfc7962258a18fe280777c9fcd1dca5169a5ea4a97",
+        "kmod-video-videobuf2-1000.108.7.3.8-r1.apk": "2102079871156221d5b629fa8863217ade74e9918c11b576b532fca261186a60",
+        "kmod-video-vmalloc-1000.108.7.3.8-r1.apk": "818e60c2fab70a4bdd44d3df2516d034bc4a938ed75725932205b76cbefea240",
+        "kmod-vsock-1000.108.7.3.8-r1.apk": "a2a5ebd867122bafdf318b012c78e4659c055072aad4dd0822953ea40005c212",
+        "kmod-vsock-virtio-1000.108.7.3.8-r1.apk": "03b9d07bc5824ea586cafc68cd19dbecf18456ce8c0b54a4e1d04b986065146f",
+        "kmod-vsock-virtio-common-1000.108.7.3.8-r1.apk": "d04c0fe3d79c91f6de3608b38a83f2ba2177ef2430bf76bd620aecbaf8d2e901",
+        "kmod-wireguard-1000.108.7.3.8-r1.apk": "6a5c0fae62abacc0fd1a90cb322cdb5ccc8a6c38120d0cb12ed36d6b2b29a742",
+        "kmod-zram-1000.108.7.3.8-r1.apk": "6baa6943ec2f501ee0f2ce088ab9fdea29139ae390f7fccf8a110e55706f505d",
+        "linux-headers-7.3.8-108-openwrt-7.3.8-r108.apk": "55da3a0a8e348b2f2d7b3f153d0d0ce48bcf5133ef50bc80c248e0620a2ad15f",
+        "linux-image-7.3.8-108-openwrt-7.3.8-r108.apk": "7e4dcebfb005cb184266af84f9bab825233c05aa0bd0760de4d247d70d09ef63",
+        "linux-image-openwrt-7.3.8-r108.apk": "74c9af9b3c7976ba8d8b130f05be2a31036b20fe5e140918efb3db2756297363",
+        "mac80211-uapi-headers-7.2-r22.apk": "728f27dc9a2115e050c49da4794308b262eec3e5bebc80ff900e2472fed2a30e",
+        "r8152-firmware-20261124-r1.apk": "88872b2e70f6fe009439b41cb9e31737766ea9bce715b4f719865adec653d885",
+        "r8169-firmware-20261124-r1.apk": "d0d7b854798b5d8f766c7684f94cf71daeadbd46659480270b7027083076e55b",
+        "rtl8761bu-firmware-20261124-r1.apk": "8d8ccd871025f4138ba2e6dcfc83d2a5463f32a200b5927fe82248a90ad39dd5",
+        "wireless-regdb-2026.09.03-r2.apk": "1bc03e9606530d600f79a5f2b5cdace9b21cd53571511ebd06a607624e9332c0"
+      },
+      "published_sequence": 105,
+      "reuse_wall_seconds": 97.9,
+      "schema_version": 2,
+      "sequence": 108,
+      "tools_sha256": "a9eb0650736d3bb615cc80afb50cdd625e7a70f0724afc6af3b36feae821947b",
+      "wall_seconds": 472.82
+    },
+    "schema2_intermediate": {
+      "asset_dir": "assets/69b8c805e7ae06c3b3e50f96b3425c94e40b5e4e774b7687703911c1f073e139",
+      "bzimage_sha256": "448f29bd565e8812124b8a5f3e32c02ab07ec3a0a74f81e4f6515416694cad41",
+      "config_sha256": "7892c9b272831c6d2be3bdacc6b81399f58a6f6af08d30a56bbba553cfd1f72d",
+      "decision": "build",
+      "effective_config_sha256": "25772e8958842b42b729d9ea47d29187321ee1fc32efe9a12251097d09b89b19",
+      "grub_image_sha256": {
+        "boot.img": "6343b7e9f06388566ea5b6e8a3535fbaec1f695a0b3793caee5386237d4d3450",
+        "boot_hybrid.img": "2d3027be0a695db635d0bdccaf0a5184636956a0769bb634f26429908c9cfd1d",
+        "bootx64.efi": "83f059b1f411ae46fed297c81cc02e36c85ef2ef4a4498ebe62f7e59c8815e0e",
+        "gpt-core.img": "22c7c33f752dc46a9b7edfa705884328b7b003fa302d797e320016f820e1ae80",
+        "installer-bootx64.efi": "5edec8627113bcaa3cf628ea9a9f787e4c34945cd6b7ccaa2b87ffef68dcc5e1",
+        "installer-eltorito.img": "5edb7d34749758ea6494b5ed9686c9b969ecd8802a89bcc95a59aa5d5c6755bf"
+      },
+      "index_sha256": "a02621322e3e4378519d40fe7c4a4386c060b136695e060929bdc7a6c16b2b2b",
+      "input_config_sha256": "1c29eabdc18dd95d8f12539826e9d1a3a001a1b009aba5b9fe8eeebb110f3248",
+      "kernel_inputs_sha256": "2cdae1702b90fa692beaedfbfbedff57be8d20a45a3e29dec21467106556743b",
+      "kernel_inputs_version": 1,
+      "kernel_release": "7.3.8-107-openwrt",
+      "kmod_count": 278,
+      "linux_config_sha256": "6a3bbf08ce4dd0fe2ed50c1144151b19441ce9cffcdf3c30e532cf2e6ed6e27c",
+      "local_sequence": 99,
+      "manifest_sha256": "faae4531e1039dfcecd2beb7d03ebc84eee903457057840633707a5b2a140650",
+      "published_sequence": 105,
+      "reuse_wall_seconds": 165.64,
+      "schema_version": 2,
+      "sequence": 107,
+      "tools_sha256": "a9eb0650736d3bb615cc80afb50cdd625e7a70f0724afc6af3b36feae821947b",
+      "wall_seconds": 594.39
+    }
+  },
+  "kernel_apk_policy": {
+    "host_exceptions": {
+      "test_simulation_blocks_on_unreadable_protected_dependencies": {
+        "returncode": -11,
+        "subtests": 2
+      }
+    },
+    "passed_with": "apk-openssl-3.0.5-r6 (isolated target copy)"
+  },
+  "main_base": "9c6b760aa5eaa41f9307d2792dfcd78f2c475e68",
+  "profiles": {
+    "desktop-2-aligned": {
+      "assets_verified": true,
+      "changed_fields": [],
+      "config_sha256": "c63d9c4e2276faa4e30369b3eec35e935d3639ee7d9ef4fb5d96fc80273c742d",
+      "decision": "reuse",
+      "direct_reuse": true,
+      "input_config_sha256": "57f042c4f9297916c24f47940110b707837627c4594ae8c703d871417e178e97",
+      "kernel_inputs_sha256": "287ad088a3646889c96bc6ab8cd135d1184a7c070d523c2168c35a2ee07c7727",
+      "missing_inputs": [],
+      "planned_sequence": 108,
+      "schema_version": 2,
+      "selected_packages": 302,
+      "tool_count": 73,
+      "tools_sha256": "a9eb0650736d3bb615cc80afb50cdd625e7a70f0724afc6af3b36feae821947b"
+    },
+    "desktop-2-profile": {
+      "assets_verified": true,
+      "changed_fields": [
+        "tools.packages.rsync.identity",
+        "tools.packages.rsync.sha256"
+      ],
+      "config_sha256": "8b77379d02c7710e4020f6774642f7d85ae4e1de98dca49cf054225e4bc7e0ac",
+      "decision": "build",
+      "direct_reuse": false,
+      "input_config_sha256": "a298862f33997a4469784d2828607cd6659532db5959067a06119e27eedfed36",
+      "kernel_inputs_sha256": "4a0acea50bb5350b7746ce2764c23ccad67fb11d9c595eb2389587e68eff1ea6",
+      "missing_inputs": [],
+      "planned_sequence": 109,
+      "schema_version": 2,
+      "selected_packages": 302,
+      "snapshot_sha256": "a298862f33997a4469784d2828607cd6659532db5959067a06119e27eedfed36",
+      "tool_count": 73,
+      "tools_sha256": "bda8f725a3b03e672a3e69acaa0bc55f2e61593b64e9ac0da2238db26f54aa83"
+    },
+    "desktop-3-aligned": {
+      "assets_verified": true,
+      "changed_fields": [],
+      "config_sha256": "bfaf6c2fbab0048ccdbc101e710132b45e0353f412d120b3de97da1cfbf4aa48",
+      "decision": "reuse",
+      "direct_reuse": true,
+      "input_config_sha256": "7495c37562b8f2ce9d24e8ada03ff7129b14909671e1b09e0e55ee1a227ff49f",
+      "kernel_inputs_sha256": "f024af5081a9fd0a8826d3faf11c0c90c5cb5ef39e1730f21d51ea9e54de9ece",
+      "missing_inputs": [],
+      "planned_sequence": 106,
+      "schema_version": 3,
+      "selected_packages": 21,
+      "support_inputs_sha256": "9dc2a6e8f3113ba72afa6bae021219a4827eaef140fb458b0f0002b3573ff3ca",
+      "tool_count": 74,
+      "tools_sha256": "ce42d7f002b055e7c429a0dfcad2dbc3ea3eba87b78eacb7c3834fe4799fa15e"
+    },
+    "desktop-3-profile": {
+      "assets_verified": true,
+      "changed_fields": [],
+      "config_sha256": "bfaf6c2fbab0048ccdbc101e710132b45e0353f412d120b3de97da1cfbf4aa48",
+      "decision": "reuse",
+      "direct_reuse": true,
+      "input_config_sha256": "7495c37562b8f2ce9d24e8ada03ff7129b14909671e1b09e0e55ee1a227ff49f",
+      "kernel_inputs_sha256": "f024af5081a9fd0a8826d3faf11c0c90c5cb5ef39e1730f21d51ea9e54de9ece",
+      "missing_inputs": [],
+      "planned_sequence": 106,
+      "schema_version": 3,
+      "selected_packages": 21,
+      "snapshot_sha256": "a298862f33997a4469784d2828607cd6659532db5959067a06119e27eedfed36",
+      "support_inputs_sha256": "9dc2a6e8f3113ba72afa6bae021219a4827eaef140fb458b0f0002b3573ff3ca",
+      "tool_count": 74,
+      "tools_sha256": "ce42d7f002b055e7c429a0dfcad2dbc3ea3eba87b78eacb7c3834fe4799fa15e"
+    },
+    "router-2-aligned": {
+      "assets_verified": true,
+      "changed_fields": [],
+      "config_sha256": "df2e6b77d3e572105bf981bec769988f196834bf072643bdf2c47d5533a02cab",
+      "decision": "reuse",
+      "direct_reuse": true,
+      "input_config_sha256": "7056cddd85f29438a35ebddbaad41caf70f940a8da863b07f223cd13fa2770f3",
+      "kernel_inputs_sha256": "287ad088a3646889c96bc6ab8cd135d1184a7c070d523c2168c35a2ee07c7727",
+      "missing_inputs": [],
+      "planned_sequence": 108,
+      "schema_version": 2,
+      "selected_packages": 302,
+      "tool_count": 73,
+      "tools_sha256": "a9eb0650736d3bb615cc80afb50cdd625e7a70f0724afc6af3b36feae821947b"
+    },
+    "router-2-profile": {
+      "assets_verified": true,
+      "changed_fields": [],
+      "config_sha256": "df2e6b77d3e572105bf981bec769988f196834bf072643bdf2c47d5533a02cab",
+      "decision": "reuse",
+      "direct_reuse": true,
+      "input_config_sha256": "7056cddd85f29438a35ebddbaad41caf70f940a8da863b07f223cd13fa2770f3",
+      "kernel_inputs_sha256": "287ad088a3646889c96bc6ab8cd135d1184a7c070d523c2168c35a2ee07c7727",
+      "missing_inputs": [],
+      "planned_sequence": 108,
+      "schema_version": 2,
+      "selected_packages": 302,
+      "snapshot_sha256": "7056cddd85f29438a35ebddbaad41caf70f940a8da863b07f223cd13fa2770f3",
+      "tool_count": 73,
+      "tools_sha256": "a9eb0650736d3bb615cc80afb50cdd625e7a70f0724afc6af3b36feae821947b"
+    },
+    "router-3-aligned": {
+      "assets_verified": true,
+      "changed_fields": [],
+      "config_sha256": "f684e75716983d8f4ab000dcca2731fba3516b8a6458f114d089a479d4113924",
+      "decision": "reuse",
+      "direct_reuse": true,
+      "input_config_sha256": "74ff76ac99a16fe082f03cda769783c783396593c786550ec9e141353c8c59e3",
+      "kernel_inputs_sha256": "f024af5081a9fd0a8826d3faf11c0c90c5cb5ef39e1730f21d51ea9e54de9ece",
+      "missing_inputs": [],
+      "planned_sequence": 106,
+      "schema_version": 3,
+      "selected_packages": 21,
+      "support_inputs_sha256": "9dc2a6e8f3113ba72afa6bae021219a4827eaef140fb458b0f0002b3573ff3ca",
+      "tool_count": 74,
+      "tools_sha256": "ce42d7f002b055e7c429a0dfcad2dbc3ea3eba87b78eacb7c3834fe4799fa15e"
+    },
+    "router-3-profile": {
+      "assets_verified": true,
+      "changed_fields": [
+        "linux.tools.packages.rsync.identity",
+        "linux.tools.packages.rsync.sha256"
+      ],
+      "config_sha256": "557d07dbb16e92fd37b836cfe7269ca0f6b280e6fefb59893ed2e54d6f5ffb9f",
+      "decision": "build",
+      "direct_reuse": false,
+      "input_config_sha256": "f59ff8b3de997f22bc63f04561543b723f9c264947818d77df3c0cbb99a4ab36",
+      "kernel_inputs_sha256": "7f1cfab34d1de7335270b149743e05b0da87066cef57f43defcdcdaa9ec2c364",
+      "missing_inputs": [],
+      "planned_sequence": 107,
+      "schema_version": 3,
+      "selected_packages": 21,
+      "snapshot_sha256": "7056cddd85f29438a35ebddbaad41caf70f940a8da863b07f223cd13fa2770f3",
+      "support_inputs_sha256": "9dc2a6e8f3113ba72afa6bae021219a4827eaef140fb458b0f0002b3573ff3ca",
+      "tool_count": 74,
+      "tools_sha256": "fa7d8eea064d2a355a0e3075dcf65ba64a7ab065b3429e72acb2405679b75b12"
+    },
+    "router-3-stale": {
+      "assets_verified": true,
+      "changed_fields": [],
+      "config_sha256": "557d07dbb16e92fd37b836cfe7269ca0f6b280e6fefb59893ed2e54d6f5ffb9f",
+      "decision": "unknown",
+      "direct_reuse": false,
+      "input_config_sha256": "f59ff8b3de997f22bc63f04561543b723f9c264947818d77df3c0cbb99a4ab36",
+      "missing_inputs": [
+        "Kbuild tool configuration changed: libopenssl-dev/CONFIG_OPENSSL_WITH_CAMELLIA, rsync/CONFIG_RSYNC_acl, rsync/CONFIG_RSYNC_xattr"
+      ],
+      "planned_sequence": null,
+      "schema_version": 3,
+      "selected_packages": 21
+    },
+    "router-dev-2-aligned": {
+      "assets_verified": true,
+      "changed_fields": [],
+      "config_sha256": "d9fc98e7c77bfb4a040ada7cc24d8da1a5f4a2b486b7978e83525f629ba2663c",
+      "decision": "reuse",
+      "direct_reuse": true,
+      "input_config_sha256": "461db90482e77dddb2cea1145c2f0ba101afcfb8071f67fdea840cb0bd788794",
+      "kernel_inputs_sha256": "287ad088a3646889c96bc6ab8cd135d1184a7c070d523c2168c35a2ee07c7727",
+      "missing_inputs": [],
+      "planned_sequence": 108,
+      "schema_version": 2,
+      "selected_packages": 302,
+      "tool_count": 73,
+      "tools_sha256": "a9eb0650736d3bb615cc80afb50cdd625e7a70f0724afc6af3b36feae821947b"
+    },
+    "router-dev-2-profile": {
+      "assets_verified": true,
+      "changed_fields": [
+        "tools.packages.rsync.identity",
+        "tools.packages.rsync.sha256"
+      ],
+      "config_sha256": "23c0c2a8c0b0796f8be9193ec94aa7b224ba3e33327931daffa4418f00a5441e",
+      "decision": "build",
+      "direct_reuse": false,
+      "input_config_sha256": "bcd40154c847a4ae2cbd9369d81a4b0c995aaf4ad0d1bde6f753ba312c246dcb",
+      "kernel_inputs_sha256": "4a0acea50bb5350b7746ce2764c23ccad67fb11d9c595eb2389587e68eff1ea6",
+      "missing_inputs": [],
+      "planned_sequence": 109,
+      "schema_version": 2,
+      "selected_packages": 302,
+      "snapshot_sha256": "bcd40154c847a4ae2cbd9369d81a4b0c995aaf4ad0d1bde6f753ba312c246dcb",
+      "tool_count": 73,
+      "tools_sha256": "bda8f725a3b03e672a3e69acaa0bc55f2e61593b64e9ac0da2238db26f54aa83"
+    },
+    "router-dev-3-aligned": {
+      "assets_verified": true,
+      "changed_fields": [],
+      "config_sha256": "77ab4ecaf484cf82131943c458c2ef5688474ff17f7a54e5ebab508e0fca9aaa",
+      "decision": "reuse",
+      "direct_reuse": true,
+      "input_config_sha256": "144622919f1e9d5380628b28b04c69c3d4ab5c86759de0f0ef46b90c980ef4f2",
+      "kernel_inputs_sha256": "f024af5081a9fd0a8826d3faf11c0c90c5cb5ef39e1730f21d51ea9e54de9ece",
+      "missing_inputs": [],
+      "planned_sequence": 106,
+      "schema_version": 3,
+      "selected_packages": 21,
+      "support_inputs_sha256": "9dc2a6e8f3113ba72afa6bae021219a4827eaef140fb458b0f0002b3573ff3ca",
+      "tool_count": 74,
+      "tools_sha256": "ce42d7f002b055e7c429a0dfcad2dbc3ea3eba87b78eacb7c3834fe4799fa15e"
+    },
+    "router-dev-3-profile": {
+      "assets_verified": true,
+      "changed_fields": [],
+      "config_sha256": "bf47807f709feb141558a3fa4d7f36cdb4a4fc9a53e93c6c191cc392723b46d5",
+      "decision": "reuse",
+      "direct_reuse": true,
+      "input_config_sha256": "65719ef5fac95ee5bf92aa38ee94848ab5c6e716ca91bdeda8883d4792413633",
+      "kernel_inputs_sha256": "f024af5081a9fd0a8826d3faf11c0c90c5cb5ef39e1730f21d51ea9e54de9ece",
+      "missing_inputs": [],
+      "planned_sequence": 106,
+      "schema_version": 3,
+      "selected_packages": 21,
+      "snapshot_sha256": "bcd40154c847a4ae2cbd9369d81a4b0c995aaf4ad0d1bde6f753ba312c246dcb",
+      "support_inputs_sha256": "9dc2a6e8f3113ba72afa6bae021219a4827eaef140fb458b0f0002b3573ff3ca",
+      "tool_count": 74,
+      "tools_sha256": "ce42d7f002b055e7c429a0dfcad2dbc3ea3eba87b78eacb7c3834fe4799fa15e"
+    }
+  },
+  "tests": {
+    "apk-upgrade-preflight": 43,
+    "build-and-publish": 78,
+    "installer-components-iso": 1,
+    "installer-optical": 2,
+    "kernel-apk-policy": 15,
+    "kernel-build-inputs": 17,
+    "kernel-bundle": 8,
+    "kernel-upgrade": 49,
+    "native-amd64": 13,
+    "native-autoload": 5,
+    "native-host-gcc": 7,
+    "native-image": 14,
+    "native-kernel-layout": 7,
+    "native-m14": 8,
+    "native-m15": 19,
+    "native-m2": 22,
+    "native-m3-pipeline": 16,
+    "native-pkg": 15,
+    "native-prune": 7,
+    "native-release": 16,
+    "native-root": 11,
+    "native-run": 6,
+    "native-seed": 12,
+    "native-state-migration": 7,
+    "parallel-build-staging": 17
+  },
+  "tests_passed": 415,
+  "tools": {
+    "a9eb0650736d3bb615cc80afb50cdd625e7a70f0724afc6af3b36feae821947b": {
+      "additional_tool_apks": {
+        "overlay": {
+          "userspace": {
+            "package/feeds/packages/rsync": {
+              "rsync-3.5.2-r2.apk": "47589f43f5bdfd9a26106bd722bea4ede4f6c736304d0af62234e8d2a5d912eb"
+            }
+          }
+        }
+      },
+      "compiler": "gcc (OpenWrt GCC 15.3.0 native-m2) 15.3.0",
+      "compiler_inputs_sha256": "e8392a4882054116eb7cf53b96e848421f60d60863b33be1dceb4b7920daa451",
+      "target": "x86_64-openwrt-linux-gnu"
+    },
+    "ce42d7f002b055e7c429a0dfcad2dbc3ea3eba87b78eacb7c3834fe4799fa15e": {
+      "additional_tool_apks": {
+        "overlay": {
+          "userspace": {
+            "package/feeds/packages/rsync": {
+              "rsync-3.5.2-r2.apk": "0848e8841bb9748eaeb795e793753d44a945f0acd711bbbdcd5449943c8c7817"
+            },
+            "package/libs/openssl": {
+              "libopenssl-dev-3.5.10-r1.apk": "01336c53cfdd395ac7ecb9a2cb35a44d2f3fd58f9fb1bee6863d7818e5e64351"
+            }
+          }
+        }
+      },
+      "compiler": "gcc (OpenWrt GCC 15.3.0 native-m2) 15.3.0",
+      "compiler_inputs_sha256": "e8392a4882054116eb7cf53b96e848421f60d60863b33be1dceb4b7920daa451",
+      "target": "x86_64-openwrt-linux-gnu"
+    }
+  },
+  "working_tree_changes": true
+}

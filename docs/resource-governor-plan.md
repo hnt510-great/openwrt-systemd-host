@@ -14,7 +14,7 @@ are pending, along with gates G0, G1 and G2. Start with
 > under contention. (2) `samba4`, `wsdd2`, and `avahi-daemon` now run natively in
 > `nas.slice`, and `cron`/`nlbwmon`/`ddns-go` run natively in `auxiliary.slice`;
 > (3) `router-audit` background collection is now opt-in disabled by default;
-> (4) desktop sessions now support both GNOME 51 and KDE Plasma 6.8.3.
+> (4) desktop sessions now support both GNOME 51 and KDE Plasma 6.8.4.
 
 ## Context
 

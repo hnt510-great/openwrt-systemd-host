@@ -10,6 +10,7 @@ import socket
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = ROOT / 'package/custom/openwrt-desktop/files'
@@ -272,6 +273,27 @@ class DesktopSessionPluginsTest(unittest.TestCase):
                 ['sh', '-c', '. "$1"; desktop_load_session "$2"', 't', str(common), bad],
                 capture_output=True, text=True)
             self.assertNotEqual(res.returncode, 0, bad)
+
+    def test_krdp_reports_missing_user_configuration(self):
+        mod = load_desktop_ctl()
+        mod.PASSWD_FILE = self.path / 'passwd'
+        mod.PASSWD_FILE.write_text('alice:x:1000:1000::/home/alice:/bin/sh\n')
+        mod.TLS_DIR = self.path / 'tls'
+        plasma = {'id': 'plasma'}
+        command = ['kreadconfig6', '--file', 'krdpserverrc', '--group', 'General', '--key', 'Users']
+        with patch.object(mod.os, 'geteuid', return_value=0), patch.object(mod, 'run_cmd') as run:
+            for exit_code, output, expected in [(0, '\n', False), (0, 'alice\n', True), (127, '', None)]:
+                with self.subTest(exit_code=exit_code, output=output):
+                    run.return_value = subprocess.CompletedProcess(command, exit_code, output, '')
+                    info = mod.inspect_user_and_credentials('alice', plasma)
+                    self.assertIs(info['rdp_configured'], expected)
+                    self.assertEqual(run.call_args.args[0], command)
+                    self.assertEqual(run.call_args.kwargs['user'], 1000)
+                    self.assertEqual(run.call_args.kwargs['env']['HOME'], '/home/alice')
+            run.reset_mock()
+            info = mod.inspect_user_and_credentials('alice', {'id': 'gnome'})
+            self.assertIsNone(info['rdp_configured'])
+            run.assert_not_called()
 
     def test_desktop_ctl_status_drift_and_preflight(self):
         mod = load_desktop_ctl()

@@ -26,6 +26,18 @@ def digest(path):
 
 
 class LinkFileTests(unittest.TestCase):
+    def test_amd64_channel_and_retired_configuration_apks(self):
+        for component in ('image', 'headers', 'modules', 'base', 'binary'):
+            self.assertTrue(publisher.kernel_channel_package({'name': f'linux-{component}-7.3.8-104-amd64'}))
+        self.assertFalse(publisher.kernel_channel_package({'name': 'kmod'}))
+        prior = [dict(name=name, version='1-r1') for name in ('kmod', 'kmod-tun', 'mac80211-uapi-headers')]
+        prior.append(dict(name='vpn', version='1-r1', depends=['kmod-tun>=1']))
+        with self.assertRaisesRegex(ValueError, 'Missing amd64 replacement'):
+            publisher.retired_amd64_apks(prior, prior)
+        new = [dict(name='vpn', version='1-r2', depends=['kmod'])]
+        self.assertEqual(publisher.retired_amd64_apks(prior, new),
+                         {'kmod-tun-1-r1.apk', 'mac80211-uapi-headers-1-r1.apk', 'vpn-1-r1.apk'})
+
     def test_hardlink_when_available(self):
         with tempfile.TemporaryDirectory() as temporary:
             source = Path(temporary) / 'source.apk'
@@ -102,6 +114,7 @@ class PublisherTests(unittest.TestCase):
         for directory in (self.target, self.base, self.upstream):
             directory.mkdir(parents=True)
         shutil.copyfile(self.kernel_apk, self.target / self.kernel_apk.name)
+        self.make_package('libc', '1-r1', 'fixture runtime', depends='')
         self.make_package('feed-probe', '1.0-r1', 'initial')
         self.make_package('feed-kernel-probe', '1.0-r1', 'initial', depends='kernel=' + self.kernel)
         self.make_package('upstream-probe', '1.0-r1', 'initial', custom=False)
@@ -257,6 +270,7 @@ class PublisherTests(unittest.TestCase):
         self.assert_failed_publication('incompatible lock')
 
     def test_incremental_abi_upgrade_checks_retained_consumers(self):
+        self.make_package('libucode111', '1-r1', 'old library')
         self.make_package('ucode', '1-r1', 'old interpreter', provides='ucode-abi=111')
         plugin = self.make_package('ucode-mod-probe', '1-r1', 'old plugin',
                                    depends='ucode-abi=111 libucode111')
@@ -264,6 +278,7 @@ class PublisherTests(unittest.TestCase):
         plugin.unlink()
         self.make_package('ucode', '2-r1', 'new interpreter', provides='ucode-abi=222')
         self.assert_failed_publication('incompatible lock')
+        self.make_package('libucode222', '2-r1', 'new library')
         self.make_package('ucode-mod-probe', '1-r2', 'new plugin',
                           depends='ucode-abi=222 libucode222')
         self.assertEqual(self.publish()['ucode_abi']['abi'], '222')

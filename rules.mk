@@ -425,9 +425,11 @@ ifneq ($(CONFIG_CCACHE),)
   TARGET_CXX:= ccache $(TARGET_CXX)
   HOSTCC:= ccache $(HOSTCC)
   HOSTCXX:= ccache $(HOSTCXX)
-  export CCACHE_NOCOMPRESS:=true
   export CCACHE_BASEDIR:=$(TOPDIR)
   export CCACHE_DIR:=$(if $(call qstrip,$(CONFIG_CCACHE_DIR)),$(call qstrip,$(CONFIG_CCACHE_DIR)),$(TOPDIR)/.ccache)
+  ifeq ($(CONFIG_EXTERNAL_TOOLCHAIN),)
+    export CCACHE_COMPILERCHECK:=%compiler% --version; %compiler% -dumpmachine; %compiler% -fsyntax-only -Q --help=common --help=target; echo $(TOOLCHAIN_DIR_NAME)
+  endif
 endif
 
 TARGET_CONFIGURE_OPTS = \
@@ -663,7 +665,8 @@ var.%:
 		echo "$*='"'$(subst ','"'\"'\"'"',$($*))'"'" \
 	)
 
-ifeq ($(NATIVE_BUILD),1)
+NATIVE_USERSPACE_BUILD := $(if $(filter 1,$(NATIVE_KERNEL_PHASE)),,$(NATIVE_BUILD))
+ifeq ($(NATIVE_USERSPACE_BUILD),1)
   include $(INCLUDE_DIR)/native-package.mk
 endif
 

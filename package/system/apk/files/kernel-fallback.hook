@@ -1,0 +1,34 @@
+#!/bin/sh
+# The first upgrade can still be running the old kernelctl at apk-pre.
+# Keep the old module loader usable before and after the overlay is mounted.
+set -eu
+[ "$1" = pre-commit ] || exit 0
+txn=/run/openwrt-kernel-apk.txn
+[ -f /etc/openwrt-kernel/protected ] && [ -s "$txn" ] || exit 0
+awk '$1 == "linux-image-openwrt" && $3 == "-" { old=1 }
+     $3 == "linux-image-amd64" { new=1 }
+     END { exit !(old && new) }' "$txn" || exit 0
+
+defaults=/etc/openwrt-kernel/network-defaults
+mkdir -p "$defaults"
+[ ! -f /etc/sysctl.d/11-br-netfilter.conf ] || touch "$defaults/br-netfilter"
+[ ! -f /etc/sysctl.d/12-tcp-bbr.conf ] || touch "$defaults/tcp-bbr"
+
+for tree in /usr/lib/modules/*-openwrt; do
+	[ -d "$tree" ] || continue
+	[ -f "$tree/openwrt/.fallback" ] && continue
+	[ ! -e "$tree/openwrt" ] || exit 1
+	tmp=$(mktemp -d "$tree/.fallback.XXXXXX")
+	trap 'rm -rf "$tmp"' EXIT
+	for rules in modules.d modules-boot.d modprobe.d; do
+		[ -d "/etc/$rules" ] || continue
+		mkdir "$tmp/$rules"
+		for src in "/etc/$rules/"*; do
+			[ -f "$src" ] || continue
+			cp -L "$src" "$tmp/$rules/"
+		done
+	done
+	touch "$tmp/.fallback"
+	mv "$tmp" "$tree/openwrt"
+	trap - EXIT
+done

@@ -250,7 +250,7 @@ else
 endif
 
 CHECKOUT_LOCK_EXTRA:=$(if $(call qstrip,$(CONFIG_BINARY_FOLDER)),--extra-dir "$(call qstrip,$(CONFIG_BINARY_FOLDER))")
-CHECKOUT_LOCK=python3 "$(TOPDIR)/scripts/checkout-lock.py" --tree "$(TOPDIR)" $(CHECKOUT_LOCK_EXTRA)
+CHECKOUT_LOCK=python3 "$(TOPDIR)/scripts/checkout-lock.py" --tree "$(or $(NATIVE_KERNEL_CHECKOUT),$(TOPDIR))" $(CHECKOUT_LOCK_EXTRA)
 run_checkout_locked=$(CHECKOUT_LOCK) --sh '$(subst ','\'',$(1))'
 
 download: .config FORCE $(if $(wildcard $(STAGING_DIR_HOST)/bin/flock),,tools/flock/compile) $(if $(wildcard $(STAGING_DIR_HOST)/bin/zstd),,tools/zstd/compile)
@@ -352,7 +352,7 @@ native-seed: FORCE
 
 native-m2: FORCE
 	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-m2.py" \
-		--repo "$(TOPDIR)" \
+		--repo "$(TOPDIR)" $(if $(NATIVE_CONFIG),--config "$(NATIVE_CONFIG)") \
 		$(if $(NATIVE_SEED_DIR),--seed-dir "$(NATIVE_SEED_DIR)") \
 		$(if $(NATIVE_M2_DIR),--output-dir "$(NATIVE_M2_DIR)") \
 		$(if $(NATIVE_JOBS),--jobs "$(NATIVE_JOBS)") \
@@ -393,7 +393,7 @@ NATIVE_ROOT_MANIFEST ?= $(TOPDIR)/build_dir/native-root.manifest.json
 NATIVE_HOST_ROOT ?= $(TOPDIR)/build_dir/native-host
 export STAGING_DIR_HOST := $(NATIVE_HOST_ROOT)/staging_dir/host
 NATIVE_M2_DIR ?= $(TOPDIR)/build_dir/native-m2
-NATIVE_KERNEL_DIR ?= $(TOPDIR)/build_dir/kernel-tree
+NATIVE_KERNEL_DIR ?= $(NATIVE_WORK_DIR)/kernel
 NATIVE_KERNEL_MANIFEST ?= $(NATIVE_KERNEL_DIR)/kernel-manifest.json
 NATIVE_REPO_DIR ?= $(TOPDIR)/bin/systemd/packages/x86_64
 NATIVE_IMAGES_DIR ?= $(TOPDIR)/bin/systemd/targets/x86/64-glibc
@@ -401,7 +401,9 @@ export NATIVE_HOST_ROOT NATIVE_M2_DIR
 
 NATIVE_MAKE_J := $(patsubst -j%,%,$(filter -j%,$(MAKEFLAGS)))
 NATIVE_EFFECTIVE_JOBS := $(or $(NATIVE_JOBS),$(filter-out -j,$(NATIVE_MAKE_J)),$(shell nproc))
-NATIVE_PREP_ENV := MAKEFLAGS= OPENWRT_VERBOSE="$(OPENWRT_VERBOSE)"
+# Preparation is sequential. Carry only the outer FIFO into the kernel batch,
+# without inheriting command-line variables from the parent Make.
+NATIVE_PREP_ENV = MAKEFLAGS= OPENWRT_VERBOSE="$(OPENWRT_VERBOSE)" NATIVE_KERNEL_JOBSERVER="$(filter --jobserver-auth=fifo:%,$(MAKEFLAGS))"
 NATIVE_PREP_VARS := \
 	NATIVE_WORK_DIR="$(NATIVE_WORK_DIR)" \
 	NATIVE_ROOT_DIR="$(NATIVE_ROOT_DIR)" \
@@ -413,6 +415,7 @@ NATIVE_PREP_VARS := \
 	NATIVE_REPO_DIR="$(NATIVE_REPO_DIR)" \
 	NATIVE_IMAGES_DIR="$(NATIVE_IMAGES_DIR)" \
 	NATIVE_JOBS="$(NATIVE_EFFECTIVE_JOBS)" \
+	$(if $(NATIVE_KERNEL_PLAN),NATIVE_KERNEL_PLAN="$(NATIVE_KERNEL_PLAN)") \
 	$(if $(NATIVE_CONFIG),NATIVE_CONFIG="$(NATIVE_CONFIG)") \
 	$(if $(NATIVE_SEED_DIR),NATIVE_SEED_DIR="$(NATIVE_SEED_DIR)") \
 	$(if $(NATIVE_ALLOW_M2_EXPERIMENTAL),NATIVE_ALLOW_M2_EXPERIMENTAL="$(NATIVE_ALLOW_M2_EXPERIMENTAL)")
@@ -422,7 +425,7 @@ CHECKOUT_LOCK := python3 "$(TOPDIR)/scripts/checkout-lock.py" --tree "$(TOPDIR)"
 
 .PHONY: FORCE help defconfig menuconfig oldconfig nconfig config config-clean \
 	prepare-mk \
-	native-host native-root-refresh kernel-tree images native-shell \
+	native-host native-bootstrap native-root-refresh native-kernel kernel-tree images native-shell \
 	package/symlinks package/symlinks-install package/symlinks-clean \
 	clean dirclean distclean
 FORCE: ;
@@ -432,7 +435,8 @@ help:
 	@echo "  make defconfig | menuconfig | oldconfig | nconfig"
 	@echo "  make -j16 [world]"
 	@echo "  make package/<path>/{compile,clean,prepare,refresh}"
-	@echo "  make native-host | native-root-refresh | kernel-tree | images | native-shell"
+	@echo "  make native-host | native-bootstrap | native-root-refresh | native-kernel | kernel-tree | images | native-shell"
+	@echo "  make native-disk-usage | native-prune [NATIVE_DRY_RUN=1]"
 	@echo "  Add V=s to show recipe commands and dependency diagnostics."
 
 NATIVE_DRY_RUN := $(if $(filter-out -%,$(firstword $(MAKEFLAGS))),$(if $(findstring n,$(firstword $(MAKEFLAGS))),1))
@@ -474,23 +478,26 @@ native-root-refresh: FORCE
 		$(if $(filter 1,$(NATIVE_LOCK_NONBLOCKING)),--nonblocking) \
 		$(foreach p,$(NATIVE_REFRESH_PKGS),--add-pkg "$(p)")
 
-kernel-tree: FORCE
+native-bootstrap: FORCE
 ifeq ($(NATIVE_DRY_RUN),1)
-	@echo "native: kernel-tree"
+	@echo "native: native-prep-bootstrap"
 else
-	+@$(CHECKOUT_LOCK) -- /bin/sh -ec '\
-		$(NATIVE_PREP_ENV) "$$0" -r -s NATIVE_PREP_MODE=1 $(NATIVE_PREP_VARS) native-effective-config; \
-		exec python3 "$(TOPDIR)/scripts/native-kernel-track.py" \
-			--repo "$(TOPDIR)" --output-dir "$(NATIVE_KERNEL_DIR)" \
-			--config "$(NATIVE_WORK_DIR)/tmp/.effective.config" \
-			--packageinfo "$(NATIVE_WORK_DIR)/tmp/.packageinfo" --sync-repo "$(NATIVE_REPO_DIR)" \
-			-j "$(NATIVE_EFFECTIVE_JOBS)"' "$(MAKE)"
+	+@$(CHECKOUT_LOCK) -- env $(NATIVE_PREP_ENV) $(MAKE) -r -s NATIVE_PREP_MODE=1 $(NATIVE_PREP_VARS) native-prep-bootstrap
+endif
+
+.PHONY: kernel-tools
+kernel-tools: KERNEL_PREP_TARGET=native-prep-kernel-tools
+native-kernel kernel-tree kernel-tools: FORCE
+ifeq ($(NATIVE_DRY_RUN),1)
+	@echo "native: $@"
+else
+	+@$(CHECKOUT_LOCK) -- env $(NATIVE_PREP_ENV) $(MAKE) -r -s NATIVE_PREP_MODE=1 $(NATIVE_PREP_VARS) $(or $(KERNEL_PREP_TARGET),native-prep-kernel)
 endif
 
 images: FORCE
 	@$(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-image.py" build \
 		--repo "$(TOPDIR)" \
-		--config "$(if $(NATIVE_CONFIG),$(NATIVE_CONFIG),$(TOPDIR)/.config)" \
+		--config "$(NATIVE_WORK_DIR)/tmp/.effective.config" \
 		--repo-dir "$(NATIVE_REPO_DIR)" \
 		--work-dir "$(NATIVE_WORK_DIR)" \
 		--kernel-manifest "$(NATIVE_KERNEL_MANIFEST)" \
@@ -526,8 +533,15 @@ package/symlinks-clean:
 # scripts/feeds scans recipe metadata before the native host tools exist.
 prepare-mk: ;
 
+NATIVE_MAINTENANCE = $(CHECKOUT_LOCK) -- python3 "$(TOPDIR)/scripts/native-prune.py" \
+	--work "$(NATIVE_WORK_DIR)" --repo "$(NATIVE_REPO_DIR)" --mode "$@" \
+	--kernel "$(NATIVE_KERNEL_DIR)" --manifest "$(NATIVE_KERNEL_MANIFEST)" \
+	--protect "$(NATIVE_HOST_ROOT)" --protect "$(NATIVE_M2_DIR)" \
+	$(if $(filter native-%,$@),--protect "$(NATIVE_IMAGES_DIR)" --protect "$(NATIVE_ROOT_DIR)" --protect "$(NATIVE_ROOT_MANIFEST)") \
+	$(if $(filter 1,$(NATIVE_DRY_RUN)),,$(if $(filter native-disk-usage,$@),,--apply))
+
 clean: FORCE
-	@$(CHECKOUT_LOCK) -- /bin/sh -ec 'rm -rf "$(NATIVE_WORK_DIR)" "$(NATIVE_IMAGES_DIR)"'
+	@$(NATIVE_MAINTENANCE) --clean "$(NATIVE_IMAGES_DIR)"
 
 dirclean: clean
 ifeq ($(NATIVE_DRY_RUN),1)
@@ -540,11 +554,27 @@ distclean: FORCE
 ifeq ($(NATIVE_DRY_RUN),1)
 	@echo "native: distclean"
 else
-	@$(CHECKOUT_LOCK) -- /bin/sh -ec 'rm -rf "$(NATIVE_WORK_DIR)" "$(NATIVE_IMAGES_DIR)" "$(NATIVE_REPO_DIR)" "$(NATIVE_ROOT_DIR)" "$(NATIVE_ROOT_MANIFEST)" && $(MAKE) -C "$(TOPDIR)/scripts/config" clean'
+	@$(NATIVE_MAINTENANCE) --clean "$(NATIVE_IMAGES_DIR)" --clean "$(NATIVE_REPO_DIR)" --clean "$(NATIVE_ROOT_DIR)" --clean "$(NATIVE_ROOT_MANIFEST)"
+	@$(_SINGLE)$(NO_TRACE_MAKE) -C scripts/config clean
 endif
 
-NATIVE_EXPLICIT_TOPLEVEL := help defconfig menuconfig oldconfig nconfig config config-clean \
-	prepare-mk prepare-tmpinfo native-host native-root-refresh kernel-tree images native-shell \
+NATIVE_PRUNE_TARGETS := native-disk-usage native-prune native-prune-kernel native-prune-deep
+.PHONY: $(NATIVE_PRUNE_TARGETS)
+$(NATIVE_PRUNE_TARGETS): FORCE
+	@$(NATIVE_MAINTENANCE)
+
+NATIVE_AMD64_TARGETS := native-kernel-config native-kernel-check native-kernel-menuconfig native-kernel-savedefconfig native-kernel-amd64
+.PHONY: $(NATIVE_AMD64_TARGETS)
+$(NATIVE_AMD64_TARGETS): FORCE
+	@$(CHECKOUT_LOCK) -- env MAKEFLAGS= python3 "$(TOPDIR)/scripts/native-amd64.py" \
+		$(if $(filter native-kernel-amd64,$@),build,$(patsubst native-kernel-%,%,$@)) \
+		--work "$(NATIVE_WORK_DIR)" --host "$(NATIVE_HOST_ROOT)" --repo "$(NATIVE_REPO_DIR)" \
+		--root "$(NATIVE_ROOT_DIR)" --manifest "$(NATIVE_ROOT_MANIFEST)" \
+		--jobs "$(NATIVE_EFFECTIVE_JOBS)" --config "$(NATIVE_KERNEL_DIR)/config" \
+		--sequence "$(or $(NATIVE_AMD64_SEQUENCE),1)"
+
+NATIVE_EXPLICIT_TOPLEVEL := $(NATIVE_AMD64_TARGETS) $(NATIVE_PRUNE_TARGETS) help defconfig menuconfig oldconfig nconfig config config-clean \
+	prepare-mk prepare-tmpinfo kernel-tools native-host native-bootstrap native-root-refresh native-kernel kernel-tree images native-shell \
 	package/symlinks package/symlinks-install package/symlinks-clean \
 	clean dirclean distclean
 
@@ -584,7 +614,7 @@ else
 			elif [ ! -f "$(NATIVE_WORK_DIR)/tmp/.packagedeps" ]; then \
 				$(NATIVE_PREP_ENV) "$$0" -r -s -f "$(TOPDIR)/Makefile" NATIVE_PREP_MODE=1 $(NATIVE_PREP_VARS) native-prep-maintenance; \
 			fi; \
-			exec "$$0" -r --no-print-directory -f "$(TOPDIR)/Makefile" "$$@" $(NATIVE_GOALS) \
+			exec "$$0" -r --no-print-directory -f "$(TOPDIR)/Makefile" $(filter-out NATIVE_CONFIG=%,$(NATIVE_PREP_VARS)) "$$@" $(NATIVE_GOALS) \
 		' "$(MAKE)"
 endif
 

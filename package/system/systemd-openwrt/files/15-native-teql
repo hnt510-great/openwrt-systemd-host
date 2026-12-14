@@ -1,0 +1,4 @@
+# Retain TEQL for configured interfaces on the generic kernel.
+if [ -f /run/amd64-modules ] && [ ! -f /etc/hotplug.d/iface/15-teql ]; then
+	. /usr/lib/kernel/hotplug-sched-teql.sh
+fi

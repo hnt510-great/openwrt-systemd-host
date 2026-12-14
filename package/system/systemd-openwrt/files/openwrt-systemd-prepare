@@ -30,5 +30,32 @@ fi
 if [ -x /usr/sbin/depmod ]; then
 	/usr/sbin/depmod -a || exit 1
 fi
+case "$(uname -r)" in
+	*-amd64)
+		# Activate after depmod, before systemd starts udev coldplug.
+		[ -s /usr/lib/kernel/80-drivers.rules ] || exit 1
+		mkdir -p /run/udev/rules.d /run/modules-load.d /run/modprobe.d || exit 1
+		ln -sf /usr/lib/kernel/80-drivers.rules /run/udev/rules.d/80-drivers.rules || exit 1
+		mkdir -p /run/sysctl.d || exit 1
+		# SQM creates its own named IFBs when needed.
+		echo 'options ifb numifbs=0' > /run/modprobe.d/10-native-ifb.conf || exit 1
+		printf '%s\n' button-hotplug nf_conntrack i2c_dev > /run/modules-load.d/10-native.conf || exit 1
+		ln -sf /usr/lib/kernel/sysctl-nf-conntrack.conf /run/sysctl.d/11-nf-conntrack.conf || exit 1
+		for name in br-netfilter tcp-bbr; do
+			if [ -d /etc/openwrt-kernel/network-defaults ]; then
+				[ -f "/etc/openwrt-kernel/network-defaults/$name" ] || continue
+			else
+				[ -x /usr/sbin/desktop-ctl ] || continue
+			fi
+			case "$name" in
+				br-netfilter) module=br_netfilter; order=11 ;;
+				tcp-bbr) module=tcp_bbr; order=12 ;;
+			esac
+			echo "$module" >> /run/modules-load.d/10-native.conf || exit 1
+			ln -sf "/usr/lib/kernel/sysctl-$name.conf" "/run/sysctl.d/$order-$name.conf" || exit 1
+		done
+		touch /run/amd64-modules || exit 1
+		;;
+esac
 touch /run/openwrt-journald-primary || exit 1
 exit 0

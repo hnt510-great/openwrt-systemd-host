@@ -1,46 +1,38 @@
 # Kernel packages and upgrades on x86 native-systemd OpenWrt
 
-Kernels are installed and upgraded the way Debian, Fedora and similar
-distributions do it:
-
-- every kernel build is its own package, `linux-image-<release>`, carrying the
-  kernel and **all of its modules**;
-- several kernels are installed side by side, and `apk upgrade` installs the
-  newest one next to the running kernel;
-- installing a kernel builds its initramfs and GRUB entry (the equivalent of
-  `kernel-install`/`update-grub`), and the newest kernel becomes the GRUB default;
-- the new kernel runs after you reboot. GRUB gives it three attempts and then
-  falls back to the previous kernel;
-- userspace no longer depends on the kernel version.
+Check `uname -r` and `kernelctl list` before choosing a package name.
+The [M12 amd64 group](native-kernel-m12.md) and an earlier OpenWrt
+generation can coexist. A full APK upgrade installs the next generation
+alongside the running kernel. The APK hook prepares its initramfs and GRUB
+entry. GRUB allows three attempts to boot a new default before fallback.
 
 The image's original kernel (`/boot/vmlinuz`) is never written. It stays as the
 rescue entry, with a separate native failsafe entry. GRUB's core is
 not reinstalled, and no disk is flashed.
 
-Validation of this model is recorded in
-[the kernel package validation report](kernel-packages-validation.md).
+See the [amd64 validation](native-kernel-m12.md#generation-105-validation)
+and [earlier bundled kernel tests](kernel-packages-validation.md).
 
 ## Packages
 
-For kernel build number N of Linux version V the build produces:
+With `CONFIG_NATIVE_AMD64_KERNEL=y` the release is `V-N-amd64`, where
+V is the Linux version and N the allocated sequence. For example,
+`7.3.8-105-amd64` uses APK version `7.3.8-r105`. The schema 3 build
+manifest describes seven packages. See the [package table](native-kernel-m12.md#package-layout).
 
-| Package | Version | Contents |
-| --- | --- | --- |
-| `linux-image-V-N-openwrt` | `V-rN` | vmlinuz, config, System.map and every selected module under `/usr/lib/modules/V-N-openwrt/` |
-| `linux-headers-V-N-openwrt` | `V-rN` | prepared headers for on-device module builds (when `kernel-dev-headers` is selected) |
-| `linux-image-openwrt` | `V-rN` | metapackage: always depends on the newest `linux-image-*` |
-| `kernel-dev-headers` | `1000.N.V…` | metapackage for the newest headers |
-| `kmod-*` | `1000.N.V-r…` | autoload (`/etc/modules.d`), `modprobe.d` rules and dependencies only |
+- `linux-image-amd64` tracks `linux-image-<release>`. That metapackage
+  depends on matching `linux-base-<release>`, `linux-binary-<release>` and
+  `linux-modules-<release>` packages.
+- `linux-headers-amd64` selects `linux-headers-<release>` and build tools.
+  Use the build tree matching the target release for external modules.
+- `kmod` supplies userspace tools. Check the common configuration and
+  `modinfo -k "$(uname -r)" MODULE` for a driver. Firmware is separate.
 
-`uname -r` is `V-N-openwrt`, for example `7.3.8-92-openwrt`. N is the build
-number, which the build wrapper reserves. The OpenWrt configuration hash no
-longer appears in the release, and patch-only rebuilds are ordinary new kernels.
-
-Module binaries ship in the kernel package, so a `kmod-*` package only enables
-autoloading. A module that was not selected when the running kernel was built
-becomes available after the next kernel build that includes it and a reboot into
-that kernel. The bundled modules follow the effective Track 1 selection. The first
-native release includes 277 kmod packages.
+Without this selection, schema 2 uses `V-N-openwrt`, a bundled image,
+`linux-image-openwrt`, optional `kernel-dev-headers` and `kmod-*` autoload
+packages. A full managed migration with the updated APK client carries
+forward firmware, helpers and header selection. Preserve kernel protection
+pins and the fallback's saved rules. See the [migration checks](native-kernel-m12.md#upgrade-contract-and-validation-gates).
 
 ## Build and publish
 
@@ -57,33 +49,31 @@ published generations. The wrapper passes an effective configuration to Make.
 An ordinary `make` uses its selected sequence, so use the wrapper when
 preparing a release. [Kernel generation history](kernel-generation-reuse-plan.md)
 
-Track 1 uses a separate tree at `build_dir/kernel-tree/` and prepares the
-kernel, module packages, firmware, headers and bare-metal GRUB. The kernel
-package hooks collect the module tree, vmlinuz and prepared headers for
-`scripts/kernel-bundle.py`. The image and module configuration packages
-follow the same manifest and are imported into the unified signed
-`bin/systemd/packages/x86_64/` repository. The image builder installs the
-matching `linux-image-openwrt` and checks that its vmlinuz matches the
-boot assets. Plain `make images` consumes previously built assets.
+The top-level Makefile builds the kernel in the main checkout using
+signed tools and separate staging. Check the selected manifest under
+`build_dir/native/kernel-amd64/` or `build_dir/native/kernel/`.
+The image builder verifies the signed package set and boot assets.
+See the [build guide](local-build.md) for overrides and cache locations.
 
 With authorization, run `./scripts/publish-changed-feeds.sh` for those
 outputs, or `./scripts/build-and-publish.sh --rolling -j16` to build and publish
 packages in one operation. The publisher prepares two signed indexes.
 
-- `/current/native/packages.adb` contains userspace and kernel-independent
-  `kmod-*` configuration packages.
-- `/kernel-upgrades/packages.adb` contains kernel images, headers, trackers
-  and upgrade support packages. It keeps up to three kernel generations.
+- `/current/native/packages.adb` supplies userspace packages, including
+  the `kmod` utilities, and selected firmware.
+- `/kernel-upgrades/packages.adb` supplies the versioned Linux group,
+  trackers, headers and upgrade support. It retains rollback generations.
 
 One atomic release pointer activates both indexes after the real router's
 coordinated upgrade preflight. On a router already running the selected
-generation, the simulation must leave its kernel, headers and kmods intact.
+generation, the simulation must leave its kernel group and headers intact.
 See [LAN APK feeds](lan-apk-feeds.md) and [APK upgrade preflight](apk-upgrade-preflight.md).
 
 ## Using it on the router
 
 ```sh
 apk update
+apk upgrade --simulate
 apk upgrade          # installs linux-image-<new> next to the running kernel
 kernelctl list       # running / default / fallback / known-good / rescue / counting
 reboot               # when convenient
@@ -94,8 +84,8 @@ hook runs `kernelctl apk-post`, which does the following for each new kernel pac
 
 1. runs `depmod -a <release>`;
 2. builds `/boot/kernels/<release>/initramfs.gz`, a small bootstrap with the
-   kernel's early-boot modules (from the kmod packages' standard
-   `/etc/modules-boot.d` rules) and their firmware;
+   early modules from `/etc/kernel/initramfs-modules.d` on amd64 or
+   `/etc/modules-boot.d` on older kernels, plus their firmware;
 3. writes `/boot/kernels/<release>/microcode.cpio` with the running CPU's
    microcode for early loading (see [early CPU microcode](early-microcode.md));
 4. writes GRUB entries for every installed kernel, newest first, each with
@@ -188,8 +178,8 @@ adopts the system after router services are healthy:
 - it snapshots `grub.cfg` to `grub.cfg.rescue` and installs the GRUB dispatcher
   and loadenv modules;
 - it writes the retention list;
-- it replaces the image's exact `kernel=` world pin with `kernel` and adds
-  `linux-image-openwrt`.
+- it enrolls `linux-image-amd64` on amd64. On earlier kernels it releases
+  the `kernel=` pin and enrolls `linux-image-openwrt`.
 
 Adoption is resumable after its state is saved. APK refuses live installs of
 kernel packages until adoption is complete; offline image assembly is allowed.

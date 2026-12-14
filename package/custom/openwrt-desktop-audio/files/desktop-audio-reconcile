@@ -8,7 +8,9 @@ mkdir -p "$dir"
 chown 0:0 "$dir"
 chmod 0700 "$dir"
 
-# Claim the trigger first so sound nodes appearing mid-run schedule one more pass.
+# Batch the nodes of a sound card before claiming the marker. Events
+# arriving during the ACL scan still trigger a follow-up pass.
+sleep 0.2
 rm -f "$dir/pending"
 
 fail_file="$dir/fail-count"

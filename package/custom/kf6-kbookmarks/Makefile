@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kbookmarks
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kbookmarks-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=a796db0d6f91bd8795ef3319f85f75074d76be315119335c339cf37c1552a472
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=a1171e9701ca76d3dbaec9423a602b479527f9801391b45fdb2845a8794ffa32
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=Bookmarks

@@ -161,6 +161,9 @@ class PackageMetadataKconfigTests(unittest.TestCase):
             'Source-Makefile: package/support/Makefile\n'
             'Package: runtime-support\n'
             'Provides: @fixture-policy=1\n'
+            'Source-Makefile: package/elfutils/Makefile\n'
+            'Package: libelf\n'
+            'ABI-Version: 1\n'
         )
         config = self.root / '.config'
         config.write_text('CONFIG_PACKAGE_consumer=y\n')
@@ -169,7 +172,7 @@ class PackageMetadataKconfigTests(unittest.TestCase):
         repo_metadata = self.root / 'repo-metadata.json'
         repo_metadata.write_text(json.dumps({'apks': {
             'kmod-fixture.apk': {'pkg_full': 'kmod-fixture', 'depends': ['fixture-bundle']},
-            'fixture-bundle.apk': {'pkg_full': 'fixture-bundle', 'depends': ['fixture-policy']},
+            'fixture-bundle.apk': {'pkg_full': 'fixture-bundle', 'depends': ['fixture-policy', 'libelf1']},
         }}))
         result = subprocess.run(
             ['perl', str(GENERATOR), '--selective', '--config', str(config),
@@ -177,7 +180,7 @@ class PackageMetadataKconfigTests(unittest.TestCase):
              'mk', str(packageinfo)],
             cwd=self.root, text=True, capture_output=True, check=True,
         ).stdout
-        self.assertIn('$(curdir)/consumer/compile += $(curdir)/sdk/compile $(curdir)/support/compile', result)
+        self.assertIn('$(curdir)/consumer/compile += $(curdir)/elfutils/compile $(curdir)/sdk/compile $(curdir)/support/compile', result)
         self.assertIn('$(curdir)/support/native-extra-pkgs += runtime-support', result)
 
     def test_kernel_track_keeps_firmware_and_build_dependencies(self):

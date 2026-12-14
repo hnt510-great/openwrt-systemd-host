@@ -13,8 +13,11 @@ access point bridged into `lan`, plus management tools:
 | `hostapd-utils` | `hostapd_cli` |
 | `luci-app-wifischedule` | LuCI *Services → Wifi Schedule* (pulls `wifischedule` and its zh-cn translation) |
 
-`kmod-iwlwifi`, `wifi-scripts`, `hostapd-common` and `rpcd-mod-iwinfo` were
-already selected. Validation: [wireless-ap-validation.md](wireless-ap-validation.md).
+With [amd64](native-kernel-m12.md), the Linux tree supplies iwlwifi,
+mac80211 and cfg80211. The signed wireless database, firmware, `wifi-scripts`,
+`hostapd-common` and `rpcd-mod-iwinfo` remain separate. Check the country,
+channel flags and firmware logs on the actual device.
+Validation: [wireless-ap-validation.md](wireless-ap-validation.md).
 
 ## Build and publish
 
@@ -78,12 +81,12 @@ every 5 GHz rule carries `PASSIVE-SCAN`; hostapd reports
 AP stays `DISABLED`. The `IR-CONCURRENT` rules only relax `NO-IR` for P2P-GO
 and station/TDLS interfaces (`cfg80211_ir_permissive_chan`), not for AP mode.
 
-`-89` is both `IWL_AX210_UCODE_API_MAX` in the 7.3 driver and the newest
-`so-a0-hr-b0` image in linux-firmware, so no firmware upgrade changes this.
-Patching iwlwifi to strip `NO_IR` is not supported here: the firmware enforces
-the same policy. 5 GHz AP mode needs another radio, for example an M.2 MT7922
-(`kmod-mt7921e`, `kmod-mt7922-firmware`; the E-key slot must carry PCIe), a USB
-MT7921AU (`kmod-mt7921u`) or a USB MT7612U (`kmod-mt76x2u`).
+The tested firmware used API 89. Check the loaded version after upgrading.
+For 5 GHz AP operation use hardware and firmware that support it under the
+local regulatory domain. Check driver availability in the common kernel and
+install matching firmware before choosing a replacement such as an M.2
+MT7922 (the E-key slot must carry PCIe), a USB
+MT7921AU or a USB MT7612U.
 
 The radio supports one AP (`#{ AP, P2P-client, P2P-GO } <= 1`) alongside at
 most one managed interface on the same channel.

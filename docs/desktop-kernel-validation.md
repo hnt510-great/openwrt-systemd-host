@@ -1,9 +1,12 @@
 # Desktop kernel image validation
 
+For the common amd64 kernel see [generation 105](native-kernel-m12.md#generation-105-validation).
+The tests below used the earlier module layout.
+
 Validated on 2026-10-14 using the rebuilt x86-64/glibc native-systemd image.
 The additions and package scope are described in [desktop-kernel.md](desktop-kernel.md).
 
-A later rebuild added automatic LAN APK feed selection. Its current image
+A later rebuild added automatic LAN APK feed selection. That image’s
 SHA256 is `a3e7dec7bf301901bf8a9713e15a85621844d94ada81ea8191e21e27d745755c`. Fresh boot,
 APK hook, real reboot with a restored old feed list, and the existing native
 systemd/desktop-kernel smoke checks passed. See

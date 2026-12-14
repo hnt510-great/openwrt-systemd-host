@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sunshine
 PKG_VERSION:=2026.914.233613
-PKG_RELEASE:=1
+PKG_RELEASE:=4
 PKG_SOURCE:=sunshine-source-63d35f702ee9.tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/LizardByte/Sunshine/tar.gz/63d35f702ee9e362e43263742981836ec0710384?
 PKG_HASH:=2564df7ee9c1ac1d617e30b406ec0ed7d358cbba485cfb013956bdab528dae5f
@@ -33,7 +33,7 @@ define Package/sunshine
   TITLE:=Sunshine Moonlight desktop streaming host
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC @OPENWRT_SYSTEMD +openwrt-desktop-audio \
 	+libstdcpp +libopenssl +libcurl +libminiupnpc +libopus +libpulse +libffmpeg \
-	+libdrm +libmesa +libva +libevdev +libcap +libcap-bin +glib2 \
+	+libdrm +libmesa +libva +libevdev +libcap +libcap-bin +glib2 +gdbus \
 	+boost-filesystem +boost-log +boost-program_options +boost-locale +libpipewire +libwayland \
 	+kmod-input-uinput +acl +shadow +libx264 +libudev-systemd
 endef

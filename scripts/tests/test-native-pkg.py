@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -18,24 +17,59 @@ SCRIPTS_DIR = REPO_ROOT / 'scripts'
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import native_flags  # noqa: E402
+from native_build.compat import load_script, native_seed
+from native_build.m2 import toolchain
+from native_build.runner.sandbox import parse_bind_spec
 
-
-def _load_mod(name: str, filename: str):
-    spec = importlib.util.spec_from_file_location(name, SCRIPTS_DIR / filename)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-native_run = _load_mod('native_run', 'native-run.py')
-native_pkg = _load_mod('native_pkg', 'native-pkg.py')
-native_seed = _load_mod('native_seed', 'native-seed.py')
-elf_abi = _load_mod('elf_abi', 'elf-abi.py')
-native_compile_cache = _load_mod('native_compile_cache', 'native-compile-cache.py')
+native_pkg = load_script('native-pkg')
+elf_abi = load_script('elf-abi')
+native_compile_cache = load_script('native-compile-cache')
 
 
 class TestNativeCompileReuse(unittest.TestCase):
+    def test_native_epoch_does_not_depend_on_previous_unpack(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recipe = Path(tmp)
+            (recipe / 'Makefile').write_text(
+                f'TOPDIR := {REPO_ROOT}\n'
+                'include $(TOPDIR)/rules.mk\n'
+                'PKG_NAME := example\n'
+                'include $(INCLUDE_DIR)/package.mk\n'
+                'epoch:\n\t@echo $(lastword $(NATIVE_PKG_RUN))\n')
+            (recipe / 'version.date').write_text('1700000000\n')
+            build = recipe / 'build_dir/example'
+            command = ['make', '-rs', '-C', recipe, 'NATIVE_BUILD=1',
+                       f'NATIVE_WORK_DIR={recipe}', 'epoch']
+            cold = subprocess.check_output(command, text=True)
+            self.assertEqual(cold.strip(), 'SOURCE_DATE_EPOCH=1700000000')
+            build.mkdir(parents=True, exist_ok=True)
+            (build / 'version.date').write_text('1600000000\n')
+            self.assertEqual(subprocess.check_output(command, text=True), cold)
+            bootstrap = subprocess.check_output(command + ['NATIVE_BOOTSTRAP_STAGE=m2-final'], text=True)
+            self.assertEqual(bootstrap.strip(), 'SOURCE_DATE_EPOCH=1600000000')
+
+    def test_perl_input_hash_skips_independent_module_recipes(self):
+        mkhash = REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/mkhash'
+        if not mkhash.is_file():
+            self.skipTest('requires the native-host mkhash')
+        with tempfile.TemporaryDirectory() as tmp:
+            recipe = Path(tmp) / 'lang/perl'
+            module = recipe / 'perl-example'
+            module.mkdir(parents=True)
+            (recipe / 'Makefile').write_text(
+                f'MKHASH := {mkhash}\ninclude {REPO_ROOT}/include/depends.mk\n'
+                'hash:\n\t@echo $(PKG_FILES_MD5)\n')
+            (module / 'Makefile').write_text('before\n')
+            def digest():
+                return subprocess.check_output([
+                    'make', '-s', '-C', recipe, 'PKG_PREPARE_CONTENT_HASH=1',
+                    'PKG_PREPARE_EXCLUDE=*/lang/perl/perl-*/*', 'hash'], text=True).strip()
+            initial = digest()
+            (module / 'Makefile').write_text('updated\n')
+            self.assertEqual(initial, digest())
+            (recipe / 'perlver.mk').write_text('PERL_VERSION:=different\n')
+            self.assertNotEqual(initial, digest())
+
     def test_content_prepare_hash_ignores_touch_and_detects_preserved_mtime_edit(self):
         mkhash = REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/mkhash'
         if not mkhash.is_file():
@@ -253,11 +287,11 @@ class TestNativePkg(unittest.TestCase):
 
     def test_native_run_stage_m2_and_bind_validation(self):
         with self.assertRaises(ValueError):
-            native_run.parse_bind_spec('/tmp/a:/usr/local')
+            parse_bind_spec('/tmp/a:/usr/local')
         with self.assertRaises(ValueError):
-            native_run.parse_bind_spec('/tmp/a:/work/../etc')
+            parse_bind_spec('/tmp/a:/work/../etc')
 
-        host_p, sb_p = native_run.parse_bind_spec('/tmp/a:/work/src')
+        host_p, sb_p = parse_bind_spec('/tmp/a:/work/src')
         self.assertEqual(sb_p, '/work/src')
         self.assertEqual(host_p, Path('/tmp/a').resolve())
 
@@ -302,7 +336,7 @@ class TestNativePkg(unittest.TestCase):
     def test_verify_m2_root_fail_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             m2_dir = Path(tmp)
-            root_dir = m2_dir / native_run.M2_ROOT_NAME
+            root_dir = m2_dir / toolchain.M2_ROOT_NAME
             (root_dir / 'usr/bin').mkdir(parents=True)
             (root_dir / 'usr/sbin').mkdir(parents=True)
             (root_dir / 'usr/lib/apk/db').mkdir(parents=True)
@@ -327,10 +361,10 @@ class TestNativePkg(unittest.TestCase):
                 'compare_evidence': 'forged',
                 'apks': {},
             }
-            (m2_dir / native_run.M2_MANIFEST_NAME).write_text(json.dumps(manifest))
+            (m2_dir / toolchain.M2_MANIFEST_NAME).write_text(json.dumps(manifest))
 
             # Must not raise AttributeError; must report missing repo/apks/compare_evidence.
-            errors = native_run.verify_m2_root(m2_dir, check_apk_verify=True)
+            errors = toolchain.verify_m2_root(m2_dir, check_apk_verify=True)
             self.assertTrue(errors)
             joined = '\n'.join(errors)
             self.assertIn('packages.adb', joined)
@@ -339,16 +373,17 @@ class TestNativePkg(unittest.TestCase):
             # Tamper: add forbidden /usr/bin/apk and private key.
             (root_dir / 'usr/bin/apk').write_text('x')
             (root_dir / 'etc/private-key.pem').write_text('-----BEGIN PRIVATE KEY-----\n')
-            errors2 = native_run.verify_m2_root(m2_dir, check_apk_verify=False)
+            errors2 = toolchain.verify_m2_root(m2_dir, check_apk_verify=False)
             joined2 = '\n'.join(errors2)
             self.assertIn('/usr/bin/apk', joined2)
             self.assertIn('Private key', joined2)
             self.assertIn('hash mismatch', joined2)
 
     def test_checkout_lock_inheritance_no_deadlock(self):
-        seed_root = REPO_ROOT / native_seed.DEFAULT_OUTPUT_REL / native_seed.SEED_ROOT_NAME
-        if not seed_root.is_dir():
-            self.skipTest('seed-root-m1 not present')
+        root = Path(os.environ.get('NATIVE_ROOT_DIR', REPO_ROOT / 'build_dir/native-root'))
+        manifest = Path(os.environ.get('NATIVE_ROOT_MANIFEST', REPO_ROOT / 'build_dir/native-root.manifest.json'))
+        if not root.is_dir():
+            self.skipTest('Native build root is not installed')
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / 'src'
             src.mkdir()
@@ -357,8 +392,8 @@ class TestNativePkg(unittest.TestCase):
                     sys.executable, str(SCRIPTS_DIR / 'checkout-lock.py'),
                     '--tree', str(REPO_ROOT), '--',
                     sys.executable, str(SCRIPTS_DIR / 'native-pkg.py'),
-                    '--repo', str(REPO_ROOT), '--stage', 'm1',
-                    '--src-dir', str(src), '--nonblocking', '--', '/usr/bin/true',
+                    '--repo', str(REPO_ROOT), '--root-dir', str(root), '--root-manifest', str(manifest),
+                    '--src-dir', str(src), '--nonblocking', '--', '/usr/bin/gcc', '-dumpmachine',
                 ],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -367,11 +402,12 @@ class TestNativePkg(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(res.stdout.strip(), 'x86_64-openwrt-linux-gnu')
 
     def test_native_package_mk_pkginfo_abi_and_guards(self):
         with tempfile.TemporaryDirectory() as tmp:
             stage = f'm2-test-abi-{os.getpid()}'
-            stage_dir = REPO_ROOT / 'build_dir/native-m2/stages' / stage
+            stage_dir = Path(tmp) / stage
             try:
                 pkginfo_dir = stage_dir / 'staging_dir/pkginfo'
                 pkginfo_dir.mkdir(parents=True, exist_ok=True)
@@ -391,7 +427,7 @@ class TestNativePkg(unittest.TestCase):
                 res = subprocess.run(
                     [
                         'make', '-s', '-f', str(makefile), 'show',
-                        'NATIVE_BUILD=1', f'NATIVE_STAGE={stage}', 'NATIVE_RO_SRC=0',
+                        'NATIVE_BUILD=1', f'NATIVE_WORK_DIR={stage_dir}', 'NATIVE_RO_SRC=0',
                     ],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
@@ -407,7 +443,7 @@ class TestNativePkg(unittest.TestCase):
                 res_bad = subprocess.run(
                     [
                         'make', '-s', '-f', str(makefile), 'show',
-                        'NATIVE_BUILD=1', f'NATIVE_STAGE={stage}',
+                        'NATIVE_BUILD=1', f'NATIVE_WORK_DIR={stage_dir}',
                         'NATIVE_ELF_ABI_BOOTSTRAP_ROOT=/tmp/staging_dir/toolchain-x86_64',
                     ],
                     stdout=subprocess.PIPE,

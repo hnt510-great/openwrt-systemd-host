@@ -11,11 +11,15 @@ sudo apk upgrade --simulate --plan-json /root/apk-upgrade-plan.json
 sudo apk upgrade
 ```
 
-A managed upgrade honors world version and repository-tag constraints. When
+A managed upgrade honors world version and repository-tag constraints.
+An exact [base-files pin](base-files-upgrade.md) can exclude a newer version
+even when simulation passes. Check the actual planned changes. When
 selecting a new kernel, APK installs `linux-image-<release>` alongside the
 running kernel. The native coordinator requires a ready package-managed
 (`packages`, schema 2) baseline whose running release is adopted. Legacy
 schema-1 upgrades are covered by the historical migration workflow below.
+The router state schema is independent of the [amd64 build manifest](native-kernel-m12.md)
+which uses schema 3.
 
 If a full upgrade is blocked, userspace can be selected explicitly:
 

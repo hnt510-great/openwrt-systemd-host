@@ -16,7 +16,7 @@ find_md5_reproducible=find $(wildcard $(1)) -type f $(patsubst -x,-and -not -pat
 
 # Make expands the names of the prepared stamps several times, so hash the
 # package files only on first use.
-PKG_FILES_MD5=$(eval PKG_FILES_MD5:=$(shell $(call $(if $(or $(CONFIG_AUTOREMOVE),$(filter 1,$(PKG_PREPARE_CONTENT_HASH))),find_md5_reproducible,find_md5),${CURDIR} $(PKG_FILE_DEPENDS),)))$(PKG_FILES_MD5)
+PKG_FILES_MD5=$(eval PKG_FILES_MD5:=$(shell $(call $(if $(or $(CONFIG_AUTOREMOVE),$(filter 1,$(PKG_PREPARE_CONTENT_HASH))),find_md5_reproducible,find_md5),${CURDIR} $(PKG_FILE_DEPENDS),$(foreach path,$(PKG_PREPARE_EXCLUDE),-x "$(path)"))))$(PKG_FILES_MD5)
 
 define rdep
   .PRECIOUS: $(2)

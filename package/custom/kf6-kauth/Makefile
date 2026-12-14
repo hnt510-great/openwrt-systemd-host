@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kauth
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kauth-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=5bcdb298a2ee84bca93a989247fd6d6e34a1e1029caae17705a85b8ac4dbe837
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=bdef2e3f79429fd9003b06c186c778c1b686a3e93208556c9aa308f5ed371a81
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=KAuth

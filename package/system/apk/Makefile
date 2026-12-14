@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=apk
-PKG_RELEASE:=3
+PKG_RELEASE:=6
 
 PKG_SOURCE_URL=https://gitlab.alpinelinux.org/alpine/apk-tools.git
 PKG_SOURCE_PROTO:=git
@@ -39,7 +39,7 @@ define Package/apk/default
   TITLE:=apk package manager
   DEPENDS:=+zlib +libuclient
   URL:=$(PKG_SOURCE_URL)
-  PROVIDES:=apk openwrt-kernel-policy @openwrt-kernel-policy-api=1 @openwrt-apk-transaction-journal=1
+  PROVIDES:=apk openwrt-kernel-policy @openwrt-kernel-policy-api=1 @openwrt-kernel-components=1 @openwrt-apk-transaction-journal=1
 endef
 
 define Package/apk-mbedtls
@@ -93,7 +93,8 @@ Package/apk-openssl/conffiles = $(Package/apk/conffiles)
 define Package/apk/default/install
 	$(INSTALL_DIR) $(1)/usr/share/openwrt-kernel
 	echo 1 > $(1)/usr/share/openwrt-kernel/apk-policy
-	$(INSTALL_DIR) $(1)/lib/apk/db
+	$(INSTALL_DIR) $(1)/lib/apk/db $(1)/lib/apk/commit_hooks.d
+	$(INSTALL_BIN) ./files/kernel-fallback.hook $(1)/lib/apk/commit_hooks.d/15-kernel-fallback
 
 	$(INSTALL_DIR) $(1)/usr/bin
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/apk $(1)/usr/bin/apk

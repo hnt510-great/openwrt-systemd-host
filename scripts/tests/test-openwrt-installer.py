@@ -258,6 +258,13 @@ print('PASSWORD_SPACE_OK', flush=True)
         self.assertEqual(result.count('PARTUUID=new'), 3)
         self.assertIn('search --fs-uuid --set=root ABCD-1234', result)
 
+    def test_grub_inherits_boot_device(self):
+        text = 'linux /boot/vmlinuz root=PARTUUID=old noinitrd'
+        result = core.rewrite_grub(text, 'PARTUUID=old', 'new', 'ABCD-1234')
+        self.assertEqual(result, 'linux /boot/vmlinuz root=PARTUUID=new noinitrd')
+        with self.assertRaises(ValueError):
+            core.rewrite_grub('# root=PARTUUID=old', 'PARTUUID=old', 'new', 'ABCD-1234')
+
     def test_discovery(self):
         data = {'blockdevices': [dict(name=n, path='/dev/'+n, type=t, ro=ro, size=8*1024**3) for n, t, ro in [('sda', 'disk', False), ('sdb', 'disk', False), ('sdc', 'disk', True), ('loop0', 'disk', False), ('sr0', 'rom', False)]]}
         data['blockdevices'].append(dict(name='nbd0', path='/dev/nbd0', type='disk', ro=False, size=0))

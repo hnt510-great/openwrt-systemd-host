@@ -99,8 +99,9 @@ ifneq ($(KERNEL_REUSE_DIR),)
 	@echo "kernel-bundle: reusing verified published $(KERNEL_GENERATION) from $(KERNEL_REUSE_DIR)"
 else
 	python3 $(SCRIPT_DIR)/kernel-bundle.py \
+		$(if $(KBUILD_NATIVE_REPO),--repo-dir "$(KBUILD_NATIVE_REPO)" --keys-dir "$(KBUILD_NATIVE_ROOT)/etc/apk/keys") \
 		--stage "$(KERNEL_BUILD_DIR)/kernel-bundle/$(KERNEL_GENERATION)" \
-		--config "$(TOPDIR)/.config" \
+		--config "$(DOTCONFIG)" \
 		--release "$(KERNEL_GENERATION)" \
 		--version "$(KERNEL_PACKAGE_VERSION)" \
 		--sequence "$(CONFIG_OPENWRT_KERNEL_SEQUENCE)" \

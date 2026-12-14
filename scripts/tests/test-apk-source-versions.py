@@ -7,7 +7,9 @@ import tempfile
 import unittest
 
 TREE = Path(__file__).resolve().parents[2]
-APK = TREE / 'staging_dir/host/bin/apk'
+APK = Path(os.environ.get('NATIVE_HOST_ROOT', TREE / 'build_dir/native-host')) / 'staging_dir/host/bin/apk'
+if not APK.is_file() and 'NATIVE_HOST_ROOT' not in os.environ:
+    APK = TREE / 'staging_dir/host/bin/apk'
 
 
 class SourceVersionTests(unittest.TestCase):
@@ -20,34 +22,48 @@ class SourceVersionTests(unittest.TestCase):
         (self.work / 'Makefile').write_text(text)
         return subprocess.check_output(['make', '-s'], cwd=self.work, text=True).strip()
 
-    def test_recipe_releases_clear_allocated_identities(self):
+    def test_legacy_recipe_releases_clear_allocated_identities(self):
+        # Recipe versions before the native reset (3833b76d92^ and packages
+        # 048e06fab^). The legacy ledger does not govern current recipes.
+        self.check_releases('apk-elf-rebuilds.mk', (
+                ('ppp', '2.5.5', '3', '2.5.4-r5'),
+                ('ppp-mod-pppoe', '2.5.5', '3', '2.5.4-r4'),
+                ('nginx-ssl', '1.30.7', '3', '1.30.5-r3'),
+                ('nginx-ssl-util', '1.7', '7', '1.7-r4'),
+                ('ffmpeg', '9.1', '1', '9.0.1-r7'),
+                ('libffmpeg', '9.1', '1', '9.0.1-r6'),
+                ('gst1-mod-gio', '1.28.7', '7', '1.28.7-r3'),
+                ('glib2-build-tools', '1', '4', '1-r3'),
+                ('intel-gpu-tools', '2.6', '4', '2.6-r3'),
+                ('libvirt', '12.9.0', '6', '12.8.0-r7'),
+                ('libvirt-daemon', '12.9.0', '6', '12.8.0-r7'),
+                ('native-libs-dev', '1', '17', '1-r3'),
+                ('wireplumber', '0.5.19', '1', '0.5.18-r3'),
+                ('libinput', '1.31.3', '5', '1.31.3-r4'),
+                ('libwacom', '2.19.1', '4', '2.19.1-r3'),
+                ('qemu-x86_64-softmmu', '11.1.3', '6', '11.1.2-r4'),
+                ('usbutils', '020', '4', '020-r3')))
+
+    def test_native_recipe_releases_clear_allocated_identities(self):
+        cases = []
+        for recipe, packages, previous in (
+                ('package/network/services/ppp', ('ppp', 'ppp-mod-pppoe'), '2.5.5-r1'),
+                ('package/custom/libvirt', ('libvirt', 'libvirt-daemon'), '12.9.0-r1'),
+                ('feeds/packages/multimedia/ffmpeg', ('ffmpeg', 'libffmpeg', 'libffmpeg-dev'), '9.1-r2')):
+            values = dict(line.split(':=', 1) for line in (TREE / recipe / 'Makefile').read_text().splitlines()
+                          if line.startswith(('PKG_VERSION:=', 'PKG_RELEASE:=')))
+            cases.extend((name, values['PKG_VERSION'], values['PKG_RELEASE'], previous) for name in packages)
+        self.check_releases('native-apk-releases.mk', cases)
+
+    def check_releases(self, filename, cases):
         source = (TREE / 'include/package.mk').read_text()
         helpers = source[source.index('elf_rebuild_upstream ='):
                          source.index('find_library_dependency_names =')]
-        ledger = TREE / 'configs/apk-elf-rebuilds.mk'
+        ledger = TREE / 'configs' / filename
         entries = ledger.read_text().splitlines()
-        for name, recipe, previous in (
-                ('ppp', 'package/network/services/ppp', '2.5.4-r5'),
-                ('ppp-mod-pppoe', 'package/network/services/ppp', '2.5.4-r4'),
-                ('nginx-ssl', 'feeds/packages/net/nginx', '1.30.5-r3'),
-                ('nginx-ssl-util', 'feeds/packages/net/nginx-util', '1.7-r4'),
-                ('ffmpeg', 'feeds/packages/multimedia/ffmpeg', '9.0.1-r7'),
-                ('libffmpeg', 'feeds/packages/multimedia/ffmpeg', '9.0.1-r6'),
-                ('gst1-mod-gio', 'feeds/packages/multimedia/gst1-plugins-base', '1.28.7-r3'),
-                ('glib2-build-tools', 'package/custom/glib2-build-tools', '1-r3'),
-                ('intel-gpu-tools', 'package/custom/intel-gpu-tools', '2.6-r3'),
-                ('libvirt', 'package/custom/libvirt', '12.8.0-r7'),
-                ('libvirt-daemon', 'package/custom/libvirt', '12.8.0-r7'),
-                ('native-libs-dev', 'package/custom/native-libs-dev', '1-r3'),
-                ('wireplumber', 'package/custom/wireplumber', '0.5.18-r3'),
-                ('libinput', 'feeds/packages/libs/libinput', '1.31.3-r4'),
-                ('libwacom', 'feeds/packages/libs/libwacom', '2.19.1-r3'),
-                ('qemu-x86_64-softmmu', 'feeds/packages/utils/qemu', '11.1.2-r4'),
-                ('usbutils', 'feeds/packages/utils/usbutils', '020-r3')):
+        for name, version, release, previous in cases:
             with self.subTest(name=name):
-                fields = '\n'.join(line for line in
-                                   (TREE / recipe / 'Makefile').read_text().splitlines()
-                                   if line.startswith(('PKG_VERSION:=', 'PKG_RELEASE:=')))
+                fields = f'PKG_VERSION:={version}\nPKG_RELEASE:={release}'
                 (self.work / 'Makefile').write_text(
                     f'include {ledger}\n{fields}\n{helpers}\n'
                     'VERSION:=$(PKG_VERSION)-r$(PKG_RELEASE)\n'
@@ -67,7 +83,6 @@ class SourceVersionTests(unittest.TestCase):
                 self.assertEqual(order, '<', (name, previous, current))
 
                 upstream, release = current.rsplit('-r', 1)
-                raw = dict(line.split(':=', 1) for line in fields.splitlines())
                 prefix = f'ELF_REBUILD_{name}_'
                 mappings = dict(line.removeprefix(prefix).split(':=', 1) for line in entries
                                 if line.startswith((prefix + upstream + '-r', prefix + upstream + ':=')))
@@ -81,7 +96,7 @@ class SourceVersionTests(unittest.TestCase):
                         self.assertIn(f'recipe version {version} is reserved', collision.stderr)
 
                 highest = max([int(release)] + [int(v.rsplit('-r', 1)[1]) for v in mappings.values()])
-                for candidate in sorted({int(raw['PKG_RELEASE']) + 1, highest + 1}):
+                for candidate in sorted({int(release) + 1, highest + 1}):
                     if f'{upstream}-r{candidate}' in reserved:
                         continue  # Rejection was checked above.
                     with self.subTest(next_release=candidate):

@@ -1,0 +1,16 @@
+[Unit]
+Description=Orderly shutdown of rootless containers for UID %i
+PartOf=user@%i.service
+Requisite=user@%i.service
+Wants=podman-rootless-storage.target
+After=user@%i.service podman-rootless-storage.target
+After=openwrt-services.service openwrt-desktop.service libvirt-openwrt-guests.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=%i
+Environment=XDG_RUNTIME_DIR=/run/user/%i
+ExecStart=/bin/true
+ExecStop=/usr/libexec/podman-rootless-stop
+TimeoutStopSec=3min

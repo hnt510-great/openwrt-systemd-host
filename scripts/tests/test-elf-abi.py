@@ -11,7 +11,12 @@ import unittest
 from unittest.mock import patch
 
 TREE = Path(__file__).resolve().parents[2]
-APK = TREE / 'staging_dir/host/bin/apk'
+NATIVE_HOST = Path(os.environ.get('NATIVE_HOST_ROOT') or TREE / 'build_dir/native-host')
+APK = NATIVE_HOST / 'staging_dir/host/bin/apk'
+KEYS = NATIVE_HOST / 'keys'
+if not APK.is_file():
+    APK = TREE / 'staging_dir/host/bin/apk'
+    KEYS = TREE
 spec = importlib.util.spec_from_file_location('elf_abi_test', TREE / 'scripts/elf-abi.py')
 E = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(E)
@@ -212,7 +217,7 @@ class ElfAbiTests(unittest.TestCase):
                         (work / 'Makefile').write_text(
                             '.DEFAULT_GOAL:=all\nCONFIG_USE_APK:=y\n'
                             'PKG_BUILD_DIR:=build\nPKG_INFO_DIR:=info\nSTAGING_DIR_ROOT:=root\n'
-                            'PACK_app:=app.apk\nPACK_library:=library.apk\n'
+                            'PACK_TARGET_app:=app.apk\nPACK_TARGET_library:=library.apk\n'
                             + rules + '\n'
                             'define Register\n'
                             'IPKGS += $(1)\n'
@@ -240,14 +245,14 @@ class ElfAbiTests(unittest.TestCase):
         staged_rule = next(line.strip() for line in source
                            if line.strip().startswith('$(PKG_BUILD_DIR)/.pkgdir/$(1).installed:'))
         package_rule = next(line.strip() for line in source
-                            if line.strip().startswith('$$(PACK_$(1)):') and '$(STAMP_BUILT)' in line)
-        pack_key_block = text[text.index('$(_define) Package/$(1)/PACK_KEY'):text.index('$$(PACK_$(1)) : export CONTROL')]
+                            if line.strip().startswith('$$(PACK_TARGET_$(1)):') and '$(STAMP_BUILT)' in line)
+        pack_key_block = text[text.index('$(_define) Package/$(1)/PACK_KEY'):text.index('$$(PACK_TARGET_$(1)) : export CONTROL')]
         pack_key_block = (pack_key_block
                           .replace('$(_define)', 'define')
                           .replace('$(_endef)', 'endef')
                           .replace('$(1)', 'library')
                           .replace('$$', '$'))
-        for relative in ('built', '.config', 'include/package-pack.mk', 'scripts/elf-abi.py',
+        for relative in ('built', '.config', 'include/package.mk', 'include/package-pack.mk', 'scripts/elf-abi.py',
                          'scripts/ucode-abi.py', 'configs/elf-abi-policy.json'):
             target = self.work / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -258,7 +263,7 @@ class ElfAbiTests(unittest.TestCase):
             '-include configs/apk-elf-rebuilds.mk\n'
             'TOPDIR:=.\nINCLUDE_DIR:=include\nSCRIPT_DIR:=scripts\n'
             'CONFIG_USE_APK:=y\nSTAMP_BUILT:=built\nPKG_BUILD_DIR:=build\n'
-            'PKG_INFO_DIR:=info\nPACK_library:=library.apk\n'
+            'PKG_INFO_DIR:=info\nPACK_TARGET_library:=library.apk\nAPK_ELF_REBUILD_LEDGER:=configs/apk-elf-rebuilds.mk\n'
             'PKGARCH:=x86_64\nmergelist = $(strip $(1))\n'
             'VERSION:=$(or $(ELF_REBUILD_library_1.0-r1),1.0-r1)\n'
             'Package/library/DEPENDS = $(or $(ELF_DEP_dep_1.0-r1),dep=1.0-r1)\n'
@@ -327,7 +332,7 @@ class ElfAbiTests(unittest.TestCase):
             command = next(line.strip().rstrip('; \\') for line in recipe.split('endef', 1)[0].splitlines()
                            if 'libc.version' in line)
             (self.work / 'Makefile').write_text(
-                'CONFIG_USE_APK:=y\nLIBC_VERSION:=2.43\nPKG_RELEASE:=5\n'
+                'CONFIG_USE_APK:=y\nAPK_ELF_REBUILD_LEDGER:=fixture\nLIBC_VERSION:=2.43\nPKG_RELEASE:=5\n'
                 'VERSION:=$(LIBC_VERSION)-r$(PKG_RELEASE)\n'
                 'ELF_REBUILD_libc_2.43-r5:=2.43-r6\n'
                 'STAGING_DIR:=' + str(self.work) + '\n' + mapping + '\n'
@@ -376,7 +381,7 @@ class ElfAbiTests(unittest.TestCase):
         for name, version, expected in cases:
             with self.subTest(name=name, version=version):
                 (self.work / 'Makefile').write_text(
-                    'CONFIG_USE_APK:=y\n'
+                    'CONFIG_USE_APK:=y\nAPK_ELF_REBUILD_LEDGER:=configs/apk-elf-rebuilds.mk\n'
                     'include ' + str(TREE / 'configs/apk-elf-rebuilds.mk') + '\n'
                     'ELF_REBUILD_probe_widget_1.0-rc1-r1:=1.0-rc1-r2\n'
                     'ELF_REBUILD_chain_1.0-r1:=1.0-r2\n'
@@ -405,32 +410,41 @@ class ElfAbiTests(unittest.TestCase):
                      if '$(call CheckElfRebuildVersion,$(1),$(VERSION))' in line)
         mapping = next(line.strip() for line in source.splitlines()
                        if '$(eval VERSION:=$(or $(ELF_REBUILD_' in line)
-        for name in ('glibc-getent', 'glibc-distro-compat'):
-            recipe = (TREE / 'package/custom' / name / 'Makefile').read_text()
-            # Exercise the actual recipe expressions with a real libc.version,
-            # not DUMP's <LIBC_VERSION>/<LIBC_RELEASE> metadata placeholders.
-            version_rules = recipe.split('include $(TOPDIR)/rules.mk', 1)[1].split(
-                'include $(INCLUDE_DIR)/package.mk', 1)[0]
-            exact_dependency = next(line.strip() for line in recipe.splitlines()
-                                    if line.strip().startswith('EXTRA_DEPENDS:='))
-            for release in (5, 6, 7):
-                with self.subTest(name=name, release=release):
-                    runtime = '2.43-r' + str(release)
-                    (self.work / 'libc.version').write_text(runtime + '\n')
-                    (self.work / 'Makefile').write_text(
-                        'CONFIG_USE_APK:=y\nLIBC_VERSION:=2.43\n'
-                        'STAGING_DIR:=' + str(self.work) + '\n'
-                        'include ' + str(TREE / 'configs/apk-elf-rebuilds.mk') + '\n'
-                        + version_rules + '\n' + helpers
-                        + '\nVERSION:=$(PKG_VERSION)-r$(PKG_RELEASE)\n'
-                        + guard.replace('$(1)', name) + '\n'
-                        + mapping.replace('$(1)', name) + '\n' + exact_dependency
-                        + '\nall:\n\t@echo "$(VERSION)|$(EXTRA_DEPENDS)"\n')
-                    result = subprocess.run(['make', '-s'], cwd=self.work,
-                                            capture_output=True, text=True)
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual(result.stdout.strip(),
-                                     '2.43_p3-r' + str(release) + '|libc (=' + runtime + ')')
+        name = 'glibc-getent'
+        recipe = (TREE / 'package/custom' / name / 'Makefile').read_text()
+        # Exercise the actual recipe expressions with a real libc.version,
+        # not DUMP's <LIBC_VERSION>/<LIBC_RELEASE> metadata placeholders.
+        version_rules = recipe.split('include $(TOPDIR)/rules.mk', 1)[1].split(
+            'include $(INCLUDE_DIR)/package.mk', 1)[0]
+        exact_dependency = next(line.strip() for line in recipe.splitlines()
+                                if line.strip().startswith('EXTRA_DEPENDS:='))
+        for release in (5, 6, 7):
+            with self.subTest(name=name, release=release):
+                runtime = '2.43-r' + str(release)
+                (self.work / 'libc.version').write_text(runtime + '\n')
+                (self.work / 'Makefile').write_text(
+                    'CONFIG_USE_APK:=y\nAPK_ELF_REBUILD_LEDGER:=configs/apk-elf-rebuilds.mk\nLIBC_VERSION:=2.43\n'
+                    'STAGING_DIR:=' + str(self.work) + '\n'
+                    'include ' + str(TREE / 'configs/apk-elf-rebuilds.mk') + '\n'
+                    + version_rules + '\n' + helpers
+                    + '\nVERSION:=$(PKG_VERSION)-r$(PKG_RELEASE)\n'
+                    + guard.replace('$(1)', name) + '\n'
+                    + mapping.replace('$(1)', name) + '\n' + exact_dependency
+                    + '\nall:\n\t@echo "$(VERSION)|$(EXTRA_DEPENDS)"\n')
+                result = subprocess.run(['make', '-s'], cwd=self.work,
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(),
+                                 '2.43_p3-r8|libc (=' + runtime + ')')
+        compat = (TREE / 'package/custom/glibc-distro-compat/Makefile').read_text()
+        rules = compat.split('include $(TOPDIR)/rules.mk', 1)[1].split('include $(INCLUDE_DIR)/package.mk', 1)[0]
+        (self.work / 'Makefile').write_text('TOPDIR:=' + str(TREE) + '\n' + rules
+                                          + '\nall:\n\t@echo "$(PKG_VERSION)-r$(PKG_RELEASE)"\n')
+        upstream = next(line.split(':=')[1] for line in (TREE / 'toolchain/glibc/source.mk').read_text().splitlines()
+                        if line.startswith('PKG_VERSION:='))
+        self.assertEqual(subprocess.check_output(['make', '-s'], cwd=self.work, text=True).strip(),
+                         upstream + '_p3-r1')
+
 
     def test_make_dependency_migration_preserves_package_separators(self):
         source = (TREE / 'include/package-pack.mk').read_text()
@@ -509,7 +523,7 @@ class ElfAbiTests(unittest.TestCase):
         args = [str(APK), 'mkpkg', '--info', 'name:' + name, '--info', 'version:' + version,
                 '--info', 'arch:x86_64', '--info', 'description:ELF ABI fixture',
                 '--info', 'license:MIT', '--files', str(root), '--output', str(output),
-                '--sign-key', str(TREE / 'private-key.pem')]
+                '--sign-key', str(KEYS / 'private-key.pem')]
         for key, value in [('depends', depends), ('provides', provides)]:
             if value:
                 args += ['--info', key + ':' + value]
@@ -523,7 +537,7 @@ class ElfAbiTests(unittest.TestCase):
         fixed = self.package('probe-app', '1-r2', depends='so:libprobe.so.2')
         root = self.work / 'db'
         root.mkdir()
-        common = [str(APK), '--root', str(root), '--keys-dir', str(TREE),
+        common = [str(APK), '--root', str(root), '--keys-dir', str(KEYS),
                   '--repositories-file', '/dev/null', '--no-network', '--no-scripts',
                   '--no-logfile', '--no-interactive', '--force-non-repository']
         run = lambda args: subprocess.run(common + args, capture_output=True, text=True)
@@ -567,7 +581,7 @@ class ElfAbiTests(unittest.TestCase):
                 output.write_text('{bad json' if metadata == 'malformed' else json.dumps(inventory))
             package = repository / (name + '-' + version + '.apk')
             args = [str(APK), 'mkpkg', '--files', str(root), '--output', str(package),
-                    '--sign-key', str(TREE / 'private-key.pem')]
+                    '--sign-key', str(KEYS / 'private-key.pem')]
             info = {'name': name, 'version': version, 'arch': 'x86_64', 'license': 'MIT',
                     'description': 'ELF publication fixture', 'depends': dependencies, 'provides': provides}
             for key, value in info.items():
@@ -582,7 +596,7 @@ class ElfAbiTests(unittest.TestCase):
             nonlocal counter
             counter += 1
             work = self.work / ('check-' + str(counter))
-            return publisher.validate_elf_abi(APK, TREE, payload, {'base': {'packages': infos}}, work)
+            return publisher.validate_elf_abi(APK, KEYS, payload, {'base': {'packages': infos}}, work)
 
         old = build('library', '1-r1', 'libprobe.so.1')
         build('application', '1-r1', 'unused', old)

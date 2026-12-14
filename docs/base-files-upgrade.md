@@ -1,22 +1,51 @@
 # Updating base-files
 
-Use the signed native-systemd/glibc package from the matching LAN feed. Back up
-`/etc` and `/usr/lib/apk/db` before updating; keep the backup private because it
-contains account credentials and keys.
+Refresh the matching signed feeds, then inspect the live world and solver.
+The OpenWrt glibc runtime is named `libc`. A dependency such as `gcc` may
+be installed without appearing in world.
 
 ```sh
 sudo apk update
+grep -E '^(base-files|libc|gcc)([<>=~@]|$)' /etc/apk/world
+apk policy base-files libc gcc
+sudo apk upgrade --simulate
 sudo apk upgrade --simulate base-files
-# Review the transaction before running:
-sudo apk upgrade base-files
 ```
 
-Direct installation of an APK file can leave a `base-files><...` checksum
-constraint in `/etc/apk/world`, preventing later versions from being selected.
-If the simulation skips an available update, inspect `grep '^base-files'
-/etc/apk/world`. A reviewed `sudo apk add --simulate --upgrade base-files`, then
-`sudo apk add --upgrade base-files`, replaces that constraint with the package
-name while upgrading. Do not remove unrelated kernel protection constraints.
+A plain name follows compatible updates from the configured indexes.
+An exact version (`base-files=VERSION`) or direct-file checksum constraint
+(`base-files><…`) can cause even a targeted upgrade to skip a newer APK.
+Back up `/etc` and `/usr/lib/apk/db` privately before installing. After
+reviewing the plan, use `sudo apk upgrade base-files` for an unrestricted
+selection. To replace an existing base-files pin with the package name,
+review and apply the following targeted transaction.
+
+```sh
+sudo apk add --simulate --upgrade base-files
+sudo apk add --upgrade base-files
+grep '^base-files' /etc/apk/world
+apk list --installed base-files
+cat /usr/share/doc/openwrt/system-description.md
+sudo kernelctl check
+```
+
+Avoid adding dependency-only packages to world. Preserve repository tags,
+unrelated constraints and protected kernel identities. Verify SSH, LuCI,
+interfaces and local configuration after installation.
+
+## Building the package and images
+
+The version includes the checkout commit count and HEAD hash. Commit
+the source change before building. The embedded OpenWrt revision may use
+a merge base. Compare the installed package version and file hashes with
+the signed APK. The build expands `@OPENWRT_FEATURES@` in
+[the system description](../package/base-files/system-description.systemd.md).
+
+The combined image and offline installer select exact base-files and libc
+versions during assembly. Both use `scripts/apk_world.py` to remove exact
+build constraints for `base-files`, `libc` and `gcc` from the generated world
+while keeping the original package selection. This does not edit existing
+devices or change the M2 build toolchain. See [release checks](publication-readiness.md).
 
 ## Read-only firmware mount
 
@@ -54,6 +83,23 @@ Closing stdout with `>&-` caused procps `sysctl` to report
 The `.2` packaging revision includes this correction. Read-only queries on the
 router reproduced the old warning and verified the corrected script returned
 success without it.
+
+## Native router upgrade on 2026-12-14
+
+Batch `native-jd5rrze9` changed only `base-files`. The router had an
+exact `1786.24.73992~3362fc91e1` pin. Both full and targeted upgrade
+simulations skipped the available update. A reviewed name-based add
+installed `1798.25.74662~76e42e6e6e` and removed that one constraint.
+`libc` was already unrestricted and GCC remained a dependency. The
+boot ID, kernel 105 and 51 protected file hashes stayed unchanged.
+The installed guide and release metadata matched the signed APK. LAN,
+WAN, IPv6, SSH and the LuCI login page were reachable. The six proposed
+defaults matched those in the old package and were archived privately.
+
+The candidate differed from the preceding feed package only in the guide
+and build metadata. The release used the coordinated preflight and
+targeted physical upgrade. No VM or new installation media were needed
+for this package publication.
 
 ## Packaging validation
 

@@ -3,13 +3,12 @@
 
 from __future__ import annotations
 
-import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -17,17 +16,9 @@ from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SCRIPTS_DIR = REPO_ROOT / 'scripts'
+sys.path.insert(0, str(SCRIPTS_DIR))
 
-
-def _load_native_seed():
-    spec = importlib.util.spec_from_file_location('native_seed', SCRIPTS_DIR / 'native-seed.py')
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-native_seed = _load_native_seed()
+from native_build.compat import clean_make_env, native_seed
 
 
 def _create_fake_valid_seed(base: Path) -> Path:
@@ -83,7 +74,7 @@ def _create_fake_valid_seed(base: Path) -> Path:
 class TestNativeSeed(unittest.TestCase):
     def test_clean_make_env_does_not_inherit_native_preparation_mode(self):
         with patch.dict(os.environ, {'NATIVE_PREP_MODE': '1', 'NATIVE_M2_DIR': '/candidate'}):
-            env = native_seed._clean_make_env()
+            env = clean_make_env()
         self.assertNotIn('NATIVE_PREP_MODE', env)
         self.assertEqual(env['NATIVE_M2_DIR'], '/candidate')
 

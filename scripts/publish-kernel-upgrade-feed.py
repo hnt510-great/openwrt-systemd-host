@@ -17,7 +17,9 @@ import time
 
 # Like Fedora's installonly_limit: the newest kernels stay installable.
 KEEP_GENERATIONS = 3
-CURRENT_IMAGE = re.compile(r'linux-image-(.+)-([0-9]+)-openwrt')
+CURRENT_IMAGE = re.compile(r'linux-image-(.+)-([0-9]+)-(?:openwrt|amd64)')
+TRACKERS = {'linux-image-openwrt', 'linux-image-amd64'}
+COMPONENTS = ('linux-base-', 'linux-binary-', 'linux-modules-', 'linux-headers-')
 LEGACY_IMAGE = re.compile(r'linux-image-(.+)-owrt-([0-9a-f]{32})-r([0-9]+)-g([0-9]+)')
 _guard_spec = importlib.util.spec_from_file_location(
     'kernel_upgrade_preflight', Path(__file__).with_name('apk-upgrade-preflight.py'))
@@ -92,13 +94,38 @@ def image_sequence(name, version):
     return int(legacy[4])
 
 
+def validate_amd64_groups(packages, images):
+    entries = [p['info'] for p in packages.values()]
+    by_identity = {(p['name'], p['version']): p for p in entries}
+    for image, version in images.items():
+        if not image.endswith('-amd64'):
+            continue
+        release = image.removeprefix('linux-image-')
+        for prefix in COMPONENTS:
+            component = prefix + release
+            if (component, version) not in by_identity:
+                raise ValueError('Missing kernel component: ' + component)
+            owner = image if prefix != 'linux-headers-' else 'linux-headers-amd64'
+            if component + '=' + version not in by_identity.get((owner, version), {}).get('depends', []):
+                raise ValueError('Missing exact component dependency: ' + component)
+        if image + '=' + version not in by_identity.get(('linux-image-amd64', version), {}).get('depends', []):
+            raise ValueError('Missing amd64 image tracker: ' + image)
+        if 'linux-base-' + release + '=' + version not in by_identity['linux-headers-' + release, version]['depends']:
+            raise ValueError('Unpinned headers: ' + release)
+    for entry in entries:
+        name = entry['name']
+        if name.startswith(COMPONENTS) and name.endswith('-amd64') and name != 'linux-headers-amd64':
+            if images.get('linux-image-' + name.split('-', 2)[2]) != entry['version']:
+                raise ValueError('Orphaned kernel component: ' + name)
+
+
 def retained_packages(packages, images, image_sequences, apk):
     """Keep the newest kernel builds and the packages bound to them."""
     keep_images = set(sorted(images, key=image_sequences.get, reverse=True)[:KEEP_GENERATIONS])
     retired_images = set(images) - keep_images
     kept_releases = [image[len('linux-image-'):] for image in keep_images]
     retired = set(retired_images)
-    retired |= {'linux-headers-' + image[len('linux-image-'):] for image in retired_images}
+    retired |= {prefix + image[len('linux-image-'):] for prefix in COMPONENTS for image in retired_images}
     retired |= {entry['info']['name'] for entry in packages.values()
         if '-owrt-' in entry['info']['name'] and
         entry['info']['name'].startswith(('linux-image-', 'kmod-', 'kernel-dev-headers-')) and
@@ -135,6 +162,13 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def stage_apk(source, target):
+    # Keep the feed directory's SELinux label. copy2 imports security.selinux
+    # from a frozen bundle under /var/tmp and nginx cannot serve those files.
+    shutil.copyfile(source, target)
+    target.chmod(0o644)
+
+
 def publish(source, destination, apk, key, keys, dry_run=False, stage_only=False, generation_record=None):
     GUARD.require_coordinator(destination, stage_only or dry_run)
     destination.mkdir(parents=True, exist_ok=True)
@@ -152,9 +186,9 @@ def publish(source, destination, apk, key, keys, dry_run=False, stage_only=False
             packages = dict(previous['packages']) if previous else {}
             if previous:
                 for filename in packages:
-                    if digest(active / filename) != packages[filename]['sha256']:
+                    stage_apk(active / filename, stage / filename)
+                    if digest(stage / filename) != packages[filename]['sha256']:
                         raise ValueError('Retained kernel channel package changed: ' + filename)
-                    shutil.copy2(active / filename, stage / filename)
             allowed = {'kernel', 'kernel-dev-headers', 'openwrt-kernel-upgrade',
                        'linux-image-openwrt', 'apk-mbedtls', 'apk-openssl', 'ubox',
                        'systemd-openwrt', 'lan-apk-feeds', 'grub2', 'grub2-efi', 'grub2-editenv'}
@@ -168,7 +202,7 @@ def publish(source, destination, apk, key, keys, dry_run=False, stage_only=False
                 info = metadata['info']
                 name = info['name']
                 if name not in allowed and not name.startswith(
-                        ('kmod-', 'linux-image-', 'linux-headers-', 'kernel-dev-headers-')):
+                        ('kmod-', 'linux-image-', 'kernel-dev-headers-', *COMPONENTS)):
                     continue
                 if info['arch'] != 'x86_64':
                     raise ValueError('Wrong architecture: ' + name)
@@ -192,8 +226,8 @@ def publish(source, destination, apk, key, keys, dry_run=False, stage_only=False
                 checksum = digest(path)
                 if name in retained_payloads and retained_payloads[name] != info['version']:
                     raise ValueError('Generation payload version changed: ' + name)
-                if '-owrt-' in name or name.startswith(('linux-headers-', 'linux-image-')) and \
-                        name != 'linux-image-openwrt':
+                if '-owrt-' in name or name.startswith(('linux-image-', *COMPONENTS)) and \
+                        name not in TRACKERS | {'linux-headers-amd64'}:
                     retained_payloads[name] = info['version']
                 if filename in incoming and incoming[filename] != checksum:
                     raise ValueError('Conflicting package copies: ' + filename)
@@ -204,17 +238,20 @@ def publish(source, destination, apk, key, keys, dry_run=False, stage_only=False
                         continue
                     raise ValueError('Published kernel channel package changed: ' + filename)
                 packages[filename] = {'sha256': checksum, 'info': info}
-                shutil.copy2(path, stage / filename)
+                stage_apk(path, stage / filename)
+                if digest(stage / filename) != checksum:
+                    raise ValueError('Kernel channel package changed during copy: ' + filename)
             if changed_support:
                 _raise_changed_support_error(apk, active, keys, destination, changed_support)
             images = {entry['info']['name']: entry['info']['version'] for entry in packages.values()
                       if entry['info']['name'].startswith('linux-image-') and
-                      entry['info']['name'] != 'linux-image-openwrt'}
+                      entry['info']['name'] not in TRACKERS}
             trackers = [entry['info'] for entry in packages.values()
-                        if entry['info']['name'] == 'linux-image-openwrt']
+                        if entry['info']['name'] in TRACKERS]
             if not images or not trackers:
                 raise ValueError('No versioned image and rolling tracker found')
             image_sequences = {name: image_sequence(name, version) for name, version in images.items()}
+            validate_amd64_groups(packages, images)
             for tracker in trackers:
                 version = re.fullmatch(r'(?:1|[0-9][0-9a-z._]*)-r([0-9]+)', tracker['version'])
                 pins = [d.split('=', 1) for d in tracker.get('depends', [])
@@ -233,14 +270,14 @@ def publish(source, destination, apk, key, keys, dry_run=False, stage_only=False
                     image, version = dependencies[0].split('=', 1)
                     if images.get(image) != version or not info['name'].endswith(image[len('linux-image-'):]):
                         raise ValueError('Module/image ABI mismatch: ' + info['name'])
-                if info['name'].startswith('linux-headers-'):
+                if info['name'].startswith('linux-headers-') and info['name'] != 'linux-headers-amd64':
                     image = 'linux-image-' + info['name'][len('linux-headers-'):]
                     if images.get(image) != info['version']:
                         raise ValueError('Kernel headers without their image: ' + info['name'])
             sequence = max(int(info['version'].split('-r')[1]) for info in trackers)
             incoming_sequences = [int(entry['info']['version'].split('-r')[1])
                 for filename, entry in packages.items() if filename in incoming and
-                entry['info']['name'] == 'linux-image-openwrt']
+                entry['info']['name'] in TRACKERS]
             packages, images = retained_packages(packages, images, image_sequences, apk)
             for path in stage.glob('*.apk'):
                 if path.name not in packages:

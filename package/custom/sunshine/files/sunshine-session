@@ -6,7 +6,60 @@ set -eu
 # The root desktop service resolves LAN state before entering the user session.
 address=${OPENWRT_DESKTOP_LAN_ADDRESS:-}
 case "$address" in ''|0.0.0.0|*[!0-9.]*) echo 'LAN IPv4 address unavailable' >&2; exit 1 ;; esac
-: "${XDG_RUNTIME_DIR:?}" "${WAYLAND_DISPLAY:?}"
+: "${XDG_RUNTIME_DIR:?}"
+capture=$(uci -q get desktop.main.sunshine_capture || :)
+capture=${capture:-portal}
+case "$capture" in
+	kms|portal) ;;
+	*) echo 'Invalid Sunshine capture mode' >&2; exit 1 ;;
+esac
+
+# The graphical target can start us before the compositor publishes its socket.
+# Read the current manager environment on each attempt, including after a switch.
+wait_for_wayland() {
+	tries=0
+	while [ "$tries" -lt 30 ]; do
+		session_env=$(systemctl --user show-environment 2>/dev/null || :)
+		WAYLAND_DISPLAY=$(printf '%s\n' "$session_env" | sed -n 's/^WAYLAND_DISPLAY=//p')
+		XDG_CURRENT_DESKTOP=$(printf '%s\n' "$session_env" | sed -n 's/^XDG_CURRENT_DESKTOP=//p')
+		case "$WAYLAND_DISPLAY" in
+			/*) wayland_socket=$WAYLAND_DISPLAY ;;
+			*) wayland_socket=$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY ;;
+		esac
+		if [ -S "$wayland_socket" ]; then
+			export WAYLAND_DISPLAY XDG_CURRENT_DESKTOP
+			return 0
+		fi
+		tries=$((tries + 1))
+		sleep 1
+	done
+	echo 'Sunshine: timed out waiting for the Wayland session' >&2
+	return 1
+}
+
+wait_for_wayland
+if [ "$capture" = portal ]; then
+	export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+	# Reading the ScreenCast interface activates the portal without asking for consent.
+	tries=0
+	while :; do
+		version=$(gdbus call --session --timeout 2 \
+			--dest org.freedesktop.portal.Desktop \
+			--object-path /org/freedesktop/portal/desktop \
+			--method org.freedesktop.DBus.Properties.Get \
+			org.freedesktop.portal.ScreenCast version 2>/dev/null || :)
+		case "$version" in
+			'(<uint32 '[1-9]*'>,)') break ;;
+		esac
+		tries=$((tries + 1))
+		if [ "$tries" -ge 30 ]; then
+			echo 'Sunshine: timed out waiting for the ScreenCast portal' >&2
+			exit 1
+		fi
+		sleep 1
+	done
+fi
+
 export PULSE_SERVER=unix:$XDG_RUNTIME_DIR/pulse/native
 # The Intel 4e61/iHD HEVC startup probe resets the video engine on the
 # validated Jasper Lake host. Keep H.264 acceleration without submitting the
@@ -26,13 +79,6 @@ if [ "$render_count" = 1 ] &&
 	echo 'Sunshine: Intel 8086:4e61 GPU hang workaround: disabling HEVC/AV1 probes; H.264 remains available' >&2
 	set -- hevc_mode=1 av1_mode=1
 fi
-capture=$(uci -q get desktop.main.sunshine_capture || :)
-capture=${capture:-portal}
-case "$capture" in
-	kms) ;;
-	portal) ;;
-	*) echo 'Invalid Sunshine capture mode' >&2; exit 1 ;;
-esac
 echo "Sunshine: selected capture=$capture (no automatic fallback)" >&2
 # Runtime overrides preserve the user's configuration and keep all listeners on LAN.
 exec /usr/bin/sunshine "capture=$capture" "bind_address=$address" address_family=ipv4 \

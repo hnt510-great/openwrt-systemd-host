@@ -140,6 +140,7 @@ async function main() {
 
 	// Keyring status reflects TPM2 + unlocked
 	assert.match(view.cells.keyring.textContent, /TPM2 sealed \(unlocked\)/);
+	assert.equal(view.cells.rdp.textContent, 'Running (192.0.2.1:3389)');
 	assert.equal(view.startBtn.disabled, true);
 	assert.equal(Boolean(view.stopBtn.disabled), false);
 	assert.equal(Boolean(view.restartBtn.disabled), false);
@@ -207,6 +208,18 @@ async function main() {
 	assert.equal(view.cells.keyring.textContent, 'Not applicable');
 	assert.equal(view.cells.rdp.textContent, 'Not applicable');
 	assert.equal(Boolean(view.startBtn.disabled), false);
+
+	// An enabled but unprovisioned KRdp instance supplies the Plasma setup command.
+	state.config = { ...state.config, user: 'alice', session: 'plasma', rdp_enabled: '1' };
+	state.selected_session = 'plasma';
+	state.sessions = [{ id: 'plasma', title: 'KDE Plasma', available: true, supports_rdp: true }];
+	state.runtime.rdp_available = true;
+	state.provisioned.rdp_configured = false;
+	await view.render(await view.load());
+	assert.match(view.cells.rdp.textContent, /desktop-rdp-setup alice --session plasma/);
+	state.provisioned.rdp_configured = true;
+	await view.render(await view.load());
+	assert.equal(view.cells.rdp.textContent, 'Enabled (idle)');
 
 	// No available sessions -> warning banner + Start/Restart disabled
 	state = {

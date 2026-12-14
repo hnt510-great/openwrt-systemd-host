@@ -8,14 +8,14 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dropbear
-PKG_VERSION:=2026.94
-PKG_RELEASE:=4
+PKG_VERSION:=2026.95
+PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
 PKG_SOURCE_URL:= \
 	https://matt.ucc.asn.au/dropbear/releases/ \
 	https://dropbear.nl/mirror/releases/
-PKG_HASH:=e098034a843699200c8c977a991fff73159735bf795d5f72ef672c41a6b1ae81
+PKG_HASH:=931b8ed5e8f5493951af656bf0e52164e7cc49a073f8942fabb580472680ad36
 
 PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=LICENSE libtomcrypt/LICENSE libtommath/LICENSE
@@ -91,7 +91,10 @@ define Package/dropbearconvert
   DEPENDS:= +DROPBEAR_ZLIB:zlib
 endef
 
-CONFIGURE_ARGS += \
+NATIVE_TOOL_DEPENDS:=autoconf automake
+NATIVE_DEV_DEPENDS:=libcrypt-compat-dev DROPBEAR_ZLIB:zlib-dev
+
+NATIVE_CONFIGURE_ARGS += \
 	--disable-pam \
 	--disable-pututxline \
 	--disable-utmpx \
@@ -212,7 +215,8 @@ DB_OPT_CONFIG = \
 	LOG_COMMANDS,CONFIG_DROPBEAR_LOG_COMMANDS,1,0 \
 
 
-TARGET_CFLAGS += -DARGTYPE=3
+NATIVE_EXTRA_CPPFLAGS += -DARGTYPE=3
+NATIVE_MAKE_FLAGS += IGNORE_SPEED=1
 
 xsedx:=$(shell printf '\027')
 
@@ -244,20 +248,13 @@ define Build/Configure
 
 	# Enforce rebuild
 	rm -rf $(PKG_BUILD_DIR)/obj
-	+$(MAKE) -C $(PKG_BUILD_DIR)/libtomcrypt clean
-	+$(MAKE) -C $(PKG_BUILD_DIR)/libtommath clean
+	$(call Build/Compile/Default,-C libtomcrypt clean)
+	$(call Build/Compile/Default,-C libtommath clean)
 endef
 
 define Build/Compile
-	+$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
-		$(TARGET_CONFIGURE_OPTS) \
-		IGNORE_SPEED=1 \
-		PROGRAMS="dropbear $(if $(CONFIG_DROPBEAR_DBCLIENT),dbclient,) dropbearkey $(if $(CONFIG_DROPBEAR_SCP),scp,)" \
-		MULTI=1 SCPPROGRESS=1
-	+$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
-		$(TARGET_CONFIGURE_OPTS) \
-		IGNORE_SPEED=1 \
-		PROGRAMS="dropbearconvert"
+	$(call Build/Compile/Default,PROGRAMS="dropbear $(if $(CONFIG_DROPBEAR_DBCLIENT),dbclient) dropbearkey $(if $(CONFIG_DROPBEAR_SCP),scp)" MULTI=1 SCPPROGRESS=1)
+	$(call Build/Compile/Default,PROGRAMS=dropbearconvert)
 endef
 
 define Package/dropbear/install

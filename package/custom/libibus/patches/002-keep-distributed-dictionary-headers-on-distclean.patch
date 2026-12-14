@@ -1,0 +1,12 @@
+The release tarball supplies these headers even when dictionary generation is disabled.
+
+--- a/src/Makefile.am
++++ b/src/Makefile.am
+@@ -485,7 +485,6 @@
+     $(NULL)
+ 
+ DISTCLEANFILES =                \
+-    $(MAINTAINERCLEANFILES)     \
+     ibusversion.h               \
+     $(NULL)
+ 

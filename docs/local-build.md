@@ -2,10 +2,16 @@
 
 `openwrt_native_build` 使用顶层 `Makefile` 构建 x86_64/glibc、APK 和原生 systemd
 镜像。用户态在只读原生构建根中编译。配方通过 `NATIVE_DEV_DEPENDS` 和
-`NATIVE_TOOL_DEPENDS` 声明构建所需的签名 APK。内核、kmod、固件和裸机 GRUB
-由隔离的 Track 1 构建。系统使用 `failsafe=true` 进入原生预初始化控制台，
+`NATIVE_TOOL_DEPENDS` 声明构建所需的签名 APK。内核、模块、固件和裸机 GRUB
+由主仓库内独立的 Track 1 阶段构建。系统使用 `failsafe=true` 进入原生预初始化控制台，
 整机安装使用安装介质或离线写盘。 [六组件架构](native-userspace-m5/m5.0-architecture-convergence.md) ·
 [systemd 单 init](systemd-only-plan.md)
+
+[M11 构建统一与空间回收计划](native-build-m11-plan.md)及[验收记录](native-build-m11-validation.md)列出三种配置的验证范围。
+构建根的 Python 模块边界、兼容入口和回执检查见 [M13 脚本模块化](native-build-m13.md)。
+排查意外重编时，可用 [M14 的 M2 输入回放](native-build-m14-validation.md)和
+[M15 的内核预检](native-build-m15-validation.md)检查既有记录。旧资产可继续验签，
+首次使用新格式构建时要由协调器分配新代。
 
 ## 选择配置并构建
 
@@ -15,6 +21,13 @@
 | `configs/x86-64-native-router-dev.config` | 纯路由和原生开发工具链 |
 | `configs/x86-64-native-desktop.config` | GNOME、Plasma、虚拟化、开发工具与离线安装 ISO |
 
+三份快照都可以选用 [M12 通用 amd64 内核](native-kernel-m12.md)。快照本身未开启该选项。
+要复现实机的内核布局，先复制所选快照到独立的可写配置，在 Global build settings 中选择
+`Native amd64 kernel with a single modules package`，确认输入文件有
+`CONFIG_NATIVE_AMD64_KERNEL=y`。`.config` 中的 `CONFIG_PACKAGE_kmod-*` 仍可用于选择固件和工具。
+构建时按有效配置移除独立驱动包，保留用户态 `kmod`。新增驱动要核对
+`configs/kernel/amd64.config`、片段和生成的模块清单。
+
 先准备匹配的 feed checkout，再以仓库根目录为当前目录生成链接。在已有配置的工作区，
 通过 `NATIVE_CONFIG` 选择输入。需要手工运行 `defconfig` 或叠加片段时，先复制
 配置到可写的独立文件。新 checkout 可将配置复制为 `.config`，之后运行
@@ -23,8 +36,13 @@
 ```sh
 ./scripts/feeds update -i -a
 ./scripts/feeds install -a
+# 直接使用快照，保留其原有内核布局
 make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
 ```
+
+使用已选中 amd64 的本地 `.config` 时，直接执行 `make -j16 V=s`。
+正式发布由 `scripts/native-release.py` 选择代次，输入的序号只给出下限。
+可运行 `./scripts/build-and-publish.sh --explain-kernel` 核对。
 
 构建时会归一化配置并保存实际使用的副本 `build_dir/native/tmp/.effective.config`。
 为避免多个配置互相覆盖，在隔离工作区或通过 `NATIVE_WORK_DIR`、`NATIVE_REPO_DIR`、
@@ -37,7 +55,9 @@ Git 跟踪的覆盖文件。 [安装器](installer-iso.md)
 | 宿主打包与制镜工具、签名材料 | `build_dir/native-host/` |
 | GCC 三阶段自举工具链 | `build_dir/native-m2/` |
 | 原生构建根和清单 | `build_dir/native-root/`、`build_dir/native-root.manifest.json` |
-| Track 1 内核资产 | `build_dir/kernel-tree/` |
+| amd64 内核清单与资产 | `build_dir/native/kernel-amd64/kernel-manifest.json`、同级 `assets/` |
+| amd64 内核编译目录 | `build_dir/native/build_dir/linux-x86_64/amd64-phase/` |
+| 未选 amd64 时的清单与编译目录 | `build_dir/native/kernel/kernel-manifest.json`、`build_dir/native/build_dir/linux-x86_64/kernel-phase/` |
 | 统一签名 APK、索引及生产者清单 | `bin/systemd/packages/x86_64/` |
 | combined EFI 镜像、镜像清单及可选 ISO | `bin/systemd/targets/x86/64-glibc/` |
 
@@ -52,6 +72,31 @@ Git 跟踪的覆盖文件。 [安装器](installer-iso.md)
 `make native-host NATIVE_KEY_DIR=/path/to/private-key-directory` 引用已有密钥对。
 生产私钥留在宿主侧。发布和实际设备安装各走独立步骤。 [原生 APK 发布](lan-apk-feeds.md) ·
 [在 OpenWrt 上构建 OpenWrt](openwrt-self-host.md) · [可复用的设备配置](openwrt-runtime-settings.md)
+
+## 内核准备与空间回收
+
+`make native-kernel` 和 `make kernel-tree` 使用同一入口，`make kernel-tools` 只准备工具。
+路径相对仓库根解析，命令行优先于环境变量。`NATIVE_KERNEL_DIR` 根据输入配置选择
+`$(NATIVE_WORK_DIR)/kernel-amd64` 或 `$(NATIVE_WORK_DIR)/kernel`，显式 `NATIVE_KERNEL_MANIFEST` 优先。旧版目录可用
+`python3 scripts/native-kernel-track.py --migrate-from build_dir/kernel-tree`
+验签并提取资产，旧目录保持只读。保留原输入摘要，规则变化时按新输入重新选代。
+
+使用 `./scripts/build-and-publish.sh --explain-kernel` 做只读预检。隔离验证时传入与正式
+构建相同的 `NATIVE_CONFIG` 和各输出路径。命令在临时目录中规范化配置，不执行工具准备。
+`missing_inputs` 列出缺失或过期的证据，`blockers` 列出需要处理的资产或事务冲突。
+只有 `direct_reuse=true` 才表示本地整批签名资产可直接复用。`decision=support` 表示
+保留原代的 Linux 七包、索引、配置和启动内核，只更新固件和 GRUB。
+
+如需让协调器完成工具准备、代次分配和内核构建，使用
+`python3 scripts/build-and-publish.py build-only -j16 V=s native-kernel`。
+配置中的序号是下限。直接运行 Make 目标不会分配代次，已占用的身份不能重新签名。
+
+普通包成功归仓后自动释放依赖覆盖层。调试时传 `NATIVE_KEEP_OVERLAYS=1`。
+用 `make native-disk-usage` 统计，`make native-prune NATIVE_DRY_RUN=1` 预览。
+去掉预览参数后，`native-prune` 清理已核实的闲置层和过期对象，
+`native-prune-kernel` 复验清单后清理内核对象，`native-prune-deep` 还会清理
+登记的当前用户态对象。三者均保留签名仓及持久资产，后两者会增加下次重编开销。
+深度清理后可继续用 `make images` 从上次有效配置组装介质。
 
 ## Feed 来源
 

@@ -12,7 +12,7 @@ index 09a73127412a778174916172af39df6ec61ddb93..c7d03607c2e9e204bea288181bdb673a
  PKG_MAINTAINER:=Eric Fahlgren <ericfahlgren@gmail.com>, Paul Spooren <paul@spooren.de>
  PKG_LICENSE:=GPL-2.0
 diff --git a/applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js b/applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js
-index ae78fb1867d97112bd81773d7c0fd25a1540f603..6246d8c71afa1c67bab4abbdfb9f3e39d986634a 100644
+index c0db51c7cb3014d8c906e4734fa396fb595cdcd6..a2851d8948569f61ffad9b2c4efd31dae53a726b 100644
 --- a/applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js
 +++ b/applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js
 @@ -68,6 +68,15 @@ return view.extend({
@@ -55,10 +55,10 @@ index 90be877727e22b746c5f2b4a89bb8f234c853df4..a02b59ef74fd285ad9efeb434d987379
  #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/rules.js:229
  #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/snats.js:213
 diff --git a/applications/luci-app-firewall/po/zh_Hans/firewall.po b/applications/luci-app-firewall/po/zh_Hans/firewall.po
-index f2cb840e5930e92e10c7cc23e77eed610f63b0dc..f99ab1545de3ee44de1dc1af8b8fa0eb09c45673 100644
+index ec827b02c3abd0bf51b0df65bf8d0bd4f6aa0e11..42d85ae6ca7850153c377593c0ce94059b9b4bb9 100644
 --- a/applications/luci-app-firewall/po/zh_Hans/firewall.po
 +++ b/applications/luci-app-firewall/po/zh_Hans/firewall.po
-@@ -316,6 +316,18 @@ msgstr ""
+@@ -317,6 +317,18 @@ msgstr ""
  msgid "Drop invalid packets"
  msgstr "丢弃无效数据包"
  
@@ -78,7 +78,7 @@ index f2cb840e5930e92e10c7cc23e77eed610f63b0dc..f99ab1545de3ee44de1dc1af8b8fa0eb
  #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/rules.js:229
  #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/snats.js:213
 diff --git a/applications/luci-app-firewall/po/zh_Hant/firewall.po b/applications/luci-app-firewall/po/zh_Hant/firewall.po
-index 9e3b75d7345b24c9b576da3181a47dd353fef45c..459e1ca3bbd12f1d8dbf1463744307133339d655 100644
+index d99662d07acf7dbb11b1bd07495bcba3588a3b82..335b6ef875114d15d49ba0f02166ad51c55b7307 100644
 --- a/applications/luci-app-firewall/po/zh_Hant/firewall.po
 +++ b/applications/luci-app-firewall/po/zh_Hant/firewall.po
 @@ -315,6 +315,18 @@ msgstr "允許轉送連線追蹤狀態無效的流量。對於複雜的不對稱
@@ -301,7 +301,7 @@ index 0b73ede43f6611ad67309b6d3c7b68d8dde3a07f..76689c03cd80b67068d2a251a3ebde6d
  
  # call BuildPackage - OpenWrt buildroot signature
 diff --git a/libs/rpcd-mod-luci/Makefile b/libs/rpcd-mod-luci/Makefile
-index f5d2376bd46786219fbba0546d199b0d50b5ff60..4a7ada8dbed05131391da46940293de5c890347e 100644
+index dfd7a02cda4376159579bb66e8e38ed2bdd06fff..99a33dc8fd094181e8cdf732565e690bfd752ff3 100644
 --- a/libs/rpcd-mod-luci/Makefile
 +++ b/libs/rpcd-mod-luci/Makefile
 @@ -14,17 +14,22 @@ PKG_MAINTAINER:=
@@ -677,10 +677,10 @@ index d0ec4e31163b0dc7db5e459fd20c044539ab59c6..f3c86b98b72474d69e2b6914a83894e1
  msgid "CPU usage (%)"
  msgstr ""
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index 58cbcb8a4d6352b5eef7ecca881a1d652c6c4561..836be6aa9627a8de0c55bd110ebecf5c1db2e9a3 100644
+index c7f45771aa2ed9d44d764305660ef886388b5f11..fd99231aed363b99a0058cefbfca6cc1603bec64 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
-@@ -2239,6 +2239,14 @@ msgstr "CNAME"
+@@ -2241,6 +2241,14 @@ msgstr "CNAME"
  msgid "CNAME or fqdn"
  msgstr "CNAME 或 fqdn"
  
@@ -695,10 +695,10 @@ index 58cbcb8a4d6352b5eef7ecca881a1d652c6c4561..836be6aa9627a8de0c55bd110ebecf5c
  #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/processes.js:68
  msgid "CPU usage (%)"
  msgstr "CPU 使用率（%）"
-@@ -17047,3 +17055,43 @@ msgstr "… 及另外 %d 个。"
- 
- #~ msgid "Set Static"
- #~ msgstr "设为静态"
+@@ -16579,3 +16587,43 @@ msgstr "…"
+ #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/switch-vlan.js:926
+ msgid "… and %d more."
+ msgstr "… 及另外 %d 个。"
 +
 +#: modules/luci-mod-system/htdocs/luci-static/resources/view/system/openssh.js
 +msgid "OpenSSH offers SSH access and SFTP file transfers."
@@ -1082,7 +1082,7 @@ index e9379ef650161d72063005bd953422f445f1d9f4..3ce8afa343aba80c3dd12f8d287d80e0
  
  	load: function() {
 diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-index 5d7fa40015f4dafb5619b36dc9c4a4a91e0e33c7..fdc3f5748f61f1276d7d6172fdfb33656ec5a868 100644
+index 2e4850fa4b4fe4c9b19a7d931579c57a5cf78286..eb41e1fd5c77318a004ccc917d87dd8418225625 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 +++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 @@ -4,8 +4,24 @@
@@ -1736,10 +1736,10 @@ index 0000000000000000000000000000000000000000..3c7a8b33ae9d17ab80ec760ff4600cdb
 +	}
 +}
 diff --git a/modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json b/modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json
-index 331dce992b516170af90e8cc6367266a02513778..4473ec5ce3c42818955033a8f73181dd86f62c75 100644
+index 99150ac1d332a7466106ca602c11c7fa1ea7aef2..7ec38f4bf4fdaebfd5dd7bfe8944ed255cfc6bdc 100644
 --- a/modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json
 +++ b/modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json
-@@ -86,10 +86,11 @@
+@@ -90,10 +90,11 @@
  		"description": "Grant access to startup configuration",
  		"read": {
  			"file": {
@@ -1753,7 +1753,7 @@ index 331dce992b516170af90e8cc6367266a02513778..4473ec5ce3c42818955033a8f73181dd
  				"rc": [ "list" ]
  			}
  		},
-@@ -158,17 +159,15 @@
+@@ -162,17 +163,15 @@
  	},
  
  	"luci-mod-system-flash": {
@@ -1772,7 +1772,7 @@ index 331dce992b516170af90e8cc6367266a02513778..4473ec5ce3c42818955033a8f73181dd
  				"/proc/sys/kernel/hostname": [ "read" ],
  				"/sbin/sysupgrade --list-backup": [ "exec" ]
  			},
-@@ -183,24 +182,11 @@
+@@ -187,24 +186,11 @@
  				"/etc/sysupgrade.conf": [ "write" ],
  				"/sbin/firstboot -r -y": [ "exec" ],
  				"/sbin/reboot": [ "exec" ],

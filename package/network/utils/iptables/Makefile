@@ -29,9 +29,16 @@ NATIVE_DEV_DEPENDS += libmnl-dev libnfnetlink-dev libnftnl-dev IPTABLES_CONNLABE
 
 include $(INCLUDE_DIR)/package.mk
 ifeq ($(DUMP),)
-  NATIVE_KERNEL_DIR ?= $(TOPDIR)/build_dir/kernel-tree
-  IPTABLES_KERNEL_CONFIG := $(firstword $(wildcard $(NATIVE_KERNEL_DIR)/build_dir/target-*/linux-x86_64/linux-$(LINUX_VERSION)/.config))
-  -include $(IPTABLES_KERNEL_CONFIG)
+  NATIVE_KERNEL_DIR ?= $(NATIVE_WORK_DIR)/kernel
+  NATIVE_KERNEL_MANIFEST ?= $(NATIVE_KERNEL_DIR)/kernel-manifest.json
+  IPTABLES_KERNEL_CONFIG := $(shell python3 "$(SCRIPT_DIR)/native-kernel-track.py" --manifest "$(NATIVE_KERNEL_MANIFEST)" --print-linux-config)
+  ifeq ($(IPTABLES_KERNEL_CONFIG),)
+    ifneq ($(filter compile .compile configure,$(MAKECMDGOALS)),)
+      $(error Missing verified Linux configuration. Run make native-kernel)
+    endif
+  else
+    include $(IPTABLES_KERNEL_CONFIG)
+  endif
   include $(INCLUDE_DIR)/netfilter.mk
   STAMP_CONFIGURED:=$(strip $(STAMP_CONFIGURED))_$(shell if [ -n "$(IPTABLES_KERNEL_CONFIG)" ]; then grep 'NETFILTER' "$(IPTABLES_KERNEL_CONFIG)"; fi | $(MKHASH) md5)
 endif

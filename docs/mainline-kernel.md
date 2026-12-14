@@ -14,11 +14,11 @@ The PHY package accommodates the renamed `mdio_bus.ko`. The downstream DT
 MTD concat driver has a distinct configuration symbol so it can coexist with
 the new upstream virtual-concat core.
 
-The port keeps nfnetlink as a separately packaged module, updates the crypto,
-RAID and WMI module paths, and declares the additional PHY, sound and network
-module dependencies. Wireless backports (`package/kernel/mac80211`) are at
-`7.2-r1` with a version-guarded include for the hex helper declarations moved
-in Linux 7.3.
+On [amd64](native-kernel-m12.md), Kbuild uses the common defconfig,
+in-tree mac80211 and the declared external modules. Loadable drivers
+ship in `linux-modules-<release>`. Changes to legacy OpenWrt driver
+packaging or the mac80211 backports recipe alone do not change that
+kernel. Check the selected layout when reviewing upstream changes.
 
 The current tracked source in `target/linux/generic/kernel-7.3` is Linux
 `7.3.8` (`https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz`,

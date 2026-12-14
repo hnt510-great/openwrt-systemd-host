@@ -14,7 +14,7 @@ PACKAGE_DEPS_FILE ?= $(TMP_DIR)/.packagedeps
 -include $(PACKAGE_DEPS_FILE)
 package-y += kernel/linux
 $(curdir)/autoremove:=1
-$(curdir)/builddirs:=$(sort $(package-) $(package-y) $(package-m))
+$(curdir)/builddirs:=$(if $(NATIVE_KERNEL_PHASE),$(NATIVE_KERNEL_RECIPES),$(sort $(package-) $(package-y) $(package-m)))
 $(curdir)/builddirs-default:=. $(sort $(package-y) $(package-m))
 $(curdir)/builddirs-prereq:=. $(sort $(prereq-y) $(prereq-m))
 ifdef CHECK_ALL
@@ -123,7 +123,7 @@ $(shell python3 $(SCRIPT_DIR)/rootfs-cache-key.py \
 	--install-args '$(subst ','\'',$(1))' \
 	--epoch '$(SOURCE_DATE_EPOCH)' \
 	--input-file '$(PACKAGE_DIR_ALL)/packages.adb' \
-	--input-file '$(TOPDIR)/.config' \
+	--input-file '$(DOTCONFIG)' \
 	--input-file '$(STAGING_DIR_HOST)/bin/apk' \
 	--input-file '$(STAGING_DIR_HOST)/bin/tar' \
 	--input-file '$(STAGING_DIR_HOST)/bin/libdeflate-gzip' \
@@ -173,7 +173,7 @@ endef
 
 $(curdir)/verify-install-set: $(TMP_DIR)/.build $(curdir)/merge $(curdir)/merge-index
 ifneq ($(CONFIG_USE_APK),)
-	python3 $(SCRIPT_DIR)/verify-install-set.py --packageinfo $(TMP_DIR)/.packageinfo --config $(TOPDIR)/.config --output-pkgs $(TMP_DIR)/apk_install_pkgs --install-files $(PACKAGE_INSTALL_FILES)
+	python3 $(SCRIPT_DIR)/verify-install-set.py --packageinfo $(TMP_DIR)/.packageinfo --config $(DOTCONFIG) --output-pkgs $(TMP_DIR)/apk_install_pkgs --install-files $(PACKAGE_INSTALL_FILES)
 endif
 
 $(curdir)/install: $(curdir)/verify-install-set
@@ -256,14 +256,14 @@ endif
 
 $(curdir)/flags-install:= -j1
 
-$(TMP_DIR)/.config-packages: $(TOPDIR)/.config $(if $(wildcard $(TMP_DIR)/.config-packages),,FORCE)
+$(TMP_DIR)/.config-packages: $(DOTCONFIG) $(if $(wildcard $(TMP_DIR)/.config-packages),,FORCE)
 	@mkdir -p $(@D)
-	@sig=$$(stat -c '%y %s' "$(TOPDIR)/.config" 2>/dev/null); \
+	@sig=$$(stat -c '%y %s' "$(DOTCONFIG)" 2>/dev/null); \
 	if [ -f "$@" ] && [ -n "$$sig" ] && [ -f "$@.sig" ] && [ "$$(cat "$@.sig" 2>/dev/null)" = "$$sig" ]; then \
 		exit 0; \
 	fi; \
 	tmp=$$(mktemp "$@.XXXXXX"); \
-	grep -v '^CONFIG_OPENWRT_KERNEL_SEQUENCE=' "$(TOPDIR)/.config" > "$$tmp" || true; \
+	grep -v '^CONFIG_OPENWRT_KERNEL_SEQUENCE=' "$(DOTCONFIG)" > "$$tmp" || true; \
 	if [ ! -f "$@" ] || ! cmp -s "$$tmp" "$@"; then \
 		mv "$$tmp" "$@"; \
 	else \

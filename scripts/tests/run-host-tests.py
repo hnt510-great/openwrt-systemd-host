@@ -37,13 +37,22 @@ HOST_SUITES = {
         'test-lan-apk-nginx.py',
         'test-lan-apk-publisher.py',
         'test-mainline-kernel-updates.py',
+        'test-native-amd64.py',
+        'test-native-autoload.py',
+        'test-native-host-gcc.py',
         'test-native-image.py',
+        'test-native-kernel-layout.py',
         'test-native-m2.py',
         'test-native-m3-pipeline.py',
+        'test-native-m14.py',
+        'test-native-m15.py',
         'test-native-pkg.py',
+        'test-native-prune.py',
         'test-native-release.py',
+        'test-native-root.py',
         'test-native-run.py',
         'test-native-seed.py',
+        'test-native-state-migration.py',
         'test-package-metadata-kconfig.py',
         'test-parallel-build-staging.py',
         'test-scheduled-maintenance.py',
@@ -131,6 +140,10 @@ HOST_SUITES = {
 ACTIVE_SUITES = ('publish', 'systemd', 'desktop', 'luci', 'installer', 'audit')
 
 NON_HOST_TESTS = {
+    'artifacts': [
+        'test-amd64-group.py',
+        'test-amd64-upgrade.py',
+    ],
     'vm': [
         'test-apk-transaction-vm.py',
         'test-daed-client-features-vm.py',
@@ -145,8 +158,10 @@ NON_HOST_TESTS = {
     ],
     'target': [
         'test-libvirt-secondary-drivers.py',
+        'test-native-kernel-guest.sh',
         'test-native-rust-guest.sh',
         'test-qt6-native-guest.sh',
+        'test-xdg-utils-guest.sh',
     ],
 }
 

@@ -8,7 +8,7 @@ ifeq ($(NATIVE_BUILD),1)
 ifndef __native_package_pre
 __native_package_pre:=1
 
-# Keep in sync with is_dev_package() in scripts/native-root.py.
+# Keep in sync with is_dev_package() in scripts/native_build/root/metadata.py.
 native_dev_packages = $(filter %-dev libc-static linux-uapi-headers spirv-headers vulkan-headers \
 	xorgproto xcb-proto xtrans util-macros spice-protocol,$(1))
 
@@ -128,9 +128,19 @@ endif
 else # __native_package_pre already loaded -> post-phase after package-defaults/pack
 
 NATIVE_DAILY_USERSPACE = $(if $(NATIVE_BOOTSTRAP_STAGE),,$(if $(filter 1,$(NATIVE_ALLOW_M2_EXPERIMENTAL)),,1))
+ifeq ($(NATIVE_DAILY_USERSPACE),1)
+  # Use the cold build's recipe epoch even after unpack creates version.date.
+  PKG_SOURCE_DATE_EPOCH = $(if $(DUMP),,$(call source_date_epoch,$(CURDIR)))
+endif
 NATIVE_BUILD_DIR ?= $(PKG_BUILD_DIR)
 NATIVE_PREFIX_MAP_PKG ?= $(PKG_NAME)$(if $(PKG_VERSION),-$(PKG_VERSION))
-NATIVE_PKG_STATE_DIR := $(NATIVE_WORK_DIR)/pkg-state/$(PKG_NAME)$(if $(BUILD_VARIANT),-$(BUILD_VARIANT))
+# Match PKG_INSTALL_STAMP. Different recipes can share the upstream PKG_NAME
+# (for example Lua 5.1 and 5.4), but must never share flags or overlays.
+NATIVE_STATE_NAME := $(if $(NATIVE_DAILY_USERSPACE),$(or $(PKG_DIR_NAME),$(PKG_NAME)),$(PKG_NAME))
+NATIVE_PKG_STATE_DIR := $(NATIVE_WORK_DIR)/pkg-state/$(NATIVE_STATE_NAME)$(if $(BUILD_VARIANT),-$(BUILD_VARIANT))
+ifneq ($(NATIVE_STATE_NAME),$(PKG_NAME))
+  NATIVE_LEGACY_STATE_DIR := $(NATIVE_WORK_DIR)/pkg-state/$(PKG_NAME)$(if $(BUILD_VARIANT),-$(BUILD_VARIANT))
+endif
 NATIVE_OVERLAY_DIR := $(NATIVE_PKG_STATE_DIR)/overlay
 NATIVE_OVERLAY_SYNCED := $(NATIVE_OVERLAY_DIR)/.synced
 NATIVE_OVERLAY_INSTALLED := $(NATIVE_OVERLAY_DIR)/.installed
@@ -228,6 +238,12 @@ endef
 define Native/RefreshOverlayForBuild
 	$$(if $$(and $$(NATIVE_DAILY_USERSPACE),$$(strip $$(NATIVE_RESOLVED_DEV_DEPENDS) $$(NATIVE_RESOLVED_TOOL_DEPENDS))),$$(if $$(native_overlay_started),,$$(eval native_overlay_started := 1)$$(Native/InstallOverlay)))
 endef
+# LuCI minification and translation run during split-package installation.
+# Inspect the same payload expansion as the pack key, defer installation until
+# an actual recipe runs, and share the build-phase guard across split packages.
+define Native/RefreshOverlayForPack
+$(if $(and $(NATIVE_DAILY_USERSPACE),$(findstring native-pkg.py,$(call Package/$(1)/install,/payload) $(call Package/$(1)/install_lib,/payload) $(call Package/$(1)/install-overlay,/payload))),$(Native/RefreshOverlayForBuild))
+endef
 Hooks/Configure/Pre += Native/CleanBeforeReconfigure
 Hooks/Configure/Post += Native/MarkConfiguredOnce
 
@@ -247,10 +263,13 @@ NATIVE_GLOBAL_FLAG_CONFIG_VARS := \
 	CONFIG_PKG_DT_RELR
 
 ifneq ($(NATIVE_INPUT_OUTPUT),)
+# Hash the userspace runner and root implementation, independent of kernel and image code.
+native_root_sources = $(sort $(wildcard $(addprefix $(SCRIPT_DIR)/native_build/,__init__.py apk.py compat.py filesystem.py hashing.py paths.py) \
+	$(SCRIPT_DIR)/native_build/runner/*.py $(SCRIPT_DIR)/native_build/root/*.py $(SCRIPT_DIR)/native_build/root/*/*.py))
 .PHONY: native-build-inputs
 native_input_vars := PKG_NAME PKG_VERSION PKG_RELEASE PKG_SOURCE PKG_SOURCE_URL \
 	PKG_SOURCE_PROTO PKG_SOURCE_SUBDIR PKG_SOURCE_VERSION PKG_HASH PKG_MIRROR_HASH \
-	PATCH_DIR NATIVE_INPUT_FILES NATIVE_FLAGS_PROFILE NATIVE_CONFIGURE_ARGS \
+	PATCH_DIR NATIVE_INPUT_FILES NATIVE_RESOLVED_DEV_DEPENDS NATIVE_RESOLVED_TOOL_DEPENDS NATIVE_FLAGS_PROFILE NATIVE_CONFIGURE_ARGS \
 	NATIVE_MAKE_FLAGS CONFIGURE_ARGS NATIVE_EXTRA_CFLAGS NATIVE_EXTRA_LDFLAGS \
 	$(sort $(NATIVE_GLOBAL_FLAG_CONFIG_VARS) $(PKG_CONFIG_DEPENDS))
 native-build-inputs:
@@ -258,7 +277,7 @@ native-build-inputs:
 	$(foreach v,$(native_input_vars),$(file >>$(NATIVE_INPUT_OUTPUT),$(v)=$($(v))))
 	$(foreach v,Build/Prepare Build/Configure Build/Compile Build/Install Download/gmp Download/mpfr Download/mpc,$(file >>$(NATIVE_INPUT_OUTPUT),$(v)=$(value $(v))))
 	$(if $(filter 1,$(NATIVE_APK_REUSE_INPUTS)),\
-		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_MAKEFILES=$(filter-out $(DOTCONFIG) $(NATIVE_CONFIG) $(NATIVE_WORK_DIR)/%,$(sort $(MAKEFILE_LIST))) $(SCRIPT_DIR)/native-pkg.py $(SCRIPT_DIR)/native-run.py $(SCRIPT_DIR)/native-root.py $(SCRIPT_DIR)/merge-usr.py $(SCRIPT_DIR)/elf-abi.py $(SCRIPT_DIR)/rstrip.sh)\
+		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_MAKEFILES=$(filter-out $(DOTCONFIG) $(NATIVE_CONFIG) $(NATIVE_WORK_DIR)/%,$(sort $(MAKEFILE_LIST))) $(SCRIPT_DIR)/native-pkg.py $(SCRIPT_DIR)/native_flags.py $(SCRIPT_DIR)/native-root.py $(native_root_sources) $(SCRIPT_DIR)/merge-usr.py $(SCRIPT_DIR)/elf-abi.py $(SCRIPT_DIR)/rstrip.sh)\
 		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_FLAGS=$(NATIVE_FLAGS_KEY_VALUE))\
 		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_PREPARED_STAMP=$(STAMP_PREPARED))\
 		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_SOURCE_DATE_EPOCH=$(PKG_SOURCE_DATE_EPOCH))\
@@ -300,14 +319,37 @@ define Native/OverlayInstallCommand
 		--tool-depends '$(NATIVE_RESOLVED_TOOL_DEPENDS)' $(1)
 endef
 
+# A new flags.stamp would force CleanBeforeReconfigure to delete a valid
+# build tree. Carry only the timestamp of identical legacy flags from a
+# completed configure/build. Never adopt another recipe's registered state,
+# overlay or publish stamp. Make still checks source, ABI and compiler inputs.
+define Native/MigrateFlags
+	old="$(NATIVE_LEGACY_STATE_DIR)"; \
+	if [ ! -e "$$@" ] && [ ! -e "$$(@D)/configured.seen" ] && \
+	   [ ! -e "$$$$old/objects.json" ] && [ -f "$$$$old/flags.stamp" ] && [ -f "$(PKG_INSTALL_STAMP)" ] && \
+	   [ -f "$(STAMP_PREPARED)" ] && [ -f "$(STAMP_CONFIGURED)" ] && [ -f "$(STAMP_BUILT)" ] && \
+	   [ -f "$$$$old/configured.seen" ] && [ -f "$$$$old/published.stamp" ] && \
+	   [ ! "$(STAMP_PREPARED)" -nt "$$$$old/configured.seen" ] && \
+	   [ ! "$$$$old/flags.stamp" -nt "$$$$old/configured.seen" ] && \
+	   [ ! "$$$$old/configured.seen" -nt "$(STAMP_CONFIGURED)" ] && \
+	   [ ! "$(STAMP_CONFIGURED)" -nt "$(STAMP_BUILT)" ] && \
+	   [ ! "$(STAMP_BUILT)" -nt "$$$$old/published.stamp" ] && \
+	   cmp -s "$$$$tmp" "$$$$old/flags.stamp"; then \
+		touch -r "$$$$old/flags.stamp" "$$$$tmp" && \
+		echo "Reusing native flags: $(PKG_NAME) -> $(NATIVE_STATE_NAME)"; \
+	fi;
+endef
+
 define Native/CoreTargets
   NATIVE_FLAGS_KEY_VALUE = profile=$$(NATIVE_FLAGS_PROFILE)|cflags=$$(NATIVE_EFFECTIVE_CFLAGS)|cxxflags=$$(NATIVE_EFFECTIVE_CXXFLAGS)|cppflags=$$(NATIVE_EFFECTIVE_CPPFLAGS)|ldflags=$$(NATIVE_EFFECTIVE_LDFLAGS)|configure=$$(NATIVE_CONFIGURE_ARGS)|make=$$(NATIVE_MAKE_FLAGS)|subdirs=$$(PKG_SUBDIRS)|gcfg=$$(foreach v,$$(NATIVE_GLOBAL_FLAG_CONFIG_VARS),$$(v)=$$($$(v)))|cfg=$$(foreach v,$$(sort $$(PKG_CONFIG_DEPENDS) $$(NATIVE_DEPENDENCY_CONFIG_VARS)),$$(v)=$$($$(v)))$$(if $$(NATIVE_EXTRA_ENV),|env=$$(NATIVE_EXTRA_ENV))$$(if $$(NATIVE_EXTRA_ENV_ARGS),|env_args=$$(NATIVE_EXTRA_ENV_ARGS))$$(if $$(NATIVE_MAKE_INSTALL_FLAGS),|install=$$(NATIVE_MAKE_INSTALL_FLAGS))$$(if $$(CMAKE_OPTIONS),|cmake=$$(CMAKE_OPTIONS))$$(if $$(MESON_ARGS),|meson=$$(MESON_ARGS))$$(if $$(MESON_VARS),|meson_vars=$$(MESON_VARS))$$(if $$(PYTHON3_PKG_BUILD_ARGS),|py3=$$(PYTHON3_PKG_BUILD_ARGS))$$(if $$(NATIVE_CARGO_FLAGS_KEY),|cargo=$$(NATIVE_CARGO_FLAGS_KEY))
 
   $(NATIVE_FLAGS_STAMP) : export NATIVE_FLAGS_KEY=$$(NATIVE_FLAGS_KEY_VALUE)
   $(NATIVE_FLAGS_STAMP): FORCE
 	@mkdir -p $$(@D)
+	$$(if $$(NATIVE_OVERLAY_TICKET),@printf '%s\n' "$(PKG_NAME)" "$(PKG_VERSION)" "$(NATIVE_PKG_STATE_DIR)" "$(PKG_BUILD_DIR)" "$(NATIVE_BUILD_DIR)" "$(PKG_INSTALL_STAMP)" "$(PKG_SKIP_DOWNLOAD)$(QUILT)" "$$(NATIVE_PUBLISH_PKGS)" > "$$(NATIVE_OVERLAY_TICKET)/objects")
 	@tmp=$$$$(mktemp "$$@.XXXXXX"); \
 	printf '%s\n' "$$$$NATIVE_FLAGS_KEY" > "$$$$tmp"; \
+	$(if $(and $(NATIVE_LEGACY_STATE_DIR),$(if $(wildcard $(NATIVE_FLAGS_STAMP)),,1)),$(Native/MigrateFlags)) \
 	if [ ! -f "$$@" ] || ! cmp -s "$$$$tmp" "$$@"; then \
 		mv "$$$$tmp" "$$@"; \
 	else \
@@ -325,6 +367,8 @@ define Native/CoreTargets
       endif
     endif
     $$(STAMP_PREPARED): $$(call library_abi_stamps,$$(sort $$(NATIVE_RESOLVED_DEV_DEPENDS) $$(call _dep_closure,$$(NATIVE_RESOLVED_DEV_DEPENDS),)))
+  else ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1-host-tools)
+    # The M1 orchestrator supplies the resolved signed closure through NATIVE_BOOTSTRAP_UPPER.
   else ifneq ($(strip $(NATIVE_RESOLVED_DEV_DEPENDS) $(NATIVE_RESOLVED_TOOL_DEPENDS)),)
     -include $(NATIVE_OVERLAY_DEPS_FILE)
 

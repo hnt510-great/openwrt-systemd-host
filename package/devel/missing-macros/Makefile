@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=missing-macros
 PKG_VERSION:=12
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SKIP_DOWNLOAD:=1
 PKG_LICENSE:=GPL-2.0-only
@@ -12,17 +12,16 @@ include $(INCLUDE_DIR)/package.mk
 define Package/missing-macros
   SECTION:=devel
   CATEGORY:=Development
-  TITLE:=OpenWrt missing autotools macros and doc stubs
+  TITLE:=Supplementary Autoconf macros
 endef
 
 define Package/missing-macros/description
-  Installs auxiliary aclocal macros and minimal help2man/makeinfo stubs
-  reused from tools/missing-macros/src for native builds.
+  Installs supplementary feature checks for native Autoconf builds.
 endef
 
 define Build/Prepare
 	mkdir -p $(PKG_BUILD_DIR)
-	$(CP) $(TOPDIR)/tools/missing-macros/src/* $(PKG_BUILD_DIR)/
+	$(CP) $(TOPDIR)/tools/missing-macros/src/m4 $(PKG_BUILD_DIR)/
 endef
 
 define Build/Configure
@@ -32,14 +31,8 @@ define Build/Compile
 endef
 
 define Package/missing-macros/install
-	$(INSTALL_DIR) $(1)/usr/share/aclocal $(1)/usr/bin
-	$(INSTALL_DATA) $(PKG_BUILD_DIR)/m4/*.m4 $(1)/usr/share/aclocal/
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/bin/* $(1)/usr/bin/
-	$(LN) makeinfo $(1)/usr/bin/texi2any
-	$(LN) makeinfo $(1)/usr/bin/texi2pdf
-	$(LN) makeinfo $(1)/usr/bin/texi2dvi
-	$(LN) makeinfo $(1)/usr/bin/pdftexi2dvi
-	$(LN) makeinfo $(1)/usr/bin/texi2html
+	$(INSTALL_DIR) $(1)/usr/share/aclocal
+	$(INSTALL_DATA) $(addprefix $(PKG_BUILD_DIR)/m4/,$(addsuffix .m4,as-ac-expand as-compiler-flag as-unaligned-access as-version dnet glibc2 glibc21 intdiv0 intmax inttypes-pri mfx_acc mfx_cppflags mfx_limits uintmax_t va_copy)) $(1)/usr/share/aclocal/
 endef
 
 $(eval $(call BuildPackage,missing-macros))

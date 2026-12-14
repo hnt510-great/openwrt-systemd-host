@@ -28,7 +28,8 @@ export ORIG_PATH:=$(if $(ORIG_PATH),$(ORIG_PATH),$(PATH))
 ifeq ($(NATIVE_KERNEL_TRACK),1)
   export PATH:=$(if $(STAGING_DIR),$(abspath $(STAGING_DIR)/../host/bin),$(TOPDIR)/staging_dir/host/bin):$(PATH)
 else
-  export PATH:=$(TOPDIR)/build_dir/native-host/staging_dir/host/bin:$(PATH)
+  include $(TOPDIR)/include/native-layout.mk
+  export PATH:=$(or $(NATIVE_HOST_ROOT),$(TOPDIR)/build_dir/native-host)/staging_dir/host/bin:$(PATH)
 endif
 
 ifneq ($(OPENWRT_BUILD),1)
@@ -180,6 +181,20 @@ endif
 
 .PHONY: clean dirclean prereq prepare world package/symlinks package/symlinks-install package/symlinks-clean
 
+else ifeq ($(NATIVE_KERNEL_PHASE),1)
+
+ifneq ($(NATIVE_BUILD),1)
+  $(error kernel phase requires the unified native backend)
+endif
+include rules.mk
+include $(INCLUDE_DIR)/depends.mk
+include $(INCLUDE_DIR)/subdir.mk
+include target/Makefile
+include package/Makefile
+$(STAGING_DIR)/.prepared $(BIN_DIR):
+	mkdir -p $(STAGING_DIR)/pkginfo $(STAGING_DIR)/stamp $(STAGING_DIR_IMAGE) $(BIN_DIR)
+	touch $(STAGING_DIR)/.prepared
+
 else ifeq ($(NATIVE_PREP_MODE),1)
 
 include $(TOPDIR)/include/native-prep.mk
@@ -239,14 +254,16 @@ $(foreach bd,$(NATIVE_SATISFIED_BUILDDIRS),\
 
 $(eval $(call subdir,$(curdir)))
 
-package/feeds/packages/rust/compile package/feeds/video/llvm/compile: private export PKG_PREPARE_CONTENT_HASH := 1
+package/feeds/packages/rust/compile package/feeds/video/llvm/compile package/feeds/packages/perl/compile: private export PKG_PREPARE_CONTENT_HASH := 1
+# CPAN modules have independent Makefiles and do not build the interpreter.
+package/feeds/packages/perl/compile: private export PKG_PREPARE_EXCLUDE := */lang/perl/perl-*/*
 ifeq ($(strip $(QUILT)$(NO_DEPS)$(DEVELOPER)),)
 package/feeds/video/llvm/compile: private native_compile_wrapper := python3 "$(SCRIPT_DIR)/native-compile-cache.py"
 endif
 package/devel/linux-uapi-headers/compile: export NATIVE_SELECT_PACKAGES := linux-uapi-headers
 
 NATIVE_IMAGES_DIR ?= $(TOPDIR)/bin/systemd/targets/x86/64-glibc
-NATIVE_KERNEL_DIR ?= $(TOPDIR)/build_dir/kernel-tree
+NATIVE_KERNEL_DIR ?= $(NATIVE_WORK_DIR)/kernel
 NATIVE_KERNEL_MANIFEST ?= $(NATIVE_KERNEL_DIR)/kernel-manifest.json
 
 world: $(curdir)/compile

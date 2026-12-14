@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-kimageformats
-PKG_VERSION:=6.32.0
+PKG_VERSION:=6.33.0
 PKG_RELEASE:=1
 PKG_SOURCE:=kimageformats-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.32/
-PKG_HASH:=298069eab84d34b909fc271d818b0762c6c63cc8490f2d8b0fe48dc0d8804b5c
+PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
+PKG_HASH:=e6d25e98bf638b709671d1668daf117b6217ea653147f863954edef1f93a1f03
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=KImageFormats

@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
 
 PKG_SOURCE_VERSION:=7.2
 PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
-PKG_RELEASE:=1
+PKG_RELEASE:=22
 PKG_LICENSE:=GPL-2.0-only
 PKG_LICENSE_FILES:=COPYING
 
@@ -133,7 +133,7 @@ define KernelPackage/mac80211
   $(call KernelPackage/mac80211/Default)
   TITLE:=Linux 802.11 Wireless Networking Stack
   # +kmod-crypto-cmac is a runtime only dependency of net/mac80211/aes_cmac.c
-  DEPENDS+= +kmod-cfg80211 +kmod-crypto-cmac +kmod-crypto-ccm +kmod-crypto-gcm +hostapd-common
+  DEPENDS+= +kmod-cfg80211 +kmod-crypto-cmac +kmod-crypto-ccm +kmod-crypto-gcm
   FILES:= $(PKG_BUILD_DIR)/net/mac80211/mac80211.ko
   ABI_VERSION:=$(PKG_VERSION)-$(PKG_RELEASE)
   MENU:=1
@@ -284,9 +284,10 @@ ifeq ($(BUILD_VARIANT),smallbuffers)
 endif
 
 MAKE_OPTS:= \
+	$(if $(filter 1,$(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE))),YACC=bison LEX=flex) \
 	$(subst -C $(LINUX_DIR),-C "$(PKG_BUILD_DIR)",$(KERNEL_MAKEOPTS)) \
-	CFLAGS_MODULE="-I$(PKG_BUILD_DIR)/include $(IREMAP_CFLAGS) $(C_DEFINES)" \
-	KCFLAGS="$(KCFLAGS) $(call fremap,$(PKG_BUILD_DIR),$(notdir $(PKG_BUILD_DIR)))" \
+	CFLAGS_MODULE="-I$(PKG_BUILD_DIR)/include $(if $(filter 1,$(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE))),$(KERNEL_REMAP_FLAGS),$(IREMAP_CFLAGS)) $(C_DEFINES)" \
+	$(if $(filter 1,$(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE))),,KCFLAGS="$(KCFLAGS) $(call fremap,$(PKG_BUILD_DIR),$(notdir $(PKG_BUILD_DIR)))") \
 	KLIB_BUILD="$(LINUX_DIR)" \
 	MODPROBE=true \
 	KLIB=$(TARGET_MODULES_DIR) \
@@ -328,7 +329,7 @@ endef
 ifneq ($(CONFIG_PACKAGE_kmod-cfg80211),)
  define Build/Compile/kmod
 	rm -rf $(PKG_BUILD_DIR)/modules
-	+$(MAKE) $(PKG_JOBS) $(MAKE_OPTS) modules
+	+$(KERNEL_MAKE_CMD) $(if $(filter 1,$(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE))),,$(PKG_JOBS)) $(MAKE_OPTS) modules
  endef
 endif
 
@@ -377,7 +378,7 @@ endef
 
 define Build/Compile
 	$(SH_FUNC) var2file "$(call shvar,mac80211_config)" $(PKG_BUILD_DIR)/.config
-	$(MAKE) $(MAKE_OPTS) allnoconfig
+	$(KERNEL_MAKE_CMD) $(MAKE_OPTS) allnoconfig
 	$(call Build/Compile/kmod)
 endef
 
@@ -394,7 +395,22 @@ define Build/InstallDev
 	rm -f $(1)/usr/include/mac80211-backport/linux/module.h
 endef
 
+define Package/mac80211-uapi-headers
+  SECTION:=devel
+  CATEGORY:=Development
+  TITLE:=Wireless backports nl80211 UAPI header
+  DEPENDS:=@TARGET_x86_64 @OPENWRT_SYSTEMD
+  DEFAULT:=m if PACKAGE_kmod-cfg80211 || PACKAGE_hostapd-common
+  PKGARCH:=all
+endef
+
+define Package/mac80211-uapi-headers/install
+	$(INSTALL_DIR) $(1)/usr/include/mac80211/uapi/linux
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/include/uapi/linux/nl80211.h $(1)/usr/include/mac80211/uapi/linux/
+endef
+
 
 $(eval $(foreach drv,$(PKG_DRIVERS),$(call KernelPackage,$(drv))))
 $(eval $(call KernelPackage,cfg80211))
 $(eval $(call KernelPackage,mac80211))
+$(eval $(call BuildPackage,mac80211-uapi-headers))

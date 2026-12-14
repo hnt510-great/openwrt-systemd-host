@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=systemd-openwrt
-PKG_RELEASE:=1
+PKG_RELEASE:=3
 PKG_LICENSE:=GPL-2.0-only
 PKG_CONFIG_DEPENDS:=CONFIG_TARGET_ROOTFS_PERSIST_VAR
 
@@ -40,6 +40,10 @@ define Package/systemd-openwrt/install
 	$(LN) ../modules.d/25-systemd-boot-vfat-nls $(1)/etc/modules-boot.d/
 	$(INSTALL_BIN) ./files/openwrt-rcS $(1)/usr/libexec/
 	$(INSTALL_BIN) ./files/openwrt-dbus-ready $(1)/usr/libexec/
+	$(INSTALL_DIR) $(1)/usr/lib/kernel $(1)/etc/hotplug.d/iface
+	$(INSTALL_DATA) $(TOPDIR)/package/kernel/linux/files/sysctl-{br-netfilter,nf-conntrack,tcp-bbr}.conf $(1)/usr/lib/kernel/
+	$(INSTALL_DATA) $(TOPDIR)/package/kernel/linux/files/hotplug-sched-teql.sh $(1)/usr/lib/kernel/
+	$(INSTALL_DATA) ./files/15-native-teql $(1)/etc/hotplug.d/iface/
 	$(INSTALL_BIN) ./files/openwrt-systemd-prepare $(1)/usr/libexec/
 	$(INSTALL_BIN) ./files/openwrt-network-wait-online $(1)/usr/libexec/
 	$(INSTALL_DIR) $(1)/usr/lib/apk/commit_hooks.d
@@ -88,9 +92,7 @@ define Package/systemd-openwrt/install
 		$(LN) /usr/lib/systemd/system/openwrt-console@.service \
 			$(1)/etc/systemd/system/multi-user.target.wants/openwrt-console@$$$$tty.service; \
 	done
-	for unit in systemd-sysctl.service systemd-modules-load.service; do \
-		$(LN) /dev/null $(1)/etc/systemd/system/$$$$unit; \
-	done
+	$(LN) /dev/null $(1)/etc/systemd/system/systemd-sysctl.service
 	for command in reboot halt poweroff; do \
 		sed "s/%COMMAND%/$$$$command/g" ./files/power-command > $(1)/usr/sbin/$$$$command; \
 		chmod 0755 $(1)/usr/sbin/$$$$command; \
