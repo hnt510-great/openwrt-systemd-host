@@ -155,10 +155,21 @@ def static_checks(iso, work):
     )
     base_pkgs = {line[2:] for line in db_text.splitlines() if line.startswith('P:')}
     cfg = json.loads((ROOT / 'configs/installer-components.json').read_text())
-    missing = [p for p in cfg['base']['required_packages'] if p not in base_pkgs]
+    base_cfg = cfg['base']
+    release = manifest['kernel_release']
+    if release.endswith('-amd64'):
+        builder = runpy.run_path(str(ROOT / 'scripts/build-installer-components.py'))
+        base_cfg = builder['amd64_catalog'](base_cfg)
+        required = {f'linux-{kind}-{release}' for kind in ('base', 'binary', 'modules', 'image')}
+        if not required <= base_pkgs:
+            raise ValueError(f'Incomplete amd64 base kernel: {sorted(required - base_pkgs)}')
+        if {'kernel', 'linux-image-openwrt', 'kernel-dev-headers'} & base_pkgs or any(
+                name.startswith('kmod-') for name in base_pkgs):
+            raise ValueError('Legacy kernel packages in amd64 base squashfs')
+    missing = [p for p in base_cfg['required_packages'] if p not in base_pkgs]
     if missing:
         raise ValueError(f'Base squashfs missing required packages: {missing}')
-    leaked = [p for p in cfg['base']['forbidden_packages'] if p in base_pkgs]
+    leaked = [p for p in base_cfg['forbidden_packages'] if p in base_pkgs]
     if leaked:
         raise ValueError(f'Component packages leaked into base squashfs: {leaked}')
 

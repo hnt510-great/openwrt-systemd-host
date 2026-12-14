@@ -4,6 +4,7 @@ import argparse
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,6 +35,7 @@ def verify(group, baseline, host, repo):
     release = manifest['kernel_release']
     if manifest.get('schema_version') != 3:
         raise ValueError('Expected an amd64 package group')
+    group = Path(manifest['packages_dir'])
     index = group / 'packages.adb'
     files = sorted(group.glob('*.apk'))
     subprocess.run([apk, 'verify', '--keys-dir', keys, index, *files, repo / 'packages.adb'], check=True)
@@ -90,9 +92,13 @@ def verify(group, baseline, host, repo):
             raise ValueError('Packaged config differs')
         if image.sha256_file(config.with_name('vmlinuz')) != manifest['bzimage_sha256']:
             raise ValueError('Packaged vmlinuz differs')
-        with tempfile.TemporaryDirectory() as dest:
+        with tempfile.TemporaryDirectory() as dest, tempfile.TemporaryDirectory() as source:
+            # Coordinated builds also carry boot and firmware support in a
+            # separate directory. Exercise the seven kernel APKs in isolation.
+            for path in files:
+                shutil.copyfile(path, Path(source) / path.name)
             result = load('publish-kernel-upgrade-feed').publish(
-                group, Path(dest), apk, keys / 'private-key.pem', keys, dry_run=True)
+                Path(source), Path(dest), apk, keys / 'private-key.pem', keys, dry_run=True)
             if (result['packages'], result['images']) != (7, 1):
                 raise ValueError('Incomplete signed kernel channel')
         print(release, counts, 'formerly modular:', sorted(missing & builtins))

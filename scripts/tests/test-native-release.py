@@ -165,6 +165,57 @@ class NativeReleaseTests(unittest.TestCase):
             self.assertIn('SEQUENCE=93', RELEASE.plan_kernel(self.root, self.data, paths, self.root).read_text())
         self.assertIn('SEQUENCE=92', paths.config.read_text())
 
+    def test_amd64_uses_a_fresh_identity_and_reuses_the_signed_group(self):
+        paths = argparse.Namespace(config=self.root / 'config', kernel=self.root / 'kernel.json',
+                                   work=self.root / 'work')
+        (paths.work / 'kernel-tools').mkdir(parents=True)
+        RELEASE.write_json(paths.work / 'kernel-tools/kbuild-inputs.json', {})
+        dev = paths.work / 'm12/7.3.8-103-amd64'
+        dev.mkdir(parents=True)
+        RELEASE.write_json(dev / 'kernel-manifest.json', {'sequence': 103})
+        paths.config.write_text('CONFIG_OPENWRT_KERNEL_SEQUENCE=92\nCONFIG_NATIVE_AMD64_KERNEL=y\n')
+        active = self.public / 'active'
+        active.mkdir(parents=True)
+        RELEASE.write_json(active / 'kernel-manifest.json', dict(self.kernel, kernel_inputs_sha256='legacy'))
+        with patch.object(RELEASE.TRACK, 'select_packages', return_value={}), patch.object(
+                RELEASE.TRACK, 'compute_kernel_build_inputs_sha256',
+                side_effect=['new', 'new', 'changed', 'new', 'changed']):
+            def plan():
+                return RELEASE.plan_kernel(self.root, self.data, paths, self.root).read_text()
+            self.assertIn('SEQUENCE=104', plan())
+            RELEASE.write_json(paths.kernel, {'schema_version': 3, 'sequence': 104, 'kernel_inputs_sha256': 'new'})
+            self.assertIn('SEQUENCE=104', plan())
+            self.assertIn('SEQUENCE=105', plan())
+            RELEASE.write_json(active / 'kernel-manifest.json', {'sequence': 104, 'kernel_inputs_sha256': 'new'})
+            self.assertIn('SEQUENCE=104', plan())
+            self.assertIn('SEQUENCE=105', plan())
+
+    def test_amd64_kernel_inputs_are_independent_of_support_and_legacy_kmods(self):
+        root = self.root
+        for name in ('target/linux/x86/64', 'configs/kernel', 'package/firmware/test', 'package/kernel/test'):
+            (root / name).mkdir(parents=True)
+        (root / 'target/linux/x86/64/target.mk').write_text('KERNEL_PATCHVER:=7.3\n')
+        (root / 'configs/kernel/external-modules.json').write_text('{"test":"package/kernel/test"}')
+        config = root / 'config'
+        config.write_text('CONFIG_TARGET_BOARD="x86"\nCONFIG_TARGET_SUBTARGET="64"\nCONFIG_NATIVE_AMD64_KERNEL=y\n')
+        selection = {'firmware': {'source_path': 'firmware/test', 'variant': ''}}
+        tools = {'compiler': 'example', 'host': {}}
+        def kernel():
+            return RELEASE.TRACK.compute_kernel_build_inputs_sha256(root, config, selection, tools)
+        def support():
+            return RELEASE.TRACK.support_inputs_sha256(root, selection, tools)
+        first, original = kernel(), support()
+        config.write_text(config.read_text() + 'CONFIG_PACKAGE_kmod-usb=y\nCONFIG_PACKAGE_firewall4=y\n')
+        (root / 'package/firmware/test/Makefile').write_text('updated')
+        self.assertNotEqual(original, support())
+        self.assertEqual(first, kernel())
+        for path in ('configs/kernel/amd64.config', 'package/kernel/test/test.c'):
+            (root / path).write_text('updated')
+            self.assertNotEqual(first, kernel())
+            (root / path).unlink()
+        tools['compiler'] = 'replacement'
+        self.assertNotEqual(first, kernel())
+
     def test_generation_depends_on_actual_flags_and_tools(self):
         paths = argparse.Namespace(config=self.root / 'config', kernel=self.root / 'kernel.json',
                                    work=self.root / 'work')

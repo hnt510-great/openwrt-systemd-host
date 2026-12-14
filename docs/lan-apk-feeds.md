@@ -1,8 +1,16 @@
 # Local LAN APK feeds
 
-## M11 kernel inputs
+## Native kernel inputs
 
-Use the signed kernel batch under `$(NATIVE_WORK_DIR)/kernel` by default.
+With `CONFIG_NATIVE_AMD64_KERNEL=y`, the standard workflow selects the
+[common amd64 kernel](native-kernel-m12.md) in
+`$(NATIVE_WORK_DIR)/kernel-amd64`. The image, binary, base, modules and
+headers go to the kernel channel. Firmware, GRUB and the `kmod` command
+remain available separately. The active userspace view retires individual
+`kmod-*` configurations and obsolete consumers only after checking for
+replacements. Previously signed releases remain available for rollback.
+
+Profiles using schema 2 use the signed batch under `$(NATIVE_WORK_DIR)/kernel`.
 An explicit `NATIVE_KERNEL_MANIFEST` takes precedence. Keep the complete
 adjacent `assets/` directory with a v2 manifest for offline verification.
 Run `scripts/native-release.py build-only --explain-kernel` before allocation.
@@ -125,6 +133,29 @@ The physical router passed both publication simulations while running
 generation 96. Both HTTP indexes verified against the signing key and
 matched the promoted hashes. The router still ran generation 96 after
 publication.
+
+### Native amd64 publication on 2026-12-14
+
+Batch `native-zy_qit6a` published `7.3.8-105-amd64`. It supersedes
+`native-ch6e7hz0` and keeps the generation 98 and 99 images available
+for rollback. The candidate contained 1,630 signed APKs and retained
+the existing published bytes for 133 same-version identities. Compared
+with the previous active release, it introduced 83 userspace APKs, the
+seven-package Linux group and wireless-regdb. The channel includes the
+`kmod` utilities and no individual `kmod-*` drivers. See the
+[upgrade and VM results](native-kernel-m12.md#generation-105-validation)
+before migrating a legacy device. The physical router ran generation 99
+and passed the coordinated upgrade simulation with 81 planned changes.
+Publication did not install the upgrade on the router.
+
+Verifying the two signed indexes alone missed HTTP 403 responses for
+15 kernel-channel APKs. They had inherited `user_tmp_t` from the frozen
+bundle. Restoring the configured `httpd_sys_content_t` file contexts
+left the package hashes intact. All 2,168 userspace and 35 kernel-channel
+downloads then matched the published hashes. The publisher now copies
+the file contents into the feed directory with mode 0644, preserving
+the destination's SELinux labeling. An isolated replay from the temporary
+bundle reproduced the signed kernel index and served-file labels.
 
 ## Legacy per-feed layout
 

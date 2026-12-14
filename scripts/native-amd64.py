@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build an isolated amd64 kernel group from the prepared native Linux source."""
+"""Build and verify an amd64 kernel package group from native Linux sources."""
 import argparse
 import importlib.util
 import json
@@ -140,7 +140,7 @@ def verify_group(manifest, apk, public_key):
             raise ValueError('Signed image differs from kernel manifest')
 
 
-def pack(args, staging, output, release, version, external):
+def pack(args, staging, output, release, version, external, grub_assets):
     linux = args.linux
     roots = {name: staging / name for name in graph(release, version)}
     for root in roots.values():
@@ -191,30 +191,28 @@ def pack(args, staging, output, release, version, external):
                         '--root', root, '--keys-dir', keys, '--apk', apk, '--sign', keys / 'private-key.pem',
                         '--arch', 'x86_64'], check=True)
     subprocess.run([apk, 'verify', '--keys-dir', keys, output / 'packages.adb'], check=True)
-    # Reuse only the verified GRUB media files. No old kernel APKs enter this repository.
-    previous = args.config.parent / 'kernel-manifest.json'
-    track_spec = importlib.util.spec_from_file_location('native_kernel_track', ROOT / 'scripts/native-kernel-track.py')
-    track = importlib.util.module_from_spec(track_spec)
-    track_spec.loader.exec_module(track)
-    prior = track.verify_assets(ROOT, previous, keys / 'public-key.pem', apk)
-    grub = output / 'grub'
-    grub.mkdir()
-    for filename, digest in prior['grub_image_sha256'].items():
-        if Path(filename).name != filename:
-            raise ValueError('Invalid GRUB filename')
-        shutil.copyfile(Path(prior['grub_image_dir']) / filename, grub / filename)
-        if bundle.digest(grub / filename) != digest:
-            raise ValueError('GRUB media changed during assembly')
+    copy_grub(grub_assets, output)
     shutil.copyfile(binary / 'vmlinuz', output / 'bzImage')
     shutil.copyfile(base / 'config', output / 'linux.config')
     manifest = dict(public_key_sha256=bundle.digest(keys / 'public-key.pem'),
-                    grub_image_dir='grub', grub_image_sha256=prior['grub_image_sha256'],
+                    grub_image_dir='grub', grub_image_sha256=grub_assets['grub_image_sha256'],
                     packages_dir='.', bzimage_path='bzImage', linux_config_path='linux.config',
                     kernel_version=version, index_sha256=bundle.digest(output / 'packages.adb'),
                     schema_version=3, kernel_release=release, sequence=args.sequence,
                     packages=packages, modules=inventory, bzimage_sha256=info['kernel_sha256'],
                     config_sha256=info['config_sha256'])
     (output / 'kernel-manifest.json').write_text(json.dumps(manifest, sort_keys=True, indent=2) + '\n')
+
+
+def copy_grub(grub_assets, output):
+    grub = output / 'grub'
+    grub.mkdir()
+    for filename, digest in grub_assets['grub_image_sha256'].items():
+        if Path(filename).name != filename:
+            raise ValueError('Invalid GRUB filename')
+        shutil.copyfile(Path(grub_assets['grub_image_dir']) / filename, grub / filename)
+        if bundle.digest(grub / filename) != digest:
+            raise ValueError('GRUB media changed during assembly')
 
 
 def main(args):
@@ -243,6 +241,18 @@ def main(args):
         with tempfile.TemporaryDirectory(dir=folder) as temp:
             subprocess.run(['cp', '-a', '--reflink=auto', source, Path(temp) / 'linux'], check=True)
             (Path(temp) / 'linux').rename(linux)
+    grub_assets = None
+    if args.action == 'build':
+        track_spec = importlib.util.spec_from_file_location('native_kernel_track', ROOT / 'scripts/native-kernel-track.py')
+        track = importlib.util.module_from_spec(track_spec)
+        track_spec.loader.exec_module(track)
+        grub_assets = track.verify_assets(ROOT, args.config.parent / 'kernel-manifest.json',
+                                         args.host / 'keys/public-key.pem', args.host / 'staging_dir/host/bin/apk')
+    return build(args, folder, state, native, grub_assets)
+
+
+def build(args, folder, state, native, grub_assets):
+    linux = args.linux
     if args.action == 'check' and not (linux / '.config').exists():
         raise ValueError('Run make native-kernel-config first')
     version = '.'.join(re.search(rf'^{key}\s*=\s*(\d+)\s*$', (linux / 'Makefile').read_text(),
@@ -309,8 +319,9 @@ def main(args):
         kbuild('run-command', f'KBUILD_RUN_COMMAND=sh scripts/package/install-extmod-build {stage}/headers')
         with tempfile.TemporaryDirectory(dir=folder) as temp:
             output = Path(temp) / 'group'
-            pack(args, stage, output, release, f'{version}-r{args.sequence}', external)
+            pack(args, stage, output, release, f'{version}-r{args.sequence}', external, grub_assets)
             output.rename(folder / release)
+    return folder / release
 
 
 if __name__ == '__main__':

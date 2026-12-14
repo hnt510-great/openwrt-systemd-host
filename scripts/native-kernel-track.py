@@ -113,6 +113,14 @@ TRACK1_BUILD_INPUTS = (
 )
 
 
+def amd64_enabled(config: Path) -> bool:
+    return config.is_file() and 'CONFIG_NATIVE_AMD64_KERNEL=y' in config.read_text().splitlines()
+
+
+def default_kernel_dir(work: Path, config: Path) -> Path:
+    return work / ('kernel-amd64' if amd64_enabled(config) else 'kernel')
+
+
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open('rb') as f:
@@ -133,6 +141,21 @@ def kernel_build_inputs(
     patchver = kernel_inputs.kernel_patchver(repo, config)
     generic = repo / 'target/linux/generic'
     target = repo / 'target/linux' / board
+    if config.get('CONFIG_NATIVE_AMD64_KERNEL') == 'y':
+        # The common kernel takes its own config, not the userspace profile,
+        # firmware selection, backports or per-driver package definitions.
+        external = json.loads((repo / 'configs/kernel/external-modules.json').read_text())
+        roots = kernel_inputs.kernel_patch_roots(repo, board, subtarget, patchver)
+        roots += [generic / f'kernel-{patchver}', target / 'Makefile', target / subtarget / 'target.mk']
+        roots += [repo / path for path in (
+            'configs/kernel', *external.values(), 'scripts/native-amd64.py', 'scripts/native-kbuild.py',
+            'scripts/native-run.py', 'scripts/native_flags.py', 'scripts/kbuild_helpers.py',
+            'scripts/kernel-bundle.py', 'scripts/patch-kernel.sh', 'include/quilt.mk',
+            'include/kernel-version.mk', 'include/kernel-build.mk', 'include/kernel-defaults.mk',
+        )]
+        files = {path for root in roots for path in kernel_inputs.files_under(root)}
+        return {'schema': 3, 'series': patchver, 'tools': tools,
+                'files': {p.relative_to(repo).as_posix(): kernel_inputs.file_record(p) for p in files}}
     roots = [repo / path for path in TRACK1_BUILD_INPUTS]
     if tools and 'host' in tools:
         roots += [repo / name for name in ('Makefile', 'rules.mk', 'package/Makefile', 'include/native-layout.mk',
@@ -161,6 +184,16 @@ def compute_kernel_build_inputs_sha256(
     repo: Path, config_path: Path, selection: dict | None = None, tools: dict | None = None,
 ) -> str:
     return kernel_inputs.digest(kernel_build_inputs(repo, config_path, selection, tools))
+
+
+def support_inputs_sha256(repo, selection, tools):
+    """GRUB and firmware can change independently of the versioned Linux group."""
+    roots = {repo / 'package' / e['source_path'] for e in selection.values()}
+    roots.update(repo / p for p in ('package/system/iucode-tool', 'include/package.mk',
+                                     'include/package-pack.mk', 'include/kernel.mk', 'rules.mk'))
+    files = {p.relative_to(repo).as_posix(): kernel_inputs.file_record(p)
+             for root in roots for p in kernel_inputs.files_under(root)}
+    return kernel_inputs.digest({'selection': selection, 'files': files, 'host': tools['host']})
 
 
 def linux_object_inputs(inputs: dict) -> str:
@@ -686,8 +719,9 @@ def sync_track1_to_unified_repo(
     pkg_dir = Path(manifest['packages_dir']).resolve()
     packages = manifest.get('packages') or {}
     specs: list[tuple[str, Path, str]] = []
-    for name, entry in sorted(packages.items()):
-        apk_path = pkg_dir / entry['filename']
+    support = manifest.get('support_packages', {})
+    for name, entry in sorted({**packages, **support}.items()):
+        apk_path = (pkg_dir / 'support' if name in support else pkg_dir) / entry['filename']
         src_id = f"kernel:{entry.get('source_path', 'kernel/linux')}"
         if entry.get('variant'):
             src_id += f":{entry['variant']}"
@@ -772,8 +806,11 @@ def kernel_host_inputs(host_root):
 def prepare_kernel_tools(repo, config, packageinfo, work, m2, root, manifest, apk_repo, jobs):
     host_inputs = kernel_host_inputs(native_root.native_host_root(repo))
     tools = ['rsync', 'cpio', 'kmod', 'elfutils-dev']
-    if 'CONFIG_KERNEL_DEBUG_INFO_BTF=y' in config.read_text().splitlines():
+    modern = amd64_enabled(config)
+    if modern or 'CONFIG_KERNEL_DEBUG_INFO_BTF=y' in config.read_text().splitlines():
         tools.append('pahole')
+    if modern:
+        tools.append('libopenssl-dev')
     native_root.prepare_workspace(repo, m2, root, manifest, apk_repo, work)
     tmp = work / 'tmp'
     tmp.mkdir(exist_ok=True)
@@ -781,6 +818,8 @@ def prepare_kernel_tools(repo, config, packageinfo, work, m2, root, manifest, ap
     bootstrap = _load_module('native_bootstrap', 'native-bootstrap.py')
     bootstrap.write_compiler_inputs(work, m2)
     original = config.read_text().splitlines()
+    # The tool batch precedes, and cannot depend on, a signed kernel group.
+    original = [line for line in original if not line.startswith('CONFIG_NATIVE_AMD64_')]
     tool_keys = {f'CONFIG_PACKAGE_{name}' for name in tools}
     lines = [line for line in original if line.split('=', 1)[0] not in tool_keys
              and line.removeprefix('# ').removesuffix(' is not set') not in tool_keys]
@@ -923,6 +962,10 @@ def install_assets(repo, path, source, priv, pub, apk, target):
                 if sha256_file(dst) != sha256_file(src):
                     raise RuntimeError(f'Copy mismatch: {name}')
             candidate.rename(final)
+    return commit_assets(repo, path, data, priv, pub, apk, target)
+
+
+def commit_assets(repo, path, data, priv, pub, apk, target):
     encoded = json.dumps(data, sort_keys=True, indent=2) + '\n'
     candidate = path.with_name(path.name + '.candidate')
     native_root._write_text_atomic(candidate, encoded)
@@ -955,6 +998,9 @@ def normalize_phase(repo, effective, packageinfo, output):
                    OPENWRT_KCONFIG_TMP_DIR=str(packageinfo.parent))
         subprocess.run([repo / 'scripts/config/conf', '-s', '--fatalrecursive', f'--defconfig={raw}',
                         repo / 'Config.in'], cwd=repo, env=env, check=True)
+        if amd64_enabled(effective):
+            profile = _load_module('native_kernel_profile', 'native-kernel-profile.py')
+            normalized.write_text(profile.project(normalized.read_text(), {}))
         wanted = select_packages(repo, effective, packageinfo)
         selected = select_packages(repo, normalized, packageinfo)
         if selected != wanted:
@@ -1016,8 +1062,9 @@ def rotate_batch(directory, phase, linux, prior, ownership, inputs):
     print(f'Reusing prepared Linux tree: {tree.name}', flush=True)
 
 
-def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, inputs):
+def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, inputs, *, reuse_linux=False):
     work = packageinfo.parent.parent
+    modern = amd64_enabled(effective)
     phase = directory / 'cache'
     config = directory / 'config'
     selected = normalize_phase(repo, effective, packageinfo, config)
@@ -1025,14 +1072,22 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
     registry = directory / 'objects.json'
     # base-files and grub-none use the board directory even in userspace.
     # Never claim or prune that shared parent as part of a kernel batch.
-    linux = work / 'build_dir/linux-x86_64/kernel-phase'
+    linux = work / 'build_dir/linux-x86_64' / ('amd64-phase' if modern else 'kernel-phase')
     ownership = {'work': str(work), 'linux': str(linux), 'cache': str(phase)}
     prior = json.loads(registry.read_text()) if registry.is_file() else {}
     for item in (linux, phase):
         if item.resolve() != item or (item.exists() and any(prior.get(k) != v for k, v in ownership.items())):
             raise RuntimeError(f'Unmanaged kernel objects: {item}')
     ownership['batch'] = next(v for v in common if v.startswith('KBUILD_INPUT_KEY='))
-    rotate_batch(directory, phase, linux, prior, ownership, inputs)
+    if modern:
+        # Keep the support package objects outside KERNEL_BUILD_DIR. Linux
+        # preparation may remove that directory on a new input key.
+        ownership['linux_batch'] = ownership['batch']
+        ownership['support'] = support_inputs_sha256(repo, selected, tools)
+        if phase.exists() and prior.get('support') != ownership['support']:
+            os.rename(phase, directory / ('.previous-' + os.urandom(8).hex()))
+    else:
+        rotate_batch(directory, phase, linux, prior, ownership, inputs)
     native_root._write_text_atomic(registry, json.dumps(ownership))
     tmp = phase / 'tmp'
     tmp.mkdir(parents=True, exist_ok=True)
@@ -1051,7 +1106,8 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
     host = native_root.native_host_root(repo) / 'staging_dir/host'
     staging = phase / 'staging_dir/target-x86_64'
     output = phase / 'bin/systemd'
-    for path in [linux / 'objects', staging / 'stamp', staging / 'pkginfo', staging / 'image',
+    objects = (phase if modern else linux) / 'objects'
+    for path in [objects, staging / 'stamp', staging / 'pkginfo', staging / 'image',
                  staging / 'usr/include', staging / 'usr/lib', output / 'targets/x86/64/packages']:
         path.mkdir(parents=True, exist_ok=True)
     env = clean_host_env()
@@ -1064,23 +1120,89 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
     options = ['NATIVE_BUILD=1', 'NATIVE_KERNEL_PHASE=1',
                'NATIVE_KERNEL_RECIPES=' + ' '.join(recipes), f'NATIVE_CONFIG={config}',
                f'NATIVE_WORK_DIR={work}', f'PACKAGE_DEPS_FILE={deps_path}', f'TMP_DIR={tmp}',
-               f'BUILD_DIR={linux}/objects', f'KERNEL_BUILD_DIR={linux}', f'STAGING_DIR={staging}',
+               f'BUILD_DIR={objects}', f'KERNEL_BUILD_DIR={linux}', f'STAGING_DIR={staging}',
                f'STAGING_DIR_HOST={host}', f'STAGING_DIR_HOSTPKG={phase}/hostpkg',
                f'OUTPUT_DIR={output}', f'BIN_DIR={output}/targets/x86/64',
                f'PACKAGE_DIR_ALL={phase}/packages', 'TOOLCHAIN_DIR=', 'TARGET_CROSS=',
                'CONFIG_AUTOREMOVE=', 'CONFIG_CCACHE=', *common]
     def run(log, *goals, flags=options):
         run_logged(['make', '-r', *phase_parallelism(env, jobs), *goals, *flags], repo, directory / 'logs' / log, env)
-    run('04-target-linux.log', 'target/linux/compile',
-        flags=[ownership['linux_batch'] if arg == ownership['batch'] else arg for arg in options])
-    run('05-kmods-and-firmware.log', *(f'package/{r}/compile' for r in recipes if r != 'boot/grub2'))
-    run('06-kernel-bundle.log', 'package/kernel-bundle')
+    if modern:
+        if not all(r == 'boot/grub2' or r.startswith('firmware/') for r in recipes):
+            raise RuntimeError(f'Unexpected amd64 support recipes: {recipes}')
+        if not reuse_linux:
+            run('04-target-linux.log', 'target/linux/prepare')
+        options.append(f'KERNEL_BUILD_DIR={phase}/boot')
+        if len(recipes) > 1:
+            run('05-firmware.log', *(f'package/{r}/compile' for r in recipes if r != 'boot/grub2'))
+    else:
+        run('04-target-linux.log', 'target/linux/compile',
+            flags=[ownership['linux_batch'] if arg == ownership['batch'] else arg for arg in options])
+        run('05-kmods-and-firmware.log', *(f'package/{r}/compile' for r in recipes if r != 'boot/grub2'))
+        run('06-kernel-bundle.log', 'package/kernel-bundle')
     for variant in ('pc', 'efi'):
         run(f'07-grub2-{variant}.log', 'package/boot/grub2/compile', f'BUILD_VARIANT={variant}')
     if (kernel_host_inputs(native_root.native_host_root(repo)) != tools['host']
             or inputs != kernel_build_inputs(repo, effective, selected, tools)):
         raise RuntimeError('Kernel inputs changed during build')
     return phase, linux
+
+
+def install_amd64(repo, path, phase, linux, args, state, selected, inputs, support_key, prior, target):
+    """Commit a signed seven-package group and the profile's separate boot assets."""
+    amd64 = _load_module('native_amd64', 'native-amd64.py')
+    host = args.host
+    apk, keys = host / 'staging_dir/host/bin/apk', host / 'keys'
+    grub = phase / 'staging_dir/target-x86_64/image/grub2'
+    media = {'grub_image_dir': grub, 'grub_image_sha256': {
+        name: sha256_file(grub / name) for name in REQUIRED_GRUB_IMAGE_FILES}}
+    assets = path.parent / 'assets'
+    assets.mkdir(parents=True, exist_ok=True)
+    if assets.resolve() != assets:
+        raise ValueError('Unsafe amd64 asset destination')
+    with tempfile.TemporaryDirectory(dir=assets) as td:
+        if prior:
+            # A new firmware selection must not repackage immutable Linux APKs.
+            data = json.loads(path.read_text())
+            group = Path(td) / data['kernel_release']
+            group.mkdir()
+            for name in ('bzImage', 'linux.config', 'packages.adb',
+                         *(entry['filename'] for entry in data['packages'].values())):
+                shutil.copyfile(Path(prior['packages_dir']) / name, group / name)
+            amd64.copy_grub(media, group)
+            data['grub_image_sha256'] = media['grub_image_sha256']
+        else:
+            args.linux, = linux.glob('linux-[0-9]*')
+            group = amd64.build(args, Path(td), state, native_root, media)
+            data = json.loads((group / MANIFEST_NAME).read_text())
+            if 'CONFIG_DEBUG_INFO_BTF=y' in (group / 'linux.config').read_text().splitlines():
+                require_btf(args.linux / 'vmlinux')
+        support = group / 'support'
+        support.mkdir()
+        packages = {}
+        for source in (phase / 'bin/systemd/targets/x86/64/packages', phase / 'bin/systemd/packages/x86_64/base'):
+            for package in sorted(source.glob('*.apk')):
+                info = native_root._adbdump_json(apk, package)['info']
+                name = info['name']
+                if name not in selected or name in packages:
+                    raise RuntimeError(f'Unexpected or duplicate amd64 support APK: {package}')
+                shutil.copyfile(package, support / package.name)
+                packages[name] = dict(selected[name], filename=package.name, sha256=sha256_file(package),
+                                      arch=info['arch'], version=info['version'])
+        if packages.keys() != selected.keys():
+            raise RuntimeError(f'Missing amd64 support APKs: {sorted(selected.keys() - packages.keys())}')
+        if (inputs != kernel_build_inputs(repo, args.config, selected, inputs['tools']) or
+                support_key != support_inputs_sha256(repo, selected, inputs['tools']) or
+                kernel_host_inputs(host) != inputs['tools']['host']):
+            raise RuntimeError('amd64 inputs changed during build')
+        data.update(kernel_inputs_sha256=kernel_inputs.digest(inputs), kbuild_tools=inputs['tools'],
+                    support_packages=packages, support_inputs_sha256=support_key)
+        data['asset_dir'] = 'assets/' + asset_id(data)
+        final = path.parent / data['asset_dir']
+        (group / MANIFEST_NAME).unlink(missing_ok=True)
+        if not final.exists():
+            group.rename(final)
+    return commit_assets(repo, path, data, keys / 'private-key.pem', keys / 'public-key.pem', apk, target)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1104,7 +1226,7 @@ def main(argv: list[str] | None = None) -> int:
 
     repo = args.repo.resolve()
     workspace = (repo / os.environ.get('NATIVE_WORK_DIR', 'build_dir/native')).resolve()
-    default = workspace / 'kernel'
+    default = default_kernel_dir(workspace, repo / (args.config or os.environ.get('NATIVE_CONFIG', '.config')))
     topdir = (repo / (args.output_dir or os.environ.get('NATIVE_KERNEL_DIR', default))).resolve()
     manifest_path = (repo / (args.manifest or os.environ.get('NATIVE_KERNEL_MANIFEST', topdir / MANIFEST_NAME))).resolve()
     effective = workspace / 'tmp/.effective.config'
@@ -1134,6 +1256,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.sync_repo:
         args.sync_repo = (repo / args.sync_repo).resolve()
+    if not args.migrate_from and not args.verify_only and amd64_enabled(cfg_path) and manifest_path.is_file():
+        selected = json.loads(manifest_path.read_text())
+        if selected.get('schema_version') != 3:
+            raise ValueError('Native amd64 selection conflicts with the specified kernel manifest')
+        if not selected.get('kernel_inputs_sha256'):
+            # Explicitly supplied development groups are read-only.
+            args.verify_only = True
     if not args.verify_only:
         recover_assets(repo, manifest_path, priv_key, pub_key, host_apk, args.sync_repo)
     if args.migrate_from is not None:
@@ -1184,17 +1313,24 @@ def main(argv: list[str] | None = None) -> int:
     if args.prepare_tools_only:
         return 0
 
+    modern = amd64_enabled(cfg_path)
+    support_key = support_inputs_sha256(repo, wanted, tools) if modern else None
+    config_signature = extract_kernel_config_signature(cfg_path)
+    sequence = int(config_signature['CONFIG_OPENWRT_KERNEL_SEQUENCE'])
+    prior = None
     if manifest_path.is_file() and not args.reset:
         existing = verify_assets(repo, manifest_path, pub_key, host_apk)
-        if (existing['kernel_config_signature'] == extract_kernel_config_signature(cfg_path)
-                and existing['kernel_inputs_sha256'] == compute_kernel_build_inputs_sha256(repo, cfg_path, wanted, tools)):
+        matches = (existing['sequence'] == sequence if modern else
+                   existing['kernel_config_signature'] == config_signature)
+        if matches and existing['kernel_inputs_sha256'] == compute_kernel_build_inputs_sha256(repo, cfg_path, wanted, tools):
+            prior = existing
+        if prior and (not modern or existing['support_inputs_sha256'] == support_key):
             if args.sync_repo:
                 sync_track1_to_unified_repo(repo, existing, args.sync_repo, priv_key, pub_key)
             print(f"Verified kernel reuse: {existing['kernel_release']}")
             return 0
     batch_inputs = kernel_build_inputs(repo, cfg_path, wanted, tools)
     build_inputs_sha256 = kernel_inputs.digest(batch_inputs)
-    config_signature = extract_kernel_config_signature(cfg_path)
     common_make_vars = [
         f'NATIVE_KERNEL_CHECKOUT={repo}', f'KBUILD_NATIVE_ROOT={root}',
         f'KBUILD_NATIVE_MANIFEST={root_manifest}', f'KBUILD_NATIVE_OVERLAY={work}/overlay/upper',
@@ -1208,16 +1344,23 @@ def main(argv: list[str] | None = None) -> int:
     ]
 
     phase, linux = build_unified(repo, topdir, cfg_path, outer_packageinfo, tools,
-                                 common_make_vars, args.jobs, batch_inputs)
-    manifest = collect_and_verify_track1(
-        repo, phase, priv_key, pub_key, host_apk, build_index=True,
-        build_inputs_sha256=build_inputs_sha256, kernel_config_signature=config_signature,
-        tools=tools, linux_dir=linux, phase_config=topdir / 'config')
-    install_assets(repo, manifest_path, manifest, priv_key, pub_key, host_apk, args.sync_repo)
+                                 common_make_vars, args.jobs, batch_inputs, reuse_linux=bool(prior))
+    if modern:
+        options = argparse.Namespace(action='build', host=host_root, sequence=sequence, jobs=args.jobs,
+                                     config=topdir / 'config', root=root, manifest=root_manifest)
+        manifest = install_amd64(repo, manifest_path, phase, linux, options, work, wanted,
+                                 batch_inputs, support_key, prior, args.sync_repo)
+        print(f"Verified amd64 group: {manifest['kernel_release']} ({len(manifest['modules'])} modules)")
+    else:
+        manifest = collect_and_verify_track1(
+            repo, phase, priv_key, pub_key, host_apk, build_index=True,
+            build_inputs_sha256=build_inputs_sha256, kernel_config_signature=config_signature,
+            tools=tools, linux_dir=linux, phase_config=topdir / 'config')
+        install_assets(repo, manifest_path, manifest, priv_key, pub_key, host_apk, args.sync_repo)
     registry = topdir / 'objects.json'
     record = json.loads(registry.read_text())
     record['manifest'] = sha256_file(manifest_path)
-    record['inodes'] = {str(p): [p.stat().st_dev, p.stat().st_ino] for p in (phase, linux)}
+    record['inodes'] = {str(p): [p.stat().st_dev, p.stat().st_ino] for p in (phase, linux) if p.exists()}
     native_root._write_text_atomic(registry, json.dumps(record))
     return 0
 

@@ -217,6 +217,9 @@ def validate_ucode_abi(apk, keys, payload, indexes, work):
     return {'abi': abi, 'packages': checked}
 
 
+LINUX_PREFIXES = ('linux-image-', 'linux-base-', 'linux-binary-', 'linux-modules-', 'linux-headers-')
+
+
 def kernel_channel_package(info):
     """Packages that belong to the kernel channel rather than userspace feeds.
 
@@ -227,11 +230,32 @@ def kernel_channel_package(info):
     pinned them (to a payload or an exact kernel ABI) are excluded.
     """
     name = info['name']
-    if name in ('kernel', 'kernel-dev-headers') or name.startswith(
-            ('linux-image-', 'linux-base-', 'linux-binary-', 'linux-modules-', 'linux-headers-', 'kernel-dev-headers-')):
+    if name in ('kernel', 'kernel-dev-headers') or name.startswith((*LINUX_PREFIXES, 'kernel-dev-headers-')):
         return True
     return name.startswith('kmod-') and ('-owrt-' in name or any(
         '-owrt-' in dep or re.match(r'^kernel(?:[<>=~]|$)', dep) for dep in info.get('depends', [])))
+
+
+def retired_amd64_apks(previous, candidate):
+    """Exclude obsolete driver configurations and their old consumers at cutover."""
+    def retired(name):
+        return name.startswith('kmod-') or name in {
+            'kernel', 'kernel-dev-headers', 'linux-image-openwrt', 'mac80211-uapi-headers'}
+
+    def legacy_deps(info):
+        return any(retired(re.split('[<>=~]', dep, maxsplit=1)[0]) for dep in info.get('depends', []))
+
+    available = {p['name'] for p in candidate if not retired(p['name']) and not legacy_deps(p)}
+    removed = set()
+    for info in previous:
+        name = info['name']
+        if retired(name):
+            removed.add(package_filename(info))
+        elif legacy_deps(info):
+            if name not in available:
+                raise ValueError(f'Missing amd64 replacement for {name}')
+            removed.add(package_filename(info))
+    return removed
 
 
 WORKERS = min(8, os.cpu_count() or 1)
@@ -598,6 +622,13 @@ def publish(args):
         if old and old['signing_key_sha256'] != key_hash:
             raise ValueError('Signing key changed; configure trust before publishing')
         previous_hashes = old.get('apk_files', {}) if old else {}
+        retired = set()
+        if native and old and args.incremental and getattr(args, 'amd64', False):
+            prior = previous / 'native/packages.adb'
+            incoming = native / 'packages.adb'
+            verify(apk, signing_dir, [prior, incoming])
+            retired = retired_amd64_apks(dump_index(apk, prior)['packages'],
+                                         dump_index(apk, incoming)['packages'])
         if old and not previous_hashes:
             previous_hashes = {f'{name}/{p.name}': sha256(p)
                                for name in old['repositories']
@@ -633,8 +664,7 @@ def publish(args):
                     if '-owrt-' in package.name and package.name.startswith(
                             ('linux-image-', 'kmod-', 'kernel-dev-headers-')):
                         continue
-                    if package.name.startswith(
-                            ('kernel-', 'kmod-', 'linux-image-', 'linux-headers-')):
+                    if package.name.startswith(('kernel-', 'kmod-', *LINUX_PREFIXES)):
                         kernel_candidates.append(package)
         kernel_channel_paths = set()
         if kernel_candidates:
@@ -665,7 +695,7 @@ def publish(args):
         expected_digests = {path: source_files[path][1] for path in expected or ()}
         origin = args.base_url.rstrip('/')
         baseline_needed = bool(old and old.get('schema_version') != SCHEMA_VERSION)
-        if (args.incremental and old and not changes and not baseline_needed
+        if (args.incremental and old and not changes and not retired and not baseline_needed
                 and old.get('base_url') == origin
                 and (kernel_upgrade_view or old.get('installability_checked'))):
             if expected:
@@ -695,10 +725,13 @@ def publish(args):
                     repo = payload / name
                     repo.mkdir()
                     for package in (previous / name).glob('*.apk'):
+                        if package.name in retired:
+                            continue
                         link_file(package, repo / package.name)
                     old_index = previous / name / 'packages.adb'
                     verify(apk, keys, [old_index])
-                    link_file(old_index, repo / 'packages.adb')
+                    if not retired:
+                        link_file(old_index, repo / 'packages.adb')
             for name, _ in sources:
                 (payload / name).mkdir(exist_ok=True)
             effective_changes = []

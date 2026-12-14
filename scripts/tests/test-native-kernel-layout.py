@@ -18,7 +18,8 @@ SPEC.loader.exec_module(TRACK)
 
 class LayoutTests(unittest.TestCase):
     def test_backend_and_manifest_precedence(self):
-        cmd = ['make', '-n', 'images', 'NATIVE_WORK_DIR=isolated']
+        cmd = ['make', '-n', 'images', 'NATIVE_WORK_DIR=isolated',
+               'NATIVE_CONFIG=configs/x86-64-native-router.config']
         result = subprocess.check_output(cmd, cwd=ROOT, text=True)
         self.assertIn(str(ROOT / 'isolated/kernel' / TRACK.MANIFEST_NAME), result)
         result = subprocess.check_output(cmd + ['NATIVE_KERNEL_MANIFEST=outside/custom.json'], cwd=ROOT,
@@ -26,6 +27,16 @@ class LayoutTests(unittest.TestCase):
         self.assertIn(str(ROOT / 'outside/custom.json'), result)
         self.assertNotEqual(subprocess.run(['make', '-n', 'images', 'NATIVE_KERNEL_BACKEND=other'],
                                           cwd=ROOT, capture_output=True).returncode, 0)
+
+    def test_amd64_directory_follows_selected_config(self):
+        with tempfile.TemporaryDirectory() as td:
+            config = Path(td) / 'selected'
+            config.write_text('CONFIG_NATIVE_AMD64_KERNEL=y\n')
+            cmd = ['make', '-n', 'images', 'NATIVE_WORK_DIR=isolated', f'NATIVE_CONFIG={config}']
+            self.assertIn(str(ROOT / 'isolated/kernel-amd64' / TRACK.MANIFEST_NAME),
+                          subprocess.check_output(cmd, cwd=ROOT, text=True))
+            self.assertIn(str(ROOT / 'custom' / TRACK.MANIFEST_NAME),
+                          subprocess.check_output(cmd + ['NATIVE_KERNEL_DIR=custom'], cwd=ROOT, text=True))
 
     def test_phase_uses_parent_fifo(self):
         with tempfile.TemporaryDirectory() as td:

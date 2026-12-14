@@ -120,7 +120,7 @@ class TestOverlay(unittest.TestCase):
         manifest = kernel / 'kernel-manifest.json'
         record = dict(work=str(self.work), linux=str(linux), cache=str(cache), manifest='ok',
                       inodes={str(p): [p.stat().st_dev, p.stat().st_ino] for p in (linux, cache)})
-        track = dict(sha256_file=lambda p: 'ok', verify_assets=lambda *args: None)
+        track = dict(sha256_file=lambda p: 'ok', verify_assets=lambda *args: {'schema_version': 2})
         with patch('runpy.run_path', return_value=track):
             from unittest.mock import Mock
             track['native_root'] = Mock()
@@ -131,6 +131,13 @@ class TestOverlay(unittest.TestCase):
             layer.write(kernel / 'objects.json', dict(record, linux=str(board)))
             with self.assertRaisesRegex(ValueError, 'layout'):
                 list(prune['kernel_objects'](self.work, kernel, manifest))
+            track['verify_assets'] = lambda *args: {'schema_version': 3}
+            modern = board / 'amd64-phase'
+            modern.mkdir()
+            record['inodes'][str(modern)] = [modern.stat().st_dev, modern.stat().st_ino]
+            layer.write(kernel / 'objects.json', dict(record, linux=str(modern)))
+            objects = list(prune['kernel_objects'](self.work, kernel, manifest))
+            self.assertEqual([p for p, _, _ in objects], [modern, cache])
 
     def test_clean_protects_nested_and_separate_assets(self):
         kernel = self.work / 'kernel'

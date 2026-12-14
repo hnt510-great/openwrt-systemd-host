@@ -40,8 +40,8 @@ sub load_kernel_manifest_pkgs($) {
 	close $fh;
 	my $data = JSON::PP->new->utf8->decode($raw);
 	if (ref($data) eq 'HASH' && ref($data->{packages}) eq 'HASH') {
-		for my $name (keys %{$data->{packages}}) {
-			$pkgs{$name} = $data->{packages}{$name};
+		for my $entries ($data->{packages}, $data->{support_packages} // {}) {
+			@pkgs{keys %$entries} = values %$entries;
 		}
 	}
 	return %pkgs;
@@ -681,7 +681,7 @@ sub gen_kernel_selection {
 	}
 	die "Unresolved Track 1 packages: " . join(', ', @missing) . "\n" if @missing;
 	# The kernel recipe builds its APK directly without a Kconfig package symbol.
-	$selected{kernel} = {source_path => 'kernel/linux', variant => ''};
+	$selected{kernel} = {source_path => 'kernel/linux', variant => ''} unless $cfg{NATIVE_AMD64_KERNEL};
 	print JSON::PP->new->canonical->encode(\%selected), "\n";
 }
 
@@ -691,11 +691,11 @@ sub gen_package_mk_selective() {
 	my %cfg = load_dotconfig($config_file);
 	my %kernel_pkgs = load_kernel_manifest_pkgs($kernel_manifest_file);
 	if (($cfg{NATIVE_AMD64_KERNEL} // '') eq 'y') {
-		die "Missing amd64 kernel group\n" unless $kernel_pkgs{'linux-image-amd64'};
+		die "Missing amd64 kernel group\n" unless $kernel_track || $kernel_pkgs{'linux-image-amd64'};
 		# Runtime dependencies on drivers are satisfied by the common kernel.
 		# Keep firmware, the kmod program and all non-driver dependencies.
 		for my $pkg (values %package) {
-			@{$pkg->{depends}} = grep { !/(?:^|:)[+]?kmod-/ } @{$pkg->{depends} || []};
+			@{$pkg->{depends}} = grep { !/(?:^|:)[+]?(?:kmod-|kernel-dev-headers$)/ } @{$pkg->{depends} || []};
 		}
 	}
 	my %root_pkgs = load_root_manifest_pkgs($root_manifest_file);

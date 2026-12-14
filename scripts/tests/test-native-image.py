@@ -23,6 +23,14 @@ SPEC.loader.exec_module(native_image)
 
 
 class NativeImageTest(unittest.TestCase):
+    def test_media_ids_use_the_amd64_group_release_without_an_openwrt_abi_hash(self):
+        identity = native_image.kernel_media_identity
+        self.assertEqual(identity({'schema_version': 2, 'vermagic': 'legacy'}), 'legacy')
+        group = {'schema_version': 3, 'kernel_release': '7.3.8-104-amd64'}
+        self.assertEqual(identity(group), group['kernel_release'])
+        self.assertNotEqual(native_image.compute_part_ids(0, identity(group)),
+                            native_image.compute_part_ids(0, '7.3.8-105-amd64'))
+
     def test_kbuild_provider_is_unique_and_soname_is_exact(self):
         entries = [{'name': 'libelf1', 'provides': ['so:libelf.so.1=0']}]
         provider = native_image.kbuild_helpers.provider

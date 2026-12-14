@@ -284,7 +284,6 @@ native-prep-kernel native-prep-kernel-tools: native-prep-bootstrap
 	@python3 "$(TOPDIR)/scripts/native-kernel-track.py" \
 		--repo "$(TOPDIR)" --output-dir "$(NATIVE_KERNEL_DIR)" --manifest "$(NATIVE_KERNEL_MANIFEST)" \
 		--config "$(NATIVE_TMP_DIR)/.effective.config" --packageinfo "$(NATIVE_TMP_DIR)/.packageinfo" \
-		$$(if grep -qx 'CONFIG_NATIVE_AMD64_KERNEL=y' "$(NATIVE_TMP_DIR)/.effective.config"; then echo --verify-only; fi) \
 		$(KERNEL_TOOLS_OPTION) --sync-repo "$(NATIVE_REPO_DIR)" --root-dir "$(NATIVE_ROOT_DIR)" \
 		--root-manifest "$(NATIVE_ROOT_MANIFEST)" --m2-dir "$(NATIVE_M2_DIR)" \
 		$(if $(NATIVE_JOBS),-j "$(NATIVE_JOBS)")

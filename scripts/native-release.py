@@ -52,7 +52,8 @@ def layout(tree, make_args=()):
 
     host = path('NATIVE_HOST_ROOT', 'build_dir/native-host')
     work = path('NATIVE_WORK_DIR', 'build_dir/native')
-    kernel = path('NATIVE_KERNEL_DIR', work / 'kernel')
+    config = path('NATIVE_CONFIG', '.config')
+    kernel = path('NATIVE_KERNEL_DIR', TRACK.default_kernel_dir(work, config))
     images = path('NATIVE_IMAGES_DIR', 'bin/systemd/targets/x86/64-glibc')
     return argparse.Namespace(
         repo=path('NATIVE_REPO_DIR', 'bin/systemd/packages/x86_64'),
@@ -61,7 +62,7 @@ def layout(tree, make_args=()):
         work=work,
         m2=path('NATIVE_M2_DIR', 'build_dir/native-m2'),
         kernel=path('NATIVE_KERNEL_MANIFEST', kernel / 'kernel-manifest.json'),
-        config=path('NATIVE_CONFIG', '.config'),
+        config=config,
         root_manifest=path('NATIVE_ROOT_MANIFEST', 'build_dir/native-root.manifest.json'),
         images=images,
         image_manifest=path('NATIVE_IMAGE_MANIFEST',
@@ -94,7 +95,7 @@ def freeze(paths, output, *, include_media=False, inventory=None):
             fcntl.flock(lock, fcntl.LOCK_SH)
             kernel_sha = LAN.sha256(paths.kernel)
             kernel = workspace_kernel(paths)
-            if kernel.get('schema_version') == 2:
+            if kernel.get('schema_version') in (2, 3):
                 TRACK.verify_assets(TREE, paths.kernel, paths.keys / 'public-key.pem', paths.apk)
             verified = IMAGE.load_and_verify_unified_repo(
                 host_apk=paths.apk, pub_keys_dir=paths.keys, repo_dir=paths.repo, kernel_manifest=kernel)
@@ -258,6 +259,11 @@ def prepare_generation(data, native, kernel, packages, path):
         if LAN.kernel_channel_package(entry) or entry['name'] in KERNEL_SUPPORT:
             filename = LAN.package_filename(entry)
             LAN.link_file(packages / filename, path / filename)
+    if kernel.get('schema_version') == 3:
+        if not kernel.get('kernel_inputs_sha256') or not kernel.get('asset_dir'):
+            raise ValueError('A development amd64 group cannot be published')
+        IMAGE.validate_amd64_packages(kernel, info, info)
+        return info['linux-image-amd64']['version']
     if 'kernel' not in info:
         raise ValueError('Frozen repository lacks the kernel ABI tracker')
     return info['kernel']['version']
@@ -355,7 +361,7 @@ def coordinate(tree, data, paths, bundle, *, dry_run, progress):
                     source_root=tree, host_apk=paths.apk, signing_dir=paths.keys,
                     native_repo=bundle / 'packages', kernel=abi, destination=destination,
                     base_url=data['base_url'], incremental=True, dry_run=True,
-                    kernel_upgrade_view=True, stage_only=True))
+                    kernel_upgrade_view=True, stage_only=True, amd64=kernel.get('schema_version') == 3))
                 prepared.append(userspace)
                 userspace = stage_view(userspace, candidate / 'current')
                 progress(50, 'Prepare native kernel index')
@@ -472,6 +478,15 @@ def plan_kernel(tree, data, paths, temporary, *, config_path=None):
     matching = history.get(intended)
     if not matching or matching.get('kernel_inputs_sha256') != fingerprint:
         planned = max(intended, existing.get('sequence', 0), max(history, default=0) + 1)
+        if TRACK.amd64_enabled(result):
+            # A signed local candidate can already be in a validation bundle.
+            # Only reuse its identity for the same Linux inputs.
+            if existing.get('schema_version') == 3 and existing.get('kernel_inputs_sha256') != fingerprint:
+                planned = max(planned, existing['sequence'] + 1)
+            # Development builds have signed identities too. They must not
+            # collide with the first coordinated release of a kernel group.
+            for path in (paths.work / 'm12').glob('*-amd64/kernel-manifest.json'):
+                planned = max(planned, int(read_json(path)['sequence']) + 1)
         if planned > 999999:
             raise ValueError('No kernel generation remains available')
         set_sequence(planned)
@@ -599,9 +614,12 @@ def main(argv=None):
                                 '--defconfig=' + str(paths.config), tree / 'Config.in'], cwd=tree,
                                env={**os.environ, 'KCONFIG_CONFIG': str(effective),
                                     'OPENWRT_KCONFIG_TMP_DIR': str(tmpinfo)}, check=True)
-                if ('CONFIG_KERNEL_DEBUG_INFO_BTF=y' in effective.read_text().splitlines()) != ('pahole' in recorded):
+                modern = TRACK.amd64_enabled(effective)
+                if modern and 'libopenssl-dev' not in recorded:
+                    missing.append('Native amd64 kernel tools (run make kernel-tools)')
+                if (modern or 'CONFIG_KERNEL_DEBUG_INFO_BTF=y' in effective.read_text().splitlines()) != ('pahole' in recorded):
                     missing.append('Tool selection for the requested BTF configuration')
-                else:
+                if not missing:
                     config = plan_kernel(tree, data, paths, Path(temporary), config_path=effective)
                     result['planned_sequence'] = int(re.search(
                         r'^CONFIG_OPENWRT_KERNEL_SEQUENCE=(\d+)$', config.read_text(), re.MULTILINE)[1])

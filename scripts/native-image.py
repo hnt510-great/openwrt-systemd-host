@@ -497,17 +497,42 @@ def load_and_verify_kernel_manifest(
     km = json.loads(kernel_manifest_path.read_text(encoding='utf-8'))
     if kernel_manifest_path.with_name(kernel_manifest_path.name + '.pending').exists():
         raise RuntimeError('Incomplete kernel transaction')
-    if km.get('schema_version') == 2:
+    if km.get('schema_version') == 2 or 'asset_dir' in km:
         spec = importlib.util.spec_from_file_location('native_kernel_track', SCRIPTS_DIR / 'native-kernel-track.py')
         track = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(track)
+    if km.get('schema_version') == 2:
         km = track.verify_assets(REPO_ROOT, kernel_manifest_path, public_key_path,
                                  host_apk or track.native_root.find_host_apk(REPO_ROOT))
 
     if km.get('schema_version') == 3:
+        host_apk = host_apk or REPO_ROOT / DEFAULT_HOST_DIR_REL / 'bin/apk'
+        root = kernel_manifest_path.parent.resolve()
+        if 'asset_dir' in km:
+            if (km['asset_dir'] != 'assets/' + track.asset_id(km) or
+                    not all(km.get(key) for key in ('support_packages', 'support_inputs_sha256',
+                                                   'kernel_inputs_sha256', 'kbuild_tools'))):
+                raise RuntimeError('Invalid amd64 kernel asset identity')
+            root = root / km['asset_dir']
+            if root.resolve() != root or not root.is_dir():
+                raise RuntimeError('Missing or unsafe amd64 kernel assets')
+            support = root / 'support'
+            apks = []
+            for name, entry in km['support_packages'].items():
+                path = support / entry['filename']
+                if (path.parent != support or path.resolve() != path or name in km['packages'] or
+                        path.name != f"{name}-{entry['version']}.apk" or
+                        not is_track1_allowed_package(name, km['support_packages']) or
+                        not entry['source_path'].startswith(('firmware/', 'boot/grub2')) or
+                        sha256_file(path) != entry['sha256']):
+                    raise RuntimeError(f'Invalid amd64 support package: {name}')
+                apks.append(path)
+            verify_apks(host_apk, public_key_path.parent, apks)
+        elif 'support_packages' in km:
+            raise RuntimeError('Missing amd64 asset directory')
         for key, expected in (('bzimage_path', 'bzImage'), ('grub_image_dir', 'grub'),
                               ('linux_config_path', 'linux.config'), ('packages_dir', '.')):
-            path = kernel_manifest_path.parent / expected
+            path = root / expected
             if km.get(key) != expected or path.is_symlink():
                 raise RuntimeError(f'Invalid amd64 asset path: {key}')
             km[key] = str(path.resolve())
@@ -517,7 +542,7 @@ def load_and_verify_kernel_manifest(
         spec = importlib.util.spec_from_file_location('native_amd64', SCRIPTS_DIR / 'native-amd64.py')
         amd64 = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(amd64)
-        amd64.verify_group(km, host_apk or REPO_ROOT / DEFAULT_HOST_DIR_REL / 'bin/apk', public_key_path)
+        amd64.verify_group(km, host_apk, public_key_path)
 
     pub_sha = sha256_file(public_key_path)
     if km.get('public_key_sha256') != pub_sha:
@@ -593,6 +618,7 @@ def load_and_verify_unified_repo(
     seen_pkg_arch: set[tuple[str, str]] = set()
     entries: list[dict] = []
     track1_apks: list[Path] = []
+    track1_packages = {**kernel_manifest['packages'], **kernel_manifest.get('support_packages', {})}
     track1_names_in_repo: set[str] = set()
     headers_apk = None
     libc_apk = None
@@ -656,7 +682,7 @@ def load_and_verify_unified_repo(
             libc_apk = apk_path
 
         if track == 'kernel':
-            km_entry = (kernel_manifest.get('packages') or {}).get(name)
+            km_entry = track1_packages.get(name)
             if not km_entry:
                 raise RuntimeError(f'Unified repo kernel-track APK {fname} not listed in kernel manifest')
             producer = f"kernel:{km_entry['source_path']}"
@@ -684,7 +710,7 @@ def load_and_verify_unified_repo(
     if extra_on_disk:
         raise RuntimeError(f'Unindexed APK file(s) present in unified repo {repo_dir}: {extra_on_disk}')
 
-    km_expected_names = set((kernel_manifest.get('packages') or {}).keys())
+    km_expected_names = set(track1_packages)
     missing_kernel_in_repo = sorted(km_expected_names - track1_names_in_repo)
     if missing_kernel_in_repo:
         raise RuntimeError(
@@ -846,6 +872,11 @@ def validate_amd64_packages(manifest, names, installed=None):
     for name in names:
         if name in retired or name.startswith('kmod-'):
             raise RuntimeError(f'Retired kernel package in amd64 image: {name}')
+        if installed is not None:
+            for dep in installed.get(name, {}).get('depends', []):
+                target = re.split(r'[<>=~]', dep, maxsplit=1)[0]
+                if target in retired or target.startswith('kmod-'):
+                    raise RuntimeError(f'Retired kernel dependency in amd64 package: {name} -> {dep}')
     for kind in ('base', 'binary', 'modules', 'image', 'headers'):
         package = f'linux-{kind}-{release}'
         if manifest['packages'].get(package, {}).get('version') != version:
@@ -961,9 +992,14 @@ def read_source_date_epoch(repo_root: Path, override: int | None) -> int:
     return int(out)
 
 
-def compute_part_ids(source_date_epoch: int, vermagic: str) -> tuple[str, str, str]:
+def kernel_media_identity(manifest: dict) -> str:
+    # The versioned amd64 group has no OpenWrt per-kmod ABI hash.
+    return manifest['kernel_release'] if manifest.get('schema_version') == 3 else manifest['vermagic']
+
+
+def compute_part_ids(source_date_epoch: int, kernel_identity: str) -> tuple[str, str, str]:
     """Match include/image.mk:62-63 and target/linux/x86/image/Makefile:34-35."""
-    digest = hashlib.md5(f'{source_date_epoch}{vermagic}\n'.encode('ascii')).hexdigest()
+    digest = hashlib.md5(f'{source_date_epoch}{kernel_identity}\n'.encode('ascii')).hexdigest()
     signature = digest[:8]
     disk_guid = f'{digest[0:8]}-{digest[8:12]}-{digest[12:16]}-{digest[16:20]}-{digest[20:30]}00'
     root_partuuid = disk_guid[:-2] + '02'
@@ -1490,7 +1526,8 @@ def build_image(
         run([host_tools['mksquashfs4'], rootfs, sqfs_path, *sqfs_options], capture=True)
 
         # Prepare ESP tree and GRUB EFI configuration.
-        signature, disk_guid, default_root_partuuid = compute_part_ids(source_date_epoch, km['vermagic'])
+        kernel_identity = kernel_media_identity(km)
+        signature, disk_guid, default_root_partuuid = compute_part_ids(source_date_epoch, kernel_identity)
         custom_rootpart = config.get('CONFIG_TARGET_ROOTFS_PARTNAME', '').strip()
         gpt_rootpart = custom_rootpart or f'PARTUUID={default_root_partuuid}'
 
@@ -1531,7 +1568,7 @@ def build_image(
                 '--kernel-config', kernel_dir / 'config', '--output', installer_initrd,
             ], capture=True)
             installer_signature = hashlib.md5(
-                f'installer{source_date_epoch}{km["vermagic"]}\n'.encode('ascii')
+                f'installer{source_date_epoch}{kernel_identity}\n'.encode('ascii')
             ).hexdigest()[:8]
             boot = grub_boot_settings(config)
             staged_iso = staged_dir / installer_path.name
@@ -1659,7 +1696,7 @@ def build_image(
             'kernel_release': kernel_release,
             'kernel_version': expected_kernel_ver,
             'kernel_sequence': km.get('sequence'),
-            'vermagic': km['vermagic'],
+            'vermagic': km.get('vermagic'),
             'bzimage_sha256': km['bzimage_sha256'],
             'esp_vmlinuz_sha256': sha256_file(esp_dir / 'boot/vmlinuz'),
             'rootfs_vmlinuz_sha256': rootfs_vmlinuz_sha,
@@ -1731,9 +1768,10 @@ def main() -> int:
             return (repo_root / (value or os.environ.get(key, default))).resolve()
 
         work_dir = path(args.work_dir, 'NATIVE_WORK_DIR', DEFAULT_WORK_DIR_REL)
-        kernel = path(None, 'NATIVE_KERNEL_DIR', work_dir / 'kernel')
         host = path(None, 'NATIVE_HOST_ROOT', 'build_dir/native-host')
         config_path = path(args.config, 'NATIVE_CONFIG', work_dir / 'tmp/.effective.config')
+        modern = config_path.is_file() and 'CONFIG_NATIVE_AMD64_KERNEL=y' in config_path.read_text().splitlines()
+        kernel = path(None, 'NATIVE_KERNEL_DIR', work_dir / ('kernel-amd64' if modern else 'kernel'))
         repo_dir = path(args.repo_dir, 'NATIVE_REPO_DIR', DEFAULT_REPO_DIR_REL)
         kernel_manifest = path(args.kernel_manifest, 'NATIVE_KERNEL_MANIFEST', kernel / 'kernel-manifest.json')
         host_dir = path(args.host_dir, 'NATIVE_HOST_DIR', host / 'staging_dir/host')

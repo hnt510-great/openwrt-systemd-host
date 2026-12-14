@@ -167,8 +167,8 @@ def kernel_objects(work, kernel, manifest):
             or manifest.with_name(manifest.name + '.pending').exists()):
         raise ValueError('kernel build incomplete or manifest changed')
     host = track['native_root'].native_host_root(Path.cwd())
-    track['verify_assets'](Path.cwd(), manifest, host / 'keys/public-key.pem', host / 'staging_dir/host/bin/apk')
-    linux = work / 'build_dir/linux-x86_64/kernel-phase'
+    verified = track['verify_assets'](Path.cwd(), manifest, host / 'keys/public-key.pem', host / 'staging_dir/host/bin/apk')
+    linux = work / 'build_dir/linux-x86_64' / ('amd64-phase' if verified['schema_version'] == 3 else 'kernel-phase')
     cache = kernel / 'cache'
     if record.get('linux') != str(linux) or record.get('cache') != str(cache):
         raise ValueError('unrecognized kernel object layout')

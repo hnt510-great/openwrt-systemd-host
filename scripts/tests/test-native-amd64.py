@@ -3,7 +3,9 @@
 import importlib.machinery
 import importlib.util
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -37,6 +39,12 @@ class Tests(unittest.TestCase):
         self.m = K.KernelManager(self.root)
         self.m.policy.mkdir(parents=True)
 
+    def test_installer_overlay_filesystems_are_available_before_module_loading(self):
+        config = A.compose([A.CONFIG / 'amd64.config', *sorted((A.CONFIG / 'fragments').glob('*.config'))])
+        for name in ('EXT4', 'BTRFS', 'XFS', 'F2FS', 'OVERLAY'):
+            key = f'CONFIG_{name}_FS'
+            self.assertEqual(config[key], key + '=y')
+
     def test_profiles_keep_firmware_and_drop_driver_packages(self):
         for profile in ('router', 'router-dev', 'desktop'):
             text = (ROOT / f'configs/x86-64-native-{profile}.config').read_text()
@@ -50,6 +58,41 @@ class Tests(unittest.TestCase):
             self.assertEqual('CONFIG_NATIVE_AMD64_HEADERS=y' in output, profile != 'router')
             self.assertEqual([s for s in text.splitlines() if 'firmware' in s and 'kmod-' not in s],
                              [s for s in output.splitlines() if 'firmware' in s and 'kmod-' not in s])
+
+    def test_amd64_selection_works_before_first_kernel_and_preserves_new_allocations(self):
+        text = (ROOT / 'configs/x86-64-native-router.config').read_text()
+        self.assertEqual(P.project(text, {}), text)
+        profile = P.project(text + '\nCONFIG_NATIVE_AMD64_KERNEL=y\n', {})
+        self.assertNotIn('CONFIG_PACKAGE_kmod-', profile)
+        self.assertIn('CONFIG_PACKAGE_kmod=y', profile)
+        self.assertEqual(P.project(profile, {}), profile)
+        with self.assertRaisesRegex(ValueError, 'Invalid amd64 kernel group'):
+            P.project(profile, dict(schema_version=2, sequence=99, kernel_release='7.3.8-99-openwrt'))
+        group = dict(schema_version=3, sequence=100, kernel_release=R, kernel_inputs_sha256='official')
+        projected = P.project(profile, group)
+        self.assertIn('CONFIG_OPENWRT_KERNEL_SEQUENCE=100', projected)
+        newer = projected.replace('SEQUENCE=100', 'SEQUENCE=101')
+        self.assertEqual(P.project(newer, group), newer)
+        self.assertEqual(P.project(newer, dict(group, kernel_inputs_sha256=None)), projected)
+        with self.assertRaisesRegex(ValueError, 'Invalid amd64 kernel sequence'):
+            P.project(projected.replace('SEQUENCE=100', 'SEQUENCE=0'), group)
+
+    def test_kconfig_does_not_install_build_only_headers(self):
+        conf = ROOT / 'scripts/config/conf'
+        tmp = ROOT / 'build_dir/native/tmp'
+        if not conf.exists() or not (tmp / '.config-package.in').exists():
+            self.skipTest('Requires the native package scan and Kconfig parser')
+        for name in ('router', 'router-dev', 'desktop'):
+            source = self.root / (name + '.input')
+            output = self.root / (name + '.config')
+            profile = ROOT / f'configs/x86-64-native-{name}.config'
+            source.write_text(profile.read_text() + '\nCONFIG_NATIVE_AMD64_KERNEL=y\n')
+            subprocess.run([conf, '-s', '--fatalrecursive', f'--defconfig={source}', 'Config.in'],
+                           cwd=ROOT, check=True, env=dict(os.environ, KCONFIG_CONFIG=str(output),
+                                                         OPENWRT_KCONFIG_TMP_DIR=str(tmp)))
+            selected = P.project(output.read_text(), {}).splitlines()
+            self.assertIn('CONFIG_NATIVE_AMD64_KERNEL=y', selected)
+            self.assertEqual('CONFIG_NATIVE_AMD64_HEADERS=y' in selected, name != 'router')
 
     def test_config(self):
         entries = A.compose([A.CONFIG / 'amd64.config', *sorted((A.CONFIG / 'fragments').glob('*.config'))])
@@ -131,6 +174,12 @@ class Tests(unittest.TestCase):
         I.validate_amd64_packages(manifest, installed, installed)
         with self.assertRaisesRegex(RuntimeError, 'Retired kernel package'):
             I.validate_amd64_packages(manifest, ['kmod-nft-core'])
+        for dep in ('kmod-nft-core', 'kernel=7.3.8', 'kernel-dev-headers', 'linux-image-openwrt>=1'):
+            packages = dict(installed, consumer=dict(depends=['kmod', dep]))
+            with self.assertRaisesRegex(RuntimeError, 'Retired kernel dependency'):
+                I.validate_amd64_packages(manifest, packages, packages)
+        packages = dict(installed, consumer=dict(depends=['kmod', '!kmod-nft-core']))
+        I.validate_amd64_packages(manifest, packages, packages)
         del installed['linux-base-' + R]
         with self.assertRaisesRegex(RuntimeError, 'Incorrect installed kernel component'):
             I.validate_amd64_packages(manifest, installed, installed)
