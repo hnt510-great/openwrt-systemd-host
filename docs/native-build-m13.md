@@ -25,20 +25,16 @@ Make 继续调用 [native-root.py](../scripts/native-root.py) 的 22 个子命�
 - 统一仓写入方持有排他锁，先检查生产者归属，再生成候选索引。变更的同版本 APK
   用 `.staged` 文件名，避免 `mkndx -x` 复用旧记录。事务最后替换索引。
   撤走最后一个包时自动索引模式删除索引，关闭自动索引时保留原索引。
-- 已迁移脚本按文件名加载的过渡逻辑集中在 `compat.py`。内核跟踪器和运行器按需加载，
-  避免导入时递归。内核输入包含 `native-run.py`、`native-amd64.py`，部分 schema 2
-  输入还包含 `native-kernel-track.py`。这三个文件保留原样。下次协调内核更新时，
-  将其调用迁移至对应模块，再移除入口的兼容导出。
-- GCC 配方的 `NATIVE_INPUT_FILES` 包含 `native-host-gcc.py`。只改导入语句也会改变
-  M2 输入摘要，下一次构建会先启动 M1。保留该文件的原始内容，由
-  `native-bootstrap.py` 提供 `seed`、`m2` 和冷启动用的三个 `root` 成员。
-  下次有计划地更新工具链时一起迁移。检查时使用实际的 `tmp/.effective.config`，
-  对照 `native-m2.py` 的 `effective_build_inputs()` 和 `m2-manifest.json` 里的
-  `build_inputs`，包括配方的 `rules` 文件摘要。
+- 按文件名加载旧脚本的过渡逻辑集中在 `compat.py`。M15 的调用方直接导入
+  `runner/`、`kernel/` 和 `image/`，`native-root.py` 已移除内核兼容导出。
+  变更有效命令、挂载或载荷生成规则时，核对两种内核布局的输入和行为版本。
+- M14 已完成 GCC 驱动迁移。检查时使用实际的 `tmp/.effective.config`，
+  对照 `native_build/m2/recipes.py` 的 `effective_build_inputs()` 和
+  `m2-manifest.json` 里的 `build_inputs`，包括配方的 `rules` 文件摘要。
 - `include/native-package.mk` 将模块路径按稳定顺序写入 `REUSE_MAKEFILES`。
   LLVM 的旧回执摘要会变化。新增目录层级时核对匹配范围，避免遗漏实际实现。
-  只参与发布的 `native_build/release/` 不属于编译输入。
-- [入口和事务测试](../scripts/tests/test-native-root.py) 覆盖 CLI、内核兼容导出、
+  用户态回执包含 runner 实现和 `native_flags.py`，排除内核、制镜和发布模块。
+- [入口和事务测试](../scripts/tests/test-native-root.py) 覆盖 CLI、
   根和覆盖层切换失败、空仓撤包与回执输入。签名 APK、ABI 保留和自举回滚见
   [M3 流水线测试](../scripts/tests/test-native-m3-pipeline.py)。
 
@@ -87,7 +83,14 @@ seed、prune、state-migration、image、amd64、kernel-layout、kernel-build-in
 和 apk-upgrade-preflight，共 213 项通过。其中 kernel-layout 用
 `M11_TEST_V1=build_dir/kernel-tree` 在临时目录中复测第 98 代旧布局的迁移和损坏检测。
 
-## 后续顺序
+## 后续交接
 
-M14 整理 M2、自举和宿主工具，逐步移除适配器。M15 在正常内核更新时迁移内核及制镜调用方。
+两项指纹切换均在隔离工作区验证，保留默认工作区原件。
+
+| 里程碑 | 切换窗口 | 交接条件 |
+| --- | --- | --- |
+| [M14 工具链与自举](native-build-m14-plan.md) | 隔离冷启动 | GCC feed 与主树已协调切换，见 [M2 验收](native-build-m14-validation.md) |
+| [M15 内核与制镜](native-build-m15-plan.md) | 隔离升代 | 已迁移 runner、内核及制镜调用方，见[两种内核布局验收](native-build-m15-validation.md) |
+
+旧清单继续支持历史验证，不改写摘要以跨格式复用。
 M16 分离 APK 诊断、分配与发布事务。M17 梳理历史配置和复现入口，保留已发布版本记录。

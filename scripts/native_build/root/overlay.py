@@ -24,7 +24,8 @@ from native_build.root.verification import verify_native_root
 
 
 def write_overlay_tool_inputs(repo: Path, root_dir: Path, repo_dir: Path,
-                              lock_file: Path, output: Path, tools: list[str]) -> None:
+                              lock_file: Path, output: Path, tools: list[str], *,
+                              host_apk: Path | None = None) -> None:
     """Record concrete tool selections without preparing an overlay."""
     installed_db = root_dir / 'usr/lib/apk/db/installed'
     installed = parse_apk_installed_db(installed_db)
@@ -35,7 +36,7 @@ def write_overlay_tool_inputs(repo: Path, root_dir: Path, repo_dir: Path,
     if requested:
         with lock_file.open('rb') as lock:
             fcntl.flock(lock, fcntl.LOCK_SH)
-            host_apk = find_host_apk(repo)
+            host_apk = host_apk or find_host_apk(repo)
             keys = root_dir / 'etc/apk/keys'
             index = repo_dir / 'packages.adb'
             verify_signed_apk_files(host_apk, keys, [index])
@@ -129,7 +130,7 @@ def _development_digest(pkg_info_dir, tool_pkgs, dev_pkgs, dev_closure, after_in
     return new_digest, dep_targets
 
 
-def _verify_overlay(tmp_upper, repo_dir, selected_tools, base_installed, base_identities,
+def verify_overlay_packages(tmp_upper, repo_dir, selected_tools, base_installed, base_identities,
                     replacements, indexed, producers):
     """Bind installed versions and identities to the signed repository snapshot."""
     upper_db = tmp_upper / 'usr/lib/apk/db/installed'
@@ -312,7 +313,7 @@ def _overlay_install_unified(
             if res.returncode != 0:
                 raise RuntimeError(f'Overlay apk install failed (exit {res.returncode}) for {overlay_req_pkgs}')
 
-            overlay_added, after_installed = _verify_overlay(
+            overlay_added, after_installed = verify_overlay_packages(
                 tmp_upper, repo_dir, selected_tools, base_installed, base_identities,
                 replacements, indexed, producers,
             )

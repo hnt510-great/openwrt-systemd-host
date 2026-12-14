@@ -12,11 +12,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / 'scripts'
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+from native_build.runner import cli as native_run
 
 
 def _load_module(name: str, filename: str):
@@ -33,7 +35,6 @@ def _load_module(name: str, filename: str):
 
 checkout_lock = _load_module('checkout_lock', 'checkout-lock.py')
 native_seed = _load_module('native_seed', 'native-seed.py')
-native_run = _load_module('native_run', 'native-run.py')
 native_m2 = _load_module('native_m2', 'native-m2.py')
 native_m2_audit = _load_module('native_m2_audit', 'native-m2-audit.py')
 
@@ -427,7 +428,6 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
             base = Path(td)
             m2_dir, manifest = _build_synthetic_m2_dir(base)
             root_dir = m2_dir / native_m2.M2_ROOT_NAME
-            repo_dir = m2_dir / native_m2.M2_REPO_DIR_NAME
             manifest_path = m2_dir / native_m2.M2_MANIFEST_NAME
 
             # Baseline synthetic M2 root passes structural + hash verification.
@@ -776,7 +776,7 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
             self.assertEqual(res.returncode, 1)
             self.assertFalse(missing_m2.exists(), '--verify must be strictly read-only')
 
-            # native_run.verify_m2_root delegates to native_m2.verify_m2_root without demanding bash.
+            # The runner uses the M2 verifier without demanding bash.
             m2_dir, _ = _build_synthetic_m2_dir(Path(td))
             self.assertEqual(native_run.verify_m2_root(m2_dir, check_apk_verify=False), [])
 

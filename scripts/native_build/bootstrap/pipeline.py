@@ -323,7 +323,7 @@ def activate(repo, repo_dir, root_dir, manifest, m2_dir, candidate, keys, publis
                 rm_tree(old)
 
 
-def write_compiler_inputs(work: Path, toolchain: Path) -> None:
+def write_compiler_inputs(work: Path, toolchain: Path, *, host_apk: Path | None = None) -> None:
     """Only real compiler/linker/libc changes invalidate non-noarch build stamps."""
     m2_root = toolchain / m2.M2_ROOT_NAME
     manifest = json.loads((toolchain / m2.M2_MANIFEST_NAME).read_text())
@@ -332,7 +332,7 @@ def write_compiler_inputs(work: Path, toolchain: Path) -> None:
     identity = manifest['root_tree_sha256']
     if output.is_file() and cache.is_file() and cache.read_text() == identity:
         return
-    apk = find_host_apk(SCRIPTS.parent)
+    apk = host_apk or find_host_apk(SCRIPTS.parent)
     uapi = next(name for name in manifest['apks'] if name.startswith('linux-uapi-headers-'))
     uapi_files = set(apk_header_paths(apk, toolchain / 'repo' / uapi))
     inputs = {}

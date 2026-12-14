@@ -1,0 +1,145 @@
+"""Compose the common amd64 configuration and build Linux and external modules."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from native_build.compat import checkout_lock
+from native_build.kernel import kbuild as commands, packaging
+from native_build.kernel.packaging import ROOT, bundle
+from native_build.root.overlay import overlay_install_unified, write_overlay_tool_inputs
+
+
+CONFIG = ROOT / 'configs/kernel'
+BUILTINS = ('MODULES X86_64 VIRTIO_BLK VIRTIO_NET VIRTIO_PCI SATA_AHCI BLK_DEV_NVME '
+            'EXT4_FS F2FS_FS SQUASHFS SQUASHFS_LZ4 OVERLAY_FS SERIAL_8250 CGROUPS '
+            'SECCOMP_FILTER BPF_SYSCALL KVM_INTEL KVM_AMD KVM_HYPERV BLK_DEV_INITRD').split()
+
+
+def config_paths(directory):
+    return [directory / 'amd64.config', *sorted((directory / 'fragments').glob('*.config'))]
+
+
+def symbol(line):
+    match = re.fullmatch(r'(CONFIG_\w+)=.+|# (CONFIG_\w+) is not set', line)
+    if not match:
+        raise ValueError(f'Invalid kernel config line: {line}')
+    return match[1] or match[2]
+
+
+def compose(paths):
+    lines = {}
+    for path in paths:
+        for line in path.read_text().splitlines():
+            if not line.strip() or line.startswith('# ') and not line.startswith('# CONFIG_'):
+                continue
+            key = symbol(line)
+            if key.startswith('CONFIG_PACKAGE_') or key in lines:
+                raise ValueError(f'{path}: forbidden or duplicate {key}')
+            lines[key] = line
+    return lines
+
+
+def check_config(config, fragments):
+    lines = set(config.read_text().splitlines())
+    required = {f'CONFIG_{key}=y' for key in BUILTINS} | set(fragments.values())
+    if required - lines:
+        raise ValueError(f'Missing kernel requirements: {sorted(required - lines)}')
+
+
+def build(args, folder, state, grub_assets):
+    linux = args.linux
+    if args.action == 'check' and not (linux / '.config').exists():
+        raise ValueError('Run make native-kernel-config first')
+    version = '.'.join(re.search(rf'^{key}\s*=\s*(\d+)\s*$', (linux / 'Makefile').read_text(),
+                                 re.M)[1] for key in ('VERSION', 'PATCHLEVEL', 'SUBLEVEL'))
+    release = commands.RELEASE.format(version=version, sequence=args.sequence)
+
+    def kbuild(*goals, module=None):
+        cmd = [sys.executable, ROOT / 'scripts/native-kbuild.py', '--repo', ROOT, '--linux', linux,
+               '--root', args.root, '--manifest', args.manifest, '--jobs', str(args.jobs),
+               '--overlay', state / 'overlay/upper', '--config', args.config]
+        if module:
+            cmd += ['--module', module]
+        cmd += ['--', *commands.amd64_args(args.config, release, linux, module)]
+        fd = checkout_lock.inherited_lock_matches(checkout_lock.checkout_lock_path(ROOT))
+        subprocess.run([*cmd, *goals], check=True, pass_fds=(fd,) if fd is not None else ())
+    base, *fragments = config_paths(CONFIG)
+    fixed = compose(fragments)
+    config = linux / '.config'
+    if args.action == 'savedefconfig':
+        check_config(config, fixed)
+        kbuild('savedefconfig')
+        lines = compose([linux / 'defconfig'])
+        base.write_text(''.join(v + '\n' for k, v in lines.items() if k not in fixed))
+        return
+    if args.action != 'check':
+        config.write_text('\n'.join(compose([base, *fragments]).values()) + '\n')
+        kbuild(*commands.CONFIG_GOALS)
+    if args.action == 'menuconfig':
+        kbuild('menuconfig')
+    check_config(config, fixed)
+    if args.action != 'build':
+        print(config, bundle.digest(config))
+        return
+    if (folder / release).exists():
+        raise ValueError(f'Development group {release} exists. Select a new NATIVE_AMD64_SEQUENCE.')
+    external = json.loads((CONFIG / 'external-modules.json').read_text())
+    kbuild(*commands.BUILD_GOALS)
+    if (linux / 'include/config/kernel.release').read_text().strip() != release:
+        raise ValueError('Unexpected kernel release')
+    apk_version = commands.APK_VERSION.format(version=version, sequence=args.sequence)
+    packaging.install(args, folder, release, apk_version, external, grub_assets, kbuild)
+    return folder / release
+
+
+def develop(args):
+    if not 1 <= args.sequence <= 999999 or args.jobs < 1:
+        raise ValueError('Expected a sequence in 1..999999 and positive parallelism')
+    folder = args.work / 'm12'
+    if args.action == 'build':
+        from native_build.kernel.history import check_allocation, default_public
+        check_allocation(default_public(ROOT), args.work, folder / 'kernel-manifest.json', args.sequence, {})
+    folder.mkdir(parents=True, exist_ok=True)
+    tools = ['rsync', 'cpio', 'kmod', 'elfutils-dev', 'libopenssl-dev', 'pahole']
+    state = folder / 'tools'
+    state.mkdir(exist_ok=True)
+    lock = args.repo / '.repo-index.flock'
+    inputs = state / 'inputs.json'
+    write_overlay_tool_inputs(ROOT, args.root, args.repo, lock, inputs, tools)
+    overlay_install_unified(ROOT, args.root, args.manifest, state, args.repo,
+                            args.work / 'kernel-tools/staging_dir/pkginfo', lock, [], tools,
+                            tool_inputs=inputs)
+    linux = args.linux = folder / 'linux'
+    source, = (args.work / 'build_dir/linux-x86_64/kernel-phase').glob('linux-[0-9]*')
+    stamps = {p.name for p in source.glob('.prepared_*') if not p.name.endswith('_check')}
+    if not stamps or (linux.exists() and not all((linux / p).is_file() for p in stamps)):
+        raise ValueError('Prepared source changed. Select a fresh M12 workspace before rebuilding.')
+    if not linux.exists():
+        with tempfile.TemporaryDirectory(dir=folder) as temp:
+            subprocess.run(['cp', '-a', '--reflink=auto', source, Path(temp) / 'linux'], check=True)
+            (Path(temp) / 'linux').rename(linux)
+    grub_assets = None
+    if args.action == 'build':
+        from native_build.kernel.verification import verify_assets
+        grub_assets = verify_assets(ROOT, args.config.parent / 'kernel-manifest.json',
+                                    args.host / 'keys/public-key.pem', args.host / 'staging_dir/host/bin/apk')
+        if grub_assets['sequence'] == args.sequence:
+            raise ValueError('A development group must use a fresh kernel sequence')
+    return build(args, folder, state, grub_assets)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=['config', 'check', 'menuconfig', 'savedefconfig', 'build'])
+    for option in ('root', 'manifest', 'work', 'host', 'config', 'repo'):
+        parser.add_argument('--' + option, type=Path, required=True)
+    parser.add_argument('--sequence', type=int, required=True)
+    parser.add_argument('--jobs', type=int, default=16)
+    develop(parser.parse_args())

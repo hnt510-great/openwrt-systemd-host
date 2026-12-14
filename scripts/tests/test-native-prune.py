@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import hashlib
 import os
-import runpy
 from pathlib import Path
 import subprocess
 import sys
@@ -110,7 +109,8 @@ class TestOverlay(unittest.TestCase):
         self.assertIn(b'candidate bytes 0', subprocess.check_output(cmd, cwd=ROOT))
 
     def test_kernel_batch_does_not_claim_userspace_objects(self):
-        prune = runpy.run_path(str(ROOT / 'scripts/native-prune.py'))
+        from native_build.compat import load_script
+        prune = load_script('native-prune')
         board = self.work / 'build_dir/linux-x86_64'
         linux = board / 'kernel-phase'
         kernel = self.work / 'kernel'
@@ -120,23 +120,20 @@ class TestOverlay(unittest.TestCase):
         manifest = kernel / 'kernel-manifest.json'
         record = dict(work=str(self.work), linux=str(linux), cache=str(cache), manifest='ok',
                       inodes={str(p): [p.stat().st_dev, p.stat().st_ino] for p in (linux, cache)})
-        track = dict(sha256_file=lambda p: 'ok', verify_assets=lambda *args: {'schema_version': 2})
-        with patch('runpy.run_path', return_value=track):
-            from unittest.mock import Mock
-            track['native_root'] = Mock()
-            track['native_root'].native_host_root.return_value = self.work
+        with patch.object(prune, 'sha256_file', return_value='ok'), \
+                patch.object(prune.verification, 'verify_assets', return_value={'schema_version': 2}):
             layer.write(kernel / 'objects.json', record)
-            objects = list(prune['kernel_objects'](self.work, kernel, manifest))
+            objects = list(prune.kernel_objects(self.work, kernel, manifest))
             self.assertEqual([p for p, _, _ in objects], [linux, cache])
             layer.write(kernel / 'objects.json', dict(record, linux=str(board)))
             with self.assertRaisesRegex(ValueError, 'layout'):
-                list(prune['kernel_objects'](self.work, kernel, manifest))
-            track['verify_assets'] = lambda *args: {'schema_version': 3}
+                list(prune.kernel_objects(self.work, kernel, manifest))
+            prune.verification.verify_assets.return_value = {'schema_version': 3}
             modern = board / 'amd64-phase'
             modern.mkdir()
             record['inodes'][str(modern)] = [modern.stat().st_dev, modern.stat().st_ino]
             layer.write(kernel / 'objects.json', dict(record, linux=str(modern)))
-            objects = list(prune['kernel_objects'](self.work, kernel, manifest))
+            objects = list(prune.kernel_objects(self.work, kernel, manifest))
             self.assertEqual([p for p, _, _ in objects], [modern, cache])
 
     def test_clean_protects_nested_and_separate_assets(self):

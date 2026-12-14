@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 from native_build.apk import parse_apk_installed_db
-from native_build.compat import checkout_lock, load_script
+from native_build.compat import checkout_lock
 from native_build.filesystem import rm_tree, write_text_atomic
 from native_build.paths import SCRIPTS_DIR, WAVE1_REPO_NAME
 from native_build.root.metadata import is_dev_package
@@ -57,8 +57,8 @@ def overlay_install(
         return False
 
     # Determine base root installed DB so we can isolate overlay-added packages accurately.
-    native_run = load_script('native-run')
-    _, _, base_root = native_run.resolve_stage_root(repo, root_stage, seed_dir)
+    from native_build.runner.stages import resolve_stage_root
+    _, _, base_root = resolve_stage_root(repo, root_stage, seed_dir)
     base_installed = parse_apk_installed_db(base_root / 'usr/lib/apk/db/installed')
 
     lock_file.parent.mkdir(parents=True, exist_ok=True)

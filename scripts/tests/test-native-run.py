@@ -16,9 +16,8 @@ SCRIPTS_DIR = REPO_ROOT / 'scripts'
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import native_flags  # noqa: E402
-from native_build.compat import checkout_lock, load_script
-
-native_run = load_script('native-run')
+from native_build.compat import checkout_lock
+from native_build.runner.sandbox import build_bwrap_ro_cmd
 
 
 class TestNativeFlags(unittest.TestCase):
@@ -129,13 +128,13 @@ class TestNativeRun(unittest.TestCase):
             work.mkdir()
             upper.mkdir()
 
-            ro_cmd = native_run.build_bwrap_ro_cmd(seed, work, env, ['/bin/sh', '-c', 'true'])
+            ro_cmd = build_bwrap_ro_cmd(seed, work, env, ['/bin/sh', '-c', 'true'])
             self.assertIn('--unshare-user', ro_cmd)
             self.assertIn('--unshare-net', ro_cmd)
             self.assertIn('--ro-bind', ro_cmd)
             self.assertIn('--clearenv', ro_cmd)
 
-            ovl_cmd = native_run.build_bwrap_ro_cmd(
+            ovl_cmd = build_bwrap_ro_cmd(
                 seed, work, env, ['/bin/sh', '-c', 'true'], overlay_upper=upper
             )
             self.assertIn('--overlay-src', ovl_cmd)

@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
 from native_build.compat import load_script
+from native_build.kernel import inputs
+from native_build.release import kernel as planning
 from native_build.release.retention import published_replacements, reviewed_apks
 from native_build.root.metadata import seed_kernel_baseline
 from native_build.root.repository.producers import read_producers_ledger, write_producers_ledger
@@ -228,49 +230,75 @@ class NativeReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'producer conflict'):
             RELEASE.check_make_inventory(inventory, entries)
 
+    def plan_fixture(self, sequence=92, modern=False):
+        paths = RELEASE.layout(self.root)
+        paths.kernel.parent.mkdir(parents=True)
+        (paths.work / 'kernel-tools').mkdir()
+        (self.public / 'active').mkdir(parents=True)
+        paths.config.write_text('CONFIG_TARGET_BOARD="x86"\nCONFIG_TARGET_SUBTARGET="64"\n'
+                                f'CONFIG_OPENWRT_KERNEL_SEQUENCE={sequence}\nCONFIG_KERNEL_CFLAGS=""\n'
+                                + ('CONFIG_NATIVE_AMD64_KERNEL=y\n' if modern else ''))
+        (self.root / 'target/linux/x86/64').mkdir(parents=True)
+        (self.root / 'target/linux/x86/64/target.mk').write_text('KERNEL_PATCHVER:=7.3\n')
+        if modern:
+            (self.root / 'configs/kernel').mkdir(parents=True)
+            (self.root / 'configs/kernel/external-modules.json').write_text('{}')
+        self.tools = {'packages': {n: {'sha256': 'original'} for n in ('gcc', 'pahole', 'xz')}}
+        self.selected = {n: dict(source_path='boot/grub2', variant=v)
+                         for n, v in [('grub2', 'pc'), ('grub2-efi', 'efi')]}
+
+        def phase(tree, config, metadata, output):
+            output.write_bytes(config.read_bytes())
+            return self.selected
+
+        for owner, name, kwargs in (
+                (planning.evidence, 'prerequisites', dict(return_value=[])),
+                (planning.evidence, 'verify_roots', {}),
+                (planning.evidence, 'verify_overlay', dict(return_value=self.tools)),
+                (planning, 'verify_assets', {}),
+                (planning.profile, 'validate_config', {}),
+                (planning, 'normalize_phase', dict(side_effect=phase))):
+            self.enterContext(patch.object(owner, name, **kwargs))
+        self.active = self.public / 'active/kernel-manifest.json'
+        self.paths = paths
+        self.plan = lambda: RELEASE.plan_kernel(
+            self.root, self.data, paths, self.root, config_path=paths.config).read_text()
+
+    def candidate(self, sequence):
+        record = inputs.kernel_build_inputs(self.root, self.paths.config, self.selected, self.tools)
+        return dict(inputs.manifest_inputs(record), schema_version=record['schema'], sequence=sequence,
+                    asset_dir='assets/test')
+
     def test_generation_stays_or_advances_using_track_fingerprint(self):
-        paths = argparse.Namespace(config=self.root / 'config', kernel=self.root / 'kernel.json',
-                                   work=self.root / 'work')
-        (paths.work / 'kernel-tools').mkdir(parents=True)
-        (paths.work / 'kernel-tools/kbuild-inputs.json').write_text('{}')
-        paths.config.write_text('CONFIG_OPENWRT_KERNEL_SEQUENCE=92\n')
-        active = self.public / 'active'
-        active.mkdir(parents=True)
-        manifest = {**self.kernel, 'kernel_inputs_sha256': 'current'}
-        RELEASE.write_json(active / 'kernel-manifest.json', manifest)
-        RELEASE.write_json(paths.kernel, manifest)
-        with patch.object(RELEASE.TRACK, 'select_packages', return_value={}), patch.object(
-                RELEASE.TRACK, 'compute_kernel_build_inputs_sha256', side_effect=['current', 'changed', 'current']):
-            self.assertIn('SEQUENCE=92', RELEASE.plan_kernel(self.root, self.data, paths, self.root).read_text())
-            self.assertIn('SEQUENCE=93', RELEASE.plan_kernel(self.root, self.data, paths, self.root).read_text())
-            RELEASE.write_json(active / 'kernel-manifest.json', {'sequence': 92})
-            self.assertIn('SEQUENCE=93', RELEASE.plan_kernel(self.root, self.data, paths, self.root).read_text())
-        self.assertIn('SEQUENCE=92', paths.config.read_text())
+        self.plan_fixture()
+        manifest = self.candidate(92)
+        RELEASE.write_json(self.active, manifest)
+        RELEASE.write_json(self.paths.kernel, manifest)
+        self.assertIn('SEQUENCE=92', self.plan())
+        self.selected['grub2']['variant'] = 'other'
+        self.assertIn('SEQUENCE=93', self.plan())
+        self.assertIn('SEQUENCE=92', self.paths.config.read_text())
+        self.paths.kernel.unlink()
+        RELEASE.write_json(self.active, {'sequence': 92})
+        self.assertIn('SEQUENCE=93', self.plan())
 
     def test_amd64_uses_a_fresh_identity_and_reuses_the_signed_group(self):
-        paths = argparse.Namespace(config=self.root / 'config', kernel=self.root / 'kernel.json',
-                                   work=self.root / 'work')
-        (paths.work / 'kernel-tools').mkdir(parents=True)
-        RELEASE.write_json(paths.work / 'kernel-tools/kbuild-inputs.json', {})
-        dev = paths.work / 'm12/7.3.8-103-amd64'
+        self.plan_fixture(modern=True)
+        dev = self.paths.work / 'm12/7.3.8-103-amd64'
         dev.mkdir(parents=True)
         RELEASE.write_json(dev / 'kernel-manifest.json', {'sequence': 103})
-        paths.config.write_text('CONFIG_OPENWRT_KERNEL_SEQUENCE=92\nCONFIG_NATIVE_AMD64_KERNEL=y\n')
-        active = self.public / 'active'
-        active.mkdir(parents=True)
-        RELEASE.write_json(active / 'kernel-manifest.json', dict(self.kernel, kernel_inputs_sha256='legacy'))
-        with patch.object(RELEASE.TRACK, 'select_packages', return_value={}), patch.object(
-                RELEASE.TRACK, 'compute_kernel_build_inputs_sha256',
-                side_effect=['new', 'new', 'changed', 'new', 'changed']):
-            def plan():
-                return RELEASE.plan_kernel(self.root, self.data, paths, self.root).read_text()
-            self.assertIn('SEQUENCE=104', plan())
-            RELEASE.write_json(paths.kernel, {'schema_version': 3, 'sequence': 104, 'kernel_inputs_sha256': 'new'})
-            self.assertIn('SEQUENCE=104', plan())
-            self.assertIn('SEQUENCE=105', plan())
-            RELEASE.write_json(active / 'kernel-manifest.json', {'sequence': 104, 'kernel_inputs_sha256': 'new'})
-            self.assertIn('SEQUENCE=104', plan())
-            self.assertIn('SEQUENCE=105', plan())
+        RELEASE.write_json(self.active, dict(self.kernel, schema_version=2, kernel_inputs_sha256='legacy'))
+        self.assertIn('SEQUENCE=104', self.plan())
+        candidate = self.candidate(104)
+        RELEASE.write_json(self.paths.kernel, candidate)
+        self.assertIn('SEQUENCE=104', self.plan())
+        self.tools['compiler'] = 'changed'
+        self.assertIn('SEQUENCE=105', self.plan())
+        self.tools.pop('compiler')
+        RELEASE.write_json(self.active, candidate)
+        self.assertIn('SEQUENCE=104', self.plan())
+        self.tools['compiler'] = 'changed'
+        self.assertIn('SEQUENCE=105', self.plan())
 
     def test_amd64_kernel_inputs_are_independent_of_support_and_legacy_kmods(self):
         root = self.root
@@ -283,9 +311,9 @@ class NativeReleaseTests(unittest.TestCase):
         selection = {'firmware': {'source_path': 'firmware/test', 'variant': ''}}
         tools = {'compiler': 'example', 'host': {}}
         def kernel():
-            return RELEASE.TRACK.compute_kernel_build_inputs_sha256(root, config, selection, tools)
+            return inputs.compute_kernel_build_inputs_sha256(root, config, selection, tools)
         def support():
-            return RELEASE.TRACK.support_inputs_sha256(root, selection, tools)
+            return inputs.support_inputs_sha256(root, selection, tools)
         first, original = kernel(), support()
         config.write_text(config.read_text() + 'CONFIG_PACKAGE_kmod-usb=y\nCONFIG_PACKAGE_firewall4=y\n')
         (root / 'package/firmware/test/Makefile').write_text('updated')
@@ -299,36 +327,21 @@ class NativeReleaseTests(unittest.TestCase):
         self.assertNotEqual(first, kernel())
 
     def test_generation_depends_on_actual_flags_and_tools(self):
-        paths = argparse.Namespace(config=self.root / 'config', kernel=self.root / 'kernel.json',
-                                   work=self.root / 'work')
-        config = ('CONFIG_TARGET_BOARD="x86"\nCONFIG_TARGET_SUBTARGET="64"\n'
-                  'CONFIG_OPENWRT_KERNEL_SEQUENCE=94\nCONFIG_KERNEL_CFLAGS=""\n')
-        paths.config.write_text(config)
-        tools_path = paths.work / 'kernel-tools/kbuild-inputs.json'
-        tools_path.parent.mkdir(parents=True)
-        tools = {'packages': {n: {'sha256': 'original'} for n in ('gcc', 'pahole', 'xz')}}
-        RELEASE.write_json(tools_path, tools)
-        target = self.root / 'target/linux/x86/64'
-        target.mkdir(parents=True)
-        (target / 'target.mk').write_text('KERNEL_PATCHVER:=7.3\n')
-        fingerprint = RELEASE.TRACK.compute_kernel_build_inputs_sha256(self.root, paths.config, {}, tools)
-        active = self.public / 'active'
-        active.mkdir(parents=True)
-        RELEASE.write_json(active / 'kernel-manifest.json', {'sequence': 94, 'kernel_inputs_sha256': fingerprint})
-        def planned():
-            return RELEASE.plan_kernel(self.root, self.data, paths, self.root).read_text()
-        with patch.object(RELEASE.TRACK, 'select_packages', return_value={}):
-            self.assertIn('SEQUENCE=94', planned())
-            paths.config.write_text(config + 'CONFIG_PACKAGE_editor=y\n')
-            self.assertIn('SEQUENCE=94', planned())
-            paths.config.write_text(config.replace('CFLAGS=""', 'CFLAGS="-O3"'))
-            self.assertIn('SEQUENCE=95', planned())
-            paths.config.write_text(config)
-            for tool in tools['packages']:
-                tools['packages'][tool]['sha256'] = 'replacement'
-                RELEASE.write_json(tools_path, tools)
-                self.assertIn('SEQUENCE=95', planned())
-                tools['packages'][tool]['sha256'] = 'original'
+        self.plan_fixture(94)
+        config = self.paths.config.read_text()
+        manifest = self.candidate(94)
+        RELEASE.write_json(self.active, manifest)
+        RELEASE.write_json(self.paths.kernel, manifest)
+        self.assertIn('SEQUENCE=94', self.plan())
+        self.paths.config.write_text(config + 'CONFIG_PACKAGE_editor=y\n')
+        self.assertIn('SEQUENCE=94', self.plan())
+        self.paths.config.write_text(config.replace('CFLAGS=""', 'CFLAGS="-O3"'))
+        self.assertIn('SEQUENCE=95', self.plan())
+        self.paths.config.write_text(config)
+        for tool in self.tools['packages'].values():
+            tool['sha256'] = 'replacement'
+            self.assertIn('SEQUENCE=95', self.plan())
+            tool['sha256'] = 'original'
 
     def test_allocation_uses_built_revision_for_luci_translation(self):
         self.native.repo = self.root / 'repo'
@@ -371,12 +384,21 @@ class NativeReleaseTests(unittest.TestCase):
             stages[kind] = {'files': RELEASE.GUARD.snapshot_hashes(view)}
         receipts = self.destination / 'upgrade-receipts'
         receipts.mkdir()
+        kernel = target / 'kernel-manifest.json'
+        RELEASE.write_json(kernel, dict(self.kernel, schema_version=1, kernel_inputs_sha256='a' * 64))
+        RELEASE.write_json(target / 'manifest.json',
+                           dict(self.manifest, files={kernel.name: RELEASE.LAN.sha256(kernel)}))
         RELEASE.write_json(receipts / (batch + '.json'),
                            {'status': 'passed', 'baseline': self.baseline, 'stages': stages})
         with patch.object(RELEASE.LAN, 'verify'):
             RELEASE.rollback(self.data, self.native, batch)
             pointer = self.public / 'active'
             self.assertEqual(pointer.resolve(), target)
+            pending = target / 'kernel-manifest.json.pending'
+            pending.touch()
+            with self.assertRaisesRegex(ValueError, 'Incomplete kernel transaction'):
+                RELEASE.rollback(self.data, self.native, batch)
+            pending.unlink()
             (target / 'kernel-upgrades/packages.adb').write_bytes(b'changed')
             with self.assertRaisesRegex(ValueError, 'rollback snapshot changed'):
                 RELEASE.rollback(self.data, self.native, batch)

@@ -15,10 +15,10 @@ import zlib
 
 
 from native_build.bootstrap import seed as native_seed
-from native_build.compat import checkout_lock, load_script
+from native_build.compat import checkout_lock
+from native_build.runner.environment import reject_unaudited_overrides
 import native_flags
 from native_build.m2 import toolchain as native_m2
-native_run = load_script('native-run')
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[2]
 
@@ -1144,7 +1144,7 @@ def run_zero_m1_probes(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str
 def main(argv: list[str] | None = None) -> int:
     raw_argv = sys.argv[1:] if argv is None else list(argv)
     try:
-        native_run.reject_unaudited_overrides(raw_argv)
+        reject_unaudited_overrides(raw_argv)
     except ValueError as exc:
         print(f'native-m2-audit ERROR: {exc}', file=sys.stderr)
         return 2

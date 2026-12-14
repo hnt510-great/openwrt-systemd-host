@@ -4,13 +4,9 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
-import os
 from pathlib import Path
-import re
 import shlex
-import stat
 import subprocess
 import sys
 import tempfile
@@ -22,17 +18,11 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 import native_flags  # noqa: E402
 
 
-def _load_module(name: str, filename: str):
-    spec = importlib.util.spec_from_file_location(name, SCRIPTS_DIR / filename)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+from native_build.compat import checkout_lock, native_seed
+from native_build.runner.environment import build_sandbox_env, parse_env_spec, reject_unaudited_overrides
+from native_build.runner.sandbox import _validate_sandbox_work_path, parse_bind_spec, parse_jobserver_fifo
+from native_build.runner.stages import SUPPORTED_STAGES
 
-
-native_run = _load_module('native_run', 'native-run.py')
-native_seed = _load_module('native_seed', 'native-seed.py')
-checkout_lock = _load_module('checkout_lock', 'checkout-lock.py')
 
 
 def _append_flags(base: str, extra: str) -> str:
@@ -53,7 +43,7 @@ def build_package_env_overrides(
     extra_env: dict[str, str] | None = None,
 ) -> dict[str, str]:
     """Compute and validate per-package sanitized environment overrides."""
-    env = native_run.build_sandbox_env(
+    env = build_sandbox_env(
         config_path=config_path,
         profile=profile,
         prefix_map_pkg=prefix_map_pkg,
@@ -147,7 +137,7 @@ def prepare_work_layout(
         host_resolved = host_path.resolve()
         if not host_resolved.exists():
             raise ValueError(f'--extra-ro-bind host path does not exist: {host_resolved}')
-        norm_sandbox = native_run._validate_sandbox_work_path(
+        norm_sandbox = _validate_sandbox_work_path(
             sandbox_path,
             allow_work_root=False,
         )
@@ -168,29 +158,6 @@ def prepare_work_layout(
         ro_binds.append((host_resolved, norm_sandbox))
 
     return ro_binds, rw_binds, default_chdir
-
-
-def parse_jobserver_fifo(
-    spec: str | None = None,
-    env: dict[str, str] | None = None,
-) -> Path | None:
-    """Extract a valid host POSIX FIFO jobserver path from spec, MAKE_JOBSERVER, or MAKEFLAGS."""
-    source = os.environ if env is None else env
-    candidates = [spec or '', source.get('MAKE_JOBSERVER', ''), source.get('MAKEFLAGS', '')]
-    for raw in candidates:
-        if not raw:
-            continue
-        m = re.search(r'--jobserver-auth=fifo:(\S+)', raw)
-        if not m:
-            continue
-        fifo_path = Path(m.group(1))
-        try:
-            st = fifo_path.stat()
-            if stat.S_ISFIFO(st.st_mode):
-                return fifo_path.resolve()
-        except OSError:
-            continue
-    return None
 
 
 def build_native_run_cmd(
@@ -257,14 +224,14 @@ def build_native_run_cmd(
 def main(argv: list[str] | None = None) -> int:
     raw_argv = sys.argv[1:] if argv is None else list(argv)
     try:
-        native_run.reject_unaudited_overrides(raw_argv)
+        reject_unaudited_overrides(raw_argv)
     except ValueError as exc:
         print(f'native-pkg ERROR: {exc}', file=sys.stderr)
         return 2
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repo', type=Path, default=SCRIPTS_DIR.parent)
-    parser.add_argument('--stage', choices=native_run.SUPPORTED_STAGES, default='native')
+    parser.add_argument('--stage', choices=SUPPORTED_STAGES, default='native')
     parser.add_argument('--root-dir', type=Path, default=None)
     parser.add_argument('--root-manifest', type=Path, default=None)
     parser.add_argument('--seed-dir', type=Path, default=None)
@@ -353,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.env_list.strip():
             env_specs.extend(shlex.split(args.env_list))
         env_specs.extend(args.env)
-        extra_env = dict(native_run.parse_env_spec(s) for s in env_specs)
+        extra_env = dict(parse_env_spec(s) for s in env_specs)
         env_overrides = build_package_env_overrides(
             config_path=cfg_path,
             profile=args.profile,
@@ -364,7 +331,7 @@ def main(argv: list[str] | None = None) -> int:
             extra_ldflags=args.extra_ldflags,
             extra_env=extra_env,
         )
-        extra_ro_binds = [native_run.parse_bind_spec(s) for s in args.extra_ro_bind]
+        extra_ro_binds = [parse_bind_spec(s) for s in args.extra_ro_bind]
         with tempfile.TemporaryDirectory(prefix='native-pkg-work.') as tmp:
             work_dir = Path(tmp)
             ro_binds, rw_binds, default_chdir = prepare_work_layout(

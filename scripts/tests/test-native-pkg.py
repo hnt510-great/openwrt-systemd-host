@@ -18,8 +18,9 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 import native_flags  # noqa: E402
 from native_build.compat import load_script, native_seed
+from native_build.m2 import toolchain
+from native_build.runner.sandbox import parse_bind_spec
 
-native_run = load_script('native-run')
 native_pkg = load_script('native-pkg')
 elf_abi = load_script('elf-abi')
 native_compile_cache = load_script('native-compile-cache')
@@ -286,11 +287,11 @@ class TestNativePkg(unittest.TestCase):
 
     def test_native_run_stage_m2_and_bind_validation(self):
         with self.assertRaises(ValueError):
-            native_run.parse_bind_spec('/tmp/a:/usr/local')
+            parse_bind_spec('/tmp/a:/usr/local')
         with self.assertRaises(ValueError):
-            native_run.parse_bind_spec('/tmp/a:/work/../etc')
+            parse_bind_spec('/tmp/a:/work/../etc')
 
-        host_p, sb_p = native_run.parse_bind_spec('/tmp/a:/work/src')
+        host_p, sb_p = parse_bind_spec('/tmp/a:/work/src')
         self.assertEqual(sb_p, '/work/src')
         self.assertEqual(host_p, Path('/tmp/a').resolve())
 
@@ -335,7 +336,7 @@ class TestNativePkg(unittest.TestCase):
     def test_verify_m2_root_fail_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             m2_dir = Path(tmp)
-            root_dir = m2_dir / native_run.M2_ROOT_NAME
+            root_dir = m2_dir / toolchain.M2_ROOT_NAME
             (root_dir / 'usr/bin').mkdir(parents=True)
             (root_dir / 'usr/sbin').mkdir(parents=True)
             (root_dir / 'usr/lib/apk/db').mkdir(parents=True)
@@ -360,10 +361,10 @@ class TestNativePkg(unittest.TestCase):
                 'compare_evidence': 'forged',
                 'apks': {},
             }
-            (m2_dir / native_run.M2_MANIFEST_NAME).write_text(json.dumps(manifest))
+            (m2_dir / toolchain.M2_MANIFEST_NAME).write_text(json.dumps(manifest))
 
             # Must not raise AttributeError; must report missing repo/apks/compare_evidence.
-            errors = native_run.verify_m2_root(m2_dir, check_apk_verify=True)
+            errors = toolchain.verify_m2_root(m2_dir, check_apk_verify=True)
             self.assertTrue(errors)
             joined = '\n'.join(errors)
             self.assertIn('packages.adb', joined)
@@ -372,7 +373,7 @@ class TestNativePkg(unittest.TestCase):
             # Tamper: add forbidden /usr/bin/apk and private key.
             (root_dir / 'usr/bin/apk').write_text('x')
             (root_dir / 'etc/private-key.pem').write_text('-----BEGIN PRIVATE KEY-----\n')
-            errors2 = native_run.verify_m2_root(m2_dir, check_apk_verify=False)
+            errors2 = toolchain.verify_m2_root(m2_dir, check_apk_verify=False)
             joined2 = '\n'.join(errors2)
             self.assertIn('/usr/bin/apk', joined2)
             self.assertIn('Private key', joined2)

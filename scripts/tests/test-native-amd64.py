@@ -22,10 +22,9 @@ def load(name, path):
     return module
 
 
-P = load('kernel_profile', ROOT / 'scripts/native-kernel-profile.py')
+from native_build.kernel import amd64 as A, packaging, profile as P, verification as I
+
 F = load('kernel_feed', ROOT / 'scripts/publish-kernel-upgrade-feed.py')
-I = load('native_image', ROOT / 'scripts/native-image.py')
-A = load('amd64', ROOT / 'scripts/native-amd64.py')
 K = load('kernelctl', ROOT / 'package/custom/openwrt-kernel-upgrade/files/kernelctl')
 R = '7.3.8-100-amd64'
 V = '7.3.8-r100'
@@ -69,6 +68,8 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Invalid amd64 kernel group'):
             P.project(profile, dict(schema_version=2, sequence=99, kernel_release='7.3.8-99-openwrt'))
         group = dict(schema_version=3, sequence=100, kernel_release=R, kernel_inputs_sha256='official')
+        with self.assertRaisesRegex(ValueError, 'CONFIG_NATIVE_AMD64_KERNEL'):
+            P.project(text, group)
         projected = P.project(profile, group)
         self.assertIn('CONFIG_OPENWRT_KERNEL_SEQUENCE=100', projected)
         newer = projected.replace('SEQUENCE=100', 'SEQUENCE=101')
@@ -108,7 +109,7 @@ class Tests(unittest.TestCase):
                 A.compose([path])
 
     def test_graph(self):
-        packages = A.graph(R, V)
+        packages = packaging.graph(R, V)
         self.assertEqual(len(packages), 7)
         self.assertEqual(packages['linux-image-amd64'], [f'linux-image-{R}={V}'])
         for kind in ('base', 'modules', 'binary'):
@@ -121,19 +122,19 @@ class Tests(unittest.TestCase):
         (self.root / 'kernel').mkdir()
         module = self.root / 'kernel/foo.ko'
         with self.assertRaises(ValueError):
-            A.check_modules(self.root, R, [])
+            packaging.check_modules(self.root, R, [])
         module.write_bytes(b'vermagic=7.3.8-99-openwrt SMP')
         with self.assertRaises(ValueError):
-            A.check_modules(self.root, R, [])
+            packaging.check_modules(self.root, R, [])
         module.write_bytes(b'vermagic=' + R.encode() + b' SMP')
-        self.assertEqual(A.check_modules(self.root, R, []), ['kernel/foo.ko'])
+        self.assertEqual(packaging.check_modules(self.root, R, []), ['kernel/foo.ko'])
         with self.assertRaises(ValueError):
-            A.check_modules(self.root, R, ['button-hotplug'])
+            packaging.check_modules(self.root, R, ['button-hotplug'])
 
     def test_parallel_groups(self):
         self.assertEqual(K.sequence(R), 100)
         self.assertEqual(K.sequence('7.3.8-99-openwrt'), 99)
-        records = {n: {'V': V, 'C': 'Q1' + n} for n in A.graph(R, V)}
+        records = {n: {'V': V, 'C': 'Q1' + n} for n in packaging.graph(R, V)}
         with patch.object(self.m, 'installed', return_value=records):
             self.m.protect()
             self.assertEqual(len(self.m.kernel_packages({'kernels': {}}, R)), 5)
@@ -158,7 +159,7 @@ class Tests(unittest.TestCase):
 
     def test_signed_channel_refuses_partial_group(self):
         packages = {n: {'info': dict(name=n, version=V, depends=deps)}
-                    for n, deps in A.graph(R, V).items()}
+                    for n, deps in packaging.graph(R, V).items()}
         images = {'linux-image-' + R: V}
         F.validate_amd64_groups(packages, images)
         del packages['linux-modules-' + R]
@@ -166,7 +167,7 @@ class Tests(unittest.TestCase):
             F.validate_amd64_groups(packages, images)
 
     def test_installed_root_must_have_matched_components(self):
-        installed = {n: dict(version=V, depends=deps) for n, deps in A.graph(R, V).items()}
+        installed = {n: dict(version=V, depends=deps) for n, deps in packaging.graph(R, V).items()}
         manifest = dict(kernel_release=R, sequence=100, packages=installed.copy())
         I.validate_amd64_packages(manifest, installed, installed)
         for name in ('linux-headers-amd64', 'linux-headers-' + R):
@@ -191,7 +192,7 @@ class Tests(unittest.TestCase):
         image = dict(release=R, sequence=100, version=V, schema=3,
                      kernel_sha256=K.sha256(meta / 'vmlinuz'), files=K.inventory(self.root))
         (meta / 'image.json').write_text(json.dumps(image))
-        records = {n: {'V': V} for n in A.graph(R, V)}
+        records = {n: {'V': V} for n in packaging.graph(R, V)}
         with patch.object(self.m, 'installed', return_value=records):
             self.assertEqual(self.m.image(R), image)
             records['linux-modules-' + R]['V'] = '7.3.8-r99'

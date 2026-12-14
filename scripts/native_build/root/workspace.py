@@ -9,7 +9,6 @@ import shutil
 import tempfile
 
 from native_build.apk import compare_apk_versions, verify_signed_apk_repo
-from native_build.compat import load_script
 from native_build.filesystem import write_text_atomic
 from native_build.paths import (
     DEFAULT_NATIVE_WORK_REL, DEFAULT_UNIFIED_REPO_REL, find_host_apk, native_host_root,
@@ -210,12 +209,13 @@ def prepare_workspace(
 
     # 2. If Track 1 kernel manifest is present, verify and idempotently import into unified repo.
     if kernel_manifest is not None and kernel_manifest.is_file():
-        kt = load_script('native-kernel-track')
+        from native_build.kernel.assets import sync_track1_to_unified_repo
+        from native_build.kernel.verification import collect_and_verify_track1
         host_apk = find_host_apk(repo)
-        manifest = kt.collect_and_verify_track1(
+        manifest = collect_and_verify_track1(
             repo, kernel_manifest.parent, sign_key, pub_key, host_apk, build_index=False, manifest_path=kernel_manifest,
         )
-        kt.sync_track1_to_unified_repo(repo, manifest, repo_dir, sign_key, pub_key)
+        sync_track1_to_unified_repo(repo, manifest, repo_dir, sign_key, pub_key)
 
     # Recover ABI, .provides, .elf.json, and .dev-hash from actual unified repo APKs.
     sync_repo_metadata_to_workspace(repo, repo_dir, repo_dir / '.repo-index.flock', work_dir)

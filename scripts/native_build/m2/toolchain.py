@@ -27,7 +27,8 @@ from native_build.m2.recipes import (
     M2_FINAL_STAGE, MAKE_ALL_PACKAGES, PKGCONF_ALL_PACKAGES, ZLIB_ALL_PACKAGES, ZSTD_ALL_PACKAGES,
     PackageBuildSpec, build_make_cmd, effective_build_inputs, m2_1_spec, m2_2_specs, overlay_packages,
 )
-from native_build.compat import checkout_lock, load_script
+from native_build.compat import checkout_lock
+from native_build.runner.environment import reject_unaudited_overrides
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[2]
 
@@ -1888,7 +1889,7 @@ def _load_or_audit_compare(output_dir: Path, stage: str, label: str, log_rel: st
 def main(argv: list[str] | None = None) -> int:
     raw_argv = sys.argv[1:] if argv is None else list(argv)
     try:
-        load_script('native-run').reject_unaudited_overrides(raw_argv)
+        reject_unaudited_overrides(raw_argv)
         rebuild = validate_rebuild_env()
     except ValueError as exc:
         print(f'native-m2 ERROR: {exc}', file=sys.stderr)

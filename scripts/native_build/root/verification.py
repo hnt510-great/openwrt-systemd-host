@@ -195,6 +195,7 @@ def verify_native_root(
     repo: Path | None = None,
     check_tree_hash: bool = True,
     check_apk_audit: bool = True,
+    host_apk: Path | None = None,
 ) -> list[str]:
     """Read-only verification of unified build_dir/native-root/ and native-root.manifest.json."""
     errors: list[str] = []
@@ -297,7 +298,7 @@ def verify_native_root(
 
     if check_apk_audit:
         base_repo = (repo or SCRIPTS_DIR.parent).resolve()
-        host_apk = find_host_apk(base_repo)
+        host_apk = host_apk or find_host_apk(base_repo)
         applied_alts = [(a, b) for a, b in (manifest.get('applied_alternatives') or [])]
         expected_added = expected_wave1_audit_added_paths(root_dir, applied_alts)
         audit_errs, _ = audit_apk_root(host_apk, root_dir, expected_added)

@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Compatibility checks for the native-root Make entry point."""
-import ast
 import json
 import os
 from pathlib import Path
-import runpy
 import shutil
 import subprocess
 import sys
@@ -82,18 +80,6 @@ class RootCLI(unittest.TestCase):
         self.assertIs(gcc.m2, toolchain)
         self.assertIs(gcc.seed, seed)
         self.assertIn('-B/usr/bin/', gcc.driver_command('gcc'))
-
-    def test_kernel_script_exports(self):
-        entry = runpy.run_path(str(SCRIPTS / 'native-root.py'))
-        for script, alias in [('native-run.py', 'native_root'), ('native-kernel-track.py', 'native_root'),
-                              ('native-amd64.py', 'native')]:
-            tree = ast.parse((SCRIPTS / script).read_text())
-            used = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)
-                    and isinstance(n.value, ast.Name) and n.value.id == alias}
-            self.assertTrue(used, script)
-            self.assertFalse(used - entry.keys(), script)
-        self.assertIs(entry['verify_native_root'], cli.verify_native_root)
-        self.assertIs(entry['checkout_lock'], cli.checkout_lock)
 
 
 class ActivationTests(unittest.TestCase):
@@ -224,17 +210,26 @@ class ReceiptTests(unittest.TestCase):
             fields = dict(line.split('=', 1) for line in data.decode().splitlines()
                           if line.startswith('REUSE_'))
             files = list(map(Path, fields['REUSE_MAKEFILES'].split()))
+            self.assertIn(scripts / 'native_flags.py', files)
+            self.assertNotIn(scripts / 'native-run.py', files)
             inputs = [p for p in package.glob('*.py') if p.name != 'inputs.py']
             inputs.extend((package / 'root').rglob('*.py'))
+            inputs.extend((package / 'runner').glob('*.py'))
             self.assertEqual([p for p in files if package in p.parents], sorted(inputs, key=str))
             for path in files:
                 if path.parent == scripts:
                     path.touch()
             fields.update(REUSE_ROOT_MANIFEST=str(output), REUSE_HOST_MANIFEST=str(output))
             before = cache.source_digest(recipe, data, fields)
-            for name in ('release/retention.py', 'bootstrap/pipeline.py', 'inputs.py', 'm2/decision.py'):
+            for name in ('release/retention.py', 'bootstrap/pipeline.py', 'inputs.py', 'm2/decision.py',
+                         'kernel/inputs.py', 'image/media.py', 'image/disk.py', 'release/kernel.py'):
                 (package / name).write_text('# unrelated change')
             self.assertEqual(cache.source_digest(recipe, data, fields), before)
+            runner = package / 'runner/sandbox.py'
+            original = runner.read_bytes()
+            runner.write_text('# changed')
+            self.assertNotEqual(cache.source_digest(recipe, data, fields), before)
+            runner.write_bytes(original)
             (package / 'root/repository/index.py').write_text('# changed')
             self.assertNotEqual(cache.source_digest(recipe, data, fields), before)
 

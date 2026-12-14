@@ -35,8 +35,9 @@ from native_build.root.repository.producers import PRODUCERS_LEDGER_NAME
 from native_build.root.repository.publish import find_stale_apks, publish_apks
 from native_build.root.verification import audit_bootstrap_root_files
 from native_build.root.repository import publish as repo_publish
+from native_build.runner.environment import build_sandbox_env
+from native_build.runner.sandbox import build_bwrap_ro_cmd
 
-native_run = load_script('native-run')
 native_pkg = load_script('native-pkg')
 from native_build.bootstrap import pipeline as native_bootstrap
 
@@ -220,9 +221,9 @@ class TestNativeM3Helpers(unittest.TestCase):
             work = td_p / 'work'
             seed.mkdir()
             work.mkdir()
-            env = native_run.build_sandbox_env(REPO_ROOT / 'configs/native-seed.config')
+            env = build_sandbox_env(REPO_ROOT / 'configs/native-seed.config')
             self.assertEqual(env['TERM'], 'dumb')
-            cmd = native_run.build_bwrap_ro_cmd(
+            cmd = build_bwrap_ro_cmd(
                 seed, work, env, ['/usr/bin/make'], uid=1000, gid=1000, jobserver_fifo=fifo
             )
             self.assertIn('--uid', cmd)

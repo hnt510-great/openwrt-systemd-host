@@ -9,6 +9,9 @@
 
 [M11 构建统一与空间回收计划](native-build-m11-plan.md)及[验收记录](native-build-m11-validation.md)列出三种配置的验证范围。
 构建根的 Python 模块边界、兼容入口和回执检查见 [M13 脚本模块化](native-build-m13.md)。
+排查意外重编时，可用 [M14 的 M2 输入回放](native-build-m14-validation.md)和
+[M15 的内核预检](native-build-m15-validation.md)检查既有记录。旧资产可继续验签，
+首次使用新格式构建时要由协调器分配新代。
 
 ## 选择配置并构建
 
@@ -77,6 +80,16 @@ Git 跟踪的覆盖文件。 [安装器](installer-iso.md)
 `$(NATIVE_WORK_DIR)/kernel-amd64` 或 `$(NATIVE_WORK_DIR)/kernel`，显式 `NATIVE_KERNEL_MANIFEST` 优先。旧版目录可用
 `python3 scripts/native-kernel-track.py --migrate-from build_dir/kernel-tree`
 验签并提取资产，旧目录保持只读。保留原输入摘要，规则变化时按新输入重新选代。
+
+使用 `./scripts/build-and-publish.sh --explain-kernel` 做只读预检。隔离验证时传入与正式
+构建相同的 `NATIVE_CONFIG` 和各输出路径。命令在临时目录中规范化配置，不执行工具准备。
+`missing_inputs` 列出缺失或过期的证据，`blockers` 列出需要处理的资产或事务冲突。
+只有 `direct_reuse=true` 才表示本地整批签名资产可直接复用。`decision=support` 表示
+保留原代的 Linux 七包、索引、配置和启动内核，只更新固件和 GRUB。
+
+如需让协调器完成工具准备、代次分配和内核构建，使用
+`python3 scripts/build-and-publish.py build-only -j16 V=s native-kernel`。
+配置中的序号是下限。直接运行 Make 目标不会分配代次，已占用的身份不能重新签名。
 
 普通包成功归仓后自动释放依赖覆盖层。调试时传 `NATIVE_KEEP_OVERLAYS=1`。
 用 `make native-disk-usage` 统计，`make native-prune NATIVE_DRY_RUN=1` 预览。

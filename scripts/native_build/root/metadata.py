@@ -14,7 +14,6 @@ import tempfile
 
 from native_build import hashing
 from native_build.apk import adbdump_json
-from native_build.compat import load_script
 from native_build.filesystem import write_text_atomic
 from native_build.paths import M3_REPO_NAME, WAVE1_REPO_NAME, find_host_apk, native_host_root
 
@@ -59,8 +58,8 @@ def seed_kernel_baseline(repo: Path, kernel_manifest_path: Path, stage_dir: Path
     staging_root = stage_dir / 'staging_root'
     data = json.loads(kernel_manifest_path.read_text())
     if data.get('schema_version') in (2, 3):
-        kt = load_script('native-kernel-track')
-        data = kt.verify_assets(repo, kernel_manifest_path, native_host_root(repo) / 'keys/public-key.pem',
+        from native_build.kernel.verification import verify_assets
+        data = verify_assets(repo, kernel_manifest_path, native_host_root(repo) / 'keys/public-key.pem',
                                 find_host_apk(repo))
     pkg_dir = Path(data['packages_dir'])
     if not pkg_dir.is_absolute():

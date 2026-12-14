@@ -13,9 +13,9 @@ TREE = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('kernel_inputs', TREE / 'scripts/kernel-build-inputs.py')
 K = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(K)
-TRACK_SPEC = importlib.util.spec_from_file_location('native_kernel_track', TREE / 'scripts/native-kernel-track.py')
-TRACK = importlib.util.module_from_spec(TRACK_SPEC)
-TRACK_SPEC.loader.exec_module(TRACK)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from native_build.kernel import cache, inputs as fingerprints, legacy, process, verification
+from native_build.compat import checkout_lock
 
 
 class KernelSelection(unittest.TestCase):
@@ -137,18 +137,21 @@ class NarrowedFingerprintTests(unittest.TestCase):
         build_dir = self.root / 'kernel-tree'
         build_dir.mkdir()
         (build_dir / '.config').write_bytes(config.read_bytes())
-        manifest = build_dir / TRACK.MANIFEST_NAME
+        manifest = build_dir / verification.MANIFEST_NAME
         manifest.write_text('{}')
         check_args = (self.root, build_dir, config, None, None, None)
-        with mock.patch.object(TRACK, 'collect_and_verify_track1', return_value={}):
-            self.assertFalse(TRACK.check_kernel_reuse(*check_args)[0])
-            before = TRACK.compute_kernel_build_inputs_sha256(self.root, config)
-            manifest.write_text(json.dumps({'kernel_inputs_sha256': before, 'grub_image_sha256': {'boot.img': 'abc'}}))
-            self.assertTrue(TRACK.check_kernel_reuse(*check_args)[0])
+        with mock.patch.object(verification, 'collect_and_verify_track1', return_value={}):
+            self.assertFalse(verification.check_kernel_reuse(*check_args)[0])
+            before = fingerprints.compute_kernel_build_inputs_sha256(self.root, config)
+            saved = {'kernel_inputs_sha256': before, 'grub_image_sha256': {'boot.img': 'abc'}}
+            manifest.write_text(json.dumps(saved))
+            self.assertFalse(verification.check_kernel_reuse(*check_args)[0])
+            manifest.write_text(json.dumps(dict(saved, kernel_inputs_version=fingerprints.LEGACY_VERSION)))
+            self.assertTrue(verification.check_kernel_reuse(*check_args)[0])
             (self.root / 'target/linux/generic/pending-6.18/001-inactive.patch').write_text('changed\n')
-            self.assertTrue(TRACK.check_kernel_reuse(*check_args)[0])
+            self.assertTrue(verification.check_kernel_reuse(*check_args)[0])
             (self.root / 'target/linux/generic/pending-7.3/001-active.patch').write_text('changed\n')
-            reusable, reason, _ = TRACK.check_kernel_reuse(*check_args)
+            reusable, reason, _ = verification.check_kernel_reuse(*check_args)
             self.assertFalse(reusable)
             self.assertIn('kernel build inputs changed', reason)
 
@@ -163,27 +166,27 @@ class NarrowedFingerprintTests(unittest.TestCase):
         for path in (patch, recipe):
             path.parent.mkdir(parents=True)
             path.write_text('original\n')
-        initial = TRACK.compute_kernel_build_inputs_sha256(self.root, config, selection)
+        initial = fingerprints.compute_kernel_build_inputs_sha256(self.root, config, selection)
         for path in (patch, recipe):
             path.write_text('update\n')
-            self.assertNotEqual(initial, TRACK.compute_kernel_build_inputs_sha256(self.root, config, selection))
+            self.assertNotEqual(initial, fingerprints.compute_kernel_build_inputs_sha256(self.root, config, selection))
             path.write_text('original\n')
-        signature = TRACK.extract_kernel_config_signature(config)
+        signature = legacy.extract_kernel_config_signature(config)
         with config.open('a') as stream:
             stream.write('CONFIG_PACKAGE_dbus-utils=y\n')
-        self.assertEqual(signature, TRACK.extract_kernel_config_signature(config))
+        self.assertEqual(signature, legacy.extract_kernel_config_signature(config))
         with config.open('a') as stream:
             stream.write('CONFIG_PACKAGE_MAC80211_MESH=y\n')
-        self.assertNotEqual(signature, TRACK.extract_kernel_config_signature(config))
+        self.assertNotEqual(signature, legacy.extract_kernel_config_signature(config))
 
     def test_track1_child_inherits_outer_checkout_lock(self):
-        lock = TRACK.native_root.checkout_lock
+        lock = checkout_lock
         inner = self.root / 'kernel-tree'
         inner.mkdir()
         with lock.acquire_checkout_lock(self.root) as (fd, identity, _):
             env = {lock.ENV_FD: str(fd), lock.ENV_ID: identity}
             with mock.patch.dict(os.environ, env):
-                TRACK.run_logged([
+                process.run_logged([
                     sys.executable, str(TREE / 'scripts/checkout-lock.py'), '--tree', str(self.root),
                     '--nonblocking', '--', 'true',
                 ], inner, inner / 'child.log', {**os.environ, 'NATIVE_KERNEL_CHECKOUT': str(self.root)})
@@ -194,7 +197,7 @@ class NarrowedFingerprintTests(unittest.TestCase):
         tools = {'host': {}, 'compiler_inputs_sha256': 'original'}
 
         def inputs():
-            return TRACK.kernel_build_inputs(self.root, config, selection, tools)
+            return fingerprints.kernel_build_inputs(self.root, config, selection, tools)
 
         for path in ('include/package.mk', 'package/firmware/example/Makefile',
                      'include/kernel.mk', 'target/linux/generic/pending-7.3/001-active.patch'):
@@ -203,24 +206,24 @@ class NarrowedFingerprintTests(unittest.TestCase):
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text('modified\n')
             self.assertNotEqual(K.digest(before), K.digest(inputs()))
-            self.assertEqual(TRACK.linux_object_inputs(before) == TRACK.linux_object_inputs(inputs()),
+            self.assertEqual(fingerprints.linux_object_inputs(before) == fingerprints.linux_object_inputs(inputs()),
                              path in ('include/package.mk', 'package/firmware/example/Makefile'))
-        original = TRACK.linux_object_inputs(inputs())
+        original = fingerprints.linux_object_inputs(inputs())
         tools['compiler_inputs_sha256'] = 'new'
-        self.assertNotEqual(original, TRACK.linux_object_inputs(inputs()))
+        self.assertNotEqual(original, fingerprints.linux_object_inputs(inputs()))
         tools['compiler_inputs_sha256'] = 'original'
         selection['firmware']['variant'] = 'other'
-        self.assertNotEqual(original, TRACK.linux_object_inputs(inputs()))
+        self.assertNotEqual(original, fingerprints.linux_object_inputs(inputs()))
 
     def test_packaging_retry_timestamp(self):
         header = self.root / 'linux-7.3.8/include/generated/utsversion.h'
-        self.assertIsNone(TRACK.prepared_timestamp(self.root))
+        self.assertIsNone(cache.prepared_timestamp(self.root))
         header.parent.mkdir(parents=True)
         for value in ('Sun Dec 13 15:57:52 2026', 'Fri Jan  2 01:02:03 2026'):
             header.write_text(f'#define UTS_VERSION "#0 SMP PREEMPT_DYNAMIC {value}"\n')
-            self.assertEqual(TRACK.prepared_timestamp(self.root), value)
+            self.assertEqual(cache.prepared_timestamp(self.root), value)
         header.write_text('#define UTS_VERSION "#0 custom"\n')
-        self.assertIsNone(TRACK.prepared_timestamp(self.root))
+        self.assertIsNone(cache.prepared_timestamp(self.root))
 
     def test_linux_tree_rotation(self):
         for case in ('packaging', 'generation', 'changed-source', 'bad-record', 'missing', 'wrong-stamp'):
@@ -244,23 +247,23 @@ class NarrowedFingerprintTests(unittest.TestCase):
                 stamp.touch()
                 sequence = 100 if case == 'generation' else 99
                 current = {'batch': f'KBUILD_INPUT_KEY={K.digest(new)}-{sequence}'}
-                TRACK.rotate_batch(directory, phase, linux, prior, current, new)
+                cache.rotate_batch(directory, phase, linux, prior, current, new)
                 self.assertFalse(phase.exists())
                 if case == 'packaging':
                     self.assertEqual(current['linux_batch'], prior['batch'])
                     self.assertTrue(tree.exists())
                     self.assertFalse((linux / 'packages').exists())
+                    phase.mkdir()
+                    (phase / 'inputs.json').write_text(json.dumps(new))
                     retry = {'batch': current['batch']}
-                    TRACK.rotate_batch(directory, phase, linux, current, retry, new)
+                    cache.rotate_batch(directory, phase, linux, current, retry, new)
                     self.assertEqual(retry, current)
                     # include/depends.mk creates this companion after the
                     # first incremental target/linux/compile invocation.
                     stamp.with_name(stamp.name + '_check').touch()
-                    phase.mkdir()
-                    (phase / 'inputs.json').write_text(json.dumps(new))
                     third = {'files': {'include/package.mk': 'third'}}
                     next_batch = {'batch': f'KBUILD_INPUT_KEY={K.digest(third)}-99'}
-                    TRACK.rotate_batch(directory, phase, linux, current, next_batch, third)
+                    cache.rotate_batch(directory, phase, linux, current, next_batch, third)
                     self.assertEqual(next_batch['linux_batch'], prior['batch'])
                 else:
                     self.assertEqual(current['linux_batch'], current['batch'])
@@ -272,7 +275,7 @@ class NarrowedFingerprintTests(unittest.TestCase):
         tools = {'packages': {'xz': {'sha256': 'original'}}}
 
         def fingerprint():
-            return TRACK.compute_kernel_build_inputs_sha256(self.root, config, selection, tools)
+            return fingerprints.compute_kernel_build_inputs_sha256(self.root, config, selection, tools)
 
         initial = fingerprint()
         config.write_text(original.replace('SEQUENCE=85', 'SEQUENCE=86') + 'CONFIG_PACKAGE_editor=y\n')

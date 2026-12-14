@@ -5,6 +5,10 @@ build settings, or set `CONFIG_NATIVE_AMD64_KERNEL=y` in the input configuration
 The native build and release coordinator then use manifest schema 3.
 Profiles without that selection continue to use schema 2.
 
+The [M15 input format](native-build-m15-plan.md) records Linux compilation,
+packaging and support separately. The [M15 validation](native-build-m15-validation.md)
+shows how to check the provenance of cached inputs and verify signed originals.
+
 The input profile still carries OpenWrt package selections, including the
 driver options that Kconfig uses to select firmware and other helpers.
 The normalized `build_dir/native/tmp/.effective.config` drops the obsolete
@@ -46,6 +50,8 @@ candidate and isolated development groups. The sequence in the input profile
 is a floor. The allocated value goes into the effective configuration.
 
 ```sh
+./scripts/build-and-publish.sh --explain-kernel
+python3 scripts/build-and-publish.py build-only -j16 V=s native-kernel
 python3 scripts/build-and-publish.py build-only -j16 V=s
 python3 scripts/native-kernel-track.py --verify-only
 python3 scripts/tests/test-amd64-group.py build_dir/native/kernel-amd64
@@ -54,9 +60,13 @@ python3 scripts/tests/test-amd64-group.py build_dir/native/kernel-amd64
 The signed manifest and immutable assets live in
 `build_dir/native/kernel-amd64/`. The disposable Linux tree is under
 `build_dir/native/build_dir/linux-x86_64/amd64-phase/`. Both paths are
-separate from schema 2. The Linux fingerprint covers the common configuration,
-patches, external modules and build tools. Firmware and GRUB have their own
-fingerprint. Changing just this selection reuses the signed Linux group.
+separate from schema 2. With `kernel_inputs_version=1`, a change to compilation
+or packaging requires a fresh sequence. Both the release embedded in Linux
+and the seven APK identities use that sequence. Firmware and GRUB have their
+own fingerprint. A support-only update copies the seven original signed APKs,
+their index, bzImage and linux.config from the verified batch. An older
+manifest without an input version remains valid for offline verification.
+The coordinator selects a new generation on the first format transition.
 Router Dev and Desktop install the matching header tracker. A build-only
 selection of legacy headers does not install it on Router.
 

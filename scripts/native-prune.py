@@ -5,12 +5,14 @@ from collections import defaultdict
 import hashlib
 import os
 import re
-import runpy
 from pathlib import Path
 import subprocess
 import sys
 
 import native_overlay as layer
+from native_build.hashing import sha256_file
+from native_build.kernel import verification
+from native_build.paths import native_host_root
 
 
 def verify_producer(repo, entries):
@@ -161,13 +163,12 @@ def package_objects(work, repo, records, deep):
 
 
 def kernel_objects(work, kernel, manifest):
-    track = runpy.run_path(str(Path(__file__).with_name('native-kernel-track.py')))
     record = layer.read(kernel / 'objects.json')
-    if (record.get('work') != str(work) or record.get('manifest') != track['sha256_file'](manifest)
+    if (record.get('work') != str(work) or record.get('manifest') != sha256_file(manifest)
             or manifest.with_name(manifest.name + '.pending').exists()):
         raise ValueError('kernel build incomplete or manifest changed')
-    host = track['native_root'].native_host_root(Path.cwd())
-    verified = track['verify_assets'](Path.cwd(), manifest, host / 'keys/public-key.pem', host / 'staging_dir/host/bin/apk')
+    host = native_host_root(Path.cwd())
+    verified = verification.verify_assets(Path.cwd(), manifest, host / 'keys/public-key.pem', host / 'staging_dir/host/bin/apk')
     linux = work / 'build_dir/linux-x86_64' / ('amd64-phase' if verified['schema_version'] == 3 else 'kernel-phase')
     cache = kernel / 'cache'
     if record.get('linux') != str(linux) or record.get('cache') != str(cache):
