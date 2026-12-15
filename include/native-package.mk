@@ -147,6 +147,9 @@ NATIVE_OVERLAY_INSTALLED := $(NATIVE_OVERLAY_DIR)/.installed
 NATIVE_OVERLAY_SPEC_STAMP := $(NATIVE_OVERLAY_DIR)/spec.stamp
 NATIVE_OVERLAY_DEPS_FILE := $(NATIVE_OVERLAY_DIR)/dev-closure.d
 NATIVE_FLAGS_STAMP := $(NATIVE_PKG_STATE_DIR)/flags.stamp
+# Old workspaces only have the full compiler inventory.
+NATIVE_COMPILER_STAMP := $(firstword $(wildcard $(NATIVE_WORK_DIR)/tmp/.compiler-inputs.stamp \
+	$(NATIVE_WORK_DIR)/tmp/.compiler-inputs))
 NATIVE_PUBLISH_STAMP := $(NATIVE_PKG_STATE_DIR)/published.stamp
 
 # Evaluate optional COND:pkg or !COND:pkg entries against CONFIG_<COND>.
@@ -356,7 +359,7 @@ define Native/CoreTargets
 		rm -f "$$$$tmp"; \
 	fi
 
-  $$(STAMP_CONFIGURED): $(NATIVE_FLAGS_STAMP) $(if $(filter all,$(PKGARCH)),,$(wildcard $(NATIVE_WORK_DIR)/tmp/.compiler-inputs))
+  $$(STAMP_CONFIGURED): $(NATIVE_FLAGS_STAMP) $(if $(filter all,$(PKGARCH)),,$(NATIVE_COMPILER_STAMP))
 
   ifeq ($(NATIVE_DAILY_USERSPACE),1)
     # A retry after a failed compile/install must configure against the
