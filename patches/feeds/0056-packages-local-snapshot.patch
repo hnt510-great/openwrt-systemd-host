@@ -402,7 +402,7 @@ index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25
  $(eval $(call BuildPackage,flex))
 +$(eval $(call BuildPackage,flex-dev))
 diff --git a/devel/gcc/Makefile b/devel/gcc/Makefile
-index 44516b60d26f356806d58ccc7c75acbe89b1b241..5775c89473e777556331d5713b2ad990ccea2c3c 100644
+index 44516b60d26f356806d58ccc7c75acbe89b1b241..14114548591eb32a360f99974745da938029c012 100644
 --- a/devel/gcc/Makefile
 +++ b/devel/gcc/Makefile
 @@ -21,42 +21,28 @@
@@ -419,7 +419,7 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..5775c89473e777556331d5713b2ad990
 -PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 +include $(TOPDIR)/toolchain/gcc/source.mk
 +
-+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
++PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),2)
  PKG_INSTALL:=1
 -PKG_FIXUP:=libtool
  PKG_BUILD_PARALLEL:=1
