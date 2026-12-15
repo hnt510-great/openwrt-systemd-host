@@ -11,11 +11,16 @@ This file provides project memory, architectural context, and operational rules 
 
 ## Native userspace development
 
-Use the [local build guide](docs/local-build.md) for current native build and feed commands. M11 unified the build. [M12](docs/native-kernel-m12.md) adds the common amd64 kernel and
-the [native LAN APK release workflow](docs/lan-apk-feeds.md) is in use. The
-[milestone record](docs/native-userspace-build-redo-plan.md#m10-status) tracks the follow-up
-observation of upstream OpenWrt and feed merge stability. The [M4 plan](docs/native-userspace-m4-plan.md)
-records the historical checkout and configuration for reproducing M4.
+Use the [local build guide](docs/local-build.md) for commands and the [LAN APK guide](docs/lan-apk-feeds.md)
+for releases. [M11](docs/native-build-m11-validation.md) unified the build;
+[M12](docs/native-kernel-m12.md) covers the common amd64 kernel. Reproduce M4 only
+with the [historical checkout and configuration](docs/native-userspace-m4-plan.md).
+
+For build changes, start with the [M13 module map](docs/native-build-m13.md) and
+[reuse rules](docs/kernel-generation-reuse-plan.md). Before clearing caches, run
+`python3 scripts/native-release.py build-only --explain-m2` for [M14 toolchain inputs](docs/native-build-m14-plan.md)
+and `./scripts/build-and-publish.sh --explain-kernel` for [M15 kernel inputs](docs/native-build-m15-plan.md).
+Compare with the [M14/M15 release acceptance](docs/native-build-m14-m15-release.md).
 
 ## 1. Project Overview & Core Divergences
 
@@ -25,8 +30,11 @@ This repository is a customized OpenWrt fork tracking `openwrt/openwrt` `main`. 
 - **Package Manager (`APK`)**: Uses signed APK packages (`CONFIG_USE_APK=y`, `CONFIG_SIGNED_PACKAGES=y`) with explicit ELF SONAME (`so:<SONAME>=0`) and ucode ABI contracts instead of `opkg`.
 - **Init & Supervision (`native systemd` + `procd`)**. Runs native `systemd` as the sole x86/64 PID 1 (`CONFIG_OPENWRT_SYSTEMD=y`) with a merged `/usr` filesystem (`scripts/merge-usr.py`) and reviewed `99-systemd.rules` device boundaries (`docs/systemd-udev-boundary.md`), while retaining `procd` as the OpenWrt ubus, hotplug, and rc service API. `samba4`, `wsdd2`, and `avahi-daemon` run natively in `nas.slice`. `cron`, `nlbwmon`, and `ddns-go` run natively in `auxiliary.slice`.
 - **Kernel (`Mainline Linux 7.3`)**. Target `x86/64` runs mainline Linux 7.3 (`CONFIG_LINUX_7_3=y`, point release in `target/linux/generic/kernel-7.3`, toolchain `GCC 15.3.0`, with `CONFIG_GRUB_BOOTOPTS="split_lock_detect=off"`). The 6.18 configuration and patch directories remain available. The common amd64 group and earlier OpenWrt kernels can coexist under `kernelctl`.
-- **Desktop Stack (`GNOME 51` & `KDE Plasma 6.8.4`)**: Decoupled shared-user Wayland desktop on VT7 (`openwrt-desktop-base`, `desktop-ctl`, `luci-app-desktop`, TPM2-sealed keyring credentials) supporting both GNOME 51 (`openwrt-desktop`) and KDE Plasma 6.8.4 (`openwrt-desktop-plasma`, Qt 6.11.3, KF6 6.33.0, Konsole), started via PAM/logind without a display manager, shared over LAN IPv4 RDP (`gnome-remote-desktop` / `krdp`) and Sunshine/Moonlight, with Fcitx5 (`openwrt-desktop-ime` / `-plasma`), PipeWire (`openwrt-desktop-audio`), `firefox-esr-bin`, and `google-chrome-bin`.
+- **Desktop Stack (`GNOME 51` & `KDE Plasma 6`)**: Decoupled shared-user Wayland desktop on VT7 (`openwrt-desktop-base`, `desktop-ctl`, `luci-app-desktop`, TPM2-sealed keyring credentials) supporting both GNOME 51 (`openwrt-desktop`) and KDE Plasma 6 (`openwrt-desktop-plasma`, Qt 6, KF6, Konsole), started via PAM/logind without a display manager, shared over LAN IPv4 RDP (`gnome-remote-desktop` / `krdp`) and Sunshine/Moonlight, with Fcitx5 (`openwrt-desktop-ime` / `-plasma`), PipeWire (`openwrt-desktop-audio`), `firefox-esr-bin`, and `google-chrome-bin`.
 - **Core Build-System Surgery**: Directly modifies upstream build and core files (`include/kernel.mk`, `include/package-pack.mk`, `include/package.mk`, `include/rootfs.mk`, `package/base-files`, `package/system/{apk,procd,systemd}`, `package/network/{services/dnsmasq,utils/nftables,config/firewall4}`, `package/libs/libnftnl`, `target/linux/x86/image`).
+
+Check `package/custom/` recipes for exact desktop versions and per-package overrides.
+Check `configs/native-apk-releases.mk` and the signed index for effective APK releases.
 
 Build outputs:
 - **Native systemd firmware & APK feeds**: `bin/systemd/` (e.g., `bin/systemd/targets/x86/64-glibc/`).
@@ -70,8 +78,8 @@ packages in `configs/custom-package-updates.json`.
 - Boots via hybrid BIOS/UEFI from raw USB (partition 3) or optical/virtual SATA CD-ROM (external initramfs loop-mounts the appended plain-LZ4 squashfs read-only) with `fstools_overlay=tmpfs` into an English whiptail TUI (`package/custom/openwrt-installer`, supports `openwrt-installer --answers FILE [--dry-run]`).
 - Creates a fresh GPT (p128 BIOS gap, p1 FAT32 ESP `/boot`, p2 read-only `rootfs` squashfs, p3 `rootfs_data` overlay with `ext4`/`btrfs`/`xfs`, optional p4+ data partitions), installs selected components offline, configures LAN/WAN/firewall/accounts, and schedules a firstboot unit for optional regular user + `desktop-setup` (supporting `desktop_session` and `desktop_autostart`). See `docs/installer-iso.md`.
 
-### 3.3 Shared Desktop Stack (GNOME 51 & KDE Plasma 6.8.4), Audio, IME & Remote Access
-- **Decoupled packages** include `openwrt-desktop-base`, `openwrt-desktop-keyring`, `openwrt-desktop-rdp-base`, `openwrt-desktop-core` / `openwrt-desktop-rdp` / `openwrt-desktop` (GNOME 51), `openwrt-desktop-plasma-core` / `openwrt-desktop-plasma-rdp` / `openwrt-desktop-plasma` (KDE Plasma 6.8.4, Qt 6.11.3, KF6 6.33.0, KRdp), `luci-app-desktop`, `luci-app-desktop-setup`, `openwrt-desktop-ime-base` / `-ime` / `-ime-plasma` (Fcitx5), `openwrt-desktop-audio` (PipeWire, WirePlumber, and PulseAudio compatibility), `openwrt-flatpak-base` / `openwrt-flatpak`, `openwrt-appimage`, `sunshine`, `firefox-esr-bin`, and `google-chrome-bin`.
+### 3.3 Shared Desktop Stack (GNOME 51 & KDE Plasma 6), Audio, IME & Remote Access
+- **Decoupled packages** include `openwrt-desktop-base`, `openwrt-desktop-keyring`, `openwrt-desktop-rdp-base`, `openwrt-desktop-core` / `openwrt-desktop-rdp` / `openwrt-desktop` (GNOME 51), `openwrt-desktop-plasma-core` / `openwrt-desktop-plasma-rdp` / `openwrt-desktop-plasma` (KDE Plasma 6, Qt 6, KF6, KRdp), `luci-app-desktop`, `luci-app-desktop-setup`, `openwrt-desktop-ime-base` / `-ime` / `-ime-plasma` (Fcitx5), `openwrt-desktop-audio` (PipeWire, WirePlumber, and PulseAudio compatibility), `openwrt-flatpak-base` / `openwrt-flatpak`, `openwrt-appimage`, `sunshine`, `firefox-esr-bin`, and `google-chrome-bin`.
 - **Session model**: Runs as an ordinary user on VT7 via PAM/logind (`openwrt-desktop.service`), with pluggable session plugins under `/usr/libexec/openwrt-desktop/sessions.d/` (`gnome`, `plasma`) managed via `desktop-ctl` and LuCI `Services -> Desktop`. Shares the local Wayland display over LAN IPv4 RDP (`gnome-remote-desktop` / `krdp`) and Sunshine/Moonlight. Keyring bootstrap secrets live under root-only `/etc/desktop/gnome/` (shared by GNOME and Plasma); when TPM2 is available, `desktop-setup` seals `UID.keyring-passphrase.cred` to the TPM2 SRK via `LoadCredentialEncrypted` (falling back to plaintext `LoadCredential` otherwise), and `desktop-gpu-coldplug` waits briefly for `/dev/tpmrm0`.
 - **On-device provisioning commands (run as root)**:
   ```sh
@@ -88,6 +96,8 @@ packages in `configs/custom-package-updates.json`.
 - **Distribution-style kernel packaging**:
   - `CONFIG_NATIVE_AMD64_KERNEL=y` explicitly selects schema 3. `linux-image-amd64` tracks a versioned image depending on matching base, binary and modules APKs. Use `linux-headers-amd64` for development. The manifest lives under `build_dir/native/kernel-amd64/`.
   - `kmod` provides userspace tools. The effective configuration removes separate `kmod-*` APKs while retaining selected firmware and helpers. For a new driver check `configs/kernel/amd64.config` and the signed modules. Older `-openwrt` kernels use schema 2 bundled images and autoload packages under the original policy.
+  - New amd64 images, live installers and offline repositories exclude `kmodloader-compat` (feed-only `m` from `ubox`). Early storage and EFI drivers are built in; after overlay mount, use `depmod`, `systemd-modules-load` and udev. Schema 2 defaults to installing the compatibility package. If any retained kernel is non-amd64, including rescue, follow the [M12 migration](docs/native-kernel-m12.md) before publication and keep `kmodloader-compat` installed and in APK world even on amd64 boots. See [validation](docs/native-kmodloader-validation.md).
+  - For schema 3, changes to Linux compilation or packaging require a new generation. Firmware/GRUB-only changes can refresh support in the same generation. Image settings affect image assembly only. Native userspace recipes embedding `CONFIG_OPENWRT_KERNEL_SEQUENCE` must declare it in `PKG_CONFIG_DEPENDS`; including `kernel.mk` alone is insufficient.
   - On the router, `/usr/sbin/kernelctl` (`package/custom/openwrt-kernel-upgrade`, state schema 2 in `/etc/openwrt-kernel/`) installs new kernels alongside the running kernel, updates GRUB with a 3-attempt boot counter, blesses healthy boots via `openwrt-kernel-boot.service`, and prunes kernels other than default, fallback, and rescue.
   - Use installation media or offline disk imaging to replace firmware. `sysupgrade` is for configuration archives.
 
@@ -113,7 +123,7 @@ packages in `configs/custom-package-updates.json`.
 ### 3.7 Router Datapath & Service Additions
 - **Full Cone NAT** (`docs/fullcone-nat.md`) uses kernel `CONFIG_NF_NAT_MASQUERADE_FULLCONE`, `libnftnl`/`nftables`/`firewall4` patches, and a LuCI checkbox. Enable it with `firewall.@defaults[0].fullcone='2'`.
 - **dnsmasq `nftset` Netlink Fast Path** (`docs/dnsmasq-nftset.md`): Direct netlink insertion for plain IP address sets, falling back to `libnftables`.
-- **`daed` eBPF Transparent Proxy** (`package/custom/daed`, `luci-app-daed`, `configs/daed.config`, `docs/daed.md`): Shipped disabled beside default Passwall (init script prevents running both simultaneously); requires kernel BTF (`/sys/kernel/btf/vmlinux`).
+- **`daed` eBPF Transparent Proxy** (`package/custom/daed`, `luci-app-daed`, `configs/daed.config`, `docs/daed.md`): Shipped disabled beside default Passwall (init script prevents running both simultaneously); requires kernel BTF (`/sys/kernel/btf/vmlinux`). The [recipe](package/custom/daed/Makefile) downloads the upstream dae core separately from the dae-wing and dashboard submodule. Keep core and outbound changes in `patches/`.
 - **`ttyd` over HTTPS** (`docs/ttyd-https.md`): Reuses `uhttpd` cert/key when `ssl=1` so LuCI's terminal iframe avoids mixed-content blocking.
 - **LAN Discovery `notrack`** (`docs/lan-discovery-notrack.md`): `firewall4` adds `upnp_ssdp_notrack` (UDP 1900) and `wsd_ipv4_notrack`/`wsd_ipv6_notrack` (UDP 3702) in `notrack_lan`.
 - **`irqbalance` Netdev CPU Pools** (`docs/irqbalance-netdev-cpus.md`) adds repeatable `--netdev-cpus` and UCI `netdev_cpus` rules to pin specified PCI NIC IRQs within a CPU pool.
@@ -125,7 +135,7 @@ packages in `configs/custom-package-updates.json`.
 ## 4. Feed & Submodule Structure
 
 - **Independent Feed Repos**: `feeds/packages`, `feeds/luci`, `feeds/video`, `feeds/routing`, `feeds/telephony`, `feeds/taskplan`, `feeds/passwall_packages`, and `feeds/passwall_luci` are independent Git repositories ignored by the root `.gitignore` but containing live local commits.
-  - `feeds.conf.default` uses the public GitHub `origin` repositories (`main` / `master` branches, mapped in `configs/github-source-repositories.json`). Local maintainer checkouts may point an `upstream` remote at a private Gitea instance for sanitized synchronization without merging private root history. Historical mirrored trees are in `configs/feed-mirrors-snapshot.json` and `patches/feeds/`.
+  - Follow the public GitHub branches in `feeds.conf.default` and `configs/github-source-repositories.json`. Compare the code with `configs/feed-mirrors-snapshot.json` before using `patches/feeds/` for recovery on matching clean baselines.
   - Never `git reset --hard` or wipe `feeds/` repositories. Do not re-apply `patches/feeds/*` if the feed repo already contains those commits.
 - **Submodules**: `package/custom/luci-theme-argon` (branch `master`) and `package/custom/daed/src` (branch `main`) are tracked Git submodules (`.gitmodules`, relative sibling URLs). Commit submodule changes in their own repositories and record only the gitlink in the parent.
 - **Custom Packages (`package/custom/`)**: Linked as the `custom` feed (`src-link custom ../package/custom`). Includes prebuilt binary repacks (`cmake-bin`, `node-bin`, `firefox-esr-bin`, `google-chrome-bin`), glibc compatibility packages, on-device development headers (`native-libs-dev`, `kernel-dev-headers`, `native-build-deps`), X11/Wayland/GNOME/virtualization recipes (`xorg-client.mk`, `xorg-meson.mk`), Rust helpers (`include/rust-*.mk`), and system tools (`openwrt-installer`, `openwrt-kernel-upgrade`, `openwrt-needrestart`, `uci-history`, `router-audit`).
@@ -139,6 +149,10 @@ Run the narrowest applicable test suite from the repository root:
 ```bash
 # Host Python unit tests
 python3 scripts/tests/test-custom-package-updates.py
+python3 scripts/tests/test-native-m2.py
+python3 scripts/tests/test-native-release.py
+python3 scripts/tests/test-native-amd64.py
+python3 scripts/tests/test-native-autoload.py
 python3 scripts/tests/test-elf-abi.py
 python3 scripts/tests/test-ucode-abi.py
 python3 scripts/tests/test-apk-upgrade-preflight.py
@@ -165,7 +179,7 @@ python3 scripts/tests/test-openwrt-installer.py
 node scripts/tests/test-luci-needrestart.js
 node scripts/tests/test-luci-daed-view.js
 node scripts/tests/test-luci-firewall-fullcone.js
-node scripts/tests/test-luci-uci-history.js
+node scripts/tests/test-luci-uci-history-view.js
 
 # Shell & patch checks
 sh scripts/tests/test-alternatives.sh
@@ -188,7 +202,7 @@ git diff --check
   - Use `component: imperative summary` for commit messages and stage explicit file paths.
 - **Workspace & Security Guardrails**:
   1. **Scheduled Maintenance is Disabled**: Automatic 72-hour maintenance (`scripts/scheduled-maintenance.py`) was disabled on 2026-10-18. Never reinstall its cron job or run it unless explicitly requested.
-  2. **Protect `files/` Overlay**: `.gitignore` ignores `/files`. Only **11 files** under `files/` are tracked (`etc/config/fstab`, `etc/skel/.zshrc`, `etc/ssh/sshd_config.d/00-openwrt-access.conf`, `etc/sudoers.d/10-multiuser`, `etc/uci-defaults/{99-multiuser,99-openssh-access,99-uhttpd-luci,99-zsh-default}`, `etc/zsh/zshrc`, `lib/upgrade/keep.d/{multiuser,openssh-access}`). Never stage or commit personal overlays (`99-zz-desktop-user-user`, credentials, network/DDNS/proxy configs) or root `private-key.pem`/`public-key.pem`.
+  2. **Protect `files/` Overlay**: `.gitignore` ignores `/files`. Only **11 files** under `files/` are tracked (`etc/config/fstab`, `etc/skel/.zshrc`, `etc/ssh/sshd_config.d/00-openwrt-access.conf`, `etc/sudoers.d/10-multiuser`, `etc/uci-defaults/{99-multiuser,99-openssh-access,99-uhttpd-luci,99-zsh-default}`, `etc/zsh/zshrc`, `lib/upgrade/keep.d/{multiuser,openssh-access}`). Never stage or commit personal overlays (`99-zz-example-user`, credentials, network/DDNS/proxy configs) or root `private-key.pem`/`public-key.pem`.
   3. **Publication vs. Deployment**: Feed publication (`publish-changed-feeds.sh`) and physical device installation are separate operations requiring explicit user authorization.
   4. **Safe Router Configuration (`uci-history`)**: Over SSH, always wrap UCI changes in a timed transaction:
      ```sh
