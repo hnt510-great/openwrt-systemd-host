@@ -93,6 +93,8 @@ class Tests(unittest.TestCase):
                                                          OPENWRT_KCONFIG_TMP_DIR=str(tmp)))
             selected = P.project(output.read_text(), {}).splitlines()
             self.assertIn('CONFIG_NATIVE_AMD64_KERNEL=y', selected)
+            for mode in ('AC', 'AX', 'BE'):
+                self.assertIn(f'CONFIG_DRIVER_11{mode}_SUPPORT=y', selected, name)
             self.assertEqual('CONFIG_NATIVE_AMD64_HEADERS=y' in selected, name != 'router')
 
     def test_config(self):

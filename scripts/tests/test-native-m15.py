@@ -163,8 +163,11 @@ class Fingerprints(Scratch):
         """Change one input at a time and check all three decision points."""
         work = self.root / 'work'
         kernel = work / 'kernel-amd64'
+        # The Make invocation after planning must start with the original
+        # driver selection, even when preflight already projected it away.
+        raw = self.write('requested.config', self.config.read_text() + 'CONFIG_PACKAGE_kmod-iwlwifi=y\n')
         paths = argparse.Namespace(work=work, kernel_dir=kernel, kernel=kernel / 'kernel-manifest.json',
-                                   keys=self.root / 'keys', apk=self.root / 'apk', config=self.config)
+                                   keys=self.root / 'keys', apk=self.root / 'apk', config=raw)
         data = {'destination': self.root / 'store'}
         (self.root / 'package/boot/grub2').mkdir(parents=True)
         self.selection.update({n: {'source_path': 'boot/grub2'} for n in ('grub2', 'grub2-efi')})
@@ -196,7 +199,8 @@ class Fingerprints(Scratch):
             self.assertEqual(report['inputs_reusable'], action != 'build')
             self.assertEqual(report['comparisons']['local']['categories'], categories)
             plan_config = planning.plan_kernel(self.root, data, paths, self.root, config_path=self.config)
-            self.assertIn(f'CONFIG_OPENWRT_KERNEL_SEQUENCE={sequence}\n', plan_config.read_text())
+            self.assertEqual(plan_config.read_text(), raw.read_text().replace(
+                'CONFIG_OPENWRT_KERNEL_SEQUENCE=105\n', f'CONFIG_OPENWRT_KERNEL_SEQUENCE={sequence}\n'))
             plan = json.loads((self.root / 'kernel-plan.json').read_text())
             fields = self.fields()
             chosen = decision.reuse_action(active, sequence, 3, fields)
