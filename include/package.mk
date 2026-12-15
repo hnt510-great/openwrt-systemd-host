@@ -139,10 +139,14 @@ find_private_library_dependencies = $(foreach dep,$(call find_library_dependency
 	$(wildcard $(PKG_INFO_DIR)/$(dep).private))
 
 
-# External modules must be rebuilt even when only the generation changes.
-# Put this after package-local PKG_CONFIG_DEPENDS assignments.
+# External modules follow every kernel generation. Native userspace recipes
+# also include kernel.mk for paths and feature tests. Only those consuming
+# the sequence itself need to list it in PKG_CONFIG_DEPENDS.
 ifneq ($(LINUX_DIR),)
-  PKG_CONFIG_DEPENDS += CONFIG_OPENWRT_KERNEL_UPGRADE CONFIG_OPENWRT_KERNEL_SEQUENCE
+  PKG_CONFIG_DEPENDS += CONFIG_OPENWRT_KERNEL_UPGRADE
+  ifneq ($(NATIVE_USERSPACE_BUILD),1)
+    PKG_CONFIG_DEPENDS += CONFIG_OPENWRT_KERNEL_SEQUENCE
+  endif
 endif
 
 PKG_DIR_NAME:=$(lastword $(subst /,$(space),$(CURDIR)))

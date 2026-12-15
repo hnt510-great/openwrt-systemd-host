@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -294,6 +295,35 @@ class Fingerprints(Scratch):
         with patch.object(evidence, 'lookup_packageinfo_sources', return_value={'rsync': 'package/other'}):
             with self.assertRaisesRegex(RuntimeError, 'source changed'):
                 evidence.verify_tool_config(*args)
+
+
+class PackageSequence(Scratch):
+    def dependencies(self, *, native=True, kernel=False, explicit=False):
+        self.write('Makefile', """\
+include $(TOPDIR)/rules.mk
+PKG_NAME:=sample
+PKG_BUILD_DIR:=$(CURDIR)/objects
+LINUX_DIR:=$(CURDIR)/linux
+PKG_CONFIG_DEPENDS:=CONFIG_KEEP_THIS $(EXTRA)
+include $(INCLUDE_DIR)/package.mk
+print:
+\t@echo "$(strip $(PKG_CONFIG_DEPENDS))"
+""")
+        return set(subprocess.check_output([
+            'make', '-sr', '-C', self.root, f'TOPDIR={TREE}', 'DOTCONFIG=/dev/null', 'DUMP=1',
+            f'NATIVE_BUILD={int(native)}', f'NATIVE_KERNEL_PHASE={int(kernel)}',
+            'EXTRA=' + ('CONFIG_OPENWRT_KERNEL_SEQUENCE' if explicit else ''), 'print',
+        ], text=True).split())
+
+    def test_userspace_needs_an_explicit_sequence_dependency(self):
+        base = {'CONFIG_KEEP_THIS', 'CONFIG_OPENWRT_KERNEL_UPGRADE'}
+        self.assertEqual(self.dependencies(), base)
+        self.assertEqual(self.dependencies(explicit=True), base | {'CONFIG_OPENWRT_KERNEL_SEQUENCE'})
+
+    def test_kernel_and_legacy_builds_track_sequence(self):
+        for options in ({'kernel': True}, {'native': False}):
+            with self.subTest(options=options):
+                self.assertIn('CONFIG_OPENWRT_KERNEL_SEQUENCE', self.dependencies(**options))
 
 
 class Sequence(unittest.TestCase):
