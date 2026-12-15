@@ -122,8 +122,10 @@ before publishing the split. Any retained non-amd64 kernel, including a
 rescue entry, needs the following one-time migration.
 
 1. Prepare the signed candidate userspace repository and check the APK
-   payloads. Simulate `apk --repository "$candidate_index" add --simulate --upgrade kmodloader-compat`
-   with the existing client. Verify the transaction includes the split
+   payloads. Simulate `apk --repository "$candidate_index" add --simulate kmodloader-compat`
+   with the existing client. Leave out `--upgrade` to keep this first
+   transaction small. In the migration VM that option also selected
+   `procd` and `logd` before publication. Verify the transaction includes the split
    `ubox` (at least `2026.12.12~e3465c53-r3`) and `systemd-openwrt` (at least
    `4`) if their old versions still own the files. Check that the kernel
    selection, saved rules and recovery entries are preserved.

@@ -213,6 +213,14 @@ matched the published SHA-256 values over HTTP. See the
 [M14 and M15 release checks](native-build-m14-m15-release.md) for the
 frozen package selection, media checks and build reuse results.
 
+### Loader split on 2026-12-15
+
+Batch `native-1hapyeuq` replaced `native-m6keu7xp` and reused generation 106.
+New amd64 media exclude the loader. The physical router retained a generation
+92 rescue kernel, so it received `kmodloader-compat` before promotion and the
+remaining 13 upgrades from the published feeds. See the
+[media, recovery boot and router checks](native-kmodloader-validation.md).
+
 ## Legacy per-feed layout
 
 The remaining examples describe the legacy per-feed layout and its historical
