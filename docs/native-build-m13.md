@@ -85,7 +85,8 @@ seed、prune、state-migration、image、amd64、kernel-layout、kernel-build-in
 
 ## 后续交接
 
-两项指纹切换均在隔离工作区验证，保留默认工作区原件。
+下表记录最初的隔离验证。两个指纹已于 2026-12-15 在
+[默认工作区完成切换](native-build-m14-m15-release.md)。
 
 | 里程碑 | 切换窗口 | 交接条件 |
 | --- | --- | --- |

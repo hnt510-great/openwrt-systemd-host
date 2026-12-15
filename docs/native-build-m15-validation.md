@@ -3,7 +3,9 @@
 [实施计划](native-build-m15-plan.md) · [M11 缓存与资产验证](native-build-m11-validation.md) · [M12 七包与升级验证](native-kernel-m12.md)
 
 **2026-12-14 已在隔离工作区实编并验签。** schema 3 使用第 106 代，schema 2 最终使用
-第 108 代。默认工作区与当前发布仍为第 105 代 amd64。未发布、部署或切换默认资产。
+第 108 代。当时默认工作区和发布目录仍为第 105 代 amd64。此次隔离测试没有部署设备。
+2026-12-15 的[默认工作区验收](native-build-m14-m15-release.md)使用 7.3.9，和本文隔离构建的
+7.3.8 第 106 代采用不同的资产目录和输入。
 [机器可读记录](native-build-m15-results.json)列出主树基点、各 feed 提交、配置和输入摘要、
 工具来源、正式候选逐包 SHA-256、镜像及测试计数。以下短摘要均取 SHA-256 的前缀。
 
@@ -68,8 +70,8 @@ GCC 15.3.0，目标 `x86_64-openwrt-linux-gnu`。工具来自经过验证的构�
 旧算法已要求构建第 106 代，摘要为 `312397ada8de8f88`。可归因到 `libmd0`、
 `libopenssl-conf`、`libopenssl3`、`libsqlite3-0`、`libuuid1`、`openssl-util`、
 `perl`、`python3` 八个依赖的变化。切换到格式 1 后仍计划第 106 代。
-默认目录的 M2 输入格式较旧，新预检返回 `unknown`，明确列出 `M2: input format changed`。
-该目录仍能验证第 105 代原件，不能据此推断新构建可直接复用。
+当时默认目录的 M2 输入格式较旧，新预检返回 `unknown`，明确列出 `M2: input format changed`。
+该目录当时仍能验证第 105 代原件，不能据此推断新构建可直接复用。
 
 ## 输入与决策测试
 

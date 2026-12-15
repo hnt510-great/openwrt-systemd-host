@@ -196,6 +196,20 @@ Both reused generation 105 and passed the router preflight. The active
 software selection on a device also depends on its installed packages and
 APK world constraints.
 
+### Native generation 106 publication on 2026-12-15
+
+Batch `native-m6keu7xp` replaced `native-p1xv_cyi` with Linux
+`7.3.9-106-amd64` and userspace built at `77fc6b9fe4`. The coordinator
+retained 51 reviewed signed files. It added 78 userspace versions and
+seven kernel APKs. The kernel channel kept generations 99, 105 and 106.
+The router simulation planned 55 changes, reported no blockers and passed
+the baseline recheck. The router was not upgraded.
+
+Both signed indexes and all 2,256 userspace and 39 kernel-channel APKs
+matched the published SHA-256 values over HTTP. See the
+[M14 and M15 release checks](native-build-m14-m15-release.md) for the
+frozen package selection, media checks and build reuse results.
+
 ## Legacy per-feed layout
 
 The remaining examples describe the legacy per-feed layout and its historical
@@ -529,7 +543,7 @@ access and refuse to overwrite unmanaged files.
 The installed unit is `/etc/systemd/system/lan-apk-feeds.service`; its source
 template is `configs/lan-apk-feeds.service`. Its standalone nginx configuration
 is `/etc/openwrt-feeds/nginx.conf`, sourced from
-`configs/lan-apk-feeds.nginx.conf`. The service runs nginx as `desktop-user`, with
+`configs/lan-apk-feeds.nginx.conf`. The service runs nginx as `openwrt-feeds`, with
 a read-only filesystem and a writable `/run/lan-apk-feeds` runtime directory.
 It does not use the distribution `nginx.service` or its default website.
 
@@ -551,7 +565,7 @@ sudo systemctl enable --now lan-apk-feeds.service
 
 When replacing an already running service, use `systemctl restart` after
 installing the files. For configuration-only changes, run
-`sudo -u desktop-user nginx -t -c /etc/openwrt-feeds/nginx.conf` before
+`sudo -u openwrt-feeds nginx -t -c /etc/openwrt-feeds/nginx.conf` before
 `sudo systemctl reload lan-apk-feeds.service`. Publication itself needs no reload:
 nginx follows the publisher-owned snapshot symlinks on each request. Keep this
 publication tree writable only by the trusted publisher; do not place symlinks
@@ -565,7 +579,7 @@ sudo journalctl -u lan-apk-feeds.service
 ```
 
 The router has a dedicated DHCP reservation `dhcp.apk_server` for
-the build host bridge. The example reservation uses `192.0.2.165`. The build host's NetworkManager `br0`
+`02:00:00:00:00:01` at `192.0.2.165`. The build host's NetworkManager `br0`
 profile pins that bridge MAC so the reservation remains valid after reboot.
 The router's `dhcp.apk_feed_dns` record resolves `apk.example.invalid` to this
 address for clients using the router's DNS; no public DNS record is required.

@@ -3,6 +3,7 @@
 [实施计划](native-build-m14-plan.md) · [M13 原始构建记录](native-build-m13.md) · [M15 验收记录](native-build-m15-validation.md)
 
 **2026-12-14 已通过隔离冷启动和两轮增量。** [切换记录](#隔离验收)与[逐包摘要](native-build-m14-results.json)见下。
+2026-12-15 已完成[默认工作区切换](native-build-m14-m15-release.md)，下文保留隔离验收时的现场。
 以下摘要只用于定位本次工作区，不得用作其他工作区的复用白名单。
 
 ## 切换前基线
@@ -32,16 +33,18 @@
 | `b2072df5e0` 拆分后 | `3ea7c487d4ca32b6` | `8fdbbfaa9b20d238` |
 | `baf52cc3c7` 恢复驱动 | `ff949943b525ef9e` | `ccbc634faad6dc71` |
 
-在仓库根目录用上述旧清单回放。下列命令只在内存中替换摘要，不检出历史源码。
+在仓库根目录用上述旧清单副本回放。将 `M14_OLD_MANIFEST` 指向历史文件。
+下列命令只在内存中替换摘要，不检出历史源码。
 
 ```sh
 python3 -B - <<'PY'
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 
-record = json.loads(Path('build_dir/native-m2/m2-manifest.json').read_text())['build_inputs']
+record = json.loads(Path(os.environ['M14_OLD_MANIFEST']).read_text())['build_inputs']
 packages = record['packages']
 
 def digest():
@@ -93,7 +96,7 @@ generation、签名索引、逐包 SHA-256、根和编译器摘要。按新配�
 | 连续两轮增量 | 第一轮原样，第二轮只改通用编排。均跳过 M1/M2，签名原件、根及编译器输入不变 | 通过 |
 | VM / 物理设备 | 按[发布要求](publication-readiness.md)分别记录范围、镜像摘要和结果或跳过原因 | 均未运行 |
 
-本轮只验证工具链与构建根，未制镜、运行 VM、部署设备或发布 APK。默认 M2 保持旧格式。
+本轮只验证工具链与构建根，未制镜、运行 VM、部署设备或发布 APK。当时默认 M2 保持旧格式。
 
 ### 复现与结果
 
@@ -134,7 +137,7 @@ M2 根和全部 APK 与旧批次一致。预检与 Make 使用相同有效配置
 重试 root 恢复通过，随后从空目录进行上表验收。扫描仍有历史 host 依赖警告。
 
 源码测试覆盖前列八个入口和 `test-native-m14.py`，合计 114 项通过。未对所有故障情形做真实构建注入。
-旧摘要回放使用默认旧清单，默认目录转换后需改用历史清单副本。
+隔离验收时使用默认旧清单。2026-12-15 已用历史清单副本重放，三组摘要与表中一致。
 
 ### 隔离 M2 的 ABI 和宿主路径复查
 
@@ -156,6 +159,7 @@ python3 -B scripts/native-batch-audit.py --m2-dir "$out/m2" \
 GCC 的两个插件分别由 cc1 和 cc1plus 提供 57 和 193 个符号。
 libthread_db 的 8 个调试器回调均在 proc_service.h 中声明。未执行插件加载或调试器连接测试。
 
-**遗留问题**：gcc-15.3.0-r1 的 `plugin/libcc1plugin.la` 和 `plugin/libcp1plugin.la`
-第 20 行均引用缺失的 `/usr/lib/libstdc++.la`。旧批次也有这两处引用。
-对应插件的动态依赖 `libstdc++.so.6` 在 M2 内可解析。此次仅记录问题，未修改配方或签名包。
+**后续修复已验证。** 隔离批次的 gcc-15.3.0-r1 中，`plugin/libcc1plugin.la` 和
+`plugin/libcp1plugin.la` 都引用了缺失的 `/usr/lib/libstdc++.la`。对应插件的动态依赖
+`libstdc++.so.6` 在 M2 内可解析。packages 提交 `92fc73e8a` 修正两处元数据，
+`df88ba8f7` 将发行号升至 r2。默认工作区验收已对照两组签名包并复核 Make 依赖。

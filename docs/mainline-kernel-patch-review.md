@@ -248,7 +248,9 @@ returns immediately if `eth_skb_pad()` fails.
 [OpenWrt patch range](https://github.com/openwrt/openwrt/compare/16caa1fe55...14d187f4a3)
 
 All 359 patches applied with zero fuzz to the SHA-256-verified Linux 7.3.9
-archive with the x86 overlays. This sync covered source checks only.
+archive with the x86 overlays. The sync covered source checks only.
+The subsequent [M14 and M15 release run](native-build-m14-m15-release.md)
+built and verified the signed 7.3.9 generation 106 packages.
 
 ## Known Optional-Config Issue
 
