@@ -1,13 +1,13 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=upower
-PKG_VERSION:=1.91.5
+PKG_VERSION:=1.91.6
 PKG_RELEASE:=1
-PKG_SOURCE:=upower-v1.91.5.tar.gz
-PKG_SOURCE_URL:=https://gitlab.freedesktop.org/upower/upower/-/archive/v1.91.5/
-PKG_HASH:=d900f175e39fbc0dfd8632f7c70606e10f79903ee4171d199aa777dfa3a396e2
+PKG_SOURCE:=upower-v1.91.6.tar.gz
+PKG_SOURCE_URL:=https://gitlab.freedesktop.org/upower/upower/-/archive/v1.91.6/
+PKG_HASH:=a8c255b28c0995606d3a72f9602305691a5c2e6c0b33a2c59ed7d3972318a08c
 PKG_LICENSE:=GPL-2.0-or-later
-PKG_BUILD_DIR:=$(BUILD_DIR)/upower-v1.91.5
+PKG_BUILD_DIR:=$(BUILD_DIR)/upower-v1.91.6
 NATIVE_DEV_DEPENDS:=libgudev-dev systemd-dev polkit-dev
 NATIVE_TOOL_DEPENDS:=glib2-utils gettext-tools libxml2-utils
 GNOME_DEV_DEPENDS:=+polkit-dev
