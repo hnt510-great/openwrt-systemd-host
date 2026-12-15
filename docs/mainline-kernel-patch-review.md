@@ -231,6 +231,25 @@ changes came in through the main tree merge. All 359 Linux 7.3.8 patches
 and 439 mac80211 backports 7.2 patches applied with zero fuzz to their
 respective SHA-256-verified sources. No build or runtime checks were run.
 
+## OpenWrt upstream sync through `14d187f4a3`, 2026-12-15
+
+Linux moves from 7.3.8 to 7.3.9, the latest stable release. Linux 7.4
+is at rc7. The Linux 6.18.y tip matches the v6.18.68 tag at
+`a3c82e3f4eda`. The 7.3.9 changelog covers the x86 and KVM fixes in
+6.18.68. The 7.3.9 source already contains Granite Rapids D SNC support
+and the LAPIC timer cleanup that appear only in the 6.18.68 changelog.
+[Kernel.org releases](https://www.kernel.org/releases.json)
+
+OpenWrt main added no x86-specific 6.18 patches in this range. Its
+generic changes target MediaTek Ethernet, DSA and WED. The 7.3 stack
+already carries the MediaTek DSA transmit padding patch, so it also takes
+the fix from `9492d0fb9e`. On 7.3 the tagger owns the skb on error and
+returns immediately if `eth_skb_pad()` fails.
+[OpenWrt patch range](https://github.com/openwrt/openwrt/compare/16caa1fe55...14d187f4a3)
+
+All 359 patches applied with zero fuzz to the SHA-256-verified Linux 7.3.9
+archive with the x86 overlays. This sync covered source checks only.
+
 ## Known Optional-Config Issue
 
 - **MAP-E `ip6_tunnel.c` compilation error (`CONFIG_IPV6_TUNNEL=y`, unset in current configs)**: `target/linux/generic/pending-7.3/666-Add-support-for-MAP-E-FMRs-mesh-mode.patch` changes `HASH()` in `net/ipv6/ip6_tunnel.c` to take one argument (line 77), while two wildcard lookup calls at lines 155 and 168 still pass two arguments (`HASH(&any, local)` and `HASH(remote, &any)`). Zero-fuzz patch application does not catch this because `CONFIG_IPV6_TUNNEL` is unset.

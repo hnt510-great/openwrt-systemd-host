@@ -6,13 +6,16 @@ Padding for transmitted packets needs to account for the special tag.
 With not enough padding, garbage bytes are inserted by the switch at the
 end of small packets.
 
+Stop transmission if padding fails. On Linux 7.3 the tagger owns the
+skb on error, and eth_skb_pad() frees it on failure.
+
 Fixes: 5cd8985a1909 ("net-next: dsa: add Mediatek tag RX/TX handler")
 Signed-off-by: Felix Fietkau <nbd@nbd.name>
 ---
 
 --- a/net/dsa/tag_mtk.c
 +++ b/net/dsa/tag_mtk.c
-@@ -28,6 +28,13 @@
+@@ -28,6 +28,14 @@
  	u8 *mtk_tag;
  
  	skb_set_queue_mapping(skb, dp->index);
@@ -22,7 +25,8 @@ Signed-off-by: Felix Fietkau <nbd@nbd.name>
 +	 * corrupted. With tags enabled, we need to make sure that packets are
 +	 * at least 68 bytes (including FCS and tag).
 +	 */
-+	eth_skb_pad(skb);
++	if (eth_skb_pad(skb))
++		return NULL;
  
  	/* Build the special tag after the MAC Source Address. If VLAN header
  	 * is present, it's required that VLAN header and special tag is
