@@ -255,6 +255,10 @@ def test_coldboot_and_failsafe(base, work, runtime):
         guest.run('systemctl is-active --quiet openwrt-ubusd openwrt-procd openwrt-services sshd')
         guest.run('grep -q "^sudo:" /etc/group && test -f /etc/ssh/ssh_host_ed25519_key && /usr/sbin/sshd -t')
         installed = set(guest.run("apk info").splitlines())
+        if guest.run('uname -r').endswith('-amd64'):
+            assert 'kmod' in installed and 'kmodloader-compat' not in installed
+            guest.run('test ! -e /usr/sbin/kmodloader && systemctl is-active --quiet systemd-modules-load')
+            guest.run("! dmesg | grep -q 'kmodloader:'")
         unwanted = sorted(pkg for pkg in UNWANTED_PACKAGES if pkg in installed)
         assert not unwanted, f'Unwanted packages installed: {unwanted}'
         guest.run('kernelctl check')

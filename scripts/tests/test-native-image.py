@@ -19,11 +19,34 @@ sys.path.insert(0, str(REPO_ROOT / 'scripts'))
 from apk_world import finalize_world
 from native_build.hashing import sha256_file
 from native_build.image import audit, common, disk, selection
-from native_build.image.rootfs import prepare_rootfs
+from native_build.image.rootfs import check_amd64_modules, prepare_rootfs
 from native_build.kernel import verification
 
 
 class NativeImageTest(unittest.TestCase):
+    def test_amd64_module_tools_after_overlays(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tools = root / 'usr/sbin'
+            tools.mkdir(parents=True)
+            (tools / 'kmod').touch()
+            for name in ('modprobe', 'depmod', 'modinfo', 'lsmod', 'insmod', 'rmmod'):
+                (tools / name).symlink_to('/usr/sbin/kmod')
+            check_amd64_modules(root)
+            (tools / 'kmodloader').symlink_to('missing')
+            with self.assertRaisesRegex(RuntimeError, 'kmodloader'):
+                check_amd64_modules(root)
+            (tools / 'kmodloader').unlink()
+            meta = root / 'usr/lib/apk/packages/ubox.alternatives'
+            meta.parent.mkdir(parents=True)
+            meta.write_text('100:/usr/sbin/modprobe:/usr/sbin/kmodloader\n')
+            with self.assertRaisesRegex(RuntimeError, 'ubox.alternatives'):
+                check_amd64_modules(root)
+            meta.unlink()
+            (tools / 'modprobe').unlink()
+            with self.assertRaisesRegex(RuntimeError, 'modprobe'):
+                check_amd64_modules(root)
+
     def test_world_drops_only_image_pins(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

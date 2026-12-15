@@ -1,0 +1,35 @@
+Subject: [PATCH] init: leave module loading to systemd and preinit
+
+Skip the loader fork in systemd builds. Older kernels can load boot
+rules from the optional compatibility package's preinit hook.
+
+---
+--- a/initd/init.c
++++ b/initd/init.c
+@@ -121,8 +121,6 @@ selinux(char **argv)
+ int
+ main(int argc, char **argv)
+ {
+-	pid_t pid;
+-
+ 	ulog_open(ULOG_KMSG, LOG_DAEMON, "init");
+ 
+ 	sigaction(SIGTERM, &sa_shutdown, NULL);
+@@ -137,7 +135,8 @@ main(int argc, char **argv)
+ 	if (!openwrt_systemd_requested())
+ 		watchdog_init(1);
+ 
+-	pid = fork();
++#ifndef OPENWRT_SYSTEMD
++	pid_t pid = fork();
+ 	if (!pid) {
+ 		char *kmod[] = { "/sbin/kmodloader", "/etc/modules-boot.d/", NULL };
+ 
+@@ -161,6 +160,7 @@ main(int argc, char **argv)
+ 			watchdog_ping();
+ 		}
+ 	}
++#endif
+ 	uloop_init();
+ 	preinit();
+ 	uloop_run();

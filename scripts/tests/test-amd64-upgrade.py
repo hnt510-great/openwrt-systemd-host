@@ -36,6 +36,7 @@ def exercise(apk, group, root):
     package('linux-image-openwrt', old + '=1-r1')
     package('kernel')
     package('kmod')
+    package('kmodloader-compat')
     package('r8169-firmware')
     package('kmod-r8169', 'linux-image-openwrt>=1 r8169-firmware')
     package('openwrt-kernel-upgrade', provides='openwrt-kernel-components=1 openwrt-kernel-groups=1')
@@ -46,7 +47,7 @@ def exercise(apk, group, root):
     base = ['--root', target, '--keys-dir', keys, '--no-network', '--no-cache',
             '--repositories-file', '/dev/null', '--repository', index]
     run(*base, '--initdb', 'add', 'linux-image-openwrt', 'kernel', 'kmod', 'kmod-r8169=1-r1',
-        'openwrt-kernel-upgrade', 'old-consumer')
+        'openwrt-kernel-upgrade', 'old-consumer', 'kmodloader-compat')
     policy = target / 'etc/openwrt-kernel'
     policy.mkdir()
     (target / 'run').mkdir(exist_ok=True)
@@ -65,8 +66,8 @@ def exercise(apk, group, root):
             shutil.copy(path, dest)
     hooks = target / 'lib/apk/commit_hooks.d'
     hooks.mkdir(parents=True, exist_ok=True)
-    shutil.copy(ROOT / 'package/system/apk/files/kernel-fallback.hook', hooks / '15-kernel-fallback')
-    (hooks / '15-kernel-fallback').chmod(0o755)
+    shutil.copy(ROOT / 'package/system/ubox/files/compat/kernel-fallback.hook', hooks / '14-kernel-fallback')
+    (hooks / '14-kernel-fallback').chmod(0o755)
     tree = target / 'usr/lib/modules/7.3.8-99-openwrt'
     tree.mkdir(parents=True)
     rules = target / 'etc/modules.d'
@@ -93,9 +94,9 @@ def exercise(apk, group, root):
     run(*full, 'upgrade')
     assert (tree / 'openwrt/modules.d/30-test').read_text() == 'r8169\n'
     assert set(world.read_text().splitlines()) == {
-        'linux-image-amd64', 'kmod', 'openwrt-kernel-upgrade', 'r8169-firmware'}
+        'linux-image-amd64', 'kmod', 'kmodloader-compat', 'openwrt-kernel-upgrade', 'r8169-firmware'}
     installed = set(run(*full, 'info').splitlines())
-    assert old in installed and 'linux-image-amd64' in installed
+    assert {old, 'linux-image-amd64', 'kmodloader-compat'} <= installed
     assert not {'linux-image-openwrt', 'kmod-r8169', 'kernel'} & installed
     assert len(list((target / 'usr/lib/modules').glob('*-amd64/kernel/**/*.ko'))) > 0
     after = world.read_bytes()

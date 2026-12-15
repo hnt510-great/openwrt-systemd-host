@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
 from native_build.compat import load_script
-from native_build.kernel import inputs
+from native_build.kernel import inputs, packaging
 from native_build.release import kernel as planning
 from native_build.release.retention import published_replacements, reviewed_apks
 from native_build.root.metadata import seed_kernel_baseline
@@ -40,6 +40,21 @@ class RetainedAPKTests(unittest.TestCase):
                         sha256=self.pair['local'])
         RELEASE.write_json(self.active / 'current/manifest.json',
                            {'apk_files': {'native/' + self.filename: self.pair['published']}})
+
+    def test_amd64_feed_can_offer_but_never_require_legacy_loader(self):
+        release, version = '7.3.9-106-amd64', '7.3.9-r106'
+        packages = {name: dict(name=name, version=version, depends=deps)
+                    for name, deps in packaging.graph(release, version).items()}
+        kernel = dict(schema_version=3, sequence=106, kernel_release=release, packages=packages.copy())
+        packages['kmodloader-compat'] = dict(name='kmodloader-compat', version='1')
+        with patch.object(RELEASE, 'validate_release_record'), patch.object(RELEASE, 'published_history', return_value={}), \
+                patch.object(RELEASE.IMAGE, 'adbdump_json', return_value={'packages': packages.values()}), \
+                patch.object(RELEASE.LAN, 'link_file'):
+            args = (dict(destination=self.work), self.paths, kernel, self.paths.repo)
+            self.assertEqual(RELEASE.prepare_generation(*args, self.work / 'ok'), version)
+            packages['consumer'] = dict(name='consumer', version='1', depends=['kmodloader-compat'])
+            with self.assertRaisesRegex(RuntimeError, 'Retired kernel dependency'):
+                RELEASE.prepare_generation(*args, self.work / 'bad')
 
     def test_only_explicit_digest_pairs(self):
         self.assertEqual(reviewed_apks(self.work), {})

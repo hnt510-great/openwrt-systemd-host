@@ -47,12 +47,7 @@ boot() {
 	grep -q pstore /proc/filesystems && /bin/mount -o nosuid,nodev,noexec,noatime -t pstore pstore /sys/fs/pstore
 	[ "$FAILSAFE" = "true" ] && touch /tmp/.failsafe
 
-	# update wifi config before additional ieee80211 hotplug events
-	# get executed because of '/sbin/kmodloader' kmod loading.
 	[ -f /etc/board.json ] && /sbin/wifi config
-
-
-	[ -e /run/amd64-modules ] || /sbin/kmodloader
 
 	uci_apply_defaults
 	sync

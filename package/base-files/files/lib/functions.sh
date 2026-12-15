@@ -360,10 +360,6 @@ default_postinst() {
 	fi
 
 	if [ -z "$root" ]; then
-		if [ ! -e /run/amd64-modules ] && grep -m1 -q -s "^/etc/modules.d/" "$filelist"; then
-			kmodloader
-		fi
-
 		if grep -m1 -q -s "^/etc/sysctl.d/" "$filelist"; then
 			/etc/init.d/sysctl restart
 		fi

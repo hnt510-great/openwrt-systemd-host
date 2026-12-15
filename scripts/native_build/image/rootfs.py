@@ -32,6 +32,26 @@ def copy_installer_overlay(repo_root: Path, rootfs: Path, work: Path, native_hos
     run([native_host_bin / 'cp', '-fpR', f'{files}/.', rootfs], capture=True)
 
 
+def check_amd64_modules(rootfs: Path) -> None:
+    """Check the final merged-/usr tree, including alternatives and overlays."""
+    for item in ('usr/sbin/kmodloader', 'usr/share/openwrt-kernel/kmodloader-policy',
+                 'usr/lib/openwrt-kernel/legacy_modules.py', 'etc/init.d/kmodloader',
+                 'usr/lib/preinit/01-kmodloader', 'usr/lib/apk/commit_hooks.d/14-kernel-fallback',
+                 'usr/lib/apk/commit_hooks.d/15-kernel-fallback', 'usr/lib/apk/commit_hooks.d/25-legacy-modules',
+                 'usr/lib/systemd/system/openwrt-installer@.service.d/10-kmodloader.conf'):
+        if os.path.lexists(rootfs / item):
+            raise RuntimeError(f'Legacy module loader in amd64 image: /{item}')
+    if not (rootfs / 'usr/sbin/kmod').is_file():
+        raise RuntimeError('Missing /usr/sbin/kmod in amd64 image')
+    for name in ('modprobe', 'depmod', 'modinfo', 'lsmod', 'insmod', 'rmmod'):
+        path = rootfs / 'usr/sbin' / name
+        if not path.is_symlink() or path.readlink() != Path('/usr/sbin/kmod'):
+            raise RuntimeError(f'Expected {name} alternative to use /usr/sbin/kmod')
+    for meta in (rootfs / 'usr/lib/apk/packages').glob('*.alternatives'):
+        if 'kmodloader' in meta.read_text():
+            raise RuntimeError(f'Legacy module alternative in amd64 image: {meta.name}')
+
+
 def prepare_rootfs(
     *,
     repo_root: Path,

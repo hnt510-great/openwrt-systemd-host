@@ -79,6 +79,16 @@ def sha256_bytes(data):
 
 
 class InstallerComponentsTests(unittest.TestCase):
+    def test_legacy_loader_stays_out_of_amd64_media(self):
+        compat = 'kmodloader-compat'
+        base = builder.amd64_catalog(CATALOG_CFG['base'])
+        self.assertIn(compat, base['forbidden_packages'])
+        specs = ['extra=1', compat + '=2']
+        self.assertEqual(builder.offline_extras(specs, [], True), [('extra', '1')])
+        self.assertEqual(builder.offline_extras(specs, [], False), [('extra', '1'), (compat, '2')])
+        with self.assertRaisesRegex(ValueError, 'Legacy loader'):
+            builder.offline_extras([], [(compat, '2')], True)
+
     def test_selection_defaults_and_empty(self):
         cat = sample_catalog()
         default_ids = [c['id'] for c in cat['components'] if c.get('default', True)]

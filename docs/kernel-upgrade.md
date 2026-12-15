@@ -32,7 +32,9 @@ Without this selection, schema 2 uses `V-N-openwrt`, a bundled image,
 `linux-image-openwrt`, optional `kernel-dev-headers` and `kmod-*` autoload
 packages. A full managed migration with the updated APK client carries
 forward firmware, helpers and header selection. Preserve kernel protection
-pins and the fallback's saved rules. See the [migration checks](native-kernel-m12.md#upgrade-contract-and-validation-gates).
+pins and the fallback's saved rules. Install [kmodloader-compat](native-kernel-m12.md#legacy-module-loader)
+before upgrading a system that retains an older kernel, including a rescue
+entry. See the [migration checks](native-kernel-m12.md#upgrade-contract-and-validation-gates).
 
 ## Build and publish
 

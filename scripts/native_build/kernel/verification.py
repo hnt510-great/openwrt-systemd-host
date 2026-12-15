@@ -443,7 +443,7 @@ def validate_amd64_packages(manifest, names, installed=None):
             entry = installed.get(tracker, {})
             if entry.get('version') != version or f'linux-{kind}-{release}={version}' not in entry.get('depends', []):
                 raise RuntimeError('Incorrect installed tracker: ' + tracker)
-    retired = {'kernel', 'kernel-dev-headers', 'linux-image-openwrt', 'mac80211-uapi-headers'}
+    retired = {'kernel', 'kmodloader-compat', 'kernel-dev-headers', 'linux-image-openwrt', 'mac80211-uapi-headers'}
     for name in names:
         if name in retired or name.startswith('kmod-'):
             raise RuntimeError(f'Retired kernel package in amd64 image: {name}')

@@ -101,14 +101,53 @@ at its manifest and use fresh `NATIVE_WORK_DIR`, `NATIVE_REPO_DIR` and
 `NATIVE_IMAGES_DIR` values. The coordinator rejects development groups
 without the formal kernel input record and asset directory.
 
+## Legacy module loader
+
+The three native profiles select schema 3. The existing `ubox` recipe builds
+`kmodloader-compat` as a feed-only APK (`m`). New amd64 disk images, live
+installers and their offline repositories exclude it. The six module tool
+alternatives point to `/usr/sbin/kmod`. Early storage and EFI drivers are
+built in. After mounting the overlay, `depmod`, systemd-modules-load and udev
+handle the running kernel. The amd64 bootstrap uses `modprobe` with one
+module name per line in `/etc/kernel/initramfs-modules.d`.
+
+Schema 2 defaults to installing the compatibility package (`y`). It owns
+the preinit and rcS hooks, old autoload rules, APK hooks, saved-rule handling
+and the legacy bootstrap loader. Keep pre-overlay storage drivers available
+in the original root or the matching bootstrap. Systemd builds of fstools
+no longer scan the raw overlay upper directory.
+
+For an existing installation, inspect `kernelctl list` and `/etc/apk/world`
+before publishing the split. Any retained non-amd64 kernel, including a
+rescue entry, needs the following one-time migration.
+
+1. Prepare the signed candidate userspace repository and check the APK
+   payloads. Simulate `apk --repository "$candidate_index" add --simulate --upgrade kmodloader-compat`
+   with the existing client. Verify the transaction includes the split
+   `ubox` (at least `2026.12.12~e3465c53-r3`) and `systemd-openwrt` (at least
+   `4`) if their old versions still own the files. Check that the kernel
+   selection, saved rules and recovery entries are preserved.
+2. During the authorized device upgrade, repeat that transaction without
+   `--simulate`. Keep `kmodloader-compat` in world. Verify `apk info -e kmodloader-compat`
+   and `readlink /usr/sbin/modprobe`. Rerun native publication preflight.
+   It checks the installed package, world and the final simulated transaction.
+3. Retain the package while any old kernel still needs it. A system booted
+   into amd64 with a generation 92 `-openwrt` rescue entry still needs it.
+   The compatibility loading hooks skip amd64 boots.
+
+An existing read-only SquashFS may invoke the old loader before the overlay
+is visible. Its `/tmp/overlay/upper/etc/modules-boot.d` warnings can persist
+until the next full image replacement. This migration leaves the ROM and
+existing boot archives untouched.
+
 ## Upgrade contract and validation gates
 
 On a managed schema 2 system with the patched APK, a full `apk upgrade`
 detects the new tracker in the signed repository. The solver converts a copy
 of world, keeps installed helpers and firmware, carries headers forward and
 protects existing images. A residual dependency on the old tracker or missing
-fallback protection stops the transaction. Before package removal the APK
-hook snapshots old autoload files for fallback. The new kernel uses depmod,
+fallback protection stops the transaction. Before package removal the
+compatibility package's APK hook snapshots old autoload files for fallback. The new kernel uses depmod,
 udev and systemd-modules-load. The original kernel, preinit failsafe, minimal
 initramfs and GRUB boot counting remain in place.
 

@@ -21,12 +21,13 @@
 | `configs/x86-64-native-router-dev.config` | 纯路由和原生开发工具链 |
 | `configs/x86-64-native-desktop.config` | GNOME、Plasma、虚拟化、开发工具与离线安装 ISO |
 
-三份快照都可以选用 [M12 通用 amd64 内核](native-kernel-m12.md)。快照本身未开启该选项。
-要复现实机的内核布局，先复制所选快照到独立的可写配置，在 Global build settings 中选择
-`Native amd64 kernel with a single modules package`，确认输入文件有
-`CONFIG_NATIVE_AMD64_KERNEL=y`。`.config` 中的 `CONFIG_PACKAGE_kmod-*` 仍可用于选择固件和工具。
+三份快照都已选用 [M12 通用 amd64 内核](native-kernel-m12.md)。使用其他输入文件时，
+确认其中有 `CONFIG_NATIVE_AMD64_KERNEL=y`。`.config` 中的 `CONFIG_PACKAGE_kmod-*` 仍可用于选择固件和工具。
 构建时按有效配置移除独立驱动包，保留用户态 `kmod`。新增驱动要核对
 `configs/kernel/amd64.config`、片段和生成的模块清单。
+amd64 默认将 `kmodloader-compat` 选为 `m`，只供在线仓库使用。磁盘镜像、安装 ISO
+和离线 APK 仓库都排除该包。保留旧救援内核的设备须先完成
+[一次性迁移](native-kernel-m12.md#legacy-module-loader)。
 
 先准备匹配的 feed checkout，再以仓库根目录为当前目录生成链接。在已有配置的工作区，
 通过 `NATIVE_CONFIG` 选择输入。需要手工运行 `defconfig` 或叠加片段时，先复制
@@ -36,7 +37,7 @@
 ```sh
 ./scripts/feeds update -i -a
 ./scripts/feeds install -a
-# 直接使用快照，保留其原有内核布局
+# 直接使用桌面快照
 make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
 ```
 

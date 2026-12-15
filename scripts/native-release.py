@@ -295,7 +295,9 @@ def prepare_generation(data, native, kernel, packages, path):
             filename = LAN.package_filename(entry)
             LAN.link_file(packages / filename, path / filename)
     if kernel.get('schema_version') == 3:
-        validate_amd64_packages(kernel, info, info)
+        # The online feed also serves hosts retaining an older rescue kernel.
+        # Keep checking every other package for dependencies on the legacy loader.
+        validate_amd64_packages(kernel, info.keys() - {'kmodloader-compat'}, info)
         return info['linux-image-amd64']['version']
     if 'kernel' not in info:
         raise ValueError('Frozen repository lacks the kernel ABI tracker')

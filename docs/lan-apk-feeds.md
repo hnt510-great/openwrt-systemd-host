@@ -45,6 +45,9 @@ Changed content needs a new identity. See the
 digest-bound approvals and recovery. Use `make rebuild-targets NATIVE_REBUILD_PACKAGES='PACKAGE …'`
 for a targeted rebuild. Device upgrades require separate authorization.
 Check [existing base package constraints](base-files-upgrade.md) first.
+For routers retaining a pre-amd64 kernel, including a rescue entry, complete
+the [one-time loader migration](native-kernel-m12.md#legacy-module-loader)
+before publishing the split `ubox` package.
 
 On Fedora install nginx and python3-pyelftools and install
 `configs/native-apk-feeds.nginx.conf` as `/etc/openwrt-feeds/nginx.conf`.

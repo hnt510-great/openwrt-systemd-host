@@ -40,9 +40,8 @@ and reloads the TUN module, rerun `/etc/init.d/podman-rootless start` to
 restore the group policy on the recreated device.
 
 The package installs `podman-rootless-prepare.service` with a
-`user@.service` ordering drop-in. It runs `modprobe tun` explicitly on
-amd64. The package also ships `/etc/modules-boot.d/30-podman-tun` for
-the older loader. The service ordering ensures that
+`user@.service` ordering drop-in. It runs `modprobe tun` explicitly.
+The service ordering ensures that
 `/dev/net/tun` and per-user UID ACLs are ready before lingering user managers
 and `podman-restart.service` start (`pasta` uses `/dev/net/tun`).
 

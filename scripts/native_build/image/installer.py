@@ -9,7 +9,7 @@ import sys
 from native_build.hashing import sha256_file
 from native_build.image.common import run
 from native_build.image.disk import grub_boot_settings, kernel_media_identity
-from native_build.image.rootfs import copy_installer_overlay, prepare_rootfs
+from native_build.image.rootfs import check_amd64_modules, copy_installer_overlay, prepare_rootfs
 
 
 def build_iso(*, repo_root, work, config, host_tools, native_host_bin, tools_path, source_date_epoch,
@@ -28,6 +28,8 @@ def build_iso(*, repo_root, work, config, host_tools, native_host_bin, tools_pat
         repo_root=repo_root, rootfs=installer_root, native_host_bin=native_host_bin,
         source_date_epoch=source_date_epoch, systemd_enabled=config.get('CONFIG_OPENWRT_SYSTEMD') == 'y',
     )
+    if km.get('schema_version') == 3:
+        check_amd64_modules(installer_root)
     installer_sqfs = work / 'installer.squashfs'
     installer_initrd = work / 'installer-initramfs.gz'
     run([host_tools['mksquashfs4'], installer_root, installer_sqfs, *sqfs_options], capture=True)

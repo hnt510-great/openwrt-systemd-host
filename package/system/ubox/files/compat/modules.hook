@@ -1,0 +1,15 @@
+#!/bin/sh
+[ "$1" = post-commit ] && [ -z "$IPKG_INSTROOT" ] || exit 0
+case "$(uname -r)" in
+	*-amd64) exit 0 ;;
+esac
+
+txn=/run/openwrt-kernel-apk.txn
+[ -s "$txn" ] || exit 0
+while read -r old before name after reinstall; do
+	[ "$name" != - ] || continue
+	grep -qs '^/etc/modules\.d/' "/lib/apk/packages/$name.list" || continue
+	/sbin/kmodloader
+	break
+done < "$txn"
+exit 0

@@ -1,0 +1,49 @@
+Subject: [PATCH] fstools: skip raw overlay module loading with systemd
+
+Keep the block helper's library search path. The raw upper directory
+can contain whiteouts and does not represent the merged module rules.
+
+---
+--- a/libfstools/extroot.c
++++ b/libfstools/extroot.c
+@@ -31,7 +31,6 @@ int mount_extroot(char const *extroot_pr
+ {
+ 	char ldlib_path[32];
+ 	char block_path[32];
+-	char kmod_loader[64];
+ 	struct stat s;
+ 	pid_t pid;
+ 
+@@ -53,14 +52,18 @@ int mount_extroot(char const *extroot_pr
+ 	if (stat(block_path, &s) || !S_ISREG(s.st_mode))
+ 		return -1;
+ 
+-	/* set LD_LIBRARY_PATH env var and load kmods from overlay if we found a lib directory there */
++	/* block extroot may need libraries from the internal overlay. */
+ 	if (!stat(ldlib_path, &s) && S_ISDIR(s.st_mode)) {
+-		ULOG_INFO("loading kmods from internal overlay\n");
+ 		setenv("LD_LIBRARY_PATH", ldlib_path, 1);
++#ifndef OPENWRT_SYSTEMD
++		char kmod_loader[64];
++
++		ULOG_INFO("loading kmods from internal overlay\n");
+ 		snprintf(kmod_loader, sizeof(kmod_loader),
+ 		         "/sbin/kmodloader %s/etc/modules-boot.d/", dirname(ldlib_path));
+ 		if (system(kmod_loader))
+ 			ULOG_ERR("failed to launch kmodloader from internal overlay\n");
++#endif
+ 	}
+ 
+ 	pid = fork();
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -19,6 +19,9 @@ ADD_LIBRARY(fstools SHARED
+ 		libfstools/partname.c
+ 		libfstools/find.c)
+ TARGET_LINK_LIBRARIES(fstools ubox)
++IF(OPENWRT_SYSTEMD)
++	TARGET_COMPILE_DEFINITIONS(fstools PRIVATE OPENWRT_SYSTEMD)
++ENDIF()
+ INSTALL(TARGETS fstools LIBRARY DESTINATION lib)
+ 
+ ADD_LIBRARY(blkid-tiny SHARED

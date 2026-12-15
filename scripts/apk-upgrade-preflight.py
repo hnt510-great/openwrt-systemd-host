@@ -191,6 +191,8 @@ with lock:
   if p.is_file(): hashes[str(p)]=h(p.read_bytes())
  hashes['apk']=h(pathlib.Path('/usr/bin/apk').read_bytes())
  result={'schema':1,'model':model,'abi':abis.pop(),'release':release,'boot_id':pathlib.Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
+         'legacy_modules':model=='generations' or any(
+             not (entry.get('release') or name).endswith('-amd64') for name,entry in state.get('kernels',{}).items()),
          'hashes':hashes,'world':data['world'].decode(),'installed':data['installed'].decode()}
  print(json.dumps(result))
 '''
@@ -432,6 +434,22 @@ def check_prepared(result, record):
         raise ValueError('Prepared release changed after upgrade validation')
 
 
+def validate_module_loader(baseline, simulation):
+    """The booted kernel alone cannot tell us what the rescue entry needs."""
+    if not baseline.get('legacy_modules'):
+        return
+    name = 'kmodloader-compat'
+    installed = installed_records(baseline['installed'])
+    requested = any(re.split(r'[@<>=~]', line, 1)[0] == name
+                    for line in baseline['world'].splitlines())
+    if name not in installed or not requested:
+        raise ValueError('Legacy kernel retained. Explicitly install kmodloader-compat with '
+                         'the split ubox and systemd-openwrt before publishing.')
+    if 'plan' not in simulation or any(change['name'] == name and not change['after']
+                                       for change in simulation['plan']['changes']):
+        raise ValueError('Upgrade must retain kmodloader-compat for legacy kernels')
+
+
 def validate_reused_generation(baseline, simulation, reused_generation):
     """Assert zero kernel-payload touches when reusing the router's running generation."""
     if not reused_generation:
@@ -544,6 +562,8 @@ def preflight(destination, origin, userspace, kernel, *, progress=None, expected
         receipt['simulation'] = simulation
         if simulation['returncode']:
             raise ValueError('Router rejects prepared release: ' + solver_error(simulation['stderr']))
+        if native_policy:
+            validate_module_loader(before, simulation)
         if not legacy_router or abi == before['abi']:
             receipt['elf_transition'] = validate_elf_transition(
                 before, userspace_manifest, simulation, managed_apks)
