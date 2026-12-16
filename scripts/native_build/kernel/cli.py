@@ -17,7 +17,7 @@ from native_build.kernel.assets import (
     install_amd64, install_assets, recover_assets, sync_track1_to_unified_repo,
 )
 from native_build.kernel.decision import check_plan, reuse_action
-from native_build.kernel.inputs import kernel_build_inputs, manifest_inputs
+from native_build.kernel.inputs import cached_inputs, kernel_build_inputs, manifest_inputs
 from native_build.kernel.evidence import verify_overlay, verify_roots
 from native_build.kernel.history import check_allocation, default_public
 from native_build.kernel.legacy import extract_kernel_config_signature
@@ -148,12 +148,13 @@ def main(argv: list[str] | None = None) -> int:
     phase_config = topdir / 'config'
     if normalize_phase(repo, cfg_path, outer_packageinfo, phase_config) != wanted:
         raise RuntimeError('Kernel selection changed during tool preparation')
-    batch_inputs = kernel_build_inputs(repo, phase_config, wanted, tools)
+    original = sha256_file(manifest_path) if manifest_path.is_file() else None
+    existing = verify_assets(repo, manifest_path, pub_key, host_apk) if original else {}
+    previous = cached_inputs(topdir / 'cache/inputs.json', existing) if existing else None
+    batch_inputs = kernel_build_inputs(repo, phase_config, wanted, tools, previous=previous)
     fields = manifest_inputs(batch_inputs)
     build_inputs_sha256 = fields['kernel_inputs_sha256']
     schema = batch_inputs['schema']
-    original = sha256_file(manifest_path) if manifest_path.is_file() else None
-    existing = verify_assets(repo, manifest_path, pub_key, host_apk) if original else {}
     action = reuse_action(existing, sequence, schema, fields)
     if args.reset and action != 'build':
         raise ValueError('Reset requires an unallocated kernel sequence')
@@ -193,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
             current = verify_overlay(repo, paths, cfg_path, scratch)
         if (current != tools or effective_sha != sha256_file(cfg_path) or phase_sha != sha256_file(phase_config)
                 or wanted != select_packages(repo, cfg_path, outer_packageinfo)
-                or batch_inputs != kernel_build_inputs(repo, phase_config, wanted, current)):
+                or batch_inputs != kernel_build_inputs(repo, phase_config, wanted, current, previous=batch_inputs)):
             raise RuntimeError('Kernel inputs changed during build')
 
     common_make_vars = [
@@ -209,7 +210,8 @@ def main(argv: list[str] | None = None) -> int:
     ]
 
     phase, linux = build_unified(repo, topdir, cfg_path, outer_packageinfo, tools,
-                                 common_make_vars, args.jobs, batch_inputs, reuse_linux=action == 'support')
+                                 common_make_vars, args.jobs, batch_inputs, reuse_linux=action == 'support',
+                                 previous_manifest=original)
     if modern:
         options = argparse.Namespace(action='build', host=host_root, sequence=sequence, jobs=args.jobs,
                                      config=topdir / 'config', root=root, manifest=root_manifest)

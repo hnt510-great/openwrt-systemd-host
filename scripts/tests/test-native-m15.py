@@ -15,7 +15,7 @@ TREE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(TREE / 'scripts'))
 
 from native_build.inputs import digest
-from native_build.kernel import assets, cache, decision, evidence, history, inputs, kbuild, packaging, verification
+from native_build.kernel import assets, cache, decision, evidence, history, inputs, kbuild, packaging, support, verification
 from native_build.release import kernel as planning
 from native_build.runner import sandbox
 
@@ -81,7 +81,8 @@ class Fingerprints(Scratch):
                        'package/kernel/demo/src/demo.c', 'include/kernel-defaults.mk')),
             ('packaging', ('scripts/native_build/kernel/packaging.py', 'scripts/kernel-bundle.py',
                            'scripts/apk-index.py', 'scripts/kbuild_helpers.py')),
-            ('support', ('package/firmware/demo/Makefile', 'include/package.mk')),
+            ('support', ('package/firmware/demo/Makefile', 'include/package.mk',
+                         'scripts/native_build/kernel/support.py')),
         ):
             for name in names:
                 with self.subTest(name=name):
@@ -109,6 +110,83 @@ class Fingerprints(Scratch):
         self.assertTrue(any(x.startswith('KCFLAGS=') and x.endswith('-O3') for x in args))
         self.assertEqual(args, self.details()['linux']['execution']['arguments'])
         self.assertNotEqual(self.fields()['linux_inputs_sha256'], baseline['linux_inputs_sha256'])
+
+    def test_target_cpu_tables_follow_configured_arch(self):
+        name = 'include/target.mk'
+        target = self.write(name, (TREE / name).read_text())
+        original = target.read_text()
+        config = self.config.read_text()
+        guard = '  ifneq ($(CPU_TYPE),)'
+        self.assertIn(guard, original)
+        # Exercise both forms on new architecture names without depending on
+        # a particular CPU model remaining in the upstream tables.
+        for condition, arch in (('ifeq ($(ARCH),example64)', 'example64'),
+                                ('ifneq ($(findstring family,$(ARCH)),)', 'family32')):
+            extra = (f'  {condition}\n    ifeq ($(CPU_TYPE),tiny)\n      CPU_CFLAGS += -Os\n'
+                     '    else\n      CPU_CFLAGS += -O2\n    endif\n  endif\n')
+            for selected in ('x86_64', arch):
+                with self.subTest(condition=condition, arch=selected):
+                    self.config.write_text(config + f'CONFIG_ARCH="{selected}"\n')
+                    target.write_text(original)
+                    before = self.fields()
+                    target.write_text(original.replace(guard, extra + guard))
+                    self.assertEqual(before == self.fields(), arch != selected)
+                    after = self.fields()
+                    target.write_text(target.read_text().replace('CPU_CFLAGS += -Os', 'CPU_CFLAGS += -O3'))
+                    self.assertEqual(after == self.fields(), arch != selected)
+        self.config.write_text(config + 'CONFIG_ARCH="x86_64"\n')
+        target.write_text(original)
+        before = self.fields()
+        extra = '  ifeq ($(ARCH),newarch)\n    CPU_CFLAGS_tiny = -Os\n  endif\n'
+        for rule in (extra.replace('newarch', 'x86_64'), extra.replace('$(ARCH)', '$(OTHER)'),
+                     extra.replace('  endif', '  else\n    CPU_TYPE = other\n  endif'),
+                     extra.replace('  endif', ''), extra.replace('CPU_CFLAGS_tiny', 'OTHER'),
+                     '  CPU_CFLAGS += -g\n'):
+            with self.subTest(rule=rule):
+                target.write_text(original.replace(guard, rule + guard))
+                self.assertNotEqual(before, self.fields())
+        target.write_text(original)
+        target.chmod(0o755)
+        self.assertNotEqual(before, self.fields())
+        self.config.write_text(config.replace('CONFIG_NATIVE_AMD64_KERNEL=y\n', '') + 'CONFIG_ARCH="x86_64"\n')
+        self.assertEqual(self.details()['files'][name], inputs.kernel_inputs.file_record(target))
+
+    def test_raw_target_history_needs_matching_source_and_inputs(self):
+        self.write('target/linux/x86/64/target.mk', 'ARCH:=x86_64\nKERNEL_PATCHVER:=7.3\n')
+        name = 'include/target.mk'
+        target = self.write(name, 'ifeq ($(DUMP),1)\n'
+                            '  ifeq ($(ARCH),example)\n    CPU_CFLAGS += -Os\n  endif\n'
+                            '  ifneq ($(CPU_TYPE),)\n  endif\nendif\n')
+        self.assertEqual(self.details()['linux']['files'][name], inputs.kernel_inputs.file_record(target))
+        self.config.write_text(self.config.read_text() + 'CONFIG_ARCH="x86_64"\n')
+        old = self.details()
+        old['linux']['files'][name] = inputs.kernel_inputs.file_record(target)
+
+        def current():
+            return inputs.kernel_build_inputs(self.root, self.config, self.selection, self.tools, previous=old)
+
+        self.assertEqual(current(), old)
+        selected = self.config.read_text()
+        self.config.write_text(selected.replace('CONFIG_ARCH="x86_64"', 'CONFIG_ARCH="example"'))
+        self.assertNotEqual(current(), old)
+        self.config.write_text(selected)
+        original = target.read_text()
+        changed = original.replace('-Os', '-Og')
+        target.write_text(changed)
+        self.assertEqual(current(), self.details())
+        self.assertNotEqual(current(), old)
+        target.write_text(original)
+        for cmd in (['init', '-q'], ['add', name], ['-c', 'user.name=Test', '-c', 'user.email=test@invalid',
+                                                    'commit', '-qm', 'initial']):
+            subprocess.run(['git', *cmd], cwd=self.root, check=True)
+        target.write_text(changed)
+        self.assertEqual(current(), old)
+        target.write_text(changed + 'LINUX_CONF_CMD = other\n')
+        self.assertNotEqual(current(), old)
+        target.write_text(changed)
+        with patch.dict(self.tools, compiler='other'):
+            self.assertNotEqual(current(), old)
+            self.assertEqual(current(), self.details())
 
     def test_mapping_and_tool_overrides(self):
         mounts, flags = kbuild.map_arguments('/some/linux', '/some/linux/module', [
@@ -159,6 +237,23 @@ class Fingerprints(Scratch):
         path.unlink()
         self.assertIsNone(planning.cached_inputs(path, new))
         self.assertEqual(planning.compare(new, None, self.details())['changes'], [])
+
+    def test_interrupted_support_refresh_keeps_verified_history(self):
+        old = self.details()
+        manifest = dict(inputs.manifest_inputs(old), schema_version=3)
+        self.selection['demo']['variant'] = 'alternate'
+        current = self.details()
+        path = self.write('cache/inputs.json', json.dumps(current))
+        self.assertIsNone(inputs.cached_inputs(path, manifest))
+        prior = self.write('.previous-0123456789abcdef/inputs.json', json.dumps(old))
+        self.assertEqual(inputs.cached_inputs(path, manifest), old)
+        self.assertEqual(planning.compare(manifest, old, current)['categories'], ['support'])
+        self.assertIsNone(inputs.cached_inputs(path, dict(manifest, packaging_inputs_sha256='wrong')))
+        prior.write_text(json.dumps(current))
+        self.assertIsNone(inputs.cached_inputs(path, manifest))
+        prior.unlink()
+        prior.symlink_to(self.write('unowned/inputs.json', json.dumps(old)))
+        self.assertIsNone(inputs.cached_inputs(path, manifest))
 
     def test_shared_plan_preflight_and_recheck(self):
         """Change one input at a time and check all three decision points."""
@@ -369,6 +464,43 @@ class Sequence(unittest.TestCase):
 
 
 class Transactions(Scratch):
+    def test_support_objects_require_completed_matching_manifest(self):
+        phase = self.root / 'cache'
+        prior = dict(support='same', manifest='committed')
+        linux = self.write('linux/vmlinux', 'keep')
+        for receipt, key, manifest in (
+                ({'support': 'same'}, 'same', 'committed'),
+                (prior, 'same', 'other'),
+                (prior, 'changed', 'committed'),
+                ({'support': 'same'}, 'same', None)):
+            obj = self.write('cache/boot/partial.o', '')
+            cache.rotate_support(phase, receipt, key, manifest)
+            self.assertFalse(obj.exists())
+        self.assertEqual(len(list(self.root.glob('.previous-*/boot/partial.o'))), 4)
+        obj = self.write('cache/boot/complete.o', 'valid')
+        cache.rotate_support(phase, prior, 'same', 'committed')
+        self.assertEqual(obj.read_text(), 'valid')
+        self.assertEqual(linux.read_text(), 'keep')
+
+    def test_grub_requires_each_linked_module(self):
+        build = self.root / 'boot'
+        core = build / 'grub-test/grub-core'
+        with self.assertRaises(RuntimeError):
+            support.check_grub_modules(build)
+        self.write(core / 'first.module', 'source')
+        self.write(core / 'first.mod', 'result')
+        self.write(core / 'other.module', 'source')
+        for state in ('missing', 'empty'):
+            if state == 'empty':
+                self.write(core / 'other.mod', '')
+            with self.assertRaisesRegex(RuntimeError, 'missing=.*other'):
+                support.check_grub_modules(build)
+        self.write(core / 'other.mod', 'result')
+        support.check_grub_modules(build)
+        self.write(core / 'obsolete.mod', 'stale')
+        with self.assertRaisesRegex(RuntimeError, 'extra=.*obsolete'):
+            support.check_grub_modules(build)
+
     def test_direct_build_respects_history_and_other_layouts(self):
         work = self.root / 'work'
         current = work / 'kernel-amd64/kernel-manifest.json'

@@ -10,11 +10,12 @@ from pathlib import Path
 
 from native_build.filesystem import write_text_atomic
 from native_build.kernel import profile
-from native_build.kernel.cache import check_ownership, prepared_timestamp, rotate_batch
+from native_build.kernel.cache import check_ownership, prepared_timestamp, rotate_batch, rotate_support
 from native_build.kernel.inputs import kernel_build_inputs, manifest_inputs
 from native_build.kernel.legacy import build_kernel_config_text
 from native_build.kernel.process import clean_host_env, phase_parallelism, run_logged
 from native_build.kernel.profile import amd64_enabled, select_packages
+from native_build.kernel.support import check_grub_modules
 from native_build.kernel.tools import kernel_host_inputs
 from native_build.paths import native_host_root
 
@@ -42,7 +43,8 @@ def normalize_phase(repo, effective, packageinfo, output):
     return wanted
 
 
-def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, inputs, *, reuse_linux=False):
+def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, inputs, *,
+                  reuse_linux=False, previous_manifest=None):
     work = packageinfo.parent.parent
     modern = amd64_enabled(effective)
     phase = directory / 'cache'
@@ -62,8 +64,7 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
         # preparation may remove that directory on a new input key.
         ownership['linux_batch'] = ownership['batch']
         ownership['support'] = manifest_inputs(inputs)['support_inputs_sha256']
-        if phase.exists() and prior.get('support') != ownership['support']:
-            os.rename(phase, directory / ('.previous-' + os.urandom(8).hex()))
+        rotate_support(phase, prior, ownership['support'], previous_manifest)
     else:
         rotate_batch(directory, phase, linux, prior, ownership, inputs)
     write_text_atomic(registry, json.dumps(ownership))
@@ -120,7 +121,9 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
         run('06-kernel-bundle.log', 'package/kernel-bundle')
     for variant in ('pc', 'efi'):
         run(f'07-grub2-{variant}.log', 'package/boot/grub2/compile', f'BUILD_VARIANT={variant}')
+        if modern:
+            check_grub_modules(phase / 'boot' / f'grub-{variant}')
     if (kernel_host_inputs(native_host_root(repo)) != tools['host']
-            or inputs != kernel_build_inputs(repo, config, selected, tools)):
+            or inputs != kernel_build_inputs(repo, config, selected, tools, previous=inputs)):
         raise RuntimeError('Kernel inputs changed during build')
     return phase, linux
