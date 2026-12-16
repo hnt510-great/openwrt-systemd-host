@@ -46,24 +46,17 @@ compiler and CMake metadata in the build sandbox. Qt 6.12.1 builds
 
 ## Enabling the optional stack
 
-The fragment is merged by hand (there is no automatic fragment tool):
+The native desktop profile already selects Konsole. Build that recipe with
 
 ```sh
-./scripts/kconfig.pl + .config configs/konsole.config > .config.new
-mv .config.new .config
-make defconfig
+make package/custom/konsole/compile V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
 ```
 
-Build order is resolved by the package dependencies. For an incremental
-build:
-
-```sh
-make package/custom/konsole/compile V=s
-```
-
-The complete image can then be built with the usual
-`build-and-publish.py build-only` or `build-and-publish.sh` workflow. The native desktop profile already selects Konsole. For other profiles,
-select it before the build or use `make rebuild-targets NATIVE_REBUILD_PACKAGES=konsole`.
+For another profile, [merge the fragment](local-build.md#叠加功能片段)
+`configs/konsole.config`. Use `NATIVE_CONFIG="$profile"` for the package
+and `python3 scripts/build-and-publish.py build-only -j16 V=s NATIVE_CONFIG="$profile"`
+for the full image. Make resolves the build order. To rebuild by APK name,
+use `make rebuild-targets NATIVE_REBUILD_PACKAGES=konsole` with the same input.
 
 On a running system the package and its dependency closure install with:
 

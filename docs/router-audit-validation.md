@@ -93,12 +93,10 @@ No full firmware build, high-QPS stress test, reboot test or production fault in
 
 ## Official publication and installation
 
-Ran the repository's existing method, with the default `configs/lan-apk-feeds.json`:
-
-```
-./scripts/publish-changed-feeds.sh --dry-run --no-progress
-./scripts/publish-changed-feeds.sh --no-progress
-```
+This pre-M16 run used the old release destination with
+`publish-changed-feeds.sh --dry-run --no-progress` followed by
+`publish-changed-feeds.sh --no-progress`. The [current coordinator](lan-apk-feeds.md)
+checks the signed views locally.
 
 Userspace publication succeeded at:
 

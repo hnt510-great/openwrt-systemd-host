@@ -16,14 +16,10 @@ The [native desktop profile](../configs/x86-64-native-desktop.config) includes
 make -j16 NATIVE_CONFIG=configs/x86-64-native-desktop.config package/custom/google-chrome-bin/compile
 ```
 
-For a custom profile, enable the package with `configs/google-chrome.config`:
-
-```sh
-./scripts/kconfig.pl + .config configs/google-chrome.config > .config.new
-mv .config.new .config
-make defconfig
-make package/custom/google-chrome-bin/compile V=s
-```
+For a custom profile, [merge the fragment](local-build.md#叠加功能片段)
+`configs/google-chrome.config`. In that shell, use
+`make package/custom/google-chrome-bin/compile V=s NATIVE_CONFIG="$profile"`.
+Keep the same input for the image build.
 
 On a running router that already uses the LAN feed:
 

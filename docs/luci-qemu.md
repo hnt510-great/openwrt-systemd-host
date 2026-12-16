@@ -82,9 +82,10 @@ clear stale resource values and action controls.
 Local regression checks:
 
 ```sh
-python3 scripts/tests/test-luci-qemu.py
 node scripts/tests/test-luci-qemu-view.js
 ```
+
+The separate `test-luci-qemu.py` backend check needs [ucode in the legacy hostpkg directory](../scripts/tests/README.md#legacy-build-fixtures). The Node test covers the view only.
 
 The ucode tests use a fake virsh executable to exercise real parsing,
 unusual names, missing/zero counters, empty lists, daemon errors, bounded

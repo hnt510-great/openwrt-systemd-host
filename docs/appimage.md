@@ -9,11 +9,12 @@ the existing GTK/audio/font libraries. GNOME (Mutter) and KDE Plasma
 applications. The desktop Mesa provider (`libmesa-virtualization`) and GLVND
 include GLX and Vulkan ICDs as well as Wayland EGL/GLES paths.
 
-Merge `configs/appimage.config` into the existing configuration and run
-`make defconfig` (the `appimage` component is also available in the offline
-installer ISO, requiring either `gnome` or `plasma`). The selections are
-retained in the desktop config. Build `package/custom/openwrt-appimage/compile`
-first; a full firmware build or signed LAN APK feed publication packages it.
+The native desktop profile selects `openwrt-appimage`. To add it to
+a custom profile, [merge the fragment](local-build.md#叠加功能片段)
+`configs/appimage.config`. Use `make package/custom/openwrt-appimage/compile NATIVE_CONFIG="$profile"`
+with that input. A full image build also builds selected APKs. The
+[publisher](lan-apk-feeds.md) checks the signed outputs already present.
+The offline installer offers the `appimage` component with GNOME or Plasma.
 
 ## Download and launch
 

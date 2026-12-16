@@ -1,19 +1,24 @@
 # Rolling builds and VM artifacts
 
-Use the rolling entry point for package-only releases from the native x86/64 build.
+For a package-only build, use the rolling target from the repository root.
 
 ```sh
-./scripts/build-and-publish.sh --rolling -j16
-./scripts/build-and-publish.sh --rolling --dry-run -j16
 python3 scripts/build-and-publish.py build-only --rolling -j16
 ```
+
+To build and preview the two publication views in one operation, use
+`./scripts/build-and-publish.sh --rolling --dry-run -j16`. This can reserve
+a kernel generation. For existing signed outputs, use
+`./scripts/publish-changed-feeds.sh --dry-run` to avoid a build.
+
+Only an authorized combined build and publication should use
+`./scripts/build-and-publish.sh --rolling -j16`. This performs a fresh build.
+Use the frozen workflow below when approval must cover exact validated bytes.
 
 The rolling target builds the package dependency graph and assembles the
 kernel channel from the same compiled kernel and modules as a full build.
 It skips rootfs installation, firmware image creation, and the installer ISO.
-The coordinated publisher generates and signs the feed indexes. The
-`--dry-run` command still builds locally and may reserve a kernel generation.
-The original commands without `--rolling` keep their full build behavior.
+The coordinated publisher generates and signs the feed indexes. Omit `--rolling` for a full build with media.
 
 The rolling build checks the APK paths, names with ABI suffixes, effective
 versions and architectures reported by Make against the unified signed
@@ -45,8 +50,9 @@ Use the frozen `openwrt-x86-64-generic-squashfs-combined-efi.img.gz` and
 `openwrt-x86-64-generic-installer.iso` for the VM checks. Record
 their SHA-256 and that of `manifest.json` with the VM results. On authorization,
 rerun the frozen APK publication without `--dry-run`. It verifies the complete
-bundle, rechecks the captured package inventory and prepares the original APKs
-for current router preflight. The disabled scheduled workflow belongs to the legacy release path.
+bundle, checks the captured inventory and tests both signed views locally
+on the host. The [M16 coordinator](lan-apk-feeds.md#native-publication) never
+contacts a router. Device upgrades require independent authorization.
 
 ## Measuring the change
 
@@ -70,42 +76,6 @@ repository root when investigating the remaining performance gap:
 git show 687fab97f03e0bbafa3724e2563542b9b8434aef:docs/incremental-build-acceleration-plan.md
 ```
 
-## Native verification
-
-The first native release was frozen and verified from the signed repository.
-The frozen ISO completed a fresh VM installation. The native single-package
-rebuild and Make inventory were checked, and a repeated coordinated dry-run
-kept the active release unchanged. Full rolling cold-build timing and actual
-cross-generation upgrade still need a later candidate.
-[First native release](lan-apk-feeds.md#native-first-release-validation)
-
-## Historical pre-native host checks
-
-The signed fixture suites cover missing current outputs with retained older
-APKs, equal source snapshots with altered retained bytes, retained higher
-versions, reuse of the same rolling graph and timestamp after allocations,
-and stale media rejection before artifact capture. The existing publisher,
-kernel bundle, release allocation, router preflight and scheduled-maintenance
-suites exercise the shared paths.
-
-On 2026-11-21, the real rolling retry built kernel generation 81 in 150.09s.
-A subsequent full media build completed in 333.66s. The 1,561 APKs present
-after the rolling build matched byte for byte after the full media build and
-after the later timing runs. The ISO static checks passed, and an isolated
-frozen-artifact publication dry-run passed with 1,398 expected userspace APKs.
-The isolated destination had no router preflight policy.
-
-Three subsequent rolling/full pairs took 81.39/232.70s, 182.87/224.63s,
-and 182.73/223.06s respectively. These are elapsed build-only timings, not a
-validated no-op comparison: the runs executed package packing and later rolling
-runs also relinked the kernel. Their median times were 182.73s and 224.63s.
-The cause of this incremental invalidation remains to be investigated.
-
-The initial parallel rolling build reported a kernel package failure. A serial
-kernel package rebuild and the rolling retry succeeded. A later first warm
-attempt reported a parallel luci-lib-ip failure; its serial rebuild succeeded.
-Neither quiet log captured the underlying error. Source-version tests report
-15 recipe/ledger reservation errors in that checkout. Those runs covered host
-builds and fixture publication.
-Logs, timing events, checksum lists and the ISO static receipt are retained in
-`/srv/openwrt-validation/rolling-build-validation-20261121/`.
+See the [archived rolling measurements](archive/build/rolling-validation.md)
+and [pre-M16 native VM run](archive/native/native-build-incremental-20261216.md)
+for historical results.

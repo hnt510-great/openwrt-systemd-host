@@ -31,17 +31,16 @@ affect connections that are already tracked.
 
 ## Installing on a router
 
-The kernel side needs a new kernel generation and a reboot; the rest is
-userspace.
-
-1. Publish a build with `build-and-publish.py`, which reserves the kernel
-   generation.
-2. `apk upgrade` on the router. `CONFIG_NF_NAT_MASQUERADE_FULLCONE=y` in
-   `target/linux/generic/config-7.3` changes the kernel configuration and ABI,
-   so APK installs the new kernel generation and arms a trial boot.
-3. Reboot into the trial and confirm it with `kernelctl check`
-   (see [kernel upgrades](kernel-upgrade.md)).
-4. Enable full cone NAT as below.
+1. Check the [amd64 kernel inputs](native-kernel-m12.md) and the effective
+   Linux configuration for `CONFIG_NF_NAT_MASQUERADE_FULLCONE=y`. A change
+   to the Linux build requires a new kernel generation. Inspect the decision
+   with `./scripts/build-and-publish.sh --explain-kernel`.
+2. Use `python3 scripts/build-and-publish.py build-only -j16 V=s` to build.
+   Follow the [host publication workflow](lan-apk-feeds.md) after authorization.
+3. For the separately authorized device upgrade, [simulate the transaction](apk-upgrade-preflight.md).
+   If installing a new kernel, reboot into the trial and confirm it with
+   `kernelctl check`. See [kernel upgrades](kernel-upgrade.md).
+4. Enable full cone NAT as described above.
 
 The userspace packages are safe on the old kernel: fullcone is off by default,
 and an old kernel ignores the `fullcone` attribute and masquerades normally.

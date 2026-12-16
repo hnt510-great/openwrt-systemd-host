@@ -4,7 +4,7 @@
 镜像。用户态在只读原生构建根中编译。配方通过 `NATIVE_DEV_DEPENDS` 和
 `NATIVE_TOOL_DEPENDS` 声明构建所需的签名 APK。内核、模块、固件和裸机 GRUB
 由主仓库内独立的 Track 1 阶段构建。系统使用 `failsafe=true` 进入原生预初始化控制台，
-整机安装使用安装介质或离线写盘。 [六组件架构](native-userspace-m5/m5.0-architecture-convergence.md) ·
+整机安装使用安装介质或离线写盘。 [构建组件与产物](#构建组件与产物) ·
 [systemd 单 init](systemd-only-plan.md)
 
 [M11 构建统一与空间回收计划](native-build-m11-plan.md)及[验收记录](native-build-m11-validation.md)列出三种配置的验证范围。
@@ -42,6 +42,8 @@ make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
 ```
 
 使用已选中 amd64 的本地 `.config` 时，直接执行 `make -j16 V=s`。
+日常通过协调器只构建时，使用 `python3 scripts/build-and-publish.py build-only -j16 V=s`。
+只构建也可能分配内核代次。发布入口的区别见[操作选择](lan-apk-feeds.md#choose-an-operation)。
 正式发布由 `scripts/native-release.py` 选择代次，输入的序号只给出下限。
 可运行 `./scripts/build-and-publish.sh --explain-kernel` 核对。
 
@@ -50,6 +52,33 @@ make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
 `NATIVE_IMAGES_DIR` 指定独立输出。内核配置或代次不同时也指定独立的
 `NATIVE_KERNEL_DIR`。普通 combined 镜像会消费本地 `files/` 覆盖层，离线安装器只纳入
 Git 跟踪的覆盖文件。 [安装器](installer-iso.md)
+
+## 叠加功能片段
+
+需要自选功能时，先选定基础配置和片段。下面以给桌面配置叠加 Qt 开发包为例。
+将 `fragment` 换成对应指南中的片段路径，已有自定义配置可将 `base` 改为 `.config`。
+在同一个 shell 中操作，确认每一步成功后再继续。
+
+```sh
+base=configs/x86-64-native-desktop.config
+fragment=configs/qt6-dev.config
+work=$(mktemp -d) &&
+    profile="$work/profile.config" &&
+    ./scripts/kconfig.pl + "$base" "$fragment" > "$profile" &&
+    make defconfig NATIVE_CONFIG="$profile"
+```
+
+核对 `"$profile"` 中的选包和内核选项。后续命令都传入 `NATIVE_CONFIG="$profile"`，
+例如 `python3 scripts/build-and-publish.py build-only -j16 V=s NATIVE_CONFIG="$profile"`。
+需要复现时保存这份输入。`make defconfig` 会写回所选文件，直接传入版本库快照会改动快照。
+
+## 构建组件与产物
+
+顶层 Make 在同一个 checkout 中协调六个组件。`native-host` 准备制包和制镜工具，
+`native-m2` 自举工具链，`native-root` 提供只读构建根。`kernel-tree` 是
+`make native-kernel` 的别名，内核阶段在主仓库中运行。`packages` 将签名 APK
+归入统一仓库，`images` 用同一次构建的有效配置、已验证内核和签名包组装介质。
+启动构建时使用上面的顶层命令，无需手动依次执行六个组件。
 
 | 组件 | 默认路径 |
 | --- | --- |
@@ -119,7 +148,7 @@ Git 跟踪的覆盖文件。 [安装器](installer-iso.md)
 `patches/feeds/` 和 `configs/feed-mirrors-snapshot.json` 保存历史 feed 补丁及其基线。
 仅在复现清单对应的历史 checkout 时，向干净且基线匹配的 feed 应用其中的累积快照。
 `python3 scripts/audit-feed-mirrors.py` 在临时索引校验重放结果与清单的树哈希。
-现行原生 feed 修订应从各自的分支和交接记录恢复。 [M9 交接](native-userspace-build-validation.md#m9-原生-gnome-与双桌面实施记录)
+现行原生 feed 修订应从各自的分支和交接记录恢复。 [M9 交接](archive/native/native-userspace-build-validation.md#m9-原生-gnome-与双桌面实施记录)
 
 ## SPICE / VirtIO / OpenGL
 

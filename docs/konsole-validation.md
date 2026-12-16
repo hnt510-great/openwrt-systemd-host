@@ -5,7 +5,7 @@ Date: 2026-11-22
 ## Scope
 
 Optional, full-featured Konsole package on the x86/64 glibc systemd desktop
-stack. The package is not part of the default desktop image and is not in
+stack. The package was absent from the then-default desktop image and from
 `configs/x86-64-systemd-desktop.config`. No router or VM image was built,
 published or flashed, so there is no image path or SHA256; this record covers
 source builds, package-level checks and host smoke tests of the cross-built
@@ -156,12 +156,10 @@ download from the live catalog for target-session validation.
 
 ## Rolling publication
 
-On 2026-11-22 the full fragment was merged into the working `.config` and
-published with:
-
-```sh
-./scripts/build-and-publish.sh --rolling --allocate-rebuilds -j16
-```
+On 2026-11-22 the full fragment was merged into that checkout's `.config`.
+The recorded command was `./scripts/build-and-publish.sh --rolling --allocate-rebuilds -j16`.
+The [current desktop profile](konsole.md#enabling-the-optional-stack) includes
+Konsole. Use the [native release rules](lan-apk-feeds.md) for new batches.
 
 | Item | Value |
 | --- | --- |

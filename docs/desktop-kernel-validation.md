@@ -10,7 +10,7 @@ A later rebuild added automatic LAN APK feed selection. That image’s
 SHA256 is `a3e7dec7bf301901bf8a9713e15a85621844d94ada81ea8191e21e27d745755c`. Fresh boot,
 APK hook, real reboot with a restored old feed list, and the existing native
 systemd/desktop-kernel smoke checks passed. See
-[LAN APK feed validation](lan-apk-feeds.md#automatic-abi-selection-validation-on-2026-10-14)
+[LAN APK feed validation](archive/release/per-feed-publication.md#automatic-abi-selection-validation-on-2026-10-14)
 for that image and evidence. The detailed record below describes the earlier
 kernel-feature image.
 

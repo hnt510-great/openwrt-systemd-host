@@ -32,13 +32,8 @@ required by Qt Base's CMake exports.
 
 The opt-in `configs/qt6-dev.config` fragment selects all of these packages
 (including `wayland-scanner`) and also enables the Qt SQL and OpenGL ES build
-options:
-
-```sh
-./scripts/kconfig.pl + .config configs/qt6-dev.config > .config.new
-mv .config.new .config
-make defconfig
-```
+options. Follow the [native fragment example](local-build.md#叠加功能片段)
+to create a separate profile and pass it to the full build.
 
 ## What is installed
 

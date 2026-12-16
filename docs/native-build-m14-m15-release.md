@@ -1,5 +1,8 @@
 # M14 和 M15 默认工作区构建与发布验收
 
+> 本次验收早于 M16。记录中的路由器预检仅描述当次操作。
+> 当前[发布流程](lan-apk-feeds.md)在主机完成全部仓库检查。
+
 2026-12-15 在 `openwrt_native_build` 顶层使用现有 x86/64 desktop 配置运行
 `./scripts/build-and-publish.sh -j16 V=s`。第三轮发布 `native-m6keu7xp`，
 替换 `native-p1xv_cyi`。正式镜像的源码为 `77fc6b9fe4`，packages 为 `df88ba8f7`。

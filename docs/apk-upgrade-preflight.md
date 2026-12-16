@@ -19,16 +19,17 @@ an older installation before following the commands.
 ```sh
 sudo apk update
 sudo apk upgrade --simulate --plan-json /root/apk-upgrade-plan.json
-sudo apk upgrade
 ```
+
+Review the plan and command status. Run `sudo apk upgrade` only after
+separate authorization for the installation.
 
 A managed upgrade honors world version and repository-tag constraints.
 An exact [base-files pin](base-files-upgrade.md) can exclude a newer version
 even when simulation passes. Check the actual planned changes. When
 selecting a new kernel, APK installs `linux-image-<release>` alongside the
 running kernel. Check on the device that the package-managed kernel state
-(`packages`, schema 2) is ready and the running release is adopted. Legacy
-schema-1 upgrades are covered by the historical migration workflow below.
+(`packages`, schema 2) is ready and the running release is adopted. See the [archived schema-1 migration](archive/release/schema-1-migration.md) for older devices.
 The router state schema is independent of the [amd64 build manifest](native-kernel-m12.md)
 which uses schema 3.
 
@@ -36,8 +37,10 @@ If a full upgrade is blocked, userspace can be selected explicitly:
 
 ```sh
 sudo apk upgrade --userspace-only --simulate --plan-json /root/userspace-plan.json
-sudo apk upgrade --userspace-only
 ```
+
+If this restricted plan is acceptable and installation is authorized,
+use `sudo apk upgrade --userspace-only`.
 
 This mode pins installed kernel packages, images, modules, native headers and
 packages with actual kernel dependencies by identity in a private solver world.
@@ -100,51 +103,10 @@ its immutable image, modules and headers intact. A feed rollback only changes
 the files offered by the server. Device recovery and kernel rollback are
 separate operations.
 
-## Legacy schema-1 upgrade path
+## Migration scope
 
-The old per-feed release coordinator uses the staged userspace-only migration
-for schema-1 routers, followed by a target-ABI simulation when the running
-and target ABI differ. The details below describe that historical workflow.
-Use the matching historical checkout or the publisher's `--legacy` entry
-with the old outputs and release destination.
-
-## Explicit empty-package migrations
-
-`configs/apk-migrations.json` is the central schema-1 registry. Each rule has
-`from`, a nonempty `to` list, `type: empty-compat`, and an audit `reason`. The
-initial rule maps `kmod-nf-log6` to `kmod-nf-log` after upstream removed the empty
-IPv6 logging package.
-
-The registry currently supports kernel packages. A shared Make template emits
-normal hidden `KernelPackage` definitions and their symbolic
-`default y if OPENWRT_KERNEL_UPGRADE`. Normal APK splitting creates both the
-logical tracker and ABI-pinned generation payload. An existing upstream recipe
-with that name, malformed rule, duplicate, cycle or missing replacement fails.
-The registry and generator invalidate both package scanning and kernel-input
-fingerprints; changing them requires the normal new-generation build workflow.
-For an existing configuration that has not yet acquired a new hidden selection,
-the template builds the compatibility APK for the channel without modifying
-`.config` or forcing it into that image.
-
-During publication, an empty migration may own only its package bookkeeping
-list and generation metadata. Any real file in the installed tracker or its
-payload blocks automatic migration. Changes involving modules, services or
-configuration paths require a dedicated port/recipe and validation. Unknown
-installed-module removal blocks publication until a real migration is supplied.
-
-## Bootstrap and acceptance boundaries
-
-An old APK r11 process can append existing protected constraints to world while
-installing the first new APK. Before that separately authorized deployment,
-capture world and protected state and simulate the exact signed transaction.
-Compare the resulting world to the capture: restore only newly added entries
-that exactly match protected constraints, retaining every original constraint.
-Subsequent r13 transactions keep their extra pins solver-local. This bootstrap
-behavior was reproduced and checked in a disposable VM. The subsequent
-authorized physical deployment is recorded in `kernel-upgrade-validation.md`;
-its original world was preserved exactly.
-
-Source/unit checks, VM package/transaction/reboot checks and physical-router
-read-only simulations are separate evidence. A solver simulation does not prove
-device boot, driver functionality, package scripts or a full userspace rollback.
-Publication and physical installation remain separate authorized operations.
+`configs/apk-migrations.json` records explicit empty compatibility package
+mappings. Check the installed package contents and the replacement before
+planning a device migration. Modules, services and configuration files need
+their own migration and validation. The old tracker rules and APK bootstrap
+procedure are documented in the [migration record](archive/release/schema-1-migration.md).

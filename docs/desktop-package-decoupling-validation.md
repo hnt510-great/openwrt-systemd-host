@@ -78,4 +78,6 @@ from pre-decoupling ISO)** on 2026-11-23 (baseline commit `1a6def2a22`).
 
 1. **Interactive graphical RDP client**: verify rendered frames, keyboard/mouse input, RDP audio, and bidirectional clipboard (host `xfreerdp3 +auth-only` covered TLS/NLA auth and reconnect only).
 2. **Real Moonlight client**: not installed on this host (`moonlight` / `moonlight-qt` missing); verify video/input/audio/reconnect from a Moonlight client.
-3. **Feed publication & physical router deployment**: requires separate explicit user authorization and live-router preflight.
+3. **Publication and deployment** were pending for this historical run.
+   The [current publisher](publication-readiness.md) checks the signed repository
+   locally. Only a separately authorized device upgrade uses the device preflight.

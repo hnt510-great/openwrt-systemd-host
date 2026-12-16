@@ -533,7 +533,7 @@ and record its settings with the evidence. See [RT validation](rtkit-validation.
 - `package/custom/openwrt-resource-policy/` (Makefile, `files/` drop-ins, `resource-policy-ctl`, `bg-run`; Phase 3: `src/resgovd.c`, `openwrt-resgov.service`, `resgov-reset`, `resgov.config`)
 - `configs/resource-policy.config`
 
-**Modified:** `configs/custom-package-updates.json`, `configs/x86-64-systemd-desktop.config`,
+**Modified:** `configs/custom-package-updates.json`, `configs/x86-64-native-desktop.config`,
 `package/base-files/system-description.systemd.md` plus the base-files Makefile release.
 
 **Reused:**
@@ -552,8 +552,9 @@ and record its settings with the evidence. See [RT validation](rtkit-validation.
 
 1. Host: `python3 scripts/tests/test-resbench.py`, `python3 scripts/tests/test-resgov.py`,
    `git diff --check`.
-2. Build: `make package/custom/openwrt-resource-policy/compile V=s`, an image build, and
-   `scripts/deptest.sh openwrt-resource-policy`.
+2. Build the recipe with `make package/custom/openwrt-resource-policy/compile V=s`.
+   Check its declared signed inputs in the [native build root](local-build.md#构建组件与产物)
+   and build the image from the same profile.
 3. VM: `resource-policy-guest.py` plus the Phase 3 fault-injection suite on the exact image.
 4. Router (authorized windows): A/A, B0 matrix and lever sweep, B0 vs S, (S vs A), T1, SOAK,
    real-WAN subset. Run `analyze.py` to produce the §4 verdict tables into the validation doc.
@@ -782,15 +783,16 @@ pppoe ifindex as a reconnect detector.
 
 - Register `openwrt-resource-policy` in `configs/custom-package-updates.json` with
   `"provider": "local"`. Otherwise `./scripts/feeds update` fails.
-- Published APK identities are immutable: any change to the bytes needs a new `PKG_RELEASE`.
+- Preserve published APK identities. For changed payloads, assign a new
+  version or use [native release allocation](apk-rebuild-release.md).
 - For a shipped feature, update `package/base-files/system-description.systemd.md` and bump
   base-files (user preference).
 - Write the guide and validation pair in English, like the neighbouring systemd docs. The
   validation record is hand-written, with the image SHA256, a `| Check | Result |` table, a scope
   statement and an Evidence path outside the repo.
-- Production publication only goes through `scripts/publish-changed-feeds.sh`, which needs a
-  reachable router and a passing preflight. Never install on the router directly unless the user
-  authorizes it.
+- Use the [native coordinator](lan-apk-feeds.md) for authorized publication.
+  All checks run on the host. Device checks and installation each need
+  separate authorization.
 
 ### 12.7 Open questions to settle early in Phase 0
 

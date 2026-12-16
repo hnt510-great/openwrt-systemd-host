@@ -19,20 +19,25 @@ mac80211 and cfg80211. The signed wireless database, firmware, `wifi-scripts`,
 channel flags and firmware logs on the actual device.
 Validation: [wireless-ap-validation.md](wireless-ap-validation.md).
 
-## Build and publish
+## Native build and release checks
 
-Merge the fragment into the working configuration:
+[Merge the fragment](local-build.md#叠加功能片段) `configs/wireless-ap.config`
+into the chosen base profile. Check that the wireless packages and firmware
+are selected. Use the same profile in the same shell for the kernel decision
+and the package build.
 
 ```sh
-./scripts/kconfig.pl + .config configs/wireless-ap.config > .config.new && mv .config.new .config && make defconfig
-make package/firmware/linux-firmware/compile package/network/services/hostapd/compile \
-	package/network/utils/iwinfo/compile package/feeds/packages/wifischedule/compile \
-	package/feeds/luci/luci-app-wifischedule/compile V=s
-./scripts/publish-changed-feeds.sh --dry-run
-./scripts/publish-changed-feeds.sh
+./scripts/build-and-publish.sh --explain-kernel NATIVE_CONFIG="$profile"
+python3 scripts/build-and-publish.py build-only --rolling -j16 NATIVE_CONFIG="$profile"
 ```
 
-None of these packages changes the kernel ABI.
+The kernel phase supplies the selected firmware. A firmware-only refresh
+can reuse verified Linux assets. A change to Linux build or packaging
+inputs needs a new generation. Use a full build without `--rolling` for media.
+
+Preview the signed outputs with `./scripts/publish-changed-feeds.sh --dry-run`.
+Review the entire batch before [authorized publication](lan-apk-feeds.md).
+The device steps below require separate authorization.
 
 ## Router setup
 

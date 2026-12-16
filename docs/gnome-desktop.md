@@ -305,18 +305,17 @@ as `MUTTER_DEBUG_KMS_SCHEDULING_PRIORITY`; the session clears that variable
 from a surviving user manager first, so returning to `high-priority` takes
 effect on the next desktop restart.
 
-Desktop kernels (`configs/gnome-desktop.config`) are built with
-`CONFIG_PREEMPT_DYNAMIC=y` defaulting to `preempt=full`, `CONFIG_HZ_1000=y`
-and `CONFIG_RT_GROUP_SCHED_DEFAULT_DISABLED=y`. With RT group scheduling
-active, cgroup v2 slices have no realtime runtime, so `sched_setscheduler()`
-returns `EPERM` for `rtkit-daemon`, PipeWire and gnome-shell even with
-`CAP_SYS_NICE`. The x86_64 target configuration carries `HZ=1000` and
-`PREEMPT_DYNAMIC`; the preemption model and the RT group default come from
-the top-level `CONFIG_KERNEL_PREEMPT` and
-`CONFIG_KERNEL_RT_GROUP_SCHED_DEFAULT_DISABLED`, which the fragment selects
-(`include/kernel-defaults.mk` appends top-level `CONFIG_KERNEL_*` values after
-the target configuration). These change the kernel ABI and need a new
-reserved kernel generation.
+Router, Router Dev and Desktop use the [common amd64 kernel](native-kernel-m12.md).
+`configs/kernel/amd64.config` selects `CONFIG_PREEMPT=y`, `CONFIG_HZ_1000=y`,
+`CONFIG_RT_GROUP_SCHED=y` and `CONFIG_RT_GROUP_SCHED_DEFAULT_DISABLED=y`.
+Check the merged configuration after applying `configs/kernel/fragments/`.
+On a device inspect `/usr/lib/linux/<release>/config` for the running release,
+including `CONFIG_PREEMPT_DYNAMIC`. Changes to Linux inputs require a
+[new kernel generation](kernel-generation-reuse-plan.md).
+
+When RT group scheduling is active, cgroup v2 slices have no realtime runtime.
+`sched_setscheduler()` can return `EPERM` for `rtkit-daemon`, PipeWire and
+gnome-shell even with `CAP_SYS_NICE`.
 
 Boot-time controls, no rebuild required:
 

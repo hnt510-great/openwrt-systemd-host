@@ -22,7 +22,7 @@ The system was never unrecoverable (the GRUB failsafe entry boots the read-only
 image without the overlay), but it was left half-upgraded until someone noticed.
 This fork now finishes such a transaction automatically.
 
-Validation: [apk-transaction-recovery-validation.md](apk-transaction-recovery-validation.md).
+Validation: [apk-transaction-recovery-validation.md](archive/release/apk-transaction-recovery-validation.md).
 
 ## What changed
 
@@ -124,10 +124,16 @@ interruption.
 
 ## Verification
 
+Choose an APK executable carrying the journal patch. The example uses
+the default native host location. Check the test output for skips if
+the selected binary lacks journal support. The unqualified journal test
+defaults to an older staging directory.
+
 ```sh
-python3 scripts/tests/test-apk-transaction-journal.py
-APK_RESUME_SHELL='busybox ash' python3 scripts/tests/test-apk-transaction-journal.py
-KERNEL_POLICY_APK=$PWD/build_dir/native-host/staging_dir/host/bin/apk python3 scripts/tests/test-kernel-apk-policy.py
+apk_bin="$PWD/build_dir/native-host/staging_dir/host/bin/apk"
+APK_TRANSACTION_APK="$apk_bin" python3 scripts/tests/test-apk-transaction-journal.py
+APK_TRANSACTION_APK="$apk_bin" APK_RESUME_SHELL='busybox ash' python3 scripts/tests/test-apk-transaction-journal.py
+KERNEL_POLICY_APK="$apk_bin" python3 scripts/tests/test-kernel-apk-policy.py
 python3 scripts/tests/test-apk-upgrade-preflight.py
 ```
 

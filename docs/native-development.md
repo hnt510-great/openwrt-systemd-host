@@ -73,7 +73,8 @@ make -j6 package/custom/native-build-deps/compile package/custom/cockpit-runtime
 实际进入构建阶段时才从签名仓准备开发与工具环境。库的 ABI 版本或 SONAME
 变化继续使用 Make 的 ABI stamp 驱动重编。静态链接、内联、模板、生成代码
 或 Rust 工具链中需要传播的修复，按受影响的配方和变体显式清洁重编。
-正式发布前同时检查候选仓的逐包离线求解、ELF 合约及旧设备的升级事务。
+[M16 发布检查](lan-apk-feeds.md#native-publication)在主机本地逐包离线求解，并核验 ELF 和 ucode 合约。
+设备升级另行授权，届时按[设备预检](apk-upgrade-preflight.md)检查该设备的实际事务。
 
 设备从同一原生发行版的签名用户态仓安装这些包：
 
@@ -126,7 +127,7 @@ APK 安装的系统库；只有新构建实际使用这些系统库后，才完�
 
 仓库提供两套目标机验证脚本（可复制到设备后用 `sh` 执行）：
 
-- `scripts/test-native-libs.sh`：在临时目录中验证所有列出的库及头文件、C/C++ 动态链接、线程、程序运行，以及 CMake/pkg-config 构建（CMake 检查需要安装 `cmake-bin`）。
+- `scripts/test-native-libs.sh`：在临时目录中验证所有列出的库及头文件、C/C++ 动态链接、线程、程序运行，以及 CMake/pkg-config 构建（当前 router-dev 和 desktop 配置使用原生 `cmake`，旧镜像曾用 `cmake-bin`）。
 - `scripts/test-native-app-deps.sh`：验证 GLib/GIO、JSON-GLib、GnuTLS、Kerberos 等库调用、D-Bus C 代码生成、GLib resource 编译与 gettext XML 翻译。
 
 初始镜像验证与 2026-10-18 物理设备 Cockpit 依赖迁移记录保留在外部证据目录
@@ -167,7 +168,11 @@ lexer/parser 生成、编译和运行，bc 小数运算，以及 DWARF/BTF 往�
 [构建工具验证记录](native-build-tools-validation.md)。
 
 
-## Mainline x86_64 kernel builds
+## Building an upstream kernel on a development device
+
+The following experiment uses a separate upstream Linux source tree on
+the device. To build this distribution's signed kernel assets, follow
+[the native kernel workflow](local-build.md#内核准备与空间回收).
 
 `configs/native-build-tools.config` now includes GCC/binutils/make, the
 `native-libs-dev` headers and linker metadata, Bash, Git with HTTPS and CA
@@ -202,5 +207,5 @@ The build produces `arch/x86/boot/bzImage`, `vmlinux`, `System.map`, and kernel
 modules. Building these artifacts does not install the new kernel or replace
 the running OpenWrt kernel. An unmodified x86_64 defconfig disables Rust and
 BTF; the existing pahole smoke check separately exercises BTF generation.
-See [native kernel build validation](native-kernel-build-validation.md) for
+See [native kernel build validation](archive/native/native-kernel-build-validation.md) for
 the tested commit, actual missing dependencies, and final-image acceptance.

@@ -11,10 +11,15 @@ This file provides project memory, architectural context, and operational rules 
 
 ## Native userspace development
 
-Use the [local build guide](docs/local-build.md) for commands and the [LAN APK guide](docs/lan-apk-feeds.md)
-for releases. [M11](docs/native-build-m11-validation.md) unified the build;
+Use the [documentation index](docs/README.md), [local build guide](docs/local-build.md) and the [LAN APK guide](docs/lan-apk-feeds.md)
+for releases. Use `python3 scripts/build-and-publish.py build-only -j16 V=s`
+for routine builds. Both publishing wrappers can change the active feed.
+Start with `./scripts/publish-changed-feeds.sh --explain-publish` for existing outputs.
+Archived procedures and dated validation results describe earlier environments.
+
+[M11](docs/native-build-m11-validation.md) unified the build;
 [M12](docs/native-kernel-m12.md) covers the common amd64 kernel. Reproduce M4 only
-with the [historical checkout and configuration](docs/native-userspace-m4-plan.md).
+with the [historical checkout and configuration](docs/archive/native/native-userspace-m4-plan.md).
 
 For build changes, start with the [M13 module map](docs/native-build-m13.md) and
 [reuse rules](docs/kernel-generation-reuse-plan.md). Before clearing caches, run
@@ -49,7 +54,8 @@ Build outputs:
   and `make package/<source-path>/compile V=s`. Select the native router, router-dev, or desktop
   profile with `NATIVE_CONFIG`. Use `make rebuild-targets NATIVE_REBUILD_PACKAGES='PACKAGE …'`
   to build by APK name.
-- Use `scripts/native-kernel-track.py` for the isolated kernel and bare-metal GRUB assets.
+- Use `make native-kernel` for the kernel and bare-metal GRUB assets.
+  Verify existing assets with `python3 scripts/native-kernel-track.py --verify-only`.
   Use `make native-host` for dedicated host packaging tools.
 
 Preserve the root configuration and verified seed and kernel artifacts. Register new custom
@@ -142,31 +148,29 @@ packages in `configs/custom-package-updates.json`.
 
 ## 5. Testing & Validation Conventions
 
-Run the narrowest applicable test suite from the repository root:
+Run the narrowest applicable test suite from the repository root.
+Check [legacy test prerequisites](scripts/tests/README.md#legacy-build-fixtures)
+and report skipped cases. Use the [native build root](docs/local-build.md#构建组件与产物)
+to inspect signed development and tool dependencies.
 
 ```bash
 # Host Python unit tests
 python3 scripts/tests/test-custom-package-updates.py
 python3 scripts/tests/test-native-m2.py
 python3 scripts/tests/test-native-release.py
+python3 scripts/tests/test-native-publish-plan.py
 python3 scripts/tests/test-native-amd64.py
 python3 scripts/tests/test-native-autoload.py
 python3 scripts/tests/test-elf-abi.py
-python3 scripts/tests/test-ucode-abi.py
 python3 scripts/tests/test-apk-upgrade-preflight.py
-python3 scripts/tests/test-lan-apk-publisher.py
-python3 scripts/tests/test-build-and-publish.py
 python3 scripts/tests/test-kernel-upgrade.py
 python3 scripts/tests/test-mainline-kernel-updates.py
 python3 scripts/tests/test-merge-usr.py
-python3 scripts/tests/test-network-wait-online.py
-python3 scripts/tests/test-systemd-service-bridge.py
 python3 scripts/tests/test-systemd-udev-boundary.py
 python3 scripts/tests/test-udev-hotplug-migration.py
 python3 scripts/audit-hotplug-merge.py
 python3 scripts/tests/test-nas-systemd.py
 python3 scripts/tests/test-samba4-systemd.py
-python3 scripts/tests/test-irqbalance-netdev-cpus.py
 python3 scripts/tests/test-uci-history.py
 python3 scripts/tests/test-router-audit.py
 python3 scripts/tests/test-router-audit-config.py
@@ -181,7 +185,6 @@ node scripts/tests/test-luci-uci-history-view.js
 
 # Shell & patch checks
 sh scripts/tests/test-alternatives.sh
-scripts/deptest.sh <package>
 scripts/checkpatch.pl <patch>
 git diff --check
 ```

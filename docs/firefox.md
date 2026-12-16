@@ -120,21 +120,20 @@ and `patches/feeds/0056-packages-local-snapshot.patch`). See
 patches to a checkout that already contains those commits. New driver recipes
 live in the main tree and are registered in the custom updater registry.
 
-Merge the Firefox configuration fragment into the existing desktop profile:
+The native desktop profile selects `firefox-esr-bin`. For a custom
+profile, [merge the fragment](local-build.md#叠加功能片段)
+`configs/firefox-esr.config` and use `NATIVE_CONFIG="$profile"` for both
+the package and the full build. `CONFIG_BUILD_PATENTED` allows H.264/AAC
+codecs and `libffmpeg` selects the full default variant.
+
+For the tracked desktop profile, build the recipe with
 
 ```sh
-./scripts/kconfig.pl + .config configs/firefox-esr.config > .config.firefox
-mv .config.firefox .config
-make defconfig
+make package/custom/firefox-esr-bin/compile V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
 ```
 
-This preserves the other selected firmware options. `CONFIG_BUILD_PATENTED`
-allows the required H.264/AAC codecs, and `libffmpeg` selects the full default
-variant. The ignored local `.config` and generated firmware stay outside Git.
-
-Build the X.Org client libraries, Cairo and GTK3 before Firefox, then build the
-complete firmware. Target staging must contain no host-library paths or ABI
-substitutions. Bundled NSS/NSPR stay private under `/usr/lib/firefox-esr/`.
+Let Make resolve the selected dependencies. Check the signed packages and
+their ELF contracts. Bundled NSS/NSPR stay private under `/usr/lib/firefox-esr/`.
 
 Run `python3 scripts/tests/test-firefox-updater.py` on the build host.
 Run `scripts/tests/firefox-smoke.sh` on the target after copying the script.

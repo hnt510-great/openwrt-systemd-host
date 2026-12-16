@@ -70,7 +70,7 @@ M14 的验收标准是普通模块移动、导入和日志修改能复用已验�
 
 七个配方保留源码版本与校验值、应用顺序明确的补丁、有效 Make 配置、依赖及规则。
 普通 Linux UAPI 更新仍走用户态包。冷启动用的 UAPI 单列在 `bootstrap_uapi_inputs`，
-候选激活前复核，不加入日常 M2 重建判断。详见[六组件约定](native-userspace-m5/m5.0-architecture-convergence.md)。
+候选激活前复核，不加入日常 M2 重建判断。详见[六组件约定](local-build.md#构建组件与产物)。
 
 ### 处理会影响产物的 Python 逻辑
 

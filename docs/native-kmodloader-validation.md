@@ -1,5 +1,8 @@
 # amd64 移除 kmodloader 的发布验收
 
+> 本文记录当时的设备迁移。保留旧内核的设备仍需[检查兼容包](native-kernel-m12.md#legacy-module-loader)。
+> [M16 主机发布](lan-apk-feeds.md)与设备预检独立。
+
 2026-12-15 从主树 `1654b9046f` 构建，发布批次 `native-1hapyeuq`，上一批为
 `native-m6keu7xp`。沿用工作区的 x86/64 desktop 配置、M2、构建根和
 `7.3.9-106-amd64`。内核清单与上一批逐字节一致。有效配置选中

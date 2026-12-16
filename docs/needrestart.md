@@ -179,21 +179,21 @@ manual restarts or container-image operations.
 ## Validation
 
 ```
-python3 -B scripts/tests/test-needrestart.py
-python3 -B scripts/tests/test-luci-needrestart.py
 node scripts/tests/test-luci-needrestart.js
 make -j2 package/custom/openwrt-needrestart/compile \
   package/custom/luci-app-needrestart/compile \
   CONFIG_PACKAGE_openwrt-needrestart=m CONFIG_PACKAGE_luci-app-needrestart=m V=s
 ```
 
+`test-needrestart.py` needs the cross toolchain. `test-luci-needrestart.py` needs the old hostpkg ucode binary. Check [fixture availability](../scripts/tests/README.md#legacy-build-fixtures) before attempting either.
+
 The binary fixture override exists only in a separately compiled
 `NEEDRESTART_TEST` build. Production binaries contain no root, process, ubus, or
-Podman fixture overrides. The Python suite uses the target compiler and glibc
-loader and skips explicitly when prerequisites are absent.
+Podman fixture overrides. The scanner tests use the target compiler and glibc
+loader and skip when the cross toolchain is absent.
 
-Use `python3 scripts/tests/build-needrestart-fixtures.py DIRECTORY` to cross-build
-the ELF fixtures. `scripts/tests/needrestart-guest.py --disposable-vm --fixtures DIRECTORY` tests
+Only an older workspace with the cross compiler and target staging files
+can run `build-needrestart-fixtures.py` to prepare the ELF fixtures. `scripts/tests/needrestart-guest.py --disposable-vm --fixtures DIRECTORY` tests
 actual executable/library replacement, native/procd ownership, manually cleared
 findings, APK lock ordering, and RPC reporting. Its directory requires a target
 `dl-worker` taking a shared-library path plus `libprobe-v1.so` and

@@ -49,9 +49,14 @@ EFI disk image in `bin/systemd/targets/x86/64-glibc/`. The image manifest record
 the ISO and embedded repository index digests. Use `make images` to rebuild the
 media from an existing signed repository and verified Track 1 assets, with the
 same effective configuration, recorded by default at
-`build_dir/native/tmp/.effective.config`. The host needs xorriso. Use
-`build-only --vm-artifacts` to freeze the installer, combined image and signed
-packages together for release testing. [Frozen release artifacts](incremental-build-acceleration-validation.md#vm-validation)
+`build_dir/native/tmp/.effective.config`. The host needs xorriso.
+
+For [exact-image testing](incremental-build-acceleration-validation.md#vm-validation),
+use `build-only --vm-artifacts` to freeze the installer, combined image and
+signed packages together. Record the tested hashes. The [native publisher](lan-apk-feeds.md#native-publication)
+checks both signed views on the host using the same frozen bundle.
+Testing an installed device requires separate authorization.
+
 The normal combined image still includes the normal local overlay. The installer
 rootfs includes only git-tracked `files/` paths from the pristine package tree;
 untracked personal settings and accounts are excluded. A source archive without
