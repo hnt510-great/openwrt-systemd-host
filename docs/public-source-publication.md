@@ -6,12 +6,13 @@ rootfs overlays, signing keys, SSH material, network credentials and backups
 outside this tree. The root `files/` directory remains ignored except for the
 11 generic integration files already tracked.
 
-The checked-in LAN publication settings are examples. They use
-`apk.example.invalid`, documentation-only `192.0.2.0/24` addresses and an empty
-`upgrade_preflight.ssh_target`. Configure the server, service account, listener,
-allowed networks, client origin and router SSH target for your installation.
-The service example uses the dedicated `openwrt-feeds` account. Production
-publication still requires a reachable router and its upgrade preflight.
+The checked-in LAN publication settings use `apk.example.invalid` and
+documentation-only `192.0.2.0/24` addresses. Configure the server, service
+account, listener, allowed networks and client origin for your installation.
+The service example uses the dedicated `openwrt-feeds` account.
+[Native publication](lan-apk-feeds.md) checks the signed repositories locally
+on the build host. It needs no router SSH target or device credentials.
+Run the [device upgrade preflight](apk-upgrade-preflight.md) separately.
 On the native build tree, `lan-apk-feeds` ships an empty `base_url=` by default
 (`PKG_RELEASE:=1`) so devices never contact an unconfigured feed origin.
 
@@ -28,7 +29,7 @@ organization as the main project:
 
 - `package/custom/luci-theme-argon` → `../openwrt-luci-theme-argon.git`
   (`branch = master`, public GitHub `hnt510-great/openwrt-luci-theme-argon`,
-  updated to Argon 3.2.1 at `4403c4f`).
+  updated to Argon 3.2.2 at `626a0a0`).
 - `package/custom/daed/src` → `../daed.git` (`branch = main`, public GitHub
   `hnt510-great/daed` at `530bab4`).
 
@@ -41,11 +42,10 @@ GitHub authentication. See [local build](local-build.md) and the
 Publish selected source commits through Git. Do not upload a raw workspace or
 its `.git` directory as an archive. Ignored `feeds/` repositories and local Git
 configuration are not part of the main repository's tracked source. Review
-separately any feed repositories you decide to publish. The main tree includes
-feed patch files; their personal author headers have been anonymized without
-changing patch bodies.
+separately any feed repositories you decide to publish. Preserve author names,
+email addresses and attribution trailers when importing commits and patches.
 
-Git history and commit author metadata were deliberately left unchanged.
+The original cleanup left Git history and commit author metadata unchanged.
 Removing personal references from the current tree does not remove them from
 older commits. This audit does not certify historical credential safety.
 The cleanup itself created no GitHub repository and pushed nothing. The later

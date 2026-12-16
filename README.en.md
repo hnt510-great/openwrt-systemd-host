@@ -14,12 +14,12 @@ It keeps UCI, LuCI, netifd, and the procd service API while building on
 
 - **Base system & supervision**: glibc, GCC 15.3.0, signed APK packages (ELF/ucode ABI enforcement and interrupted-commit recovery via `apk-resume`), merged `/usr`; **systemd as the sole normal PID 1** (`procd --systemd=units` transient units, `systemctl openwrt@NAME.service` CLI bridge, native `nas.slice` / `auxiliary.slice` supervision, and a native OpenWrt `failsafe=true` GRUB console)
 - **Native userspace build & profiles**: built with the self-hosted x86_64 native userspace pipeline (M11 uses one workspace for the kernel and userspace), providing standalone pure-router (`configs/x86-64-native-router.config`), router + native dev toolchain (`configs/x86-64-native-router-dev.config`), and full dual-desktop + virtualization + offline installer ISO (`configs/x86-64-native-desktop.config`) profiles alongside stackable fragments
-- **Common amd64 kernel**: set `CONFIG_NATIVE_AMD64_KERNEL=y` in any native profile to build the [M12 kernel layout](docs/native-kernel-m12.md). See [kernel migration and rollback](docs/kernel-upgrade.md) and [on-device checks](package/base-files/system-description.systemd.md).
+- All three native profiles enable the [common amd64 kernel](docs/native-kernel-m12.md) with `CONFIG_NATIVE_AMD64_KERNEL=y`. See [kernel migration and rollback](docs/kernel-upgrade.md) and [on-device checks](package/base-files/system-description.systemd.md).
 - **Desktop & media**: switchable GNOME 51 and KDE Plasma 6.8.4 Wayland desktops on local VT7 with RDP (`gnome-remote-desktop` / `krdp`) and Sunshine/Moonlight sharing the same session; TPM2-sealed keyring credentials (`systemd-creds`, falling back to plaintext), RealtimeKit (`rtkit`) low-latency scheduling, Fcitx5 CJK input, PipeWire audio, Firefox ESR, Google Chrome, and KF6/Konsole terminal stack
 - **Apps, containers & development**: Flatpak (both per-user and D-Bus/polkit-authorized system-wide installation, plus Xwayland cookie forwarding), AppImage, rootless Podman/Quadlet, Distrobox, and native development packages (`native-libs-dev`, `kernel-dev-headers`, Qt6 dev)
 - **Virtualization**: QEMU/KVM, libvirt, virt-manager, SPICE/VirGL, OVMF (UEFI/Secure Boot), `swtpm` (TPM 2.0 for Windows 11), `virtiofsd`, PCI/USB passthrough, and per-guest nftables network filters
 - **Routing & operations**: full cone NAT, dnsmasq nftset netlink fast path, LAN discovery `notrack`, unprivileged `pppd` (`ujail`), HTTPS `ttyd`, `irqbalance` per-netdev CPU pools; Passwall by default with optional daed (eBPF, disabled by default); built-in `uci-history` (Git-versioned config with timed auto-rollback), `needrestart`, and opt-in `router-audit` (disabled by default)
-- **Installation & rolling upgrades**: hybrid BIOS/UEFI installer ISO with **signed offline optional component selection**; LZ4 squashfs fast rolling image packaging; parallel numbered kernel packages (`linux-image-*`) managed by `kernelctl` with 3-attempt GRUB trial boot and automatic fallback; evidence-based ELF type ABI diagnosis and live-router APK upgrade preflight before publication
+- The **hybrid BIOS/UEFI installer** offers signed offline components. LZ4 SquashFS speeds up image packaging. `kernelctl` manages numbered kernel packages and falls back after three failed GRUB trial boots. The build host checks signed APK dependencies and ELF compatibility locally. Run the [device upgrade preflight](docs/apk-upgrade-preflight.md) separately.
 
 ## Build
 
@@ -54,9 +54,19 @@ make package/custom/openwrt-desktop/compile V=s
 make rebuild-targets NATIVE_REBUILD_PACKAGES='openwrt-desktop'
 ```
 
-For coordinated release preflight and publication, use `python3 scripts/build-and-publish.py build-only -j16 V=s` and `./scripts/publish-changed-feeds.sh`. When merging optional fragments (such as `configs/daed.config` or `configs/desktop-setup.config`), copy the baseline to a writable config file and merge with `scripts/kconfig.pl`.
+### Build without publishing
 
-Outputs go to `bin/systemd/`. See [local build](docs/local-build.md), [M1–M10 milestone plan](docs/native-userspace-build-redo-plan.md), and [router decoupling plan](docs/systemd-router-decoupling-plan.md).
+With a configured checkout, run `python3 scripts/build-and-publish.py build-only -j16 V=s`.
+To inspect existing signed outputs without publishing, run
+`./scripts/publish-changed-feeds.sh --explain-publish`.
+**Without a preview option, the publication wrappers can change the live feed.**
+Review the [release criteria](docs/publication-readiness.md) first.
+
+For optional fragments such as `configs/daed.config` or `configs/desktop-setup.config`,
+merge them into a writable copy of the profile with `scripts/kconfig.pl` as
+shown in the [local build guide](docs/local-build.md#叠加功能片段).
+
+Outputs go to `bin/systemd/`. See the [documentation index](docs/README.md), [local build guide](docs/local-build.md), and [router profile validation](docs/systemd-router-decoupling-validation.md).
 
 ## Install
 
@@ -154,6 +164,10 @@ Quick reference:
 
 ## Upgrade
 
+If any installed kernel uses the earlier OpenWrt layout, including a rescue
+kernel, complete the [one-time module loader migration](docs/native-kernel-m12.md#legacy-module-loader)
+before upgrading `ubox`. Keep `kmodloader-compat` installed while those kernels remain.
+
 Devices receive rolling userspace and kernel updates from a unified signed LAN
 APK feed (`/current/native/packages.adb` and `/kernel-upgrades/packages.adb`)
 published by the build host. After publishing per
@@ -180,9 +194,9 @@ disks before upgrading. See [kernel upgrade](docs/kernel-upgrade.md),
 
 ## Documentation
 
-- **Build & bootstrap**: [local native build guide](docs/local-build.md), [M1–M10 native build plan](docs/native-userspace-build-redo-plan.md), [building OpenWrt on OpenWrt](docs/openwrt-self-host.md), [reusable device settings](docs/openwrt-runtime-settings.md)
-- **System & init**: [native systemd](docs/systemd.md), [systemd-only plan](docs/systemd-only-plan.md), [router decoupling](docs/systemd-router-decoupling-plan.md), [service bridge](docs/systemd-service-bridge.md), [NAS & auxiliary supervision](docs/nas-systemd.md), [udev boundary](docs/systemd-udev-boundary.md), [multi-user](docs/multiuser.md)
-- **Install & upgrades**: [USB/optical installer](docs/installer-iso.md), [offline components](docs/installer-components-plan.md), [kernel upgrade](docs/kernel-upgrade.md), [LAN APK feeds](docs/lan-apk-feeds.md), [APK rebuild diagnosis](docs/apk-rebuild-release.md), [LZ4 squashfs](docs/squashfs-lz4.md)
+- For **builds and bootstrapping**, see the [local native build guide](docs/local-build.md), [M1–M10 archive](docs/archive/native/native-userspace-build-redo-plan.md), [building OpenWrt on OpenWrt](docs/openwrt-self-host.md), [reusable device settings](docs/openwrt-runtime-settings.md)
+- **System & init**: [native systemd](docs/systemd.md), [systemd-only plan](docs/systemd-only-plan.md), [router decoupling](docs/systemd-router-decoupling-validation.md), [service bridge](docs/systemd-service-bridge.md), [NAS & auxiliary supervision](docs/nas-systemd.md), [udev boundary](docs/systemd-udev-boundary.md), [multi-user](docs/multiuser.md)
+- **Install & upgrades**: [USB/optical installer](docs/installer-iso.md), [offline components](docs/installer-components-implementation-validation.md), [kernel upgrade](docs/kernel-upgrade.md), [LAN APK feeds](docs/lan-apk-feeds.md), [APK rebuild diagnosis](docs/apk-rebuild-release.md), [LZ4 squashfs](docs/squashfs-lz4.md)
 - **Desktop & media**: [GNOME](docs/gnome-desktop.md), [KDE Plasma 6.8.4](docs/kde-plasma.md), [session switcher](docs/desktop-session-switcher.md), [desktop setup](docs/desktop-setup.md), [input methods](docs/desktop-ime.md), [audio](docs/desktop-audio.md), [Firefox ESR](docs/firefox.md), [Google Chrome](docs/google-chrome.md), [Konsole](docs/konsole.md), [hardware & kernel](docs/desktop-kernel.md)
 - **Apps, containers & dev**: [Flatpak](docs/flatpak.md), [AppImage](docs/appimage.md), [Podman](docs/podman-rootless.md), [Distrobox](docs/distrobox.md), [libvirt](docs/libvirt.md), [virt-manager](docs/virt-manager.md), [native development](docs/native-development.md), [Qt6 development](docs/qt6-development.md)
 - **Routing & ops**: [full cone NAT](docs/fullcone-nat.md), [DNS fast path](docs/dnsmasq-nftset.md), [daed](docs/daed.md), [irqbalance netdev pools](docs/irqbalance-netdev-cpus.md), [uci-history](docs/uci-history.md), [router-audit](docs/router-audit.md), [needrestart](docs/needrestart.md)

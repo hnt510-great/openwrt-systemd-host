@@ -67,8 +67,8 @@ had no incoming commits):
 - `feeds/video`: `6f29a02` (merged `upstream/openwrt_native_build` `ecdcb8c`, 7 commits; removed superseded `700-meson-prefer-machine-file-python.patch`)
 - `package/custom/luci-theme-argon`: `4403c4f` on `master` (merged `upstream/openwrt_native_build` `e64accb`, Argon 3.2.1 + accent contrast fix)
 
-Personal identifier & secret audit: sanitized all incoming LAN IPs
-(`192.168.2.x` -> `192.0.2.x`), local Gitea/feed URLs and personal domains
+The privacy review replaced LAN addresses with examples in `192.0.2.0/24`
+and anonymized local Gitea and feed URLs, personal domains
 (`apk.example.invalid`), personal usernames (`desktop-user` / `example-user` /
 `openwrt-feeds`), and host build/evidence paths (`/srv/openwrt-validation/...`,
 `/home/example/...`) across `configs/`, `docs/`, `package/`, `GEMINI.md`, and

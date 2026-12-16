@@ -63,6 +63,7 @@ HOST_SUITES = {
         'test-alternatives.sh',
         'test-auxiliary-systemd.py',
         'test-boot-readiness.py',
+        'test-dnsmasq-reload.py',
         'test-home-backup-metadata.py',
         'test-irqbalance-netdev-cpus.py',
         'test-logd-journal.py',

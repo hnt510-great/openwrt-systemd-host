@@ -50,9 +50,8 @@ upstream merges:
   inventory guard passes cleanly.
 - Personal identifier audit: none of the 175 incoming root commits or 5 updated
   feed merges introduced private LAN IPs, personal paths, domains, accounts, VM
-  names, or boot IDs (upstream commit `ad380bb8a4` retains generic U-Boot TFTP
-  example addresses `192.168.2.254`/`192.168.2.100`, and upstream `feeds/luci`
-  retains generic DHCP/IPsec placeholder examples `192.168.2.1`). Author names,
+  names, or boot IDs. Upstream commit `ad380bb8a4` retains generic U-Boot TFTP
+  examples, and `feeds/luci` retains generic DHCP/IPsec placeholders. Author names,
   email addresses, and patch `From:` / `Signed-off-by:` / `Co-Authored-By:`
   headers were preserved unmodified.
 

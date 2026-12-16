@@ -13,7 +13,7 @@ python3 -B scripts/tests/test-native-release.py
 
 To check the suite registry, use `python3 -B scripts/tests/run-host-tests.py --list --verify-inventory`.
 The runner exits with code 2 before running suites if any `test-*` files
-are unclassified. This includes native tests in the current checkout.
+are unclassified. Register new scripts with the appropriate host or non-host suite.
 `--list` alone shows registered tests even when inventory errors are present.
 In that case, select the relevant host scripts individually. Keep VM and
 target-only tests in their documented environments.
@@ -29,7 +29,7 @@ python3 -B scripts/tests/run-host-tests.py --suite all -j4
 Suites:
 
 - `publish` covers the native release and selection tests alongside packaging, ABI, kernel, device preflight, update tools and legacy publisher and scheduler tests. For M16 changes start with `test-native-publish-plan.py` and `test-native-release.py`. See [M16 validation](../../docs/native-build-m16-validation.md).
-- `systemd`: native systemd/procd/udev boundaries, hotplug migration, service bridge, SSH/Samba/NAS/auxiliary units, journald/logd, needrestart, irqbalance, merged `/usr`, backup CLI.
+- `systemd` covers native systemd/procd/udev boundaries, dnsmasq reloads, hotplug migration, the service bridge, SSH/Samba/NAS/auxiliary units, journald/logd, needrestart, irqbalance, merged `/usr` and the backup CLI.
 - `desktop`: GNOME/Plasma session switcher, RDP config/listener/audio latency, keyring bootstrap, PipeWire audio, Fcitx5 IME, Sunshine, GPU coldplug, icon theme hook, rtkit, Flatpak/Podman/libvirt host checks.
 - `luci`: ucode RPC backend tests (`test-luci-*.py`), C runtime guard (`test-luci-podman-runtime.py`), and Node.js view tests (`test-luci-*.js`, `test-sshd-startup-view.js`).
 - `installer`: whole-disk installer core, optical bootstrap, and 10-component offline catalog.

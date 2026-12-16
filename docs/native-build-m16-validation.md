@@ -44,8 +44,8 @@ unshare --user --map-current-user --net \
 
 只读结果不涵盖独立内核资产树、重建索引比对、仓库级 ELF/ucode ABI、
 两个视图的签名组装、空根依赖求解和提交前复核。正式检查仍需使用
-[本地发布流程](lan-apk-feeds.md#native-publication)。默认 `base_url` 为
-`http://apk.example.invalid:8088`，与当前批次的用户态清单一致。
+[本地发布流程](lan-apk-feeds.md#native-publication)。验证时的 `base_url` 与该批次的用户态清单一致。
+公开示例使用 `http://apk.example.invalid:8088`，部署时需替换为实际地址。
 
 ## 改动前后对照
 

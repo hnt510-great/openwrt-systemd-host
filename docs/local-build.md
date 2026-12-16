@@ -148,7 +148,8 @@ work=$(mktemp -d) &&
 `patches/feeds/` 和 `configs/feed-mirrors-snapshot.json` 保存历史 feed 补丁及其基线。
 仅在复现清单对应的历史 checkout 时，向干净且基线匹配的 feed 应用其中的累积快照。
 `python3 scripts/audit-feed-mirrors.py` 在临时索引校验重放结果与清单的树哈希。
-现行原生 feed 修订应从各自的分支和交接记录恢复。 [M9 交接](archive/native/native-userspace-build-validation.md#m9-原生-gnome-与双桌面实施记录)
+复现本次原生构建时，请核对[公开仓库与 feed 提交](gitea-source-sync-20261216-validation.md#matching-source-revisions)。
+早期版本见 [M9 交接](archive/native/native-userspace-build-validation.md#m9-原生-gnome-与双桌面实施记录)。
 
 ## SPICE / VirtIO / OpenGL
 
