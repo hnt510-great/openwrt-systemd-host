@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=google-chrome-bin
-PKG_VERSION:=159.0.8154.58
+PKG_VERSION:=159.0.8154.107
 PKG_RELEASE:=1
 PKG_SOURCE:=google-chrome-stable_$(PKG_VERSION)-1_amd64.deb
 PKG_SOURCE_URL:=https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/
-PKG_HASH:=5ab9d93f3a84a2b1d9b5f40ef0561a5f67a242c073988054654f97ba2fa98e9a
+PKG_HASH:=eba0cc859cf5a41516fc74caffcfda5630da3a44cb89742500fd172424685fb2
 PKG_BUILD_DIR:=$(BUILD_DIR)/google-chrome-$(PKG_VERSION)
 PKG_UNPACK:=rm -rf $(PKG_BUILD_DIR)/deb $(PKG_BUILD_DIR)/upstream; \
 	mkdir -p $(PKG_BUILD_DIR)/deb $(PKG_BUILD_DIR)/upstream; \
