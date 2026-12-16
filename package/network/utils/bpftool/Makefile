@@ -63,8 +63,9 @@ define Package/bpftool-full/description
   This full version uses LLVM to disassemble JIT-compiled BPF programs.
 endef
 
-NATIVE_MAKE_FLAGS:= -C src OUTPUT=/work/src/ prefix=/usr \
-	$(if $(findstring s,$(OPENWRT_VERBOSE)),V=1) \
+# The outer Make controls log visibility. Keep the native flags stamp stable
+# when switching between quiet builds and V=s.
+NATIVE_MAKE_FLAGS:= -C src OUTPUT=/work/src/ prefix=/usr V=1 \
 	BPFTOOL_VERSION=$(PKG_VERSION) \
 	EXTRA_CFLAGS="$(NATIVE_EFFECTIVE_CFLAGS)" \
 	EXTRA_LDFLAGS="$(NATIVE_EFFECTIVE_LDFLAGS)" \

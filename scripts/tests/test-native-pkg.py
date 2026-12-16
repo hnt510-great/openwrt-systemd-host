@@ -27,6 +27,58 @@ native_compile_cache = load_script('native-compile-cache')
 
 
 class TestNativeCompileReuse(unittest.TestCase):
+    def recipe_inputs(self, work, recipe, *args):
+        mkhash = REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/mkhash'
+        if not mkhash.is_file():
+            self.skipTest('requires the native-host mkhash')
+        config = work / 'config'
+        config.write_text('CONFIG_USE_APK=y\nCONFIG_TARGET_BOARD="x86"\nCONFIG_TARGET_SUBTARGET="64"\n')
+        output = work / 'inputs'
+        subprocess.run(['make', '-rs', '-C', REPO_ROOT / recipe, f'TOPDIR={REPO_ROOT}', f'MKHASH={mkhash}',
+                        f'BUILD_SUBDIR={recipe}', 'NATIVE_BUILD=1', f'NATIVE_WORK_DIR={work}', f'DOTCONFIG={config}',
+                        'NATIVE_APK_REUSE_INPUTS=1', f'NATIVE_INPUT_OUTPUT={output}', *args, 'native-build-inputs'],
+                       check=True)
+        return dict(line.split('=', 1) for line in output.read_text().splitlines() if line.startswith('REUSE_'))
+
+    def test_bpftool_verbosity_does_not_change_build_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def flags(variant, verbose):
+                inputs = self.recipe_inputs(Path(tmp), 'package/network/utils/bpftool',
+                                            f'BUILD_VARIANT={variant}', f'OPENWRT_VERBOSE={verbose}')
+                return inputs['REUSE_FLAGS']
+
+            for variant in ('minimal', 'full'):
+                self.assertEqual(flags(variant, ''), flags(variant, 's'))
+            self.assertNotEqual(flags('minimal', ''), flags('full', ''))
+
+    def test_qt_private_consumers_track_their_development_payloads(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            info = work / 'staging_dir/pkginfo'
+            info.mkdir(parents=True)
+            gui = info / 'qt6base-dev.dev-hash'
+            wayland = info / 'qt6waylandclient-dev.dev-hash'
+            for stamp in (gui, wayland):
+                stamp.write_text('a' * 64 + '\n')
+            consumers = ('kwin', 'plasma-integration', 'plasma-workspace', 'layer-shell-qt',
+                         'fcitx5-qt', 'kwayland', 'konsole')
+
+            def prepared():
+                return {name: self.recipe_inputs(work, 'package/custom/' + name)['REUSE_PREPARED_STAMP']
+                        for name in consumers}
+
+            before = prepared()
+            for stamp, expected in ((gui, {'kwin', 'plasma-integration', 'fcitx5-qt'}),
+                                    (wayland, {'plasma-workspace', 'layer-shell-qt', 'fcitx5-qt', 'kwayland'})):
+                stamp.touch()
+                self.assertEqual(prepared(), before)
+                original = stamp.stat()
+                stamp.write_text('b' * 64 + '\n')
+                os.utime(stamp, ns=(original.st_atime_ns, original.st_mtime_ns))
+                after = prepared()
+                self.assertEqual({name for name in consumers if before[name] != after[name]}, expected)
+                before = after
+
     def test_native_epoch_does_not_depend_on_previous_unpack(self):
         with tempfile.TemporaryDirectory() as tmp:
             recipe = Path(tmp)

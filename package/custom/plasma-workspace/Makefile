@@ -2,11 +2,15 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=plasma-workspace
 PKG_VERSION:=6.8.4
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
 PKG_HASH:=3e2038802b7317ffdd11d43282e92447dd8586bb564561b95e3273879d27f918
 PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
+
+# AppMenu uses the private QWaylandDisplay input and surface APIs.
+PKG_PREPARE_CONTENT_HASH:=1
+PKG_FILE_DEPENDS+=$(PKG_INFO_DIR)/qt6waylandclient-dev.dev-hash
 
 KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=Plasma Workspace
