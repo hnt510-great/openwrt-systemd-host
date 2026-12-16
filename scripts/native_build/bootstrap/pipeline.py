@@ -24,6 +24,7 @@ from native_build.apk import (
 )
 from native_build.compat import checkout_lock, clean_make_env, load_script, native_seed, run_m2_logged
 from native_build.filesystem import link_or_copy, rm_tree, write_text_atomic
+from native_build.inputs import digest
 from native_build.paths import WAVE1_MANIFEST_NAME, find_host_apk, native_host_root
 from native_build.root.assembly import assemble_native_root
 from native_build.root.bootstrap.initial import assemble_bootstrap_root
@@ -323,14 +324,28 @@ def activate(repo, repo_dir, root_dir, manifest, m2_dir, candidate, keys, publis
                 rm_tree(old)
 
 
+def compiler_stamp(inputs: dict) -> str:
+    # GCC loads the plugin binaries. Their private libtool descriptors are
+    # packaging metadata, still covered by the full inventory and Kbuild.
+    return digest({name: value for name, value in inputs.items()
+                   if not re.fullmatch(r'usr/lib/gcc/[^/]+/[^/]+/plugin/[^/]+\.la', name)}) + '\n'
+
+
 def write_compiler_inputs(work: Path, toolchain: Path, *, host_apk: Path | None = None) -> None:
     """Only real compiler/linker/libc changes invalidate non-noarch build stamps."""
     m2_root = toolchain / m2.M2_ROOT_NAME
     manifest = json.loads((toolchain / m2.M2_MANIFEST_NAME).read_text())
     output = work / 'tmp/.compiler-inputs'
     cache = output.with_suffix('.generation')
+    stamp = output.with_suffix('.stamp')
     identity = manifest['root_tree_sha256']
-    if output.is_file() and cache.is_file() and cache.read_text() == identity:
+    try:
+        previous = json.loads(output.read_text())
+    except (OSError, ValueError):
+        previous = None
+    old_value = compiler_stamp(previous) if isinstance(previous, dict) and previous else None
+    if (old_value and cache.is_file() and cache.read_text() == identity
+            and stamp.is_file() and stamp.read_bytes() == old_value.encode()):
         return
     apk = host_apk or find_host_apk(SCRIPTS.parent)
     uapi = next(name for name in manifest['apks'] if name.startswith('linux-uapi-headers-'))
@@ -356,6 +371,18 @@ def write_compiler_inputs(work: Path, toolchain: Path, *, host_apk: Path | None 
         for path in (m2_root / 'usr/lib').glob(pattern):
             if path.is_file():
                 record(path)
+    value = compiler_stamp(inputs)
+    # Older workspaces configured packages against the inventory itself.
+    # Carry its timestamp only after comparing the actual compiler inputs.
+    migrate = not stamp.exists() and old_value == value
+    changed = write_text_atomic(stamp, value)
+    if migrate:
+        old = output.stat()
+        os.utime(stamp, ns=(old.st_atime_ns, old.st_mtime_ns))
+    elif not changed and old_value != value:
+        # A legacy checkout may have changed the compiler without updating
+        # the separate stamp. Returning to the original compiler also matters.
+        stamp.touch()
     write_text_atomic(output, json.dumps(inputs, sort_keys=True) + '\n')
     write_text_atomic(cache, identity)
 

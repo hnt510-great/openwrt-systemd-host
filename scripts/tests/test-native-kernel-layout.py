@@ -20,7 +20,7 @@ class LayoutTests(unittest.TestCase):
         cmd = ['make', '-n', 'images', 'NATIVE_WORK_DIR=isolated',
                'NATIVE_CONFIG=configs/x86-64-native-router.config']
         result = subprocess.check_output(cmd, cwd=ROOT, text=True)
-        self.assertIn(str(ROOT / 'isolated/kernel' / verification.MANIFEST_NAME), result)
+        self.assertIn(str(ROOT / 'isolated/kernel-amd64' / verification.MANIFEST_NAME), result)
         result = subprocess.check_output(cmd + ['NATIVE_KERNEL_MANIFEST=outside/custom.json'], cwd=ROOT,
                                          env=dict(os.environ, NATIVE_KERNEL_MANIFEST='env.json'), text=True)
         self.assertIn(str(ROOT / 'outside/custom.json'), result)

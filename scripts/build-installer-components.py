@@ -212,7 +212,22 @@ def amd64_catalog(base):
         result[key] = [{'linux-image-openwrt': 'linux-image-amd64',
                         'kernel-dev-headers': 'linux-headers-amd64'}.get(name, name)
                        for name in base.get(key, []) if name != 'kernel']
+    result['forbidden_packages'] = [*base.get('forbidden_packages', []), 'kmodloader-compat']
     return result
+
+
+def offline_extras(specs, needed, modern):
+    if modern and any(name == 'kmodloader-compat' for name, _ in needed):
+        raise ValueError('Legacy loader requested by an amd64 installer component')
+    additional = []
+    for spec in specs:
+        name, sep, version = spec.partition('=')
+        if not sep or not name or not version or '/' in spec:
+            raise ValueError(f'Invalid additional APK spec: {spec}')
+        if modern and name == 'kmodloader-compat':
+            continue  # Built for the online feed only.
+        additional.append((name, version))
+    return additional
 
 
 def main():
@@ -296,6 +311,8 @@ def main():
             seen.add(spec)
             base_pkgs.append(spec)
 
+    if not modern and 'kmodloader-compat' in install_specs:
+        base_pkgs.append(install_specs['kmodloader-compat'])
     if base_cfg.get('include_configured_kmods'):
         for name in install_specs:
             if name.startswith('kmod-') and name not in seen:
@@ -387,12 +404,7 @@ def main():
             union_pkgs += remaining['packages']
             needed = simulate_add(a.apk, sim_root, a.keys_dir, repo_index, union_pkgs)
 
-        additional = []
-        for spec in a.additional_apks:
-            name, sep, version = spec.partition('=')
-            if not sep or not name or not version or '/' in spec:
-                raise ValueError(f'Invalid additional APK spec: {spec}')
-            additional.append((name, version))
+        additional = offline_extras(a.additional_apks, needed, modern)
 
         # Copy exact APKs into offline repo and record checksums.
         repo_files = {}

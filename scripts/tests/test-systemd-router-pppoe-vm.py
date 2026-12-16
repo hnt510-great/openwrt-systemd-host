@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate pure-router UEFI image in KVM: systemd PID 1, failsafe, PPPoE AC, LAN NAT, redial."""
+"""Validate systemd, failsafe, PPPoE, LAN NAT and redial on a UEFI image in KVM."""
 import argparse
 import base64
 import gzip
@@ -12,8 +12,14 @@ import shlex
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from native_build.compat import load_script
+
+network = load_script('test-image-network')
 
 
 UNWANTED_PACKAGES = (
@@ -50,7 +56,7 @@ def command_output(data, token):
 
 
 class VmGuest:
-    def __init__(self, name, work, runtime, base, netargs, memory=1024):
+    def __init__(self, name, work, runtime, base, netargs, *, desktop=False):
         self.name = name
         self.work = work
         self.runtime = runtime
@@ -65,17 +71,23 @@ class VmGuest:
                  '-b', str(base), str(self.disk)],
                 check=True,
             )
+        code, template = network.ovmf_files()
         if not self.variables.exists():
-            shutil.copyfile('/usr/share/OVMF/OVMF_VARS_4M.fd', self.variables)
+            shutil.copyfile(template, self.variables)
+        memory = 2304 if desktop else 1024
         serial = runtime / f'{name}.serial'
         self.output = (work / f'{name}.qemu.log').open('ab')
         args = [
             '/usr/bin/qemu-system-x86_64', '-name', f'openwrt-router-{name}',
             '-machine', 'q35,accel=kvm', '-cpu', 'host', '-m', str(memory), '-smp', '2',
-            '-drive', 'if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd',
+            '-drive', f'if=pflash,format=raw,readonly=on,file={code}',
             '-drive', f'if=pflash,format=raw,file={self.variables}',
             '-drive', f'if=virtio,format=qcow2,file={self.disk}',
             '-display', 'none', '-vga', 'std',
+            # Capture firmware progress separately from the guest serial
+            # console. Some OVMF builds stall on warm reset without this port.
+            '-debugcon', f'file:{work / (name + ".firmware.log")}',
+            '-global', 'isa-debugcon.iobase=0x402',
             '-qmp', f'unix:{self.qmp},server=on,wait=off',
             '-chardev', f'socket,id=serial,path={serial},server=on,wait=off,logfile={work / (name + ".serial.log")},logappend=on',
             '-serial', 'chardev:serial',
@@ -203,12 +215,13 @@ class VmGuest:
         b64 = base64.b64encode(Path(src_path).read_bytes()).decode()
         tmp = dest_path + '.b64'
         self.run(f'rm -f {shlex.quote(tmp)} {shlex.quote(dest_path)}')
-        for i in range(0, len(b64), 400):
-            chunk = b64[i:i + 400]
+        for i in range(0, len(b64), 2400):
+            chunk = b64[i:i + 2400]
             self.run(f'printf %s {shlex.quote(chunk)} >> {shlex.quote(tmp)}')
         self.run(
             f"python3 -c \"import base64,pathlib;pathlib.Path({dest_path!r}).write_bytes(base64.b64decode(pathlib.Path({tmp!r}).read_text()))\" && rm -f {shlex.quote(tmp)}"
         )
+        assert self.run(f'sha256sum {shlex.quote(dest_path)}').split()[0] == sha256(Path(src_path))
 
     def close(self):
         if self.process and self.process.poll() is None:
@@ -247,16 +260,28 @@ def write_guest_text(guest, path, content):
     )
 
 
-def test_coldboot_and_failsafe(base, work, runtime):
-    guest = VmGuest('coldboot', work, runtime, base, [], memory=1024)
+def test_coldboot_and_failsafe(base, work, runtime, *, desktop=False):
+    # Kernel adoption checks the LAN carrier. Keep a NIC but prevent external traffic.
+    guest = VmGuest('coldboot', work, runtime, base, ['-nic', 'user,restrict=on'], desktop=desktop)
     try:
         assert guest.run('cat /proc/1/comm') == 'systemd'
         guest.run('findmnt /overlay && touch /etc/router-overlay-write-test && rm /etc/router-overlay-write-test')
         guest.run('systemctl is-active --quiet openwrt-ubusd openwrt-procd openwrt-services sshd')
         guest.run('grep -q "^sudo:" /etc/group && test -f /etc/ssh/ssh_host_ed25519_key && /usr/sbin/sshd -t')
-        installed = set(guest.run("apk info").splitlines())
-        unwanted = sorted(pkg for pkg in UNWANTED_PACKAGES if pkg in installed)
-        assert not unwanted, f'Unwanted packages installed: {unwanted}'
+        # Keep a large desktop package inventory within the serial console buffers.
+        inventory = guest.run('apk info | gzip -1 | base64 -w0')
+        installed = set(gzip.decompress(base64.b64decode(inventory, validate=True)).decode().splitlines())
+        if guest.run('uname -r').endswith('-amd64'):
+            assert 'kmod' in installed and 'kmodloader-compat' not in installed
+            guest.run('test ! -e /usr/sbin/kmodloader && systemctl is-active --quiet systemd-modules-load')
+            guest.run("! dmesg | grep -q 'kmodloader:'")
+        if desktop:
+            assert 'openwrt-desktop' in installed and installed.intersection({'gnome-shell', 'plasma-workspace'})
+        else:
+            unwanted = sorted(set(UNWANTED_PACKAGES) & installed)
+            assert not unwanted, f'Unwanted packages installed: {unwanted}'
+        guest.run('for n in $(seq 1 150); do test -s /etc/openwrt-kernel/state.json && exit 0; '
+                  'sleep 1; done; exit 1', timeout=180)
         guest.run('kernelctl check')
         grub = guest.run('cat /boot/grub/grub.cfg')
         assert 'failsafe=true' in grub and 'openwrt.init=' not in grub
@@ -290,7 +315,7 @@ def test_coldboot_and_failsafe(base, work, runtime):
         guest.close()
 
 
-def test_pppoe_and_lan_nat(base, work, runtime, ac_apks):
+def test_pppoe_and_lan_nat(base, work, runtime, ac_apks, *, desktop=False):
     wan_port = free_port()
     lan_port = free_port()
     token = secrets.token_hex(24)
@@ -300,16 +325,20 @@ def test_pppoe_and_lan_nat(base, work, runtime, ac_apks):
             'pppoe-ac', work, runtime, base,
             ['-netdev', f'socket,id=wan,listen=127.0.0.1:{wan_port}',
              '-device', 'virtio-net-pci,netdev=wan,mac=52:54:00:ac:01:01'],
-            memory=1024,
+            desktop=desktop,
         )
         guests.append(ac)
+        if desktop:
+            network.disable_external_integrations(ac)
         ac.run('for s in dnsmasq odhcpd firewall; do [ ! -x /etc/init.d/$s ] || /etc/init.d/$s stop; done; true')
         uploaded = []
         for idx, apk in enumerate(ac_apks):
             dest = f'/tmp/ac-pkg-{idx}.apk'
             ac.upload_file(apk, dest)
             uploaded.append(dest)
-        ac.run('mkdir -p /tmp/apk-cache && apk add --cache-dir /tmp/apk-cache --no-network --allow-untrusted ' + ' '.join(uploaded))
+        trust = '' if desktop else '--allow-untrusted '
+        ac.run('mkdir -p /tmp/apk-cache && apk add --cache-dir /tmp/apk-cache --no-network ' +
+               trust + ' '.join(uploaded))
         write_guest_text(ac, '/etc/config/network', """config interface 'loopback'
  option device 'lo'
  option proto 'static'
@@ -343,9 +372,11 @@ mru 1492
              '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:aa:01:01',
              '-netdev', f'socket,id=wan,connect=127.0.0.1:{wan_port}',
              '-device', 'virtio-net-pci,netdev=wan,mac=52:54:00:aa:01:02'],
-            memory=1024,
+            desktop=desktop,
         )
         guests.append(router)
+        if desktop:
+            network.disable_external_integrations(router)
         assert router.run('cat /proc/1/comm') == 'systemd'
         write_guest_text(router, '/etc/config/network', """config interface 'loopback'
  option device 'lo'
@@ -390,9 +421,11 @@ config interface 'wan'
             'pppoe-client', work, runtime, base,
             ['-netdev', f'socket,id=lan,connect=127.0.0.1:{lan_port}',
              '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:aa:02:01'],
-            memory=1024,
+            desktop=desktop,
         )
         guests.append(client)
+        if desktop:
+            network.disable_external_integrations(client)
         client.run('for s in dnsmasq odhcpd firewall; do [ ! -x /etc/init.d/$s ] || /etc/init.d/$s stop; done; true')
         write_guest_text(client, '/etc/config/network', """config interface 'loopback'
  option device 'lo'
@@ -476,6 +509,8 @@ def main():
     parser.add_argument('--image', type=Path, required=True)
     parser.add_argument('--work-dir', type=Path, required=True)
     parser.add_argument('--ac-apk', type=Path, nargs='+', required=True)
+    parser.add_argument('--desktop', action='store_true',
+                        help='test a desktop image with the signed PPPoE AC packages from its repository')
     args = parser.parse_args()
 
     work = args.work_dir.resolve()
@@ -487,6 +522,7 @@ def main():
         'schema': 1,
         'image': str(image),
         'image_sha256': digest,
+        'profile': 'desktop' if args.desktop else 'router',
         'checks': {},
         'status': 'running',
         'started_at': time.time(),
@@ -499,9 +535,10 @@ def main():
         extract_base(image, base)
         with tempfile.TemporaryDirectory(prefix='owrt-router-vm-') as temporary:
             runtime = Path(temporary)
-            receipt['checks']['coldboot_and_failsafe'] = test_coldboot_and_failsafe(base, work, runtime)
+            receipt['checks']['coldboot_and_failsafe'] = test_coldboot_and_failsafe(
+                base, work, runtime, desktop=args.desktop)
             receipt['checks']['pppoe_ac_and_lan_nat'] = test_pppoe_and_lan_nat(
-                base, work, runtime, [p.resolve() for p in args.ac_apk]
+                base, work, runtime, [p.resolve() for p in args.ac_apk], desktop=args.desktop
             )
         assert sha256(image) == digest, 'Image changed during validation'
         receipt['status'] = 'passed'

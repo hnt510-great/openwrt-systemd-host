@@ -147,6 +147,39 @@ class PackageMetadataKconfigTests(unittest.TestCase):
                 self.assertEqual(values['PACKAGE_consumer'], expected)
 
 
+    def test_make_dependencies_accept_abi_names_without_shadowing_providers(self):
+        packageinfo = self.root / 'metadata'
+        packageinfo.write_text(
+            'Source-Makefile: package/runtime/Makefile\n'
+            'Package: libexample\nABI-Version: 3\n'
+            'Package: libdemo2\nABI-Version: 7\n'
+            'Source-Makefile: package/shadow/Makefile\n'
+            'Package: libexplicit\nABI-Version: 1\n'
+            'Package: libvirtual\nABI-Version: 2\n'
+            'Source-Makefile: package/direct/Makefile\n'
+            'Package: libexplicit1\n'
+            'Source-Makefile: package/provider/Makefile\n'
+            'Package: alternative\nProvides: libvirtual2\n'
+            'Source-Makefile: package/app/Makefile\n'
+            'Package: client\nDepends: +libexample3 +libdemo2-7 +libexplicit1 +libvirtual2 +missing\n'
+        )
+        config = self.root / '.config'
+        config.write_text('CONFIG_PACKAGE_client=y\n')
+        for options in ([], ['--selective', '--config', str(config)]):
+            with self.subTest(options=options):
+                result = subprocess.run(
+                    ['perl', str(GENERATOR), *options, 'mk', str(packageinfo)],
+                    cwd=self.root, text=True, capture_output=True, check=True,
+                )
+                deps = next(line for line in result.stdout.splitlines()
+                            if line.startswith('$(curdir)/app/compile += '))
+                self.assertEqual(set(deps.split(' += ')[1].split()), {
+                    '$(curdir)/runtime/compile', '$(curdir)/direct/compile',
+                    '$(curdir)/provider/compile',
+                })
+                self.assertEqual(result.stderr.count('which does not exist'), 1)
+                self.assertIn("'missing'", result.stderr)
+
     def test_native_overlay_follows_signed_track1_runtime_dependencies(self):
         packageinfo = self.root / 'metadata'
         packageinfo.write_text(

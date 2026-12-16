@@ -22,7 +22,7 @@ The system was never unrecoverable (the GRUB failsafe entry boots the read-only
 image without the overlay), but it was left half-upgraded until someone noticed.
 This fork now finishes such a transaction automatically.
 
-Validation: [apk-transaction-recovery-validation.md](apk-transaction-recovery-validation.md).
+Validation: [apk-transaction-recovery-validation.md](archive/release/apk-transaction-recovery-validation.md).
 
 ## What changed
 
@@ -34,7 +34,7 @@ Validation: [apk-transaction-recovery-validation.md](apk-transaction-recovery-va
 | Resume | `apk fix --openwrt-resume` | Re-solves the journaled transaction with solver-local identity pins, requires exactly the journaled changes and commits them. If the database had already been written, only the post-commit hooks and `kernelctl apk-post` run again. |
 | Boot recovery | `apk-transaction-guard` | `apk-resume.service` runs before `openwrt-services.service` (after ubusd/procd, so maintainer scripts work). |
 | Caller isolation | `apk-transaction-guard` hook `00-transaction-scope` | Under systemd, the pre-commit hook moves APK into `apk-transaction-<pid>.scope` and starts `apk-transaction-inhibit-<pid>.service`, a `shutdown:sleep` block inhibitor that lasts until APK exits. |
-| Publication | `scripts/apk-upgrade-preflight.py` | The router baseline refuses publication while a journal is pending. |
+| Device upgrades | [APK upgrade preflight](apk-upgrade-preflight.md) | Resolve a pending journal on the device before upgrading. [M16](native-build-m16-plan.md) publishes repositories without querying devices. |
 
 ## Journal
 
@@ -124,10 +124,16 @@ interruption.
 
 ## Verification
 
+Choose an APK executable carrying the journal patch. The example uses
+the default native host location. Check the test output for skips if
+the selected binary lacks journal support. The unqualified journal test
+defaults to an older staging directory.
+
 ```sh
-python3 scripts/tests/test-apk-transaction-journal.py
-APK_RESUME_SHELL='busybox ash' python3 scripts/tests/test-apk-transaction-journal.py
-KERNEL_POLICY_APK=$PWD/build_dir/native-host/staging_dir/host/bin/apk python3 scripts/tests/test-kernel-apk-policy.py
+apk_bin="$PWD/build_dir/native-host/staging_dir/host/bin/apk"
+APK_TRANSACTION_APK="$apk_bin" python3 scripts/tests/test-apk-transaction-journal.py
+APK_TRANSACTION_APK="$apk_bin" APK_RESUME_SHELL='busybox ash' python3 scripts/tests/test-apk-transaction-journal.py
+KERNEL_POLICY_APK="$apk_bin" python3 scripts/tests/test-kernel-apk-policy.py
 python3 scripts/tests/test-apk-upgrade-preflight.py
 ```
 

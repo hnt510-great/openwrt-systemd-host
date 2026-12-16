@@ -34,10 +34,9 @@ Merge and conflict resolutions against public-only tree differences:
   (`9df196d5ea`) and `scripts/tests/test-desktop-setup.py`: forwarded the
   public `--keyring-password-stdin` option through the decoupled session plugin
   and keyring helper, and updated `KeyringStdinTests` to match.
-- `docs/*` and `GEMINI.md` (`e0e31ab19d`): kept public-excluded `AGENTS.md`,
-  `CLAUDE.md`, and `docs/hnt510-account.md` deleted; removed retired docs;
-  adopted the refreshed documentation with personal paths, IPs, accounts, and
-  domains redacted.
+- The documentation update (`e0e31ab19d`) kept `AGENTS.md`, `CLAUDE.md`
+  and the personal account guide out of the public tree. It removed retired
+  guides and redacted personal paths, IPs, accounts and domains.
 - `package/custom/luci-theme-argon` (`77bd79b4ff`): kept the public submodule
   gitlink at `9e263d988b7be4d619442f297f4105871e12808` because
   `2ad2facdef3f59d83cc0415e984767c90c915814` is not present on the public

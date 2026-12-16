@@ -21,7 +21,7 @@ from native_build.image.common import (
 from native_build.image.disk import build_disk, prepare_esp
 from native_build.image.installer import build_iso
 from native_build.image.repository import VALID_TRACKS, load_and_verify_unified_repo
-from native_build.image.rootfs import prepare_rootfs
+from native_build.image.rootfs import check_amd64_modules, prepare_rootfs
 from native_build.image.selection import (
     parse_installed_db, parse_kconfig, resolve_configured_package_names, resolve_install_requests,
 )
@@ -315,6 +315,8 @@ def build_image(
             systemd_enabled=systemd_enabled,
         )
 
+        if km.get('schema_version') == 3:
+            check_amd64_modules(rootfs)
         # Build LZ4 SquashFS strictly via native-host mksquashfs4.
         sqfs_path = work / 'rootfs.squashfs'
         sqfs_block = config.get('CONFIG_TARGET_SQUASHFS_BLOCK_SIZE', '256')

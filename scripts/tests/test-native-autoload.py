@@ -22,6 +22,31 @@ class AutoloadTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
+    def test_compat_hooks_follow_running_kernel_and_transaction(self):
+        compat = ROOT / 'package/system/ubox/files/compat'
+        self.write('loader', '#!/bin/sh\necho "load $*"\n')
+        (self.root / 'loader').chmod(0o755)
+        self.write('lib/apk/packages/kmod-nic.list', '/etc/modules.d/nic\n')
+        self.write('run/openwrt-kernel-apk.txn', '- - kmod-nic 1 0\n- - kmod-nic 1 0\n')
+
+        def run(script, release='7.3.8-92-openwrt', phase='post-commit'):
+            code = (compat / script).read_text().replace('/sbin/kmodloader', './loader')
+            code = code.replace('/run/', './run/').replace('/lib/apk/', './lib/apk/')
+            if script == 'kmodloader.init':
+                code += '\nboot\n'
+            prefix = 'uname() { echo "$release"; }\nboot_hook_add() { "$2"; }\n'
+            return subprocess.check_output(['sh', '-c', prefix + code, script, phase],
+                                           cwd=self.root, text=True, env={'release': release})
+
+        for script in ('01-kmodloader', 'kmodloader.init', 'modules.hook'):
+            self.assertEqual(run(script, '7.3.9-106-amd64'), '')
+        self.assertEqual(run('01-kmodloader'), 'load /etc/modules-boot.d/\n')
+        self.assertEqual(run('kmodloader.init'), 'load \n')
+        self.assertEqual(run('modules.hook'), 'load \n')
+        self.assertEqual(run('modules.hook', phase='pre-commit'), '')
+        self.write('run/openwrt-kernel-apk.txn', 'kmod-nic 1 - - 0\n- - other 1 0\n')
+        self.assertEqual(run('modules.hook'), '')
+
     def test_inventory(self):
         self.write('old/modules.d/01-base', 'base\nlive\nabsent\nmanual\nhelper\n')
         self.write('old/modules-boot.d/net', 'net-card mode=1 # option\nother\n')

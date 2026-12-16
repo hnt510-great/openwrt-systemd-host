@@ -242,7 +242,6 @@ Host checks:
 
 ```sh
 python3 -B scripts/tests/test-merge-usr.py
-python3 -B scripts/tests/test-network-wait-online.py
 sh scripts/tests/test-alternatives.sh
 scripts/checkpatch.pl --no-tree --no-signoff package/system/procd/patches/100-systemd-compatibility.patch
 make package/system/systemd/compile V=s
@@ -250,6 +249,8 @@ make package/system/procd/compile V=s
 make package/system/systemd-openwrt/compile V=s
 make V=s
 ```
+
+`test-network-wait-online.py` needs [legacy jsonfilter and library paths](../scripts/tests/README.md#legacy-build-fixtures). Without the staged executable the affected class is skipped.
 
 Validate a fresh firmware boot, PID 1, cgroup controllers, native units/timers/
 sockets, journald and logread, ubus, router services, LuCI, APK transactions,

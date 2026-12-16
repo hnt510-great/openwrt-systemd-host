@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=fcitx5-qt
 PKG_VERSION:=5.1.17
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.zst
 PKG_SOURCE_URL:=https://download.fcitx-im.org/fcitx5/fcitx5-qt/
 PKG_HASH:=47e5ca4b93489b60e3f51c464b06c15bc9c2447d83a224c6709e5333f7a1df8a
@@ -11,6 +11,10 @@ PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
 NATIVE_DEV_DEPENDS:=extra-cmake-modules-dev fcitx5-dev qt6waylandclient-dev libwayland-dev wayland-protocols-dev libX11-dev libxcb-dev libxkbcommon-dev
 NATIVE_TOOL_DEPENDS:=gettext-tools wayland-scanner
+
+# The input context uses QPA and private Qt Wayland window layouts.
+PKG_PREPARE_CONTENT_HASH:=1
+PKG_FILE_DEPENDS+=$(PKG_INFO_DIR)/qt6base-dev.dev-hash $(PKG_INFO_DIR)/qt6waylandclient-dev.dev-hash
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk

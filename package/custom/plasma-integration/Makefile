@@ -2,11 +2,15 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=plasma-integration
 PKG_VERSION:=6.8.4
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
 PKG_HASH:=5e276ef81c74d4dc3202e6b36f9080d8a2eb44408ec5a7f8f77fc116ca6c8c67
 PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
+
+# KdePlatformTheme inherits the private Qt platform theme vtable.
+PKG_PREPARE_CONTENT_HASH:=1
+PKG_FILE_DEPENDS+=$(PKG_INFO_DIR)/qt6base-dev.dev-hash
 
 KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=Plasma Qt platform theme integration

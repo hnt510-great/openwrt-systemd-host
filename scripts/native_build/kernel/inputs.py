@@ -7,7 +7,7 @@ import re
 
 from native_build.compat import load_script
 from native_build.inputs import digest
-from native_build.kernel import amd64, kbuild, packaging
+from native_build.kernel import amd64, kbuild, packaging, target as target_rules
 from native_build.kernel.legacy import TRACK1_BUILD_INPUTS, extract_kernel_config_signature
 
 kernel_inputs = load_script('kernel-build-inputs')
@@ -58,7 +58,7 @@ def support_inputs_sha256(repo, selection, tools):
     return support_digest(support_inputs(repo, selection, tools))
 
 
-def kernel_build_inputs(repo: Path, config_path: Path, selection=None, tools=None):
+def kernel_build_inputs(repo: Path, config_path: Path, selection=None, tools=None, *, previous=None):
     """Return local details, without a checkout prefix, job count, FIFO or allocated release."""
     repo = repo.resolve()
     tools = deepcopy(tools)
@@ -79,7 +79,7 @@ def kernel_build_inputs(repo: Path, config_path: Path, selection=None, tools=Non
                   *configs, mapping]
         roots += [repo / path for path in (
             *external.values(), 'scripts/patch-kernel.sh', 'include/quilt.mk', 'include/kernel-version.mk',
-            'include/kernel-build.mk', 'include/kernel-defaults.mk', 'include/kernel.mk', 'include/target.mk',
+            'include/kernel-build.mk', 'include/kernel-defaults.mk', 'include/kernel.mk', target_rules.TARGET_MK,
         )]
         compiler, package_tools, _ = tool_groups(tools)
         linux = dict(series=patchver, board=board, subtarget=subtarget,
@@ -92,6 +92,8 @@ def kernel_build_inputs(repo: Path, config_path: Path, selection=None, tools=Non
                                           'scripts/apk-index.py')]
         packages = dict(graph=packaging.graph(kbuild.RELEASE, kbuild.APK_VERSION),
                         files=files(repo, rules), tools=package_tools)
+        prior = previous.get('linux') if previous and previous.get('packaging') == packages else None
+        target_rules.project_target(repo, config, linux, prior)
         return dict(schema=3, kernel_inputs_version=AMD64_VERSION, linux=linux, packaging=packages,
                     support=support_inputs(repo, selection or {}, tools))
 
@@ -131,6 +133,41 @@ def manifest_inputs(inputs):
                  packaging_inputs_sha256=digest(inputs['packaging']))
     return dict(parts, kernel_inputs_sha256=digest(parts),
                 support_inputs_sha256=support_digest(inputs['support'], inputs['kernel_inputs_version']))
+
+
+def _matching_inputs(path, manifest):
+    """Never explain a different published batch with the local cache."""
+    if path.is_symlink() or not path.is_file():
+        return None
+    try:
+        cached = json.loads(path.read_text())
+        if not isinstance(cached, dict):
+            return None
+        if 'kernel_inputs_version' not in manifest:
+            if 'kernel_inputs_version' not in cached and digest(cached) == manifest.get('kernel_inputs_sha256'):
+                return cached
+        elif (cached['schema'] == manifest['schema_version']
+              and all(manifest.get(k) == v for k, v in manifest_inputs(cached).items())):
+            return cached
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def cached_inputs(path, manifest):
+    """Find the exact input record even if a support refresh was interrupted."""
+    current = _matching_inputs(path, manifest)
+    if current is not None or manifest.get('schema_version') != 3:
+        return current
+    # build_unified rotates the cache before building GRUB and firmware.
+    # The manifest is committed later. Only read input records, never objects.
+    for backup in path.parent.parent.glob('.previous-*'):
+        if not re.fullmatch(r'\.previous-[0-9a-f]{16}', backup.name) or backup.is_symlink():
+            continue
+        prior = _matching_inputs(backup / 'inputs.json', manifest)
+        if prior is not None:
+            return prior
+    return None
 
 
 def validate_input_record(manifest):

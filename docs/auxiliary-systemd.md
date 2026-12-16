@@ -68,5 +68,6 @@ systemd units in the top-level `auxiliary.slice` (`CPUWeight=100`, sibling of
 
 ```sh
 python3 -B scripts/tests/test-auxiliary-systemd.py
-python3 -B scripts/tests/test-systemd-service-bridge.py
 ```
+
+The separate `test-systemd-service-bridge.py` suite needs [legacy build fixtures](systemd-service-bridge.md#tests). Record any skipped cases.

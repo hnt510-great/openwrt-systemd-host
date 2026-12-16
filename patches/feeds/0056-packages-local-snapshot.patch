@@ -402,7 +402,7 @@ index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25
  $(eval $(call BuildPackage,flex))
 +$(eval $(call BuildPackage,flex-dev))
 diff --git a/devel/gcc/Makefile b/devel/gcc/Makefile
-index 44516b60d26f356806d58ccc7c75acbe89b1b241..93d2b504a22f16350cf64aa9edd9672a20177ea8 100644
+index 44516b60d26f356806d58ccc7c75acbe89b1b241..14114548591eb32a360f99974745da938029c012 100644
 --- a/devel/gcc/Makefile
 +++ b/devel/gcc/Makefile
 @@ -21,42 +21,28 @@
@@ -419,7 +419,7 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..93d2b504a22f16350cf64aa9edd9672a
 -PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 +include $(TOPDIR)/toolchain/gcc/source.mk
 +
-+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
++PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),2)
  PKG_INSTALL:=1
 -PKG_FIXUP:=libtool
  PKG_BUILD_PARALLEL:=1
@@ -457,7 +457,7 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..93d2b504a22f16350cf64aa9edd9672a
    MENU:=1
  endef
  
-@@ -86,163 +72,276 @@ BUGURL=https://dev.openwrt.org/
+@@ -86,163 +72,277 @@ BUGURL=https://dev.openwrt.org/
  PKGVERSION=OpenWrt GCC $(PKG_VERSION)
  TARGET_CPPFLAGS += -D_GLIBCXX_INCLUDE_NEXT_C_HEADERS
  
@@ -731,6 +731,7 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..93d2b504a22f16350cf64aa9edd9672a
 +	$(INSTALL_DATA) $(NATIVE_BUILD_DIR)/gmp/gmp.h $(PKG_BUILD_DIR)/mpfr/src/mpfr.h $(PKG_BUILD_DIR)/mpc/src/mpc.h \
 +		$(PKG_INSTALL_DIR)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/plugin/include/
 +	plugin="$(PKG_INSTALL_DIR)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/plugin"; \
++		sed -i "/^dependency_libs=/s| '/usr/lib'/libstdc++\.la||g" "$$$$plugin/libcc1plugin.la" "$$$$plugin/libcp1plugin.la" && \
 +		sed -i 's|/work/src/|/usr/src/gcc-$(PKG_VERSION)/|g' "$$$$plugin/gtype.state" "$$$$plugin/include/tm-preds.h" && \
 +		sed -i '/^#define __GMP_C/s|/work\([/=]\)|/usr/src/gcc-$(PKG_VERSION)\1|g' "$$$$plugin/include/gmp.h"
 +endef
@@ -1479,7 +1480,7 @@ index 769a62cb3a196e5942a65f7e2e2ee6526b543e40..c90605e22f43fa18611c865cded6efc2
  $(eval $(call BuildPackage,$(PKG_NAME)-doc))
  $(eval $(call BuildPackage,$(PKG_NAME)-misc))
 diff --git a/lang/lua/lua5.4/Makefile b/lang/lua/lua5.4/Makefile
-index 072d37d059a69ebc338a34ca23db6d2b56f1fa70..f3246a3cc72976038ceede77a1a7425c873d0d32 100644
+index 033e356fdd0c9cac61846fe088212806c753cb4a..f3246a3cc72976038ceede77a1a7425c873d0d32 100644
 --- a/lang/lua/lua5.4/Makefile
 +++ b/lang/lua/lua5.4/Makefile
 @@ -9,13 +9,14 @@ include $(TOPDIR)/rules.mk
@@ -1527,7 +1528,7 @@ index 072d37d059a69ebc338a34ca23db6d2b56f1fa70..f3246a3cc72976038ceede77a1a7425c
  
  define Build/Compile
 -	$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
--		CC="$(TARGET_CROSS)gcc" \
+-		CC="$(TARGET_CC)" \
 -		AR="$(TARGET_CROSS)ar rcu" \
 -		RANLIB="$(TARGET_CROSS)ranlib" \
 -		INSTALL_ROOT=/usr \
@@ -2773,7 +2774,7 @@ index c3a34a111663accbf17254c2b90d08a395e29ec6..78d47f4665e6e3c7f868180cd1947f7c
 -$(eval $(call BuildPackage,python3-jinja2-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python-lxml/Makefile b/lang/python/python-lxml/Makefile
-index a072c71f676ff258377734b44ed3782028eabcc2..7c91f40a7522ffb6134aebd26bbeab37bcc484db 100644
+index c61e8d9bf1e944db258703b48e9d046fe89128b6..7c91f40a7522ffb6134aebd26bbeab37bcc484db 100644
 --- a/lang/python/python-lxml/Makefile
 +++ b/lang/python/python-lxml/Makefile
 @@ -19,7 +19,8 @@ PKG_LICENSE_FILES:=LICENSES.txt
@@ -2790,7 +2791,7 @@ index a072c71f676ff258377734b44ed3782028eabcc2..7c91f40a7522ffb6134aebd26bbeab37
    SUBMENU:=Python
    TITLE:=Pythonic XML processing library
    URL:=https://lxml.de
--  DEPENDS:=+libxml2 +libxslt +libexslt +python3-light +python3-urllib
+-  DEPENDS:=+libxml2 +libxslt +libexslt +python3-light +python3-urllib +python3-xml
 +  DEPENDS:=+libxml2 +libxslt +libexslt +python3
  endef
  
@@ -2974,9 +2975,18 @@ index 6ff818568e2aff8c9710d81ed483fdbc2a23cf11..7747bb3eae7990e342b00c1f2b487d3b
  $(eval $(call BuildPackage,python3-pathspec-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python-pip/Makefile b/lang/python/python-pip/Makefile
-index 546a63fac4a58ecfe538337f05c3c0bff102e9c6..1c7e63a8ec29b31d6f1d8e7e6ea2816312d7a3b0 100644
+index 7e82ced23e6132d1e0503d0835b0584291941d3e..b760f833bacb1dd7053b5b26e50059ea563ba4f1 100644
 --- a/lang/python/python-pip/Makefile
 +++ b/lang/python/python-pip/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=python-pip
+ PKG_VERSION:=26.3
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PYPI_NAME:=pip
+ PKG_HASH:=6c36ae7da8695be67e3cd9f7d87919667ced53f57ce2ede75d89b5912ed2bc4c
 @@ -19,9 +19,10 @@ PKG_LICENSE_FILES:=LICENSE.txt
  PKG_MAINTAINER:=Alexandru Ardelean <ardeleanalex@gmail.com>
  PKG_CPE_ID:=cpe:/a:pypa:pip
@@ -3525,10 +3535,10 @@ index b740428aa604c153da1903033b60e7113965d182..d2cdebb6db365f4b2be6aa04578cd1de
 -$(eval $(call BuildPackage,python3-yaml-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python3-package.mk b/lang/python/python3-package.mk
-index 0f45bdc3cc5a9457150953245acdc50c336717f6..e63e0b34b30ad5c4059d3ff5518721c4ad3d54c9 100644
+index 1f8f828b6e991dbf70e0e329b48c70e6ab135a0d..ab144e22989dddca9673c3877ddb784a415514c9 100644
 --- a/lang/python/python3-package.mk
 +++ b/lang/python/python3-package.mk
-@@ -173,6 +173,17 @@ define Py3Package
+@@ -176,6 +176,17 @@ define Py3Package
    endif
  
    ifndef Package/$(1)/install
@@ -3546,15 +3556,15 @@ index 0f45bdc3cc5a9457150953245acdc50c336717f6..e63e0b34b30ad5c4059d3ff5518721c4
      define Package/$(1)/install
  	$$(call Py3Package/$(1)/install,$$(1))
  	$$(call Py3Package/ProcessFilespec,$(1),$(PKG_INSTALL_DIR),$$(1))
-@@ -191,6 +202,7 @@ define Py3Package
- 	$$(call Python3/DeleteNonSourceFiles,$$(1))
+@@ -195,6 +206,7 @@ define Py3Package
+ 	$(if $(PYTHON3_PKG_KEEP_SOURCES),$(RM) $(addprefix $$(1)$(PYTHON3_PKG_DIR)/,$(PYTHON3_PKG_KEEP_SOURCES)))
  	$$(call Python3/DeleteEmptyDirs,$$(1))
      endef
 +    endif
    endif # Package/$(1)/install
  endef
  
-@@ -264,6 +276,31 @@ define Py3Build/Compile/Distutils
+@@ -268,6 +280,31 @@ define Py3Build/Compile/Distutils
  	)
  endef
  
@@ -3586,7 +3596,7 @@ index 0f45bdc3cc5a9457150953245acdc50c336717f6..e63e0b34b30ad5c4059d3ff5518721c4
  define Py3Build/Compile/Default
  	$(call Py3Build/InstallBuildDepends)
  	$(call Python3/Run, \
-@@ -294,6 +331,7 @@ define Py3Build/Install/Default
+@@ -298,6 +335,7 @@ define Py3Build/Install/Default
  		$(PYTHON3_PKG_INSTALL_VARS) \
  	)
  endef
@@ -3594,7 +3604,7 @@ index 0f45bdc3cc5a9457150953245acdc50c336717f6..e63e0b34b30ad5c4059d3ff5518721c4
  
  Py3Build/Compile=$(Py3Build/Compile/Default)
  Py3Build/Install=$(Py3Build/Install/Default)
-@@ -304,10 +342,12 @@ ifeq ($(strip $(PYTHON3_PKG_FORCE_DISTUTILS_SETUP)),1)
+@@ -308,10 +346,12 @@ ifeq ($(strip $(PYTHON3_PKG_FORCE_DISTUTILS_SETUP)),1)
  endif
  
  ifeq ($(strip $(PYTHON3_PKG_BUILD)),1)
@@ -5678,13 +5688,13 @@ index b521033c586ff57a741c30a9fc58ebc5a472ec14..52e8e4284930ca0e51f2e17b1566cfdd
  $(eval $(call BuildPackage,confuse))
 +$(eval $(call BuildPackage,confuse-dev))
 diff --git a/libs/expat/Makefile b/libs/expat/Makefile
-index 1e7a4036f8bdddb9239ee8d53f0b634440cf3b37..a81c7d62ccb17eeedccfc90f2f138e579ae78497 100644
+index 9cd69048e5caf8a7c50695a6ce6885449c6aff8f..d695ecc9e485bf265fffc355242a610693b80094 100644
 --- a/libs/expat/Makefile
 +++ b/libs/expat/Makefile
 @@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=expat
- PKG_VERSION:=2.8.5
+ PKG_VERSION:=2.11.0
 -PKG_RELEASE:=1
 +PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
  
@@ -6158,7 +6168,7 @@ index 0000000000000000000000000000000000000000..43121fe035218738654d0c334b949e07
 + install-bin: $(INSTALLABLE)
 + 	$(INSTALL) -d "$(DESTDIR)$(BINDIR)"
 diff --git a/libs/glib-networking/Makefile b/libs/glib-networking/Makefile
-index 7fb32d82ef4a21488f1958944b9bc6342c703793..5feb47c32121b6ed47808a5594da522d80a872d1 100644
+index 732c9b11332dd6f053e04f1cf5fef49e2206ff42..317dc3edf586636a0f652944ef897587ab327a94 100644
 --- a/libs/glib-networking/Makefile
 +++ b/libs/glib-networking/Makefile
 @@ -13,6 +13,10 @@ PKG_LICENSE:=LGPL-2.1-or-later
@@ -6700,7 +6710,7 @@ index d6674ca3813b9b62ff4e81bf6b8eda78315cae02..2b067578ca525de459892e08c3aa5302
 +$(eval $(call BuildPackage,libgnutls-dev))
  $(eval $(call BuildPackage,libgnutls-dane))
 diff --git a/libs/gpgme/Makefile b/libs/gpgme/Makefile
-index fed509486661128900357855f42b7d3ffe23d07f..dbe0a8a48fb0d741430ee3592e141ac365f888af 100644
+index 364b57366a71d185eaa558521e7bd1e6ebaff19a..d2330ac371fd162b22290cbc50f931c2de4e11a0 100644
 --- a/libs/gpgme/Makefile
 +++ b/libs/gpgme/Makefile
 @@ -17,6 +17,8 @@ PKG_FIXUP:=autoreconf
@@ -7043,7 +7053,7 @@ index b9125b92b3812430ed7cb1185b3ed930ce67eedb..e1adabc48a86f6ab33c55fcb115b43de
  $(eval $(call BuildPackage,json-glib))
 +$(eval $(call BuildPackage,json-glib-dev))
 diff --git a/libs/lcms2/Makefile b/libs/lcms2/Makefile
-index c5c79d86639fda24ed249f1e0b765a89feb192d6..0ded34e86f636776eebb894ce26ec7e2d9066565 100644
+index a600a649a842ac3dccaad2f2a85fac0be27847fa..a58bb1f65900631a0d7033456adf4c0ef9d62013 100644
 --- a/libs/lcms2/Makefile
 +++ b/libs/lcms2/Makefile
 @@ -31,17 +31,23 @@ define Package/liblcms2/description
@@ -7539,18 +7549,9 @@ index 7002e46bd93141c0958f9fe1fc90dce7146ea5f9..fed94a0e674a84241f8f348b84a3cb8e
  $(eval $(call BuildPackage,libev))
 +$(eval $(call BuildPackage,libev-dev))
 diff --git a/libs/libevdev/Makefile b/libs/libevdev/Makefile
-index 6f0632ae098ce09a400e223483e24738016fb14b..f1a5b65a6679c791e71ef208d218d8937829a2eb 100644
+index 6f86d8bda29c6f7b6a8266148d10f7ff9277f6ab..862b7edb13a455647026653c1db0de1e6dc23841 100644
 --- a/libs/libevdev/Makefile
 +++ b/libs/libevdev/Makefile
-@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=libevdev
- PKG_VERSION:=1.13.6
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://www.freedesktop.org/software/libevdev/
 @@ -41,13 +41,19 @@ MESON_ARGS += \
  	-Ddocumentation=disabled \
  	-Dcoverity=false
@@ -8031,18 +8032,9 @@ index 3c72447c0f75d67160f80f723e40ebf5fe1f5376..72da7d2fd73f02eeb051eb0b92baaa83
  $(eval $(call BuildPackage,libidn2))
 +$(eval $(call BuildPackage,libidn2-dev))
 diff --git a/libs/libinput/Makefile b/libs/libinput/Makefile
-index 4b346e219a2277dbec679be31ac5d493c47a0359..443eca7cc000a76d5c99e55c17df9ac2c50122fe 100644
+index 00f9c560c677bff334657f36a03dc63bccac0ff5..bf594b14d70255e24f8fa6fa1590c87b816ab226 100644
 --- a/libs/libinput/Makefile
 +++ b/libs/libinput/Makefile
-@@ -6,7 +6,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=libinput
- PKG_VERSION:=1.31.3
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
- PKG_SOURCE_URL:=https://gitlab.freedesktop.org/$(PKG_NAME)/$(PKG_NAME)/-/archive/$(PKG_VERSION)
 @@ -17,6 +17,8 @@ PKG_LICENSE:=MIT
  PKG_LICENSE_FILES:=COPYING
  PKG_CPE_ID:=cpe:/a:freedesktop:libinput
@@ -8170,7 +8162,7 @@ index 8fac6bded2a0c5215aa3a0c740ba84224970a7f3..effb4d8859241be35c99de1ce42eae00
 +$(eval $(call BuildPackage,libjpeg-turbo-dev))
  $(eval $(call BuildPackage,libjpeg-turbo-utils))
 diff --git a/libs/libksba/Makefile b/libs/libksba/Makefile
-index 85fc106ac7872d43d0e8330252f04430aa57aec0..5ab3bae88511d192dab5e657183bf1f8a49e8cae 100644
+index 124de9e062d674cbf0fc57c3ef74805e2c9e97be..94814373ca4150233be3b1be296f86960f0e6c96 100644
 --- a/libs/libksba/Makefile
 +++ b/libs/libksba/Makefile
 @@ -17,6 +17,8 @@ PKG_FIXUP:=autoreconf
@@ -9608,7 +9600,7 @@ index 7108785e11a6aea01665d2547e4bf189c4f51f5c..be1d49cb8ad003ac18fa4b398d50da2d
 +
 +$(eval $(call BuildPackage,libvpx-dev))
 diff --git a/libs/libwacom/Makefile b/libs/libwacom/Makefile
-index 2095a0f571cf6e9caeef8b347b98f7b6ad8042e2..a48cfe3c18f57f85b5ef4d2403af271da37eee47 100644
+index 55842079db69398b23c2c0382ec177822593c9b1..3f74e326b7a341fd562147462df47e8323b46bd1 100644
 --- a/libs/libwacom/Makefile
 +++ b/libs/libwacom/Makefile
 @@ -16,6 +16,8 @@ PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
@@ -15020,7 +15012,7 @@ index ad03af9eaba052c5a265d6b4c3700022fa88ef35..d4b4b7a274264377a9f3722e783a8336
  endef
  
 diff --git a/net/weechat/Makefile b/net/weechat/Makefile
-index a7c3f483a633e6f7b5dccd10fc7e7c7f87f61a34..46d460348023d7db3bc39dea2d3bdf82ee773dc6 100644
+index d85fc977cf1ba72176bddfa4243d1d9fe5c5dfb2..e4a16225041acdd6decb7e72969d440a4d2fa3a7 100644
 --- a/net/weechat/Makefile
 +++ b/net/weechat/Makefile
 @@ -63,6 +63,7 @@ define Package/weechat-minimal
@@ -16128,42 +16120,41 @@ index 9c9117ed51f1c55bb7a81809d67faef540410f5b..449b2088e93f5b6e57518d0b6e082baa
  $(eval $(call BuildPackage,bc))
 -$(eval $(call BuildPackage,dc))
 diff --git a/utils/btrfs-progs/Makefile b/utils/btrfs-progs/Makefile
-index d1a8246bad948fa4b00d1ea6fa0c395dcc822e04..d0b7fdb1ea2721ae8a4d0e776230c8fdb59c53a1 100644
+index eda74b8308d5e53a07909f1840331632a49e34d9..91e81ffd69c5037e0fad47d74597bacd59f1a4ef 100644
 --- a/utils/btrfs-progs/Makefile
 +++ b/utils/btrfs-progs/Makefile
 @@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=btrfs-progs
- PKG_VERSION:=6.11
--PKG_RELEASE:=4
-+PKG_RELEASE:=1
+ PKG_VERSION:=7.3
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
  
  PKG_SOURCE:=$(PKG_NAME)-v$(PKG_VERSION).tar.xz
  PKG_SOURCE_URL:=@KERNEL/linux/kernel/people/kdave/btrfs-progs
-@@ -20,7 +20,7 @@ PKG_LICENSE_FILES:=COPYING
+@@ -20,6 +20,7 @@ PKG_LICENSE_FILES:=COPYING
  
  PKG_INSTALL:=1
  PKG_BUILD_PARALLEL:=1
--PKG_BUILD_DEPENDS:=acl
-+NATIVE_DEV_DEPENDS:=libacl-dev libattr-dev util-linux-dev zlib-dev liblzo-dev BTRFS_PROGS_ZSTD:libzstd-dev
++NATIVE_DEV_DEPENDS:=util-linux-dev zlib-dev liblzo-dev BTRFS_PROGS_ZSTD:libzstd-dev
  PKG_BUILD_FLAGS:=gc-sections
+ PKG_CONFIG_DEPENDS:=CONFIG_BTRFS_PROGS_ZSTD
  
- include $(INCLUDE_DIR)/package.mk
-@@ -57,11 +57,9 @@ endef
+@@ -55,11 +56,9 @@ endef
  boxprogs = btrfsck mkfs.btrfs btrfs-image btrfstune btrfs-find-root
  progs = btrfs-map-logical btrfs-select-super
  
--TARGET_LDFLAGS += -Wl,--as-needed
-+NATIVE_EXTRA_LDFLAGS += -Wl,--as-needed
+-# The upstream Makefile takes CFLAGS from configure and ignores CPPFLAGS
+-TARGET_CFLAGS += $(TARGET_CPPFLAGS)
+-TARGET_LDFLAGS += -Wl,--as-needed -Wl,--no-export-dynamic
++NATIVE_EXTRA_LDFLAGS += -Wl,--as-needed -Wl,--no-export-dynamic
  
--EXTRA_CFLAGS=$(TARGET_CPPFLAGS)
--
 -CONFIGURE_ARGS += \
 +NATIVE_CONFIGURE_ARGS += \
  	--disable-backtrace \
  	--disable-convert \
  	--disable-documentation \
-@@ -69,19 +67,13 @@ CONFIGURE_ARGS += \
+@@ -68,21 +67,15 @@ CONFIGURE_ARGS += \
  	--disable-python
  
  ifneq ($(CONFIG_BTRFS_PROGS_ZSTD),y)
@@ -16171,10 +16162,7 @@ index d1a8246bad948fa4b00d1ea6fa0c395dcc822e04..d0b7fdb1ea2721ae8a4d0e776230c8fd
 +NATIVE_CONFIGURE_ARGS += --disable-zstd
  endif
  
--MAKE_INSTALL_FLAGS += BUILD_PROGRAMS=0
-+NATIVE_MAKE_INSTALL_FLAGS += BUILD_PROGRAMS=0
- 
- Build/Compile=$(call Build/Compile/Default,btrfs.box $(progs))
+ Build/Compile=$(call Build/Compile/Default,all btrfs.box $(progs))
  
 -define Build/InstallDev
 -	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
@@ -16184,8 +16172,14 @@ index d1a8246bad948fa4b00d1ea6fa0c395dcc822e04..d0b7fdb1ea2721ae8a4d0e776230c8fd
 -
  define Package/btrfs-progs/install
  	$(INSTALL_DIR) $(1)/usr/lib
- 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbtrfs.so* $(1)/usr/lib
-@@ -95,4 +87,19 @@ define Package/btrfs-progs/install
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbtrfs.so* $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbtrfsutil.so* $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbtrfs.so.* $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbtrfsutil.so.* $(1)/usr/lib
+ 	$(INSTALL_DIR) $(1)/usr/bin
+ 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/btrfs.box $(1)/usr/bin/btrfs
+ 	$(foreach prog,$(boxprogs),$(LN) btrfs $(1)/usr/bin/$(prog);)
+@@ -92,4 +85,20 @@ define Package/btrfs-progs/install
  	$(LN) ./85_btrfs_scan_post $(1)/lib/preinit/78_btrfs_scan_pre
  endef
  
@@ -16198,26 +16192,18 @@ index d1a8246bad948fa4b00d1ea6fa0c395dcc822e04..d0b7fdb1ea2721ae8a4d0e776230c8fd
 +endef
 +
 +define Package/btrfs-progs-dev/install
-+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
-+	$(CP) $(PKG_INSTALL_DIR)/usr/include/btrfs $(1)/usr/include/
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
++	$(CP) $(PKG_INSTALL_DIR)/usr/include/btrfs $(PKG_INSTALL_DIR)/usr/include/btrfsutil.h $(1)/usr/include/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libbtrfsutil.pc $(1)/usr/lib/pkgconfig/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbtrfs.so $(PKG_INSTALL_DIR)/usr/lib/libbtrfsutil.so $(1)/usr/lib/
 +endef
 +
  $(eval $(call BuildPackage,btrfs-progs))
 +$(eval $(call BuildPackage,btrfs-progs-dev))
 diff --git a/utils/bubblewrap/Makefile b/utils/bubblewrap/Makefile
-index cc3c9b5fdbb5da537614e75266a3d1a9332c79ac..bafe4276cb4f09403fe66d0d6a8f9ab088427303 100644
+index 67b6ad23a59172789c39e8f9aa1a50eef6dba84b..1661de1ea467b624cc09019d072b31e468df7dee 100644
 --- a/utils/bubblewrap/Makefile
 +++ b/utils/bubblewrap/Makefile
-@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=bubblewrap
- PKG_VERSION:=0.11.2
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://github.com/containers/$(PKG_NAME)/releases/download/v$(PKG_VERSION)
 @@ -15,6 +15,8 @@ PKG_CPE_ID:=cpe:/a:projectatomic:bubblewrap
  
  PKG_FORTIFY_SOURCE:=0
@@ -16622,7 +16608,7 @@ index deef232bb9e556213a754a7c7442768339033516..f6ab4b21753676a7c3747086625e1555
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=https://github.com/dosfstools/dosfstools/releases/download/v$(PKG_VERSION)/
 diff --git a/utils/exfatprogs/Makefile b/utils/exfatprogs/Makefile
-index d0a0413f9c7b83f99496113fd67f41bf0b4aae68..4ea388035e9d2ef87273c78305142565c5930596 100644
+index b33238fb7da2684d26cfd54b3a789689fef4a8e4..44dad4e07f70572a48115b9449b2ad946fa9782d 100644
 --- a/utils/exfatprogs/Makefile
 +++ b/utils/exfatprogs/Makefile
 @@ -16,6 +16,8 @@ PKG_CPE_ID:=cpe:/a:namjaejeon:exfatprogs
@@ -16863,26 +16849,19 @@ index 626d10dba726b883daac71c08c791f140caba555..29806997b8897d68441280aeef9aae11
 +$(eval $(call BuildPackage,libfuse3-dev))
  $(eval $(call BuildPackage,fuse3-utils))
 diff --git a/utils/gawk/Makefile b/utils/gawk/Makefile
-index f98a04cf832b6865613d55de60eb028c7188e650..2682f93738cd330e1be51313ece50548c7dae5c6 100644
+index cdaff8bde598cc46c1716f452d7ca7fb4a8508bc..2682f93738cd330e1be51313ece50548c7dae5c6 100644
 --- a/utils/gawk/Makefile
 +++ b/utils/gawk/Makefile
-@@ -5,12 +5,13 @@
- include $(TOPDIR)/rules.mk
+@@ -6,7 +6,8 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=gawk
--PKG_VERSION:=5.4.1
+ PKG_VERSION:=5.4.2
 -PKG_RELEASE:=1
-+PKG_VERSION:=5.4.2
 +PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
 +PKG_BUILD_DEPENDS:=ncurses readline mpfr gmp
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
  PKG_SOURCE_URL:=@GNU/gawk
--PKG_HASH:=07f6f7342b7febe4313fc2c2542ad93d64fe20ad8717200109f105a826f5fd37
-+PKG_HASH:=b95e4909533b5f988c6b5e5539b3b3ddf76e7d7df02ca2e5b5b7d6f62db78e6a
- 
- PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
- PKG_LICENSE:=GPL-3.0-or-later
 @@ -27,10 +28,16 @@ define Package/gawk
    CATEGORY:=Utilities
    URL:=https://www.gnu.org/software/gawk/
@@ -16902,18 +16881,9 @@ index f98a04cf832b6865613d55de60eb028c7188e650..2682f93738cd330e1be51313ece50548
  
  define Package/gawk/install
 diff --git a/utils/gnupg2/Makefile b/utils/gnupg2/Makefile
-index ec03fddbd168bd14c9cb0767b1222e81bbed09f1..9b190ae09b435aab66d5e52f5d17d99bef3a06ff 100644
+index 6c0aebe7ac269d39fd527012d0eaff97f2ebf098..1b43c49486541770800da5bec487d7f0dd0a955e 100644
 --- a/utils/gnupg2/Makefile
 +++ b/utils/gnupg2/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=gnupg
- PKG_VERSION:=2.5.21
--PKG_RELEASE:=3
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
- PKG_SOURCE_URL:=https://gnupg.org/ftp/gcrypt/gnupg
 @@ -23,10 +23,11 @@ PKG_CPE_ID:=cpe:/a:gnupg:gnupg
  PKG_INSTALL:=1
  PKG_BUILD_PARALLEL:=1
@@ -17059,7 +17029,7 @@ index 30cb1e96785ee9250a3dd3eb9484223811f89dd4..612910ec358c96363d825e3b7dc9a2c6
  
  define Package/hexedit
 diff --git a/utils/hwdata/Makefile b/utils/hwdata/Makefile
-index ca70fac2bc2e5864018715acdcb58f41febf8951..79fdc7b15caac87a414fbea8c8b9407fddef1342 100644
+index c8a7413bcf7253013fde5f2b4f0aaa877ab9d26b..109860575b68878ed85342b55f4706169c25bbb2 100644
 --- a/utils/hwdata/Makefile
 +++ b/utils/hwdata/Makefile
 @@ -42,13 +42,6 @@ define Package/pnpids
@@ -19789,7 +19759,7 @@ index 7953b65e5b1b96f133f61aeb02861b5ad1664306..a743032c8700cfd6d08d44868dd188f6
  define Package/whois/install
  	$(INSTALL_DIR) $(1)/usr/bin
 diff --git a/utils/xdg-dbus-proxy/Makefile b/utils/xdg-dbus-proxy/Makefile
-index aa24e3762ff5c4d350063aeb8b927438f98e9daf..a1b60d4872dcc5c93f016630ac15f52e627de408 100644
+index dac86cc5ee27a972dfae0896c971ab6737fbb0ee..a53287ad995d80a6e5369275ec2061570c18fc8e 100644
 --- a/utils/xdg-dbus-proxy/Makefile
 +++ b/utils/xdg-dbus-proxy/Makefile
 @@ -12,9 +12,10 @@ PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>

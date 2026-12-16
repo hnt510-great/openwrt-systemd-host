@@ -11,7 +11,7 @@ rescue entry, with a separate native failsafe entry. GRUB's core is
 not reinstalled, and no disk is flashed.
 
 See the [amd64 validation](native-kernel-m12.md#generation-105-validation)
-and [earlier bundled kernel tests](kernel-packages-validation.md).
+and [earlier bundled kernel tests](archive/release/kernel-packages-validation.md).
 
 ## Packages
 
@@ -32,7 +32,9 @@ Without this selection, schema 2 uses `V-N-openwrt`, a bundled image,
 `linux-image-openwrt`, optional `kernel-dev-headers` and `kmod-*` autoload
 packages. A full managed migration with the updated APK client carries
 forward firmware, helpers and header selection. Preserve kernel protection
-pins and the fallback's saved rules. See the [migration checks](native-kernel-m12.md#upgrade-contract-and-validation-gates).
+pins and the fallback's saved rules. Install [kmodloader-compat](native-kernel-m12.md#legacy-module-loader)
+before upgrading a system that retains an older kernel, including a rescue
+entry. See the [migration checks](native-kernel-m12.md#upgrade-contract-and-validation-gates).
 
 ## Build and publish
 
@@ -42,12 +44,12 @@ python3 scripts/build-and-publish.py build-only -j12 V=s
 ./scripts/publish-changed-feeds.sh --dry-run
 ```
 
-The native wrapper compares the effective kernel and Track 1 inputs with
-`kernel_inputs_sha256` in the published kernel manifest. Matching inputs
-select the existing generation. A changed input advances the sequence beyond
-published generations. The wrapper passes an effective configuration to Make.
-An ordinary `make` uses its selected sequence, so use the wrapper when
-preparing a release. [Kernel generation history](kernel-generation-reuse-plan.md)
+The [generation planner](kernel-generation-reuse-plan.md) compares verified
+local and published inputs against the configured sequence floor and
+reservation history. On amd64, changes to Linux compilation or packaging
+need a new generation. Firmware or GRUB changes alone can refresh support
+without replacing the Linux group. The wrapper passes the effective
+configuration to Make. Plain Make does not reserve a generation.
 
 The top-level Makefile builds the kernel in the main checkout using
 signed tools and separate staging. Check the selected manifest under
@@ -64,9 +66,10 @@ packages in one operation. The publisher prepares two signed indexes.
 - `/kernel-upgrades/packages.adb` supplies the versioned Linux group,
   trackers, headers and upgrade support. It retains rollback generations.
 
-One atomic release pointer activates both indexes after the real router's
-coordinated upgrade preflight. On a router already running the selected
-generation, the simulation must leave its kernel group and headers intact.
+[M16](native-build-m16-plan.md) verifies both signed indexes on the host and
+activates them with one atomic pointer switch. Publication does not inspect
+installed systems. Before upgrading a device already running the selected
+generation, verify that its simulation leaves the kernel group and headers intact.
 See [LAN APK feeds](lan-apk-feeds.md) and [APK upgrade preflight](apk-upgrade-preflight.md).
 
 ## Using it on the router
@@ -164,9 +167,12 @@ timeout still unwinds `pruning.json` and restores package protection pins.
 Legacy releases used schema-1 trackers and per-module generation payloads.
 The historical migration first upgraded userspace and kernelctl while pinning
 the old kernel, then installed the first `linux-image-<release>` under
-schema 2. The native release path requires the ready schema-2 baseline.
-Refer to the [historical upgrade record](kernel-upgrade-validation.md) and
-[legacy preflight](apk-upgrade-preflight.md#legacy-schema-1-upgrade-path)
+schema 2. Verify that the installed system has a ready schema-2 package
+state before upgrading that device. The host can publish or roll back a
+native batch without an installed system. The device state schema is
+independent of the amd64 build manifest schema.
+Refer to the [historical upgrade record](archive/release/kernel-upgrade-validation.md) and
+[legacy preflight](archive/release/schema-1-migration.md#legacy-schema-1-upgrade-path)
 when reproducing the old migration.
 
 ## Adoption of a fresh image
@@ -212,4 +218,4 @@ qcow2 overlays, an independent NVMe extroot and isolated user networking. VM
 proof is not physical-router proof.
 
 The previous per-generation design and its validation history are kept in
-[the validation report](kernel-upgrade-validation.md).
+[the validation report](archive/release/kernel-upgrade-validation.md).

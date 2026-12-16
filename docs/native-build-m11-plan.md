@@ -6,7 +6,7 @@
 
 ## 目标和边界
 
-沿用 [M10 构建与发布基线](native-userspace-build-redo-plan.md#m10-status) 和[内核原生编译成果](native-kernel-build-plan.md)。内核已有 M2 GCC 和只读原生沙箱。M11 把外层配置、工具准备、Make 调度和产物管理统一到主仓库，取消日常构建用的第二个 TOPDIR。保留内核独立的依赖顺序、签名批次、代次判断和校验。
+沿用 [M10 构建与发布基线](archive/native/native-userspace-build-redo-plan.md#m10-status) 和[内核原生编译成果](archive/native/native-kernel-build-plan.md)。内核已有 M2 GCC 和只读原生沙箱。M11 把外层配置、工具准备、Make 调度和产物管理统一到主仓库，取消日常构建用的第二个 TOPDIR。保留内核独立的依赖顺序、签名批次、代次判断和校验。
 
 先回收最占空间的用户态临时依赖，再迁移内核。默认保留增量对象。只有显式深度清理才牺牲下次编译速度。三份配置均通过构建、制镜和一次性 VM 验证后才切换默认路径。正式发布、调度任务和物理设备部署不在本计划内。
 

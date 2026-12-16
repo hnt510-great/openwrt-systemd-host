@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=xdg-desktop-portal
-PKG_VERSION:=1.22.1
+PKG_VERSION:=1.22.2
 PKG_RELEASE:=1
 PKG_SOURCE:=xdg-desktop-portal-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://github.com/flatpak/xdg-desktop-portal/releases/download/$(PKG_VERSION)
-PKG_HASH:=d4879ddb3d65ff1a8f19187497e6f13dc5d267bcac404a5d501218be355753d3
+PKG_HASH:=f2e13b816eccca84d3986fc4cd7fd64234fdd2a2d13b45f76e6ccde30a257473
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_LICENSE_FILES:=COPYING
 PKG_INSTALL:=1

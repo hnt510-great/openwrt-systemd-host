@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=qt6positioning
-PKG_VERSION:=6.11.3
+PKG_VERSION:=6.12.1
 PKG_RELEASE:=1
 PKG_SOURCE:=qtpositioning-everywhere-src-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.11/$(PKG_VERSION)/submodules/
+PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.12/$(PKG_VERSION)/submodules/
 PKG_BUILD_DIR:=$(BUILD_DIR)/qtpositioning-everywhere-src-$(PKG_VERSION)
-PKG_HASH:=a38695bc412b7261476e8e96178460ec9319e61c34ecc6a14eb2e76e5c73eca1
+PKG_HASH:=8d8a27660c52c45ad71ab552968c1b073912cd09a4eb864ef67b7d6133e74fef
 PKG_LICENSE:=LGPL-3.0-only GPL-2.0-only GPL-3.0-only
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1

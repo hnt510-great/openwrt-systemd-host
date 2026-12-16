@@ -62,8 +62,9 @@ filter_deps=$(foreach dep,$(call strip_deps,$(1)),$(if $(findstring :,$(dep)),$(
 
 define AddDependency
   ifeq ($(NATIVE_DAILY_USERSPACE)$(CONFIG_USE_APK),1y)
-  # Wait for sibling payloads, and invalidate on changes to their contracts.
-  $$(if $(1),$$(if $(2),$$(foreach pkg,$(1),$$(PACK_TARGET_$$(pkg))): $$(foreach pkg,$(2),$$(PKG_INFO_DIR)/$$(pkg).provides)))
+  # Wait for the library lists used by CheckDependencies. These include
+  # transitive filenames. Only the sibling ABI contract invalidates a payload.
+  $$(if $(1),$$(if $(2),$$(foreach pkg,$(1),$$(PACK_TARGET_$$(pkg))): | $$(foreach pkg,$(2),$$(PKG_INFO_DIR)/$$(pkg).provides)))
   $$(if $(1),$$(if $(2),$$(foreach pkg,$(1),$$(PACK_TARGET_$$(pkg)) $$(PKG_BUILD_DIR)/.pkgdir/$$(pkg).installed): $$(foreach pkg,$(2),$$(PKG_BUILD_DIR)/.pkgdir/$$(pkg).sibling-abi) | $$(foreach pkg,$(2),$$(STAGING_DIR_ROOT)/stamp/.$$(pkg)_installed)))
   else
   $$(if $(1),$$(if $(2),$$(foreach pkg,$(1),$$(PACK_TARGET_$$(pkg))): $$(foreach pkg,$(2),$$(PACK_TARGET_$$(pkg)))))

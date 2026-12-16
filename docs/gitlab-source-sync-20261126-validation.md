@@ -51,10 +51,9 @@ Merge and conflict resolutions against public-only tree differences:
   (`docs/systemd-udev-hotplug-migration-validation.md`,
   `docs/systemd-udev-hotplug-migration-plan.md`,
   `docs/qt6-development-validation.md`) were redacted without altering author
-  attribution, commit emails, or patch `From:` / `Signed-off-by:` headers:
-  private LAN router IP `192.168.2.1` → `192.0.2.1`, personal desktop username
-  → `desktop-user`, personal VM name → `guest-vm`, and personal router boot ID
-  → `<redacted>`.
+  attribution, commit emails, or patch `From:` / `Signed-off-by:` headers.
+  The examples use `192.0.2.1` for the router, `desktop-user` for the desktop
+  account, `guest-vm` for the VM and `<redacted>` for the router boot ID.
 
 The three updated ignored `feeds/*` repositories were also merged locally
 (`--no-ff`) and re-indexed with `./scripts/feeds update -i -a` and

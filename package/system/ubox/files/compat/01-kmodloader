@@ -1,0 +1,9 @@
+# Load boot drivers before preinit probes storage or network devices.
+legacy_boot_modules() {
+	case "$(uname -r)" in
+		*-amd64) return 0 ;;
+	esac
+	/sbin/kmodloader /etc/modules-boot.d/
+}
+
+boot_hook_add preinit_essential legacy_boot_modules

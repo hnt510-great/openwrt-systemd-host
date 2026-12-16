@@ -34,9 +34,9 @@ Merge and conflict resolutions against public-only tree differences:
 - Personal identifiers in commit `970c65ca99` (commit message,
   `docs/systemd-udev-hotplug-migration-plan.md`, and
   `docs/systemd-udev-hotplug-migration-validation.md`) were redacted without
-  altering author attribution or commit emails: private LAN router IP
-  `192.168.2.1` → `192.0.2.1`, personal desktop username → `desktop-user`,
-  personal VM name → `guest-vm`, and personal router boot ID → `<redacted>`.
+  altering author attribution or commit emails. The examples use `192.0.2.1`
+  for the router, `desktop-user` for the desktop account, `guest-vm` for the
+  VM and `<redacted>` for the router boot ID.
 
 The single updated ignored `feeds/*` repository was also merged locally
 (`--no-ff`) and re-indexed with `./scripts/feeds update -i -a` and

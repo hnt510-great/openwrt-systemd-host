@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Publish signed native-systemd/glibc APK feeds, optionally incrementally."""
 import argparse
-import base64
 from concurrent.futures import ThreadPoolExecutor
 import datetime
 import errno
@@ -16,14 +15,17 @@ import pickle
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
-SCHEMA_VERSION = 4
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-_elf_spec = importlib.util.spec_from_file_location(
-    'publish_elf_abi', Path(__file__).with_name('elf-abi.py'))
-ELF = importlib.util.module_from_spec(_elf_spec)
-_elf_spec.loader.exec_module(ELF)
+from native_build.apk import compare_apk_versions
+from native_build.release.abi import DIAGNOSE, ELF, inspect_symbols, validate_symbols
+from native_build.release.diagnosis import reusable_apk
+
+SCHEMA_VERSION = 4
 
 _ucode_spec = importlib.util.spec_from_file_location(
     'publish_ucode_abi', Path(__file__).with_name('ucode-abi.py'))
@@ -33,10 +35,6 @@ _guard_spec = importlib.util.spec_from_file_location(
     'lan_upgrade_preflight', Path(__file__).with_name('apk-upgrade-preflight.py'))
 GUARD = importlib.util.module_from_spec(_guard_spec)
 _guard_spec.loader.exec_module(GUARD)
-_diagnose_spec = importlib.util.spec_from_file_location(
-    'publish_diagnose_rebuild', Path(__file__).with_name('diagnose-apk-rebuild.py'))
-DIAGNOSE = importlib.util.module_from_spec(_diagnose_spec)
-_diagnose_spec.loader.exec_module(DIAGNOSE)
 _allocate_spec = importlib.util.spec_from_file_location(
     'publish_allocate_rebuilds', Path(__file__).with_name('allocate-rebuild-releases.py'))
 ALLOCATE = importlib.util.module_from_spec(_allocate_spec)
@@ -166,54 +164,91 @@ def ucode_related(info):
     return (info['name'] == 'ucode' or info['name'].startswith('ucode-mod-')
             or re.fullmatch(r'libucode[0-9]+', info['name']) is not None
             or any(re.match(r'^(?:libucode[0-9]*|ucode|ucode-abi)(?:[<>=~]|$)', dep)
-                   for dep in info.get('depends', [])))
+                   for dep in info.get('depends', []))
+            or any((path.startswith('/usr/lib/ucode/') and path.endswith('.so'))
+                   or any(lib.startswith('libucode.so.') for lib in item['needed'])
+                   for path, item in info.get('elf', {}).get('files', {}).items()))
 
 
-def validate_ucode_abi(apk, keys, payload, indexes, work):
-    """Validate newest solver candidates, including retained incremental APKs."""
+def newest_packages(apk, entries):
     selected = {}
-    for repo, index in indexes.items():
-        for info in index['packages']:
-            if not ucode_related(info):
-                continue
-            previous = selected.get(info['name'])
-            if previous:
-                order = subprocess.check_output(
-                    [str(apk), 'version', '--test', previous[1]['version'], info['version']],
-                    text=True).strip()
-                if order != '<':
-                    continue
-            selected[info['name']] = (repo, info)
-    if not selected:
-        return None
-    interpreter = selected.get('ucode')
+    for repo, info in entries:
+        name = info['name']
+        previous = selected.get(name)
+        if not previous or compare_apk_versions(apk, previous[1]['version'], info['version']) == '<':
+            selected[name] = (repo, info)
+    return selected
+
+
+def inspect_package(apk, keys, package, root, info):
+    root.mkdir(parents=True)
+    DIAGNOSE.extract(apk, package, root, keys_dir=keys)
+    inventory = ELF.inspect(root)
+    inventory.update(package=info['name'], version=info['version'])
+    return {**info, 'elf': inventory}
+
+
+def inspect_newest(apk, keys, payload, indexes, work):
+    """Choose by full package name before checking for any kind of ABI usage."""
+    selected = newest_packages(apk, ((repo, info) for repo, index in indexes.items()
+                                     for info in index['packages'] if userspace_package(info)))
+
+    def inspect(name):
+        repo, info = selected[name]
+        return inspect_package(apk, keys, payload / repo / package_filename(info),
+                               work / 'elf-abi-check' / name, info)
+
+    names = sorted(selected)
+    return dict(zip(names, forked_map(inspect, names)))
+
+
+def ucode_provider(interpreter):
     if not interpreter:
         raise ValueError('ucode ABI preflight: missing interpreter provider')
-    providers = [value.split('=', 1)[1] for value in interpreter[1].get('provides', [])
+    providers = [value.split('=', 1)[1] for value in interpreter.get('provides', [])
                  if re.fullmatch(r'ucode-abi=[0-9]+', value)]
     if len(providers) != 1:
         raise ValueError('ucode ABI preflight: rebuild ucode with its ucode-abi provider '
                          'and bump PKG_RELEASE')
-    abi = providers[0]
-    checked = []
-    for name, (repo, info) in sorted(selected.items()):
-        root = work / 'ucode-abi-check' / name
-        root.mkdir(parents=True)
-        package = payload / repo / package_filename(info)
-        subprocess.run([str(apk), 'extract', '--keys-dir', str(keys), '--no-chown',
-                        '--destination', str(root), str(package)],
-                       check=True, capture_output=True)
-        required = UCODE.requirements(root, name, abi)
-        dependencies = info.get('depends', [])
-        locks = [dep for dep in dependencies if dep.startswith('ucode-abi=')]
-        if locks and locks != [f'ucode-abi={abi}']:
-            raise ValueError(f'ucode ABI preflight: {name} has incompatible lock {locks}; '
-                             'rebuild and bump PKG_RELEASE')
-        if any(dep not in dependencies for dep in required):
-            raise ValueError(f'ucode ABI preflight: {name} lacks {required}; '
-                             'rebuild and bump PKG_RELEASE')
-        if required or name == 'ucode':
-            checked.append(name)
+    return providers[0]
+
+
+def check_ucode_record(root, info, abi=None):
+    name = info['name']
+    dependencies = info.get('depends', [])
+    locks = [dep for dep in dependencies if dep.startswith('ucode-abi=')]
+    if abi is None:
+        # A newly offered older package must carry its own valid lock. Its
+        # interpreter is selected separately by APK, not forced to today's ABI.
+        abi = locks[0].split('=', 1)[1] if locks else ''
+        if name == 'ucode':
+            abi = ucode_provider(info)
+    required = UCODE.requirements(root, name, abi)
+    if locks and locks != [f'ucode-abi={abi}']:
+        raise ValueError(f'ucode ABI preflight: {name} has incompatible lock {locks}; '
+                         'rebuild and bump PKG_RELEASE')
+    if any(dep not in dependencies for dep in required):
+        raise ValueError(f'ucode ABI preflight: {name} lacks {required}; '
+                         'rebuild and bump PKG_RELEASE')
+    return bool(required) or name == 'ucode'
+
+
+def validate_ucode_abi(apk, keys, payload, indexes, work, *, records=None):
+    """Check declarations and actual module/NEEDED usage in the same newest payloads."""
+    if records is not None:
+        return check_ucode_records(records, work)
+    work.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+        return check_ucode_records(inspect_newest(apk, keys, payload, indexes, Path(tmp)), Path(tmp))
+
+
+def check_ucode_records(records, work):
+    selected = {name: record for name, record in records.items() if ucode_related(record)}
+    if not selected:
+        return None
+    abi = ucode_provider(selected.get('ucode'))
+    checked = [name for name, info in sorted(selected.items())
+               if check_ucode_record(work / 'elf-abi-check' / name, info, abi)]
     return {'abi': abi, 'packages': checked}
 
 
@@ -234,6 +269,15 @@ def kernel_channel_package(info):
         return True
     return name.startswith('kmod-') and ('-owrt-' in name or any(
         '-owrt-' in dep or re.match(r'^kernel(?:[<>=~]|$)', dep) for dep in info.get('depends', [])))
+
+
+def userspace_package(info):
+    """Use the same exclusion for historical generation payloads as the publisher."""
+    return not kernel_channel_package(info) and not historical_payload(package_filename(info))
+
+
+def historical_payload(filename):
+    return '-owrt-' in filename and filename.startswith(('linux-image-', 'kmod-', 'kernel-dev-headers-'))
 
 
 def retired_amd64_apks(previous, candidate):
@@ -344,7 +388,18 @@ def validate_alternatives(pool, alternatives, capabilities):
                        for version in versions])
 
 
-def validate_installability(apk, keys, indexes, requests):
+def simulated_selection(output, request, identities):
+    """Bind the complete empty-root add simulation to the signed package identities."""
+    rows = re.findall(r'^\(\s*\d+/\d+\)\s+Installing\s+(\S+)\s+\(([^)]+)\)$', output, re.M)
+    summary = re.search(r'^OK: .* in (\d+) packages?$', output, re.M)
+    if (not summary or int(summary[1]) != len(rows) or len(dict(rows)) != len(rows)
+            or request[:2] not in rows or identities.get(request[:2]) != request[:3]
+            or any(row not in identities for row in rows)):
+        raise ValueError(f'Incomplete APK simulation for {request[0]}={request[1]}')
+    return tuple(identities[row] for row in rows)
+
+
+def validate_installability(apk, keys, indexes, requests, *, identities=None):
     """Check each offered APK against the signed view without installed fallbacks."""
     with tempfile.TemporaryDirectory(prefix='apk-feed-solve-') as work:
         root = Path(work)
@@ -361,24 +416,29 @@ def validate_installability(apk, keys, indexes, requests):
 
         def check(item):
             name, version, identity, origin = item
-            pin = '><Q1' + base64.b64encode(bytes.fromhex(identity)[:20]).decode()
+            pin = '><' + GUARD.apk_identity(identity)
             result = subprocess.run([*command, name + pin], capture_output=True, text=True)
             if result.returncode:
                 return f'{name}={version} ({origin}): {result.stderr.strip() or result.stdout.strip()}'
-            return ''
+            if identities is not None:
+                return simulated_selection(result.stdout, item, identities)
 
-        failures = list(filter(None, forked_map(check, sorted(set(requests)))))
+        requests = sorted(set(requests))
+        results = forked_map(check, requests)
+        failures = [result for result in results if isinstance(result, str)]
         if failures:
             raise ValueError('APK repository has unsatisfiable packages:\n' + '\n'.join(failures))
+        if identities is not None:
+            return {request[:3]: result for request, result in zip(requests, results)}
 
 
-def validate_snapshot_installability(apk, keys, userspace, kernel=None):
+def validate_snapshot_installability(apk, keys, userspace, kernel=None, *, selections=False):
+    """Request each identity separately, including retained kernel generations."""
     root = Path(userspace)
     unified = root / 'packages.adb'
-    userspace_indexes = [unified] if unified.is_file() else sorted(root.glob('*/packages.adb'))
-    if not userspace_indexes:
+    indexes = [unified] if unified.is_file() else sorted(root.glob('*/packages.adb'))
+    if not indexes:
         raise ValueError(f'No signed indices found in {userspace}')
-    indexes = list(userspace_indexes)
     if kernel:
         kernel_indexes = sorted(Path(kernel).rglob('packages.adb'))
         if not kernel_indexes:
@@ -386,28 +446,64 @@ def validate_snapshot_installability(apk, keys, userspace, kernel=None):
         indexes.extend(kernel_indexes)
     verify(apk, keys, indexes)
     requests = [(info['name'], info['version'], info['hashes'], info.get('origin') or index.parent.name)
-                for index in userspace_indexes for info in dump_index(apk, index)['packages']]
-    validate_installability(apk, keys, indexes, requests)
+                for index in indexes for info in dump_index(apk, index)['packages']]
+    identities = None
+    if selections:
+        identities = {}
+        for item in requests:
+            if identities.setdefault(item[:2], item[:3]) != item[:3]:
+                raise ValueError(f'Ambiguous signed APK identity: {item[0]}={item[1]}')
+    return validate_installability(apk, keys, indexes, requests, identities=identities)
 
 
-def validate_elf_abi(apk, keys, payload, indexes, work, *, native=False):
-    """Inspect actual newest payloads, including retained legacy consumers."""
-    selected = {}
-    for repo, index in indexes.items():
-        for info in index['packages']:
-            name = info['name']
-            if name in ('kernel', 'kernel-dev-headers') or name.startswith(
-                    ('kmod-', 'linux-image-', 'linux-headers-', 'linux-base-', 'linux-binary-',
-                     'linux-modules-', 'kernel-dev-headers-')):
-                continue
-            previous = selected.get(name)
-            if previous:
-                order = subprocess.check_output([str(apk), 'version', '--test',
-                    previous[1]['version'], info['version']], text=True).strip()
-                if order != '<':
-                    continue
-            selected[name] = (repo, info)
-    records = {}
+def validate_repository_abi(apk, keys, payload, indexes, work, *, native=False, kernel=None, previous=None):
+    records = inspect_newest(apk, keys, payload, indexes, work)
+    ucode = validate_ucode_abi(apk, keys, payload, indexes, work, records=records)
+    elf = validate_elf_abi(apk, keys, payload, indexes, work, native=native,
+                           records=records, kernel=kernel, previous=previous)
+    return {'ucode_abi': ucode, 'elf_abi': elf}
+
+
+def validate_native_selection(apk, keys, payload, kernel, previous, work, records, older):
+    """Use the same signed solutions for installability, ELF contracts and symbols."""
+    solutions = validate_snapshot_installability(apk, keys, payload, kernel, selections=True)
+    packages = {}
+    roots = {}
+    for record in [*records.values(), *older.values()]:
+        name, version = record['name'], record['version']
+        key = name, version, record['hashes']
+        if key not in solutions:
+            raise ValueError(f'No signed APK solution for {name}={version}')
+        packages[key] = record
+        roots[key] = (work / 'elf-alternative-check' / name / version if (name, version) in older
+                      else work / 'elf-abi-check' / name)
+
+    baseline = {}
+    if previous:
+        baseline = validate_snapshot_installability(apk, keys, previous / 'current',
+                                                     previous / 'kernel-upgrades', selections=True)
+        # Retired providers still belong to the old lookup scope. All other
+        # signed identities reuse the candidate extraction.
+        repo = previous / 'current/native'
+        for info in dump_index(apk, repo / 'packages.adb')['packages']:
+            key = info['name'], info['version'], info['hashes']
+            if key not in packages:
+                roots[key] = work / 'elf-previous' / package_filename(info)
+                packages[key] = inspect_package(apk, keys, repo / package_filename(info), roots[key], info)
+
+    def inspect(key):
+        return inspect_symbols(roots[key], packages[key]['elf'])
+
+    objects = [key for key, record in packages.items() if record['elf']['files']]
+    symbols = dict(zip(objects, forked_map(inspect, objects)))
+    latest = {name: record['version'] for name, record in records.items()}
+    return validate_symbols(packages, symbols, solutions, baseline, latest)
+
+
+def validate_elf_abi(apk, keys, payload, indexes, work, *, native=False, records=None, kernel=None, previous=None):
+    """Inspect native identities or the historical publisher's migration set."""
+    if records is None:
+        records = inspect_newest(apk, keys, payload, indexes, work)
     inventory_errors = []
     ledger = {} if native else ELF.migration_releases()
 
@@ -425,25 +521,8 @@ def validate_elf_abi(apk, keys, payload, indexes, work, *, native=False):
                       'bump release and rebuild')
             inventory_errors.append(f'{name}-{version}: missing/stale ELF inventory; {action}')
 
-    def extract(job):
-        root, package = job
-        root.mkdir(parents=True)
-        subprocess.run([str(apk), 'extract', '--keys-dir', str(keys), '--no-chown',
-                        '--destination', str(root), str(package)], check=True, capture_output=True)
-        return ELF.inspect(root)
-
-    def inspect_all(jobs):
-        # Independent apk extractions plus pure-Python ELF parsing (GIL-bound
-        # in threads). Results and the first raised error keep serial order.
-        return forked_map(extract, jobs)
-
-    newest = sorted(selected.items())
-    inventories = inspect_all([(work / 'elf-abi-check' / name, payload / repo / package_filename(info))
-                               for name, (repo, info) in newest])
-    for (name, (repo, info)), inventory in zip(newest, inventories):
-        inventory.update(package=name, version=info['version'])
-        check_inventory(work / 'elf-abi-check' / name, inventory, name, info['version'])
-        records[name] = {**info, 'elf': inventory}
+    for name, info in records.items():
+        check_inventory(work / 'elf-abi-check' / name, info['elf'], name, info['version'])
     alternatives = {}
     wanted = {}
     for repo, index in indexes.items():
@@ -451,30 +530,41 @@ def validate_elf_abi(apk, keys, payload, indexes, work, *, native=False):
             name, version = info['name'], info['version']
             if name not in records or version == records[name]['version']:
                 continue
-            if not any(e['after'] == version for e in ledger.get(name, [])):
-                continue
-            wanted.setdefault((name, version), (repo, info))
-    inventories = inspect_all([(work / 'elf-alternative-check' / name / version,
-                                payload / repo / package_filename(info))
-                               for (name, version), (repo, info) in wanted.items()])
-    for ((name, version), (repo, info)), inventory in zip(wanted.items(), inventories):
-        inventory.update(package=name, version=version)
-        check_inventory(work / 'elf-alternative-check' / name / version, inventory, name, version)
-        alternative = {**info, 'elf': inventory}
-        alternatives.setdefault(name, {})[version] = alternative
+            if native or any(e['after'] == version for e in ledger.get(name, [])):
+                wanted.setdefault((name, version), (repo, info))
+
+    def inspect_older(entry):
+        repo, info = entry
+        return inspect_package(apk, keys, payload / repo / package_filename(info),
+                               work / 'elf-alternative-check' / info['name'] / info['version'], info)
+
+    checked = dict(zip(wanted, forked_map(inspect_older, wanted.values())))
+    for (name, version), record in checked.items():
+        check_inventory(work / 'elf-alternative-check' / name / version, record['elf'], name, version)
+        if not native:
+            alternatives.setdefault(name, {})[version] = record
+        elif ucode_related(record):
+            check_ucode_record(work / 'elf-alternative-check' / name / version, record)
     if inventory_errors:
         raise ValueError('ELF ABI preflight: ' + str(len(inventory_errors)) +
                          ' packages need rebuilding:\n  ' + '\n  '.join(inventory_errors) +
                          '\nIncremental feeds retain packages even when excluded from .config. '
                          'Rebuild them with CONFIG_PACKAGE_<name>=m; do not reuse a published identity.')
-    report = ELF.validate(records)
+    if native:
+        retained = validate_native_selection(apk, keys, payload, kernel, previous, work, records, checked)
+        # Preserve the latest-by-name manifest used by device preflight.
+        report = dict(schema=ELF.SCHEMA, packages=len(records),
+                      elf_files=sum(len(r['elf']['files']) for r in records.values()))
+        if retained:
+            report['retained_incompatibilities'] = retained
+    else:
+        report = ELF.validate(records)
     report['package_info'] = {name: {k: record.get(k, [] if k in ('depends', 'provides') else '')
                                     for k in ('name', 'version', 'hashes', 'depends', 'provides')}
                               for name, record in records.items()}
     report['alternatives'] = alternatives
-    # Historical migration pairs may use an older SONAME together. Inspect
-    # their contracts against the audited pool; the router gate below checks
-    # the ACTUAL single-version-per-package transaction, never this union.
+    # Legacy migration pairs may use an older SONAME together. This pool
+    # checks their contracts, not a simultaneous installation of all versions.
     pool = dict(records)
     for name, versions in report['alternatives'].items():
         for version, record in versions.items():
@@ -501,6 +591,14 @@ def link_file(source, destination):
         destination.chmod(0o644)
 
 
+def copy_retained(source, destination):
+    """A write to a native candidate must never change an active or archived inode."""
+    # copyfile can use copy_file_range with copy-on-write on supporting filesystems.
+    # Leave the target's SELinux label intact.
+    shutil.copyfile(source, destination)
+    Path(destination).chmod(0o644)
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path, help='JSON defaults for this LAN server')
@@ -519,6 +617,8 @@ def parse_args():
     args.kernel = args.kernel or defaults.get('kernel')
     args.base_url = args.base_url or defaults.get('base_url')
     args.destination = args.destination or Path(defaults.get('destination', '/srv/openwrt-feeds'))
+    args.configured_destination = bool(defaults.get('destination') and
+                                       Path(defaults['destination']).resolve() == args.destination.resolve())
     if args.kernel and not re.fullmatch(r'[A-Za-z0-9._~+-]+', args.kernel):
         parser.error('--kernel or config.kernel must specify an exact kernel version')
     if not args.base_url or '\n' in args.base_url:
@@ -594,6 +694,10 @@ def publish(args):
     apk = getattr(args, 'host_apk', tree / 'staging_dir/host/bin/apk')
     signing_dir = getattr(args, 'signing_dir', tree)
     native = getattr(args, 'native_repo', None)
+    destination = args.destination.resolve()
+    stage_only = getattr(args, 'stage_only', False)
+    GUARD.require_coordinator(destination, stage_only or args.dry_run,
+                              configured=native is not None or getattr(args, 'configured_destination', False))
     kernel_upgrade_view = getattr(args, 'kernel_upgrade_view', False)
     args.kernel = args.kernel or detect_kernel(source_root, apk)
     if native is None:
@@ -603,9 +707,6 @@ def publish(args):
                     if p.is_dir() and any(p.glob('*.apk'))]
     else:
         sources = [('native', native)]
-    destination = args.destination.resolve()
-    stage_only = getattr(args, 'stage_only', False)
-    GUARD.require_coordinator(destination, stage_only or args.dry_run)
     destination.mkdir(parents=True, exist_ok=True)
     public = destination / 'public'
     snapshots = public / 'snapshots'
@@ -661,8 +762,7 @@ def publish(args):
             repo_packages.append((name, packages))
             if kernel_upgrade_view:
                 for package in packages:
-                    if '-owrt-' in package.name and package.name.startswith(
-                            ('linux-image-', 'kmod-', 'kernel-dev-headers-')):
+                    if historical_payload(package.name):
                         continue
                     if package.name.startswith(('kernel-', 'kmod-', *LINUX_PREFIXES)):
                         kernel_candidates.append(package)
@@ -681,8 +781,7 @@ def publish(args):
                 # Immutable payloads belong to the multi-generation channel.
                 # ABI-specific views retain only their logical trackers, whose
                 # exact global kernel dependency this publisher checks below.
-                if '-owrt-' in package.name and package.name.startswith(
-                        ('linux-image-', 'kmod-', 'kernel-dev-headers-')):
+                if historical_payload(package.name):
                     continue
                 source_files[f'{name}/{package.name}'] = (package, sha256(package))
         changes = sorted(path for path, (_, digest) in source_files.items()
@@ -721,17 +820,18 @@ def publish(args):
             reused_published_apks = {}
             frozen_artifacts = getattr(args, 'frozen_artifacts', False)
             if args.incremental and old:
+                retain = copy_retained if native is not None else link_file
                 for name in old['repositories']:
                     repo = payload / name
                     repo.mkdir()
                     for package in (previous / name).glob('*.apk'):
                         if package.name in retired:
                             continue
-                        link_file(package, repo / package.name)
+                        retain(package, repo / package.name)
                     old_index = previous / name / 'packages.adb'
                     verify(apk, keys, [old_index])
                     if not retired:
-                        link_file(old_index, repo / 'packages.adb')
+                        retain(old_index, repo / 'packages.adb')
             for name, _ in sources:
                 (payload / name).mkdir(exist_ok=True)
             effective_changes = []
@@ -739,25 +839,14 @@ def publish(args):
                 source, digest = source_files[path]
                 prev_file = (immutability_root / path
                              if (args.incremental and immutability_root is not None) else None)
-                if (not frozen_artifacts and prev_file is not None and prev_file.is_file()
-                        and path in immutability_hashes and immutability_hashes[path] != digest):
-                    # Reuse the published APK if both files pass signature verification
-                    # and decode to the exact same uncompressed ADB stream.
-                    try:
-                        verify(apk, keys, [prev_file, source])
-                        same_stream = DIAGNOSE.adb_streams_identical(prev_file, source)
-                    except (subprocess.CalledProcessError, OSError):
-                        same_stream = False
-                    if same_stream and sha256(prev_file) == immutability_hashes[path]:
-                        reused_published_apks[path] = {
-                            'candidate_sha256': digest,
-                            'selected_sha256': immutability_hashes[path],
-                            'reason': 'identical_adb_stream_outer_framing_only',
-                        }
-                        source_files[path] = (prev_file, immutability_hashes[path])
-                        if expected and path in expected_digests:
-                            expected_digests[path] = immutability_hashes[path]
-                        continue
+                reuse = reusable_apk(apk, keys, prev_file, source, immutability_hashes.get(path), digest,
+                                     frozen=frozen_artifacts, verify=verify, sha256=sha256, diagnose=DIAGNOSE)
+                if reuse:
+                    reused_published_apks[path] = reuse
+                    source_files[path] = (prev_file, immutability_hashes[path])
+                    if expected and path in expected_digests:
+                        expected_digests[path] = immutability_hashes[path]
+                    continue
                 effective_changes.append(path)
                 target = payload / path
                 # Copy through a new inode so retained snapshots never change.
@@ -866,8 +955,9 @@ def publish(args):
                     apk, immutability_root, payload, same_version_rebuilds,
                     keys_dir=keys, snapshot=str(immutability_root.resolve()),
                     destination=str(destination))
-            manifest['ucode_abi'] = validate_ucode_abi(apk, keys, payload, indexes, work)
-            manifest['elf_abi'] = validate_elf_abi(apk, keys, payload, indexes, work, native=native is not None)
+            # The native coordinator audits both staged views together, including unchanged runs.
+            if native is None or not stage_only:
+                manifest.update(validate_repository_abi(apk, keys, payload, indexes, work, native=native is not None))
             if not kernel_upgrade_view:
                 validate_snapshot_installability(apk, keys, payload)
                 manifest['installability_checked'] = True
@@ -894,7 +984,8 @@ def publish(args):
                       'baseline_created': baseline_needed, 'source_files_examined': len(source_files),
                       'repositories': urls, 'packages': sum(r['packages'] for r in manifest['repositories'].values()),
                       'kernel_packages': len(manifest['kernel_packages'])}
-            result['ucode_abi'] = manifest['ucode_abi']
+            if 'ucode_abi' in manifest:
+                result['ucode_abi'] = manifest['ucode_abi']
             if reused_published_apks:
                 result['reused_published_apks'] = reused_published_apks
             if expected:

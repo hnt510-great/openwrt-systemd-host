@@ -133,16 +133,40 @@ _dep_closure = $(if $(strip $(1)),\
 library_abi_stamps = $(foreach dep,$(filter-out $(BUILD_PACKAGES),$(1)),\
 	$(if $(filter undefined,$(origin Package/$(dep)/install)),\
 		$(wildcard $(PKG_INFO_DIR)/$(dep).version $(PKG_INFO_DIR)/$(dep).sonames)))
-find_library_dependencies = $(call library_abi_stamps,$(call find_library_dependency_names,$(1)))
+
+# Each native APK records its imports. Adding a library to a provider cannot
+# break an existing link. If a required SONAME is missing, or there is no
+# previous inventory, keep all the ABI stamps. Always track ABI package names.
+# Declared sibling libraries share this build. Count their previous provides
+# without adding circular edges back to our own staging stamps.
+native_sibling_provides = $(foreach dep,$(1),\
+	$(if $(filter undefined,$(origin Package/$(dep)/install)),,$(PKG_BUILD_DIR)/.pkgdir/$(dep).elf.provides))
+native_missing_sonames = $(filter-out $(patsubst %=0,%,$(foreach f,$(filter %.sonames,$(1)) $(2),$(file <$(f)))),\
+	$(filter so:%,$(file <$(3))))
+native_abi_stamps = $(if $(wildcard $(3)),\
+	$(if $(call native_missing_sonames,$(1),$(2),$(3)),$(1),$(filter %.version,$(1))),$(1))
+# The top-level config can enable packages built by other variants of this
+# recipe. Only the outputs selected by BuildTarget have imports in this tree.
+# M2 also supplies libraries linked implicitly by the compiler or build root.
+native_library_dependencies = $(if $(filter $(1),$(NATIVE_PUBLISH_PKGS)),\
+	$(call native_abi_stamps,$(call library_abi_stamps,$(2)) $(wildcard $(PKG_INFO_DIR)/.m2.sonames),\
+		$(call native_sibling_provides,$(2)),$(PKG_BUILD_DIR)/.pkgdir/$(1).elf.depends))
+find_library_dependencies = $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),\
+	$(call native_library_dependencies,$(1),$(call _dep_closure,$(Package/$(1)/depends) $(IDEPEND_$(1)) $(NATIVE_RESOLVED_DEV_DEPENDS),)),\
+	$(call library_abi_stamps,$(call find_library_dependency_names,$(1))))
 
 find_private_library_dependencies = $(foreach dep,$(call find_library_dependency_names,$(1)),\
 	$(wildcard $(PKG_INFO_DIR)/$(dep).private))
 
 
-# External modules must be rebuilt even when only the generation changes.
-# Put this after package-local PKG_CONFIG_DEPENDS assignments.
+# External modules follow every kernel generation. Native userspace recipes
+# also include kernel.mk for paths and feature tests. Only those consuming
+# the sequence itself need to list it in PKG_CONFIG_DEPENDS.
 ifneq ($(LINUX_DIR),)
-  PKG_CONFIG_DEPENDS += CONFIG_OPENWRT_KERNEL_UPGRADE CONFIG_OPENWRT_KERNEL_SEQUENCE
+  PKG_CONFIG_DEPENDS += CONFIG_OPENWRT_KERNEL_UPGRADE
+  ifneq ($(NATIVE_USERSPACE_BUILD),1)
+    PKG_CONFIG_DEPENDS += CONFIG_OPENWRT_KERNEL_SEQUENCE
+  endif
 endif
 
 PKG_DIR_NAME:=$(lastword $(subst /,$(space),$(CURDIR)))
@@ -399,8 +423,6 @@ endef
 endif
 
   BUILD_PACKAGES += $(1)
-  $(if $(CONFIG_PACKAGE_$(1))$(DEVELOPER), \
-    $(STAMP_PREPARED): $$(if $(QUILT)$(DUMP),,$(call find_library_dependencies,$(1))))
 
   $(foreach FIELD, TITLE CATEGORY SECTION VERSION,
     ifeq ($($(FIELD)),)
@@ -417,6 +439,10 @@ endif
 	$(BuildTarget/$(target)),$(BuildTarget/$(target)/disabled)) \
     ) \
   )
+  # IDEPEND includes configuration-dependent dependencies resolved by the
+  # package target that may not have been available during the metadata scan.
+  $(if $(CONFIG_PACKAGE_$(1))$(DEVELOPER), \
+    $(STAMP_PREPARED): $$(if $(QUILT)$(DUMP),,$$(call find_library_dependencies,$(1))))
   $(if $(PKG_HOST_ONLY),,$(call Build/DefaultTargets,$(1)))
 endef
 

@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=dolphin
-PKG_VERSION:=26.08.3
+PKG_VERSION:=26.12.0
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/release-service/26.08.3/src/
-PKG_HASH:=8d73851ba561f81b9aa27bba53157a59d9eeaa548fd82f0c9c2167b5a7c4a65d
+PKG_SOURCE_URL:=https://download.kde.org/stable/release-service/26.12.0/src/
+PKG_HASH:=9183717f72c2a937fead2a5819b5d6f400c38b1345e73fa389a456d20d586a16
 PKG_LICENSE:=GPL-2.0-or-later
 
 KF6_SECTION:=utils

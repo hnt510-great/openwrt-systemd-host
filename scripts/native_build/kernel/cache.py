@@ -1,4 +1,4 @@
-"""Preserve only verified same-generation Linux objects across schema 2 batch changes."""
+"""Preserve verified kernel and support objects across batch changes."""
 
 from __future__ import annotations
 
@@ -59,6 +59,17 @@ def reusable_tree(phase, linux, prior, sequence, inputs):
     if len(stamps) != 1 or not stamps[0].is_file() or stamps[0].resolve() != stamps[0]:
         return None
     return stamps[0].parent, key
+
+
+def rotate_support(phase, prior, support, manifest):
+    """An interrupted Make can leave fresh but truncated objects behind."""
+    if not phase.exists():
+        return
+    # The phase clears the completion receipt before Make and the CLI writes
+    # it only after the signed group and its manifest have been committed.
+    if manifest and prior.get('manifest') == manifest and prior.get('support') == support:
+        return
+    phase.rename(phase.with_name('.previous-' + os.urandom(8).hex()))
 
 
 def rotate_batch(directory, phase, linux, prior, ownership, inputs):

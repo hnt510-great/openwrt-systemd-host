@@ -4,9 +4,52 @@ Resolve the new world in memory and use the normal policy, journal
 and commit path. Preserve installed firmware dependencies.
 
 ---
+--- a/libapk/commit.c
++++ b/libapk/commit.c
+@@ -1563,6 +1563,32 @@ int apk_solver_plan(struct apk_database
+ 			}
+ 		}
+ 	}
++	if (plan_selected(db, set, "linux-image-amd64") &&
++	    apk_pkg_get_installed(apk_db_get_name(db, APK_BLOB_STRLIT("linux-image-openwrt")))) {
++		apk_array_foreach(change, set->changes) {
++			if (!change->old_pkg || change->new_pkg)
++				continue;
++			const char *name = change->old_pkg->name->name;
++
++			if (!strncmp(name, "linux-image-", 12) &&
++			    strcmp(name, "linux-image-openwrt")) {
++				blocker = "unprotected-fallback-kernel";
++				r = -1;
++				goto out;
++			}
++		}
++	}
++	/* A remaining dependency on the old tracker would retain obsolete
++	 * module configuration packages. Reject the entire solve before writes.
++	 */
++	if (plan_selected(db, set, "linux-image-amd64") &&
++	    (plan_selected(db, set, "linux-image-openwrt") ||
++	     plan_selected(db, set, "kernel-dev-headers") ||
++	     plan_selected(db, set, "kernel"))) {
++		blocker = "mixed-kernel-trackers";
++		r = -1;
++		goto out;
++	}
+ 	unsigned int saved = db->ctx->flags;
+ 
+ 	db->ctx->flags |= APK_SIMULATE;
 --- a/src/app_upgrade.c
 +++ b/src/app_upgrade.c
-@@ -226,6 +226,102 @@
+@@ -13,6 +13,7 @@
+ #include <unistd.h>
+ #include "apk_applet.h"
+ #include "apk_database.h"
++#include "apk_db_internal.h"
+ #include "apk_print.h"
+ #include "apk_solver.h"
+ 
+@@ -222,6 +223,102 @@ static int set_upgrade_for_name(struct a
  	return 0;
  }
  
@@ -109,7 +152,7 @@ and commit path. Preserve installed firmware dependencies.
  static int upgrade_main(void *ctx, struct apk_ctx *ac, struct apk_string_array *args)
  {
  	struct apk_out *out = &ac->out;
-@@ -278,6 +374,14 @@
+@@ -280,6 +377,14 @@ static int upgrade_main(void *ctx, struc
  			}
  			apk_array_truncate(world, j);
  		}
@@ -124,38 +167,3 @@ and commit path. Preserve installed firmware dependencies.
  	} else {
  		world = db->world;
  	}
---- a/src/commit.c
-+++ b/src/commit.c
-@@ -1481,6 +1481,32 @@
- 			}
- 		}
- 	}
-+	if (plan_selected(db, set, "linux-image-amd64") &&
-+	    apk_pkg_get_installed(apk_db_get_name(db, APK_BLOB_STRLIT("linux-image-openwrt")))) {
-+		apk_array_foreach(change, set->changes) {
-+			if (!change->old_pkg || change->new_pkg)
-+				continue;
-+			const char *name = change->old_pkg->name->name;
-+
-+			if (!strncmp(name, "linux-image-", 12) &&
-+			    strcmp(name, "linux-image-openwrt")) {
-+				blocker = "unprotected-fallback-kernel";
-+				r = -1;
-+				goto out;
-+			}
-+		}
-+	}
-+	/* A remaining dependency on the old tracker would retain obsolete
-+	 * module configuration packages. Reject the entire solve before writes.
-+	 */
-+	if (plan_selected(db, set, "linux-image-amd64") &&
-+	    (plan_selected(db, set, "linux-image-openwrt") ||
-+	     plan_selected(db, set, "kernel-dev-headers") ||
-+	     plan_selected(db, set, "kernel"))) {
-+		blocker = "mixed-kernel-trackers";
-+		r = -1;
-+		goto out;
-+	}
- 	unsigned int saved = db->ctx->flags;
- 
- 	db->ctx->flags |= APK_SIMULATE;

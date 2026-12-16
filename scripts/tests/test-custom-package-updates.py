@@ -200,7 +200,9 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse((self.root / 'record').exists())
 
     def test_fastfetch_stable_updates_upgrade_legacy_snapshot_versions(self):
-        apk = TREE / 'staging_dir/host/bin/apk'
+        apk = Path(os.environ.get('NATIVE_HOST_ROOT', TREE / 'build_dir/native-host')) / 'staging_dir/host/bin/apk'
+        if not apk.is_file() and 'NATIVE_HOST_ROOT' not in os.environ:
+            apk = TREE / 'staging_dir/host/bin/apk'
         if not apk.exists():
             self.skipTest('Build host apk first')
         source = (TREE / 'package/custom/fastfetch/Makefile').read_text()
@@ -449,11 +451,46 @@ class UpdateTests(unittest.TestCase):
 
     def test_existing_github_release_uses_no_api_quota(self):
         self.github_recipe()
-        self.github_tags('v1.2.3', 'v2.0.0')
+        self.github_tags('v1.2.3', 'v1.2.2', 'v1.1.9')
         updater = self.updater(False)
-        self.assertEqual(self.execute(updater), 1)  # Review the other branch only.
+        self.assertEqual(self.execute(updater), 0)
         self.assertEqual(updater.report['packages']['fixture']['new_version'], '1.2.3')
         self.assertEqual(self.fetcher.requests, ['git-tags:owner/repo'])
+
+    def test_github_reviews_only_published_stable_branches(self):
+        self.github_recipe()
+        self.github_tags('v1.2.3', 'v1.3.0', 'v1.4.0', 'v1.4.1', 'v2.0.0')
+        url = 'https://api.github.com/repos/owner/repo/releases/tags/'
+        self.fetcher.data[url + 'v2.0.0'] = {'tag_name': 'v2.0.0', 'draft': False, 'prerelease': True}
+        self.fetcher.data[url + 'v1.4.1'] = {'tag_name': 'v1.4.1', 'draft': True, 'prerelease': False}
+        self.fetcher.data[url + 'v1.4.0'] = U.FetchError('Not found', 404)
+        self.fetcher.data[url + 'v1.3.0'] = {'tag_name': 'v1.3.0', 'draft': False, 'prerelease': False}
+        updater = self.updater(False)
+        self.assertEqual(self.execute(updater), 1)
+        row = updater.report['packages']['fixture']
+        self.assertEqual((row['new_version'], row['review_version']), ('1.2.3', '1.3.0'))
+        self.assertFalse(self.fetcher.downloads)
+
+    def test_github_unpublished_branch_alone_needs_no_review(self):
+        self.github_recipe()
+        self.github_tags('v1.2.3', 'v1.3.0')
+        url = 'https://api.github.com/repos/owner/repo/releases/tags/v1.3.0'
+        self.fetcher.data[url] = U.FetchError('Not found', 404)
+        updater = self.updater(False)
+        self.assertEqual(self.execute(updater), 0)
+        self.assertNotIn('review_version', updater.report['packages']['fixture'])
+
+    def test_live_registry_rejects_historical_and_development_tags(self):
+        packages = json.loads((TREE / 'configs/custom-package-updates.json').read_text())['packages']
+        for name, stable, excluded in (
+                ('intel-media-driver', 'intel-media-26.3.5', 'intel-media-600.0132'),
+                ('libibus', '1.5.35', '20080901'),
+                ('flatpak', '1.18.6', '1.19.4')):
+            with self.subTest(name=name):
+                entry = packages[name]
+                self.assertEqual(entry['catalog'], 'releases')
+                self.assertIsNotNone(U.stable_tag(stable, entry['tag_pattern']))
+                self.assertIsNone(U.stable_tag(excluded, entry['tag_pattern']))
 
     def test_new_github_releases_filter_draft_prerelease_and_unpublished_tags(self):
         self.github_recipe()
@@ -848,6 +885,15 @@ class UpdateTests(unittest.TestCase):
                          {p.parent.name for p in (TREE / 'package/custom').glob('*/Makefile')})
         U.Updater(TREE, data['packages'], feed_groups=data.get('feed_groups', {})).validate_registry()
 
+    def test_monthly_releases_stop_at_the_next_major_version(self):
+        packages = json.loads((TREE / 'configs/custom-package-updates.json').read_text())['packages']
+        for name, current, monthly, major in (('libvirt', '12.9.0', '12.10.0', '13.0.0'),
+                                              ('poppler', '26.11.0', '26.12.0', '27.01.0')):
+            with self.subTest(name=name):
+                policy = packages[name]['policy']
+                self.assertTrue(U.in_branch(monthly, current, policy))
+                self.assertFalse(U.in_branch(major, current, policy))
+
     def test_offline_registry_validation_reports_all_errors_before_network(self):
         self.recipe('bad-provider')
         self.recipe('cycle-a')
@@ -901,13 +947,39 @@ class UpdateTests(unittest.TestCase):
         self.fetcher.data['https://download.gnome.org/sources/gnome-control-center/51/gnome-control-center-51.2.1.sha256sum'] = (
             xz_digest + '  gnome-control-center-51.2.1.tar.xz\n').encode()
         self.fetcher.data['https://download.gnome.org/sources/gnome-control-center/'] = (
-            b'<a href="50/">50/</a><a href="51/">51/</a><a href="52/">52/</a>')
+            b'<a href="50/">50/</a><a href="51/">51/</a><a href="52/">52/</a><a href="53/">53/</a>')
+        self.fetcher.data['https://download.gnome.org/sources/gnome-control-center/53/'] = (
+            b'<a href="gnome-control-center-53.alpha.tar.xz">alpha</a>')
+        self.fetcher.data['https://download.gnome.org/sources/gnome-control-center/52/'] = (
+            b'<a href="gnome-control-center-52.1.tar.xz">52.1</a>')
         updater = self.updater(False)
         self.assertEqual(self.execute(updater), 1)
         row = updater.report['packages']['gnome-control-center']
         self.assertEqual(row['status'], 'available')
         self.assertEqual(row['new_version'], '51.2.1')
         self.assertEqual(row['review_version'], '52')
+
+    def test_gnome_review_requires_stable_source_for_the_selected_project_and_branch(self):
+        packages = json.loads((TREE / 'configs/custom-package-updates.json').read_text())['packages']
+        entry = packages['evince']
+        parent = entry['series_index']
+        self.fetcher.data[parent] = b'<a href="49/">49</a>'
+        self.fetcher.data[parent + '49/'] = (
+            b'<a href="evince-49.alpha.tar.xz">alpha</a><a href="evince-49.0.sha256sum">sha</a>'
+            b'<a href="evince-48.6.tar.xz">old</a><a href="other-49.1.tar.xz">other</a>')
+        self.assertIsNone(U.review_series(entry, self.fetcher, '48.6'))
+
+    def test_parallel_gnome_libraries_exclude_4_and_its_development_snapshots(self):
+        packages = json.loads((TREE / 'configs/custom-package-updates.json').read_text())['packages']
+        for name, current, project in (('gcr3', '3.41.2', 'gcr'), ('libgtk3', '3.24.52', 'gtk')):
+            with self.subTest(name=name):
+                entry = packages[name]
+                parent = entry['series_index']
+                self.fetcher.data[parent] = (
+                    b'<a href="3.42/">3.42</a><a href="3.43/">3.43</a>'
+                    b'<a href="3.98/">3.98</a><a href="4.4/">4.4</a>')
+                self.fetcher.data[parent + '3.42/'] = f'<a href="{project}-3.42.1.tar.xz">src</a>'.encode()
+                self.assertEqual(U.review_series(entry, self.fetcher, current), ('3.42', parent + '3.42/'))
 
     def test_mozjs140_parent_dir_esr_discovery_and_checksums(self):
         xz_payload = b'\xfd7zXZ\x00fixture mozjs archive'
@@ -976,7 +1048,7 @@ class UpdateTests(unittest.TestCase):
         subprocess.run(['git', '-C', str(video), 'config', 'user.name', 'Test'], check=True)
         subprocess.run(['git', '-C', str(video), 'config', 'user.email', 'test@localhost'], check=True)
         common = video / 'frameworks/qt6/common.mk'
-        common.write_text('PKG_VERSION?=6.11.0\n')
+        common.write_text('PKG_VERSION?=6.12.0\n')
         feed_mods = {
             'qt6base': 'qtbase', 'qt6quick': 'qtdeclarative', 'qt6shadertools': 'qtshadertools',
             'qt6svg': 'qtsvg', 'qt6tools': 'qttools', 'qt6translations': 'qttranslations',
@@ -988,20 +1060,21 @@ class UpdateTests(unittest.TestCase):
         subprocess.run(['git', '-C', str(video), 'add', '.'], check=True)
         subprocess.run(['git', '-C', str(video), 'commit', '-qm', 'base'], check=True)
         base_rev = subprocess.check_output(['git', '-C', str(video), 'rev-parse', 'HEAD'], text=True).strip()
-        common.write_text('PKG_VERSION?=6.11.3\n')
-        subprocess.run(['git', '-C', str(video), 'commit', '-qam', 'qt6 6.11.3'], check=True)
+        common.write_text('PKG_VERSION?=6.12.1\n')
+        subprocess.run(['git', '-C', str(video), 'commit', '-qam', 'qt6 6.12.1'], check=True)
 
         custom_mods = {
-            'qt65compat': 'qt5compat', 'qt6location': 'qtlocation', 'qt6multimedia': 'qtmultimedia',
+            'qt65compat': 'qt5compat', 'qt6charts': 'qtcharts',
+            'qt6location': 'qtlocation', 'qt6multimedia': 'qtmultimedia',
             'qt6positioning': 'qtpositioning', 'qt6speech': 'qtspeech', 'qt6wayland': 'qtwayland',
         }
         for name, mod in custom_mods.items():
             p = self.root / 'package/custom' / name / 'Makefile'
             p.parent.mkdir(parents=True)
             p.write_text(
-                f'PKG_NAME:={name}\nPKG_VERSION:=6.11.3\nPKG_RELEASE:=1\n'
+                f'PKG_NAME:={name}\nPKG_VERSION:=6.12.1\nPKG_RELEASE:=1\n'
                 f'PKG_SOURCE:={mod}-everywhere-src-$(PKG_VERSION).tar.xz\n'
-                f'PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.11/$(PKG_VERSION)/submodules/\n'
+                f'PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.12/$(PKG_VERSION)/submodules/\n'
                 f'PKG_HASH:={"a"*64}\n')
             self.entries[name] = {
                 'provider': 'follow',
@@ -1046,28 +1119,29 @@ class UpdateTests(unittest.TestCase):
                 },
             }
         }
-        self.fetcher.data['https://download.qt.io/archive/qt/'] = b'<a href="6.11/">6.11/</a><a href="6.12/">6.12/</a>'
-        self.fetcher.data['https://download.qt.io/archive/qt/6.11/'] = b'<a href="6.11.3/">6.11.3/</a><a href="6.11.4/">6.11.4/</a>'
+        self.fetcher.data['https://download.qt.io/archive/qt/'] = b'<a href="6.12/">6.12/</a><a href="6.13/">6.13/</a>'
+        self.fetcher.data['https://download.qt.io/archive/qt/6.12/'] = b'<a href="6.12.1/">6.12.1/</a><a href="6.12.2/">6.12.2/</a>'
         all_mods = list(feed_mods.values()) + list(custom_mods.values())
         if not include_last_module:
             all_mods = all_mods[:-1]
-        sub_url = 'https://download.qt.io/archive/qt/6.11/6.11.4/submodules/'
+        sub_url = 'https://download.qt.io/archive/qt/6.12/6.12.2/submodules/'
         links = []
         for mod in all_mods:
-            fname = f'{mod}-everywhere-src-6.11.4.tar.xz'
+            fname = f'{mod}-everywhere-src-6.12.2.tar.xz'
             links.append(f'<a href="{fname}">{fname}</a>')
             self.fetcher.data[sub_url + fname] = xz_payload
+            self.fetcher.data[sub_url + fname + '.sha256'] = f'{xz_digest}  {fname}\n'.encode()
         self.fetcher.data[sub_url] = '\n'.join(links).encode()
         return feed_groups, common, patch_file, xz_digest
 
-    def test_qt6_group_updates_all_12_modules_and_patch_mirror_atomically(self):
+    def test_qt6_group_updates_all_13_modules_and_patch_mirror_atomically(self):
         feed_groups, common, patch_file, xz_digest = self.qt6_group_fixture(include_last_module=True)
         updater = self.updater(update=True, feed_groups=feed_groups)
         self.assertEqual(self.execute(updater, ['qt6wayland']), 0)
-        self.assertIn('PKG_VERSION?=6.11.4\n', common.read_text())
+        self.assertIn('PKG_VERSION?=6.12.2\n', common.read_text())
         self.assertIn('PKG_HASH:=' + xz_digest + '\n', (self.root / 'feeds/video/frameworks/qt6/qt6base/Makefile').read_text())
-        self.assertIn('PKG_VERSION:=6.11.4\n', (self.root / 'package/custom/qt6wayland/Makefile').read_text())
-        self.assertIn('+PKG_VERSION?=6.11.4', patch_file.read_text())
+        self.assertIn('PKG_VERSION:=6.12.2\n', (self.root / 'package/custom/qt6wayland/Makefile').read_text())
+        self.assertIn('+PKG_VERSION?=6.12.2', patch_file.read_text())
         manifest = json.loads((self.root / 'configs/feed-mirrors-snapshot.json').read_text())
         self.assertNotIn('commit', manifest['video'])
         self.assertNotEqual(manifest['video']['tree'], '')
@@ -1076,8 +1150,57 @@ class UpdateTests(unittest.TestCase):
         actual_tree = subprocess.check_output(
             ['git', '-C', str(feed_dir), 'write-tree'], text=True).strip()
         self.assertEqual(manifest['video']['tree'], actual_tree)
-        self.assertEqual(updater.report['packages']['qt6base']['review_version'], '6.12')
-        self.assertEqual(updater.report['packages']['qt6wayland']['status'], 'updated')
+        expected_patch = subprocess.check_output(
+            ['git', '-C', str(feed_dir), 'diff', '--cached', '--binary', '--full-index', manifest['video']['base']])
+        self.assertEqual(patch_file.read_bytes(), expected_patch)
+        self.assertEqual(updater.report['packages']['qt6base']['review_version'], '6.13')
+        self.assertEqual(len(updater.report['packages']), 13)
+        for row in updater.report['packages'].values():
+            self.assertEqual(row['status'], 'updated')
+            self.assertEqual(row['verification'], 'upstream-sha256')
+        self.assertIn('PKG_HASH:=' + xz_digest, (self.root / 'package/custom/qt6charts/Makefile').read_text())
+
+    def test_qt6_unlisted_checksum_is_required_before_writing_either_checkout(self):
+        feed_groups, common, patch_file, _ = self.qt6_group_fixture()
+        url = ('https://download.qt.io/archive/qt/6.12/6.12.2/submodules/'
+               'qtcharts-everywhere-src-6.12.2.tar.xz.sha256')
+        for response, message in ((U.FetchError('missing checksum', 404), 'missing checksum'),
+                                  (b'0' * 64, 'SHA256 mismatch.*qt6charts')):
+            with self.subTest(message=message):
+                self.fetcher.data[url] = response
+                updater = self.updater(update=True, feed_groups=feed_groups)
+                with self.assertRaisesRegex(U.UpdateError, message):
+                    self.execute(updater, ['qt6charts'])
+                self.assertEqual(self.git('status', '--porcelain'), b'')
+                self.assertEqual(self.git('-C', 'feeds/video', 'status', '--porcelain'), b'')
+                self.assertEqual(common.read_text(), 'PKG_VERSION?=6.12.1\n')
+                self.assertEqual(patch_file.read_text(), 'old diff\n')
+
+    def test_qt6_newer_custom_module_blocks_downgrading_the_group(self):
+        feed_groups, common, patch_file, _ = self.qt6_group_fixture()
+        charts = self.root / 'package/custom/qt6charts/Makefile'
+        charts.write_text(charts.read_text().replace('6.12.1', '6.12.3'))
+        self.commit()
+        updater = self.updater(update=True, feed_groups=feed_groups)
+        self.assertEqual(self.execute(updater, ['qt6base']), 0)
+        self.assertEqual(updater.report['packages']['qt6charts']['status'], 'ahead')
+        self.assertEqual(updater.report['packages']['qt6base']['status'], 'review')
+        self.assertFalse(self.fetcher.downloads)
+        self.assertEqual(common.read_text(), 'PKG_VERSION?=6.12.1\n')
+        self.assertEqual(patch_file.read_text(), 'old diff\n')
+        self.assertEqual(self.git('status', '--porcelain'), b'')
+
+    def test_qt6_catchup_rejects_repacked_same_version_member(self):
+        feed_groups, common, patch_file, _ = self.qt6_group_fixture()
+        charts = self.root / 'package/custom/qt6charts/Makefile'
+        charts.write_text(charts.read_text().replace('6.12.1', '6.12.2'))
+        self.commit()
+        updater = self.updater(update=True, feed_groups=feed_groups)
+        with self.assertRaisesRegex(U.UpdateError, 'Same-version source digest changed.*qt6charts'):
+            self.execute(updater, ['qt6quick'])
+        self.assertEqual(common.read_text(), 'PKG_VERSION?=6.12.1\n')
+        self.assertEqual(patch_file.read_text(), 'old diff\n')
+        self.assertEqual(self.git('status', '--porcelain'), b'')
 
     def test_qt6_missing_last_module_preserves_all_recipes_and_mirror(self):
         feed_groups, common, patch_file, _ = self.qt6_group_fixture(include_last_module=False)

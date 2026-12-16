@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gtksourceview
-PKG_VERSION:=5.22.0
+PKG_VERSION:=5.22.1
 PKG_RELEASE:=1
-PKG_SOURCE:=gtksourceview-5.22.0.tar.xz
+PKG_SOURCE:=gtksourceview-5.22.1.tar.xz
 PKG_SOURCE_URL:=https://download.gnome.org/sources/gtksourceview/5.22/
-PKG_HASH:=3ebce33c781e65590a450ecd3ffade480d8e3135b52ee996f1620d6c7dffbbff
+PKG_HASH:=b06b636c44e6bd6381ba7f9f737953492b1ef493ab2b18985426192001bcc2b3
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_LICENSE_FILES:=COPYING
 NATIVE_DEV_DEPENDS:=gtk4-dev libxml2-dev fribidi-dev fontconfig-dev \

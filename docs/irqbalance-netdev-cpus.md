@@ -44,10 +44,13 @@ Package: `feeds/packages/utils/irqbalance`. Source patch: `patches/030-netdev-cp
 
 ```sh
 make package/feeds/packages/irqbalance/compile -j4 V=s
-python3 scripts/tests/test-irqbalance-netdev-cpus.py
-python3 scripts/tests/test-irqbalance-netdev-cpus.py --native
 ```
 
-The native check requires user/mount namespaces, a PCI NIC, host GCC and the prepared OpenWrt hostpkg GLib headers. It executes the built daemon in a private mount namespace with `/proc/irq` read-only, captures affinity writes using a test-only interposer, and checks that only matching IRQs acquire the CPU-pool restriction. It does not change host IRQ affinities or install/restart any system service.
+Both modes of `test-irqbalance-netdev-cpus.py` first look for patched
+sources in `build_dir/target-*` and [legacy build fixtures](../scripts/tests/README.md#legacy-build-fixtures).
+The `--native` flag enables an additional integration check. It does not
+select the native build directory.
+
+The integration check requires user/mount namespaces, a PCI NIC, host GCC and the prepared OpenWrt hostpkg GLib headers. It executes the built daemon in a private mount namespace with `/proc/irq` read-only, captures affinity writes using a test-only interposer, and checks that only matching IRQs acquire the CPU-pool restriction. It does not change host IRQ affinities or install/restart any system service.
 
 The source patch is regenerated with the package's quilt refresh target. See [validation](irqbalance-netdev-cpus-validation.md) for exact results and artifact identity. Package publication, router installation and physical IRQ/performance validation are separate steps; the previous RPS benchmark did not test this IRQ feature.

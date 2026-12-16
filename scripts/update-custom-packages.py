@@ -216,6 +216,42 @@ def stable_tag(tag, pattern=r'v?(?P<version>[0-9]+(?:\.[0-9]+)*)'):
     return match['version'] if match else None
 
 
+def directory_source(entry, filename):
+    match = re.fullmatch(entry['filename_pattern'], filename)
+    if not match:
+        return None
+    source_version = match.groupdict().get('source_version')
+    version = package_version(match['version'].replace('_', '.') if source_version else match['version'])
+    if entry.get('stable_pattern') and not re.fullmatch(entry['stable_pattern'], version):
+        return None
+    return version, source_version
+
+
+def review_series(entry, fetcher, current):
+    """Find the newest GNOME branch with a matching stable source archive."""
+    parent = entry['series_index']
+    policy = entry.get('policy', 'series')
+    branches = set()
+    for link in Links(fetcher.get(parent).decode(), parent).links:
+        series = urlparse(link).path.rstrip('/').rsplit('/', 1)[-1]
+        if policy == 'major':
+            if not re.fullmatch(r'[0-9]+', series):
+                continue
+        elif not re.fullmatch(r'[0-9]+\.[0-9]+', series) or int(series.split('.')[1]) % 2:
+            continue
+        if entry.get('series_dir_pattern') and not re.fullmatch(entry['series_dir_pattern'], series):
+            continue
+        if version_key(series) > version_key(current) and not in_branch(series, current, policy):
+            branches.add(series)
+    for series in sorted(branches, key=version_key, reverse=True):
+        url = urljoin(parent, series + '/')
+        for link in Links(fetcher.get(url).decode(), url).links:
+            source = directory_source(entry, unquote(urlparse(link).path.rsplit('/', 1)[-1]))
+            if source and in_branch(source[0], series, policy):
+                return series, url
+    return None
+
+
 def catalog(entry, fetcher, current=None):
     provider = entry['provider']
     versions = {}
@@ -275,14 +311,10 @@ def catalog(entry, fetcher, current=None):
             links = Links(fetcher.get(scan_url).decode(), scan_url).links
             by_name = {unquote(urlparse(link).path.rsplit('/', 1)[-1]): link for link in links}
             for name, link in by_name.items():
-                match = re.fullmatch(entry['filename_pattern'], name)
-                if match:
+                source = directory_source(entry, name)
+                if source:
                     found_in_dir = True
-                    source_version = match.groupdict().get('source_version')
-                    version = package_version(match['version'].replace('_', '.') if source_version
-                                              else match['version'])
-                    if entry.get('stable_pattern') and not re.fullmatch(entry['stable_pattern'], version):
-                        continue
+                    version, source_version = source
                     meta = {'catalog': scan_url}
                     if source_version:
                         meta['source_version'] = source_version
@@ -297,18 +329,12 @@ def catalog(entry, fetcher, current=None):
                     versions[version] = meta
             if entry.get('version_dir_pattern') and found_in_dir:
                 break
-        # GNOME publishes maintenance branches in separate directories.
-        if entry.get('series_index'):
-            parent = entry['series_index']
-            policy = entry.get('policy', 'series')
-            for link in Links(fetcher.get(parent).decode(), parent).links:
-                series = urlparse(link).path.rstrip('/').rsplit('/', 1)[-1]
-                if policy == 'major' and re.fullmatch(r'[0-9]+', series):
-                    versions.setdefault(series + '.0', {'catalog': parent, 'review_only': True,
-                                                        'review_series': series})
-                elif re.fullmatch(r'[0-9]+\.[0-9]+', series) and int(series.split('.')[1]) % 2 == 0:
-                    versions.setdefault(series + '.0', {'catalog': parent, 'review_only': True,
-                                                        'review_series': series})
+        if entry.get('series_index') and current is not None:
+            review = review_series(entry, fetcher, current)
+            if review:
+                series, url = review
+                versions.setdefault(series + '.0', {'catalog': url, 'review_only': True,
+                                                    'review_series': series})
     elif provider == 'pypi':
         url = f'https://pypi.org/simple/{entry["project"]}/'
         # PEP 691 JSON is also selectable through the format query parameter.
@@ -487,7 +513,8 @@ SUPPORTED_PROVIDERS = {
                              'source_url', 'companion_assets', 'rebuild_dependents', 'linked_sources'}),
     'gitlab': ({'host', 'project'}, {'catalog', 'tag_pattern', 'policy', 'checksums', 'checksum_filename',
                                      'source_url', 'rebuild_dependents', 'linked_sources'}),
-    'directory': ({'index', 'filename_pattern'}, {'series_index', 'version_dir_pattern', 'subdir',
+    'directory': ({'index', 'filename_pattern'}, {'series_index', 'series_dir_pattern',
+                                                  'version_dir_pattern', 'subdir',
                                                   'stable_pattern', 'policy', 'checksums',
                                                   'checksum_filename', 'source_url',
                                                   'rebuild_dependents', 'linked_sources'}),
@@ -615,6 +642,10 @@ class Updater:
                     errors.append(f'{name}: directory index must be HTTPS')
                 if entry.get('series_index') and urlparse(entry['series_index']).scheme != 'https':
                     errors.append(f'{name}: series_index must be HTTPS')
+                if 'series_dir_pattern' in entry:
+                    if not entry.get('series_index'):
+                        errors.append(f'{name}: series_dir_pattern requires series_index')
+                    validate_regex(entry['series_dir_pattern'], f'{name}.series_dir_pattern', errors)
                 if entry.get('filename_pattern'):
                     validate_regex(entry['filename_pattern'], f'{name}.filename_pattern', errors, require_version=True)
                 if 'version_dir_pattern' in entry:
@@ -824,14 +855,19 @@ class Updater:
                 meta['hash'] = valid_hash(followed['PKG_HASH'])
         else:
             versions = catalog(entry, self.fetcher, current=current)
-            allowed = [v for v, info in versions.items() if not info.get('review_only') and
-                       in_branch(v, current, entry.get('policy', 'series'))]
-            # Existing pinned versions need no release-history request. Validate
-            # only newer candidates, keeping draft/prerelease filtering intact.
-            published = []
-            for candidate in sorted(allowed, key=version_key, reverse=True):
+            policy = entry.get('policy', 'series')
+            version = None
+            # Higher branches sort before the maintenance line. Both review
+            # and upgrade candidates must be published, even when a tag exists.
+            for candidate in sorted(versions, key=version_key, reverse=True):
                 info = versions[candidate]
-                if version_key(candidate) > version_key(current) and info.get('release_url'):
+                newer = version_key(candidate) > version_key(current)
+                maintenance = in_branch(candidate, current, policy)
+                if not maintenance and (not newer or 'review_version' in row):
+                    continue
+                if maintenance and info.get('review_only'):
+                    continue
+                if newer and info.get('release_url'):
                     try:
                         release = self.fetcher.json(info['release_url'])
                     except FetchError as error:
@@ -846,21 +882,18 @@ class Updater:
                     if release.get('tag_name') != info['tag']:
                         raise UpdateError('Upstream release/tag mismatch for ' + name)
                     info.update(release=release, catalog=info['release_url'])
-                published.append(candidate)
+                if not maintenance:
+                    row['review_version'] = info.get('review_series', candidate)
+                    continue
+                version = candidate
                 break
-            allowed = published
-            available = max(versions, key=version_key)
-            if version_key(available) > version_key(current) and not in_branch(
-                    available, current, entry.get('policy', 'series')):
-                row['review_version'] = versions[available].get('review_series', available)
-            version = max(allowed, key=version_key) if allowed else current
+            if version is None:
+                row.update(status='review', new_version=current,
+                           reason='Current maintenance branch is not advertised upstream')
+                return None
             if version_key(version) < version_key(current):
                 row.update(status='ahead', new_version=current,
                            reason='Local version is newer than the advertised maintenance releases')
-                return None
-            if not allowed:
-                row.update(status='review', new_version=current,
-                           reason='Current maintenance branch is not advertised upstream')
                 return None
             meta = versions[version]
         # A placeholder digest allows source names to be expanded before downloading.
@@ -1055,11 +1088,10 @@ class Updater:
                     ['git', '-C', str(feed_repo), 'update-index', '--cacheinfo', f'{mode},{blob},{rel}'],
                     env=env, check=True, capture_output=True)
             diff_args = ['git', '-C', str(feed_repo), 'diff', '--cached']
-            if not manifest_paths:
-                diff_args.append('--binary')
-            diff_args += ['--stat', '--patch', base_rev]
             if manifest_paths:
-                diff_args += ['--', *manifest_paths]
+                diff_args += ['--stat', '--patch', base_rev, '--', *manifest_paths]
+            else:
+                diff_args += ['--binary', '--full-index', base_rev]
             diff = subprocess.run(diff_args, env=env, check=True, capture_output=True).stdout.decode()
             new_tree = subprocess.run(
                 ['git', '-C', str(feed_repo), 'write-tree'],
@@ -1136,7 +1168,7 @@ class Updater:
         sub_links = Links(self.fetcher.get(submodules_url).decode(), submodules_url).links
         by_name = {unquote(urlparse(link).path.rsplit('/', 1)[-1]): link for link in sub_links}
 
-        # 2. Verify all 12 modules (feed + custom) exist for the target version.
+        # 2. Check every feed and custom archive before downloading any of them.
         feed_modules = group['feed_modules']
         module_specs = []
         needs_update = target_ver != current
@@ -1149,8 +1181,7 @@ class Updater:
             filename = f'{mod["module"]}-everywhere-src-{target_ver}.tar.xz'
             if filename not in by_name:
                 raise UpdateError(f'Missing {group_name} module archive in {submodules_url}: {mod_name} ({filename})')
-            checksum_url = next((by_name[filename + s] for s in ('.sha256sum', '.sha256') if filename + s in by_name), None)
-            module_specs.append(('feed', mod_name, mod_path, mod_text, current, filename, by_name[filename], checksum_url))
+            module_specs.append(('feed', mod_name, mod_path, mod_text, current, filename, by_name[filename]))
 
         for name in custom_members:
             mod_path = self.recipe(name)
@@ -1164,10 +1195,13 @@ class Updater:
             filename, url = source_location(proposed)
             if filename not in by_name:
                 raise UpdateError(f'Missing {group_name} module archive in {submodules_url}: {name} ({filename})')
-            checksum_url = next((by_name[filename + s] for s in ('.sha256sum', '.sha256') if filename + s in by_name), None)
-            module_specs.append(('custom', name, mod_path, mod_text, old_ver, filename, url, checksum_url))
+            module_specs.append(('custom', name, mod_path, mod_text, old_ver, filename, url))
 
-        for kind, mod_name, _, _, old_ver, _, url, _ in module_specs:
+        # Every member shares one Qt ABI. A newer custom module must also
+        # block a downgrade when the common version file is still behind.
+        ahead = [name for _, name, _, _, old, _, _ in module_specs
+                 if version_key(old) > version_key(target_ver)]
+        for kind, mod_name, _, _, old_ver, _, url in module_specs:
             row = {
                 'old_version': old_ver,
                 'new_version': target_ver,
@@ -1180,16 +1214,19 @@ class Updater:
                 row['review_version'] = review_series
             if group.get('rebuild_dependents'):
                 row['rebuild_dependents'] = list(group['rebuild_dependents'])
-            if version_key(target_ver) < version_key(old_ver):
+            if mod_name in ahead:
                 row.update(status='ahead', new_version=old_ver,
                            reason='Local version is newer than the advertised maintenance releases')
+            elif ahead:
+                row.update(status='review', new_version=old_ver,
+                           reason='Newer local group members: ' + ', '.join(ahead))
             elif not needs_update:
                 row['status'] = 'review' if review_series else 'current'
             else:
                 row['status'] = 'available'
             self.report['packages'][mod_name] = row
 
-        if not needs_update or version_key(target_ver) < version_key(current) or not self.update:
+        if not needs_update or ahead or not self.update:
             return
 
         # 3. Check both repos' cleanliness and video feed base commit BEFORE downloading.
@@ -1208,7 +1245,8 @@ class Updater:
         if ancestor.returncode != 0:
             raise UpdateError(f'Feed repository {group["feed_repo"]} HEAD does not descend from manifest base {feed_spec["base"]}')
 
-        # 4. Download & verify all 12 tarballs before writing any file.
+        # 4. Verify the complete set before writing any file. Qt serves
+        # per-archive SHA256 files even when the directory listing hides them.
         originals = {version_file: common_text}
         changes = {}
         feed_proposed = {}
@@ -1217,19 +1255,21 @@ class Updater:
             changes[version_file] = new_common
             feed_proposed[version_file] = new_common
 
-        for kind, mod_name, mod_path, mod_text, old_ver, filename, url, checksum_url in module_specs:
+        for kind, mod_name, mod_path, mod_text, old_ver, filename, url in module_specs:
             originals[mod_path] = mod_text
-            expected_digest = checksum_for(self.fetcher.get(checksum_url), filename) if checksum_url else None
+            checksum_url = (by_name.get(filename + '.sha256sum') or by_name.get(filename + '.sha256')
+                            or urljoin(submodules_url, filename + '.sha256'))
+            expected_digest = checksum_for(self.fetcher.get(checksum_url), filename)
+            if old_ver == target_ver and expected_digest != variable_value(mod_text, 'PKG_HASH'):
+                raise UpdateError('Same-version source digest changed; review ' + mod_name + ' manually')
             with tempfile.TemporaryDirectory(prefix='openwrt-qt6-source-') as temporary:
                 downloaded = Path(temporary) / filename
                 self.fetcher.download(url, downloaded)
                 validate_payload(downloaded, filename)
                 actual = file_hash(downloaded)
-            if expected_digest and actual != expected_digest:
+            if actual != expected_digest:
                 raise UpdateError(f'Upstream SHA256 mismatch for {group_name} module {mod_name}')
-            self.report['packages'][mod_name].update(
-                sha256=actual,
-                verification='upstream-sha256' if expected_digest else 'downloaded-https-source')
+            self.report['packages'][mod_name].update(sha256=actual, verification='upstream-sha256')
             if kind == 'feed':
                 updated = rewrite_variable(mod_text, 'PKG_HASH', actual)
                 if target_ver != old_ver:
@@ -1258,7 +1298,7 @@ class Updater:
             feed_repo: [p for p in changes if p in feed_paths],
         }
         self.apply(changes, originals, repo_paths=repo_paths)
-        for _, mod_name, _, _, _, _, _, _ in module_specs:
+        for _, mod_name, *_ in module_specs:
             self.report['packages'][mod_name]['status'] = 'updated'
 
     def apply(self, changes, originals, repo_paths=None):

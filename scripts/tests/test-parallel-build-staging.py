@@ -502,6 +502,7 @@ class ParallelBuildStagingTests(unittest.TestCase):
             'all: app.apk build/.pkgdir/app.installed\n'
             'app.apk build/.pkgdir/app.installed:\n'
             '\t@test -f root/stamp/.library_installed\n'
+            '\t@test "$@" != app.apk || test -f info/library.provides\n'
             '\t@mkdir -p $(@D)\n\t@echo "$@" >> events\n\t@touch $@\n'
             'library.apk build/.pkgdir/library.sibling-abi:\n'
             '\t@mkdir -p $(@D)\n\t@touch $@\n'
@@ -519,6 +520,7 @@ class ParallelBuildStagingTests(unittest.TestCase):
         original = events.read_text()
         (self.tmp / 'library.apk').touch()
         (self.tmp / 'root/stamp/.library_installed').touch()
+        (self.tmp / 'info/library.provides').write_text('libtransitive.so.1.1\n')
         run()
         self.assertEqual(events.read_text(), original)
 

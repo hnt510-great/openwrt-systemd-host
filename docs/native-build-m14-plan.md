@@ -1,10 +1,10 @@
 # M14 工具链自举、模块拆分与 M2 复用
 
-**状态：2026-12-14 已在隔离目录通过冷启动和两轮增量。**
-[验收记录](native-build-m14-validation.md)保留旧格式回放和新批次摘要。
-默认工作区仍使用旧清单，下一次正式构建将自动重建。可先运行
-`python3 scripts/native-release.py build-only --explain-m2` 查看原因。
-[M15 内核与制镜](native-build-m15-plan.md)可以先行，两个切换窗口彼此独立。
+**2026-12-15 默认工作区已切换到 M2 输入格式 2。**
+[隔离验收](native-build-m14-validation.md)保留旧格式回放与冷启动数据。
+[默认工作区验收](native-build-m14-m15-release.md)记录与 M15 一起切换时的实际重建范围。
+在其他工作区可先运行 `python3 scripts/native-release.py build-only --explain-m2`。
+遇到旧格式时，下一次构建会创建并验证新候选。
 
 ## 要解决的问题
 
@@ -70,7 +70,7 @@ M14 的验收标准是普通模块移动、导入和日志修改能复用已验�
 
 七个配方保留源码版本与校验值、应用顺序明确的补丁、有效 Make 配置、依赖及规则。
 普通 Linux UAPI 更新仍走用户态包。冷启动用的 UAPI 单列在 `bootstrap_uapi_inputs`，
-候选激活前复核，不加入日常 M2 重建判断。详见[六组件约定](native-userspace-m5/m5.0-architecture-convergence.md)。
+候选激活前复核，不加入日常 M2 重建判断。详见[六组件约定](local-build.md#构建组件与产物)。
 
 ### 处理会影响产物的 Python 逻辑
 
@@ -101,8 +101,10 @@ M14 的验收标准是普通模块移动、导入和日志修改能复用已验�
   阶段来源，组装结果不得标记为可供日常流程复用。禁止给旧产物补写当前摘要。
 - [x] 旧清单可做历史验证。切换后遇到旧格式，报告格式变化并自动建候选。
   候选通过签名、根、工具链比较和批次审核后再激活，失败保留原批次。
-- [x] 下游继续由 `.compiler-inputs` 描述实际工具、库和头文件。不要把 M2 总摘要
-  写进普通包的配置戳。核对 [Make 回执](../include/native-package.mk) 中
+- [x] 下游保留 `.compiler-inputs` 逐文件清单供内核与审计使用。普通目标架构包用
+  `.compiler-inputs.stamp` 判断是否重新配置。它排除 GCC 插件目录内的 libtool
+  `.la` 描述文件，保留插件二进制、工具、库和头文件。仅当新旧有效输入逐项一致时
+  才沿用原清单的时间戳。核对 [Make 回执](../include/native-package.mk) 中
   `REUSE_MAKEFILES` 的匹配范围，覆盖实际执行模块，排除纯自举、内核和发布代码。
 
 ## M14.4 合入与交接

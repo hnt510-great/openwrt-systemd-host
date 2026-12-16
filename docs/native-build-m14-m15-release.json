@@ -1,0 +1,505 @@
+{
+  "date": "2026-12-15",
+  "source": {
+    "main": "77fc6b9fe4247ed12a268b594d5723ff61a3248f",
+    "synchronized": "06ffabf163b7d9a3131346887b07ac3ec0c6bc8c",
+    "feeds": {
+      "packages": "df88ba8f7ef37f3926fc8770a86e0616c0b27c41",
+      "luci": "c93f633dc7bc6d7c393b35f6ec8aeb3b8787782a",
+      "video": "6f60404c65f9ca1d73945443e61497022233d51e",
+      "taskplan": "58d44892a9b7c1f355aa9de74a0d439ece616b91",
+      "passwall_packages": "1dabf1a0618f8be2e1316f9d9edb5f3f04761239",
+      "passwall_luci": "92f5b86dfda4d83832229b982b740dcf981eab8b"
+    },
+    "config_sha256": "7459ad281a437e02b9771368459d25e9018854b772fd261e768a97b22122a47a",
+    "original_kmod_selections": 277,
+    "effective_kmod_selections": 0,
+    "driver_options": {
+      "CONFIG_DRIVER_11AC_SUPPORT": "y",
+      "CONFIG_DRIVER_11AX_SUPPORT": "y",
+      "CONFIG_DRIVER_11BE_SUPPORT": "y"
+    },
+    "firmware_selections": 21,
+    "sequence_floor": 92,
+    "effective_config_sha256": "fe89396d142f414cddf7c29959d5ddbc8f0b23e245eed4daef0f2c089d0dd8e1"
+  },
+  "runs": [
+    {
+      "run": 1,
+      "start": "2026-12-15T10:12:39+08:00",
+      "elapsed_seconds": 2239.3,
+      "m2": "rebuild",
+      "kernel_action": "build",
+      "reconfigured": 33,
+      "rebuilt": [
+        "base-files",
+        "bubblewrap",
+        "exfatprogs",
+        "fuse",
+        "fuse3",
+        "gawk",
+        "glib-networking",
+        "gnupg2",
+        "gpgme",
+        "grub2-none",
+        "gtksourceview",
+        "hostapd-supplicant-full-internal",
+        "hostapd-wpad-full-openssl",
+        "hwdata",
+        "iptables",
+        "lcms2",
+        "libevdev",
+        "libinput",
+        "libksba",
+        "libwacom",
+        "linux-uapi-headers",
+        "lsof",
+        "lua5.4",
+        "luci-base",
+        "mtd",
+        "netifd",
+        "noto-fonts",
+        "python-lxml",
+        "python-pip",
+        "ucode",
+        "upower",
+        "uwsgi",
+        "xdg-dbus-proxy"
+      ],
+      "userspace_mkpkg": 158,
+      "package_publish_stamps_changed": 106,
+      "retained": 8,
+      "outcome": "same-version conflicts",
+      "same_version_conflicts": 40
+    },
+    {
+      "run": 2,
+      "start": "2026-12-15T10:53:29+08:00",
+      "elapsed_seconds": 446.1,
+      "m2": "reuse",
+      "kernel_action": "support",
+      "reconfigured": 7,
+      "rebuilt": [
+        "base-files",
+        "fuse",
+        "fuse3",
+        "grub2-none",
+        "iptables",
+        "lsof",
+        "mtd"
+      ],
+      "userspace_mkpkg": 31,
+      "package_publish_stamps_changed": 19,
+      "retained": 48,
+      "outcome": "same-version conflicts",
+      "same_version_conflicts": 3
+    },
+    {
+      "run": 3,
+      "start": "2026-12-15T11:01:14+08:00",
+      "elapsed_seconds": 371.8,
+      "m2": "reuse",
+      "kernel_action": "reuse",
+      "reconfigured": 0,
+      "rebuilt": [],
+      "userspace_mkpkg": 0,
+      "package_publish_stamps_changed": 0,
+      "retained": 51,
+      "outcome": "published",
+      "same_version_conflicts": 0
+    },
+    {
+      "run": 4,
+      "start": "2026-12-15T11:07:47+08:00",
+      "elapsed_seconds": 326.8,
+      "m2": "reuse",
+      "kernel_action": "reuse",
+      "reconfigured": 0,
+      "rebuilt": [],
+      "userspace_mkpkg": 0,
+      "package_publish_stamps_changed": 0,
+      "retained": 51,
+      "outcome": "dry-run",
+      "same_version_conflicts": 0
+    }
+  ],
+  "workspace": {
+    "ordinary_states": 743,
+    "kernel_tool_build_stamps": 19,
+    "nested_stamps": 3773,
+    "staged_apks": 1448,
+    "provides_files": 3988,
+    "producers": 1630,
+    "predicted_new_preparations": 25,
+    "compiler_stamp_sha256": "e61ab70111f36ca3e04366a5e023dedb98cc978197115eb6a602205ae9e3d742",
+    "inventory_entries": 2127,
+    "inventory_before_sha256": "e8392a4882054116eb7cf53b96e848421f60d60863b33be1dceb4b7920daa451",
+    "inventory_after_sha256": "97093af0de23a62bfcbb8333a8046f7617409c6a6ce900d5188548457a64653a",
+    "changed_compiler_inventory_entries": [
+      "usr/lib/gcc/x86_64-openwrt-linux-gnu/15.3.0/plugin/libcc1plugin.la",
+      "usr/lib/gcc/x86_64-openwrt-linux-gnu/15.3.0/plugin/libcp1plugin.la"
+    ],
+    "uapi": {
+      "before": 1025,
+      "after": 1025,
+      "changes": [
+        "linux/net_dropmon.h",
+        "linux/version.h"
+      ]
+    },
+    "prior_staging_check": {
+      "alternates": 73,
+      "unchanged_prior_signed_selection": true,
+      "predate_first_run": true,
+      "producer_rebuilt": 0,
+      "identified_recipe_changes": 0,
+      "alternate_signatures_verified": true
+    },
+    "prepared_in_first_run": 27,
+    "missing_predicted_preparations": [],
+    "changed_ordinary_stamps": {
+      ".dev-hash": 12,
+      ".private": 12,
+      ".version": 0,
+      ".sonames": 0
+    },
+    "verified_repository": {
+      "index": "d0f8679b6e0ef9c48ec265f6659c505adb70dd0ef79e198bd787f3b694f52294",
+      "count": 1630,
+      "bad": [],
+      "ledger_sha256": "782611f44969da340fbb6227728c5ab197dbcd3e93076e8a6ed8c5a7fbe8e660"
+    }
+  },
+  "bootstrap": {
+    "prior_generation": "m2-0c733210a5374973",
+    "prior_inputs_sha256": "ccbc634faad6dc71e00a9916d94624df266793766c5e1c514237f231ac44b394",
+    "generation": "m2-1f1ea42f3dd061c5",
+    "repo_commit": "1b4998356f2d27aeef0030fa2695c1c6787283ea",
+    "inputs_schema": 2,
+    "inputs_sha256": "7ec99afcb72afee22c3d5ce556e32465182e13cd7d5cab647bfaab3e450313f9",
+    "packages": 32,
+    "installed": 26,
+    "unchanged_signed_files": 25,
+    "changed_filenames": [
+      "gcc-15.3.0-r2.apk",
+      "libatomic1-15.3.0-r2.apk",
+      "libgcc1-15.3.0-r2.apk",
+      "libgomp1-15.3.0-r2.apk",
+      "libquadmath1-15.3.0-r2.apk",
+      "libstdcpp6-15.3.0-r2.apk",
+      "linux-uapi-headers-7.3.9-r1.apk"
+    ],
+    "prior_root": "root-0fd932cb05791242",
+    "root": "root-28d8e65760ae3eee",
+    "compare": {
+      "compared_objects": 2504,
+      "differing_objects": 0,
+      "missing_stage2": 0,
+      "missing_stage3": 0,
+      "passed": true
+    },
+    "audit": {
+      "M2": {
+        "packages": 32,
+        "objects": 374,
+        "version_references": 2005,
+        "problems": []
+      },
+      "M3": {
+        "packages": 174,
+        "objects": 438,
+        "version_references": 3472,
+        "problems": []
+      }
+    },
+    "gcc_comparison": {
+      "files_before": 1639,
+      "files_after": 1639,
+      "changes": [
+        "usr/lib/apk/packages/gcc.elf.json",
+        "usr/lib/apk/packages/libatomic1.elf.json",
+        "usr/lib/apk/packages/libgcc1.elf.json",
+        "usr/lib/apk/packages/libgomp1.elf.json",
+        "usr/lib/apk/packages/libquadmath1.elf.json",
+        "usr/lib/apk/packages/libstdcpp6.elf.json",
+        "usr/lib/gcc/x86_64-openwrt-linux-gnu/15.3.0/plugin/libcc1plugin.la",
+        "usr/lib/gcc/x86_64-openwrt-linux-gnu/15.3.0/plugin/libcp1plugin.la"
+      ]
+    },
+    "ordinary_make_replay": {
+      "previous": [
+        "configure",
+        "compile"
+      ],
+      "with_compiler_stamp": [],
+      "previous_commit": "06ffabf163b7d9a3131346887b07ac3ec0c6bc8c"
+    }
+  },
+  "kernel": {
+    "schema_version": 3,
+    "kernel_inputs_version": 1,
+    "kernel_release": "7.3.9-106-amd64",
+    "kernel_version": "7.3.9-r106",
+    "sequence": 106,
+    "kernel_inputs_sha256": "5d6562b3871d5dc13142340e004c138a1e2fa0fd59049789ccea3dee8d296b36",
+    "linux_inputs_sha256": "3fbc95c9f6cc6f794d18a67eb83dbf8dce223a42704c4d8c0d272bf929b525e5",
+    "packaging_inputs_sha256": "84ebebb9a67d02b02c378c76538ac154bc3dd09d878e5b16610000d9e7ffca84",
+    "support_inputs_sha256": "85bb4c7926420b39d1dc1edc67d72f11e8d8f2335338e87a5776a6eda51e8f06",
+    "config_sha256": "aa620c8fdff2be720c9dd547749b3833c9e74e66452c49d6ba2057ce29af07e8",
+    "bzimage_sha256": "e91faa0a888979b0fd430c19ef05a69d1d5713fc5bfc64b62e86332081bb4cd0",
+    "index_sha256": "beb64b696ddbee2fd7db1a10b96cbba934da652c0856962d3784522d9bc9b8bf",
+    "previous": "7.3.8-105-amd64",
+    "first_support_inputs_sha256": "9dc2a6e8f3113ba72afa6bae021219a4827eaef140fb458b0f0002b3573ff3ca",
+    "tool_apks": 74,
+    "modules": 390,
+    "kbuild_helpers": 8,
+    "support_packages": 21,
+    "apks": {
+      "linux-base-7.3.9-106-amd64-7.3.9-r106.apk": "f00a61ff62b2a9c62f7a2919a87fc3cba62dd1472b02e3fa14d64753512d14a0",
+      "linux-binary-7.3.9-106-amd64-7.3.9-r106.apk": "6c2c3ddc3ff44a31d5b9aa0edb61a9286d4268df0702b168dddd7b2063ce325f",
+      "linux-headers-7.3.9-106-amd64-7.3.9-r106.apk": "fcaf3b55617fbd5a2da6f468215e3972bf0b5a55890495cb17c65c941d7cc343",
+      "linux-headers-amd64-7.3.9-r106.apk": "97356a539cef2c0ba0826e904be483ccac8a0c81af6e88a24acca75e27ad9477",
+      "linux-image-7.3.9-106-amd64-7.3.9-r106.apk": "96c889324bfe761de742c52e91da00218b71f1c8563eda5c68837a5cc79edc34",
+      "linux-image-amd64-7.3.9-r106.apk": "53cb070cea5379a0ebdaf70f5314f31dd66fe61ab5ae7a58c6087f52cf820e5b",
+      "linux-modules-7.3.9-106-amd64-7.3.9-r106.apk": "80c40e567acc62fd295e44f83265ee0adca1d0e0258ab4c5b9f0e71bb60d7887"
+    },
+    "legacy_verification": "7.3.8-99-openwrt",
+    "vmlinux_sha256": "d7cd8d7941cdd6dffb1c4d11340b8a4fb2fd7849128a696993f46580db6bfc12",
+    "vmlinux_unchanged_after_first_run": true,
+    "verified_package_counts": {
+      "106": 7,
+      "99": 305
+    }
+  },
+  "published": {
+    "active": "native-m6keu7xp",
+    "previous": "native-p1xv_cyi",
+    "release_sha256": "9db4fb2906d98e39fdf15c76bf603336b5e52b366996034d8a0f960465907d71",
+    "simulation": "passed",
+    "planned_changes": 55,
+    "prior_users": 2178,
+    "users": 2256,
+    "prior_kernel": 36,
+    "kernel": 39,
+    "indexes": {
+      "current/native/packages.adb": "bbf3996f8f1123328b2c63221b28ec9b027d36099cab203ed04b7a4ba41a9469",
+      "kernel-upgrades/packages.adb": "4bc01073c4a2b2ee38405c5b30d8af592ed27aeb1a8e7661f9b10a7a827de9ab"
+    },
+    "added_userspace": 78,
+    "added_kernel": 7,
+    "retired_kernel": 4,
+    "reviewed_pairs": 51,
+    "http": {
+      "files": 2297,
+      "indexes_verified": 2,
+      "retry_count": 0,
+      "sha256_match": true
+    },
+    "frozen_index_sha256": "88735c0415812a93d91cca6f65b0d6c9a1f1e6e0c0ba72a48debb72d077e938f",
+    "same_manifest_on_dry_run": true,
+    "frozen_packages": 1630,
+    "retained_in_image": 50
+  },
+  "media": {
+    "published": {
+      "image_sha256": "c1d54c8bfcf994522d89646ff1a449ca9512a1c243d276b2b9fedd46cc1f369c",
+      "raw_image_sha256": "d7c2e7da20d08481e0c6e68eb7c1f2583aa298771765824511f6824cc709c060",
+      "config_sha256": "fe89396d142f414cddf7c29959d5ddbc8f0b23e245eed4daef0f2c089d0dd8e1",
+      "installed_package_count": 1251,
+      "repo_index_sha256": "88735c0415812a93d91cca6f65b0d6c9a1f1e6e0c0ba72a48debb72d077e938f",
+      "kernel_manifest_sha256": "7803c6a6d34c6c96119ebb32f3248ce9f0602a28b132609aef301a6e0c96866d",
+      "installer_iso": {
+        "sha256": "384e2b54942972059a740cb92c19a94dc3e5d8a1dea284f723444e406697146a",
+        "offline_index_sha256": "a578522249832c2746b95086f368a977b5ea4d6f494c5b7255a53e19472a9c6a",
+        "base_package_count": 598,
+        "components": [
+          "gnome",
+          "plasma",
+          "audio",
+          "ime",
+          "rdp",
+          "sunshine",
+          "flatpak",
+          "appimage",
+          "virtualization",
+          "containers",
+          "full-profile"
+        ],
+        "additional_apks": 60
+      }
+    },
+    "dry_run": {
+      "image_sha256": "04488f0f7a484b1360409d5b542a33728395dc74a5b12b4385aa2eee84be8df7",
+      "raw_image_sha256": "d7c2e7da20d08481e0c6e68eb7c1f2583aa298771765824511f6824cc709c060",
+      "config_sha256": "fe89396d142f414cddf7c29959d5ddbc8f0b23e245eed4daef0f2c089d0dd8e1",
+      "installed_package_count": 1251,
+      "repo_index_sha256": "88735c0415812a93d91cca6f65b0d6c9a1f1e6e0c0ba72a48debb72d077e938f",
+      "kernel_manifest_sha256": "7803c6a6d34c6c96119ebb32f3248ce9f0602a28b132609aef301a6e0c96866d",
+      "installer_iso": {
+        "sha256": "c00bf70ef1d481dc1cf94a1fe520df811b2c0474ae1c0e42b1e55ff8ee8f83bd",
+        "offline_index_sha256": "a578522249832c2746b95086f368a977b5ea4d6f494c5b7255a53e19472a9c6a",
+        "base_package_count": 598,
+        "components": [
+          "gnome",
+          "plasma",
+          "audio",
+          "ime",
+          "rdp",
+          "sunshine",
+          "flatpak",
+          "appimage",
+          "virtualization",
+          "containers",
+          "full-profile"
+        ],
+        "additional_apks": 60
+      }
+    },
+    "checks": {
+      "sha256_verified": true,
+      "gpt_verified": true,
+      "efi_verified": true,
+      "installed": 1251,
+      "modules": 390,
+      "size": 8724431360,
+      "rootfs_verified": true
+    },
+    "comparison": {
+      "gzip_offsets": [
+        4,
+        5
+      ],
+      "iso_files_and_directories": 738,
+      "iso_file_count": 727,
+      "different_entries": [],
+      "squashfs_bytes_changed": 0,
+      "fat_entry_offsets": [],
+      "squashfs_sha256": "295c9dfbdd2d904d9ab03c528d807b60bc014d076911c58cbee8c20c0fc063ed",
+      "iso_timestamps_changed": 7614,
+      "iso_nontimestamp_bytes_changed": 0,
+      "esp_files_checked": 2,
+      "iso_bytes_changed": 15228,
+      "fat_bytes_changed": 0,
+      "iso_bytes_changed_before_esp": 15228
+    }
+  },
+  "abi_review": {
+    "compared_userspace_pairs": 72,
+    "shared_objects": 28,
+    "previous_exported_symbol_count": 3718,
+    "missing_exports": {
+      "libupower-glib.so.3": [
+        "up_exported_device_dup_capacity_level",
+        "up_exported_device_get_capacity_level",
+        "up_exported_device_set_capacity_level"
+      ]
+    },
+    "qt_elf_objects": 55,
+    "plasma_elf_objects": 75,
+    "colord_profiles": 37
+  },
+  "checks": {
+    "m14_m15": {
+      "apk-upgrade-preflight": 43,
+      "build-and-publish": 78,
+      "installer-components-iso": 1,
+      "installer-optical": 2,
+      "kernel-apk-policy": 15,
+      "kernel-build-inputs": 17,
+      "kernel-bundle": 8,
+      "kernel-upgrade": 49,
+      "native-amd64": 13,
+      "native-autoload": 5,
+      "native-host-gcc": 7,
+      "native-image": 14,
+      "native-kernel-layout": 7,
+      "native-m14": 8,
+      "native-m15": 21,
+      "native-m2": 22,
+      "native-m3-pipeline": 16,
+      "native-pkg": 15,
+      "native-prune": 7,
+      "native-release": 16,
+      "native-root": 11,
+      "native-run": 6,
+      "native-seed": 12,
+      "native-state-migration": 11,
+      "parallel-build-staging": 17
+    },
+    "additional": {
+      "apk-release-repack": 2,
+      "custom-package-updates": 59,
+      "elf-abi": 24,
+      "lan-apk-publisher": 31,
+      "mainline-kernel-updates": 20,
+      "ucode-abi": 6
+    },
+    "total": 563,
+    "isolated_runtime": [
+      "cmake",
+      "gawk",
+      "gzip",
+      "hostapd",
+      "meson",
+      "netifd-eof",
+      "openssl",
+      "perl",
+      "pip",
+      "pip-runner",
+      "python",
+      "shell",
+      "wpa-supplicant"
+    ],
+    "vm_boot": false,
+    "device_upgrade": false,
+    "isolated_installed": 65,
+    "final_preflight": {
+      "m2": {
+        "decision": "reuse",
+        "previous": "7ec99afcb72afee22c3d5ce556e32465182e13cd7d5cab647bfaab3e450313f9",
+        "current": "7ec99afcb72afee22c3d5ce556e32465182e13cd7d5cab647bfaab3e450313f9",
+        "changes": []
+      },
+      "kernel": {
+        "decision": "reuse",
+        "assets_verified": true,
+        "direct_reuse": true,
+        "planned_sequence": 106,
+        "blockers": [],
+        "missing_inputs": [],
+        "local": 106,
+        "published": 106
+      }
+    },
+    "sequence_106_to_107": {
+      "base-files": {
+        "same": true,
+        "only_removed_sequence": true
+      },
+      "fuse": {
+        "same": true,
+        "only_removed_sequence": true
+      },
+      "fuse3": {
+        "same": true,
+        "only_removed_sequence": true
+      },
+      "grub2-none": {
+        "same": true,
+        "only_removed_sequence": true
+      },
+      "iptables": {
+        "same": true,
+        "only_removed_sequence": true
+      },
+      "lsof": {
+        "same": true,
+        "only_removed_sequence": true
+      },
+      "mtd": {
+        "same": true,
+        "only_removed_sequence": true
+      }
+    }
+  }
+}

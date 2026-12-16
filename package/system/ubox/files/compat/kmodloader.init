@@ -1,0 +1,9 @@
+#!/bin/sh /etc/rc.common
+START=10
+
+boot() {
+	case "$(uname -r)" in
+		*-amd64) return 0 ;;
+	esac
+	/sbin/kmodloader
+}

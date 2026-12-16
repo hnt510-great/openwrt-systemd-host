@@ -202,7 +202,8 @@ def static_checks(iso, work):
         raise ValueError('GRUB media identity does not match the hybrid MBR')
     bootstrap = work / 'installer-initramfs.gz'
     subprocess.run(['xorriso', '-osirrox', 'on', '-indev', str(iso), '-extract', '/boot/installer-initramfs.gz', str(bootstrap)], capture_output=True, check=True)
-    if b'installer bootstrap:' not in gzip.decompress(bootstrap.read_bytes()):
+    initrd = gzip.decompress(bootstrap.read_bytes())
+    if b'installer bootstrap:' not in initrd:
         raise ValueError('Installer bootstrap missing init')
     digest = hashlib.sha256(); remaining = manifest['squashfs_size']
     with iso.open('rb') as f:
@@ -216,6 +217,9 @@ def static_checks(iso, work):
     unsquash = unsquashfs_tool()
     listing = subprocess.check_output([str(unsquash), '-o', str(offset), '-l', str(iso)], text=True)
     (work / 'squashfs-list.txt').write_text(listing)
+    if manifest['kernel_release'].endswith('-amd64'):
+        if 'kmodloader' in listing or b'kmodloader' in initrd or 'kmodloader-compat' in json.dumps(manifest):
+            raise ValueError('Legacy loader on amd64 installer media')
     if 'squashfs-root/etc/uci-defaults/99-multiuser' not in listing:
         raise ValueError('Missing tracked multiuser defaults')
     for path in ('etc/uci-defaults/99-zz-example-user', 'etc/uci-defaults/99-zzz-local-settings', 'etc/config/passwall', 'etc/config/network'):
@@ -302,9 +306,16 @@ loader.exec_module(m)
 p = pathlib.Path('/tmp/installer-bootstrap.gz')
 m.KernelManager().bootstrap(platform.release(), p)
 data = gzip.decompress(p.read_bytes())
-for name in (b'btrfs.ko', b'xfs.ko', b'etc/modules-boot.d/30-fs-btrfs', b'etc/modules-boot.d/30-fs-xfs'):
+if platform.release().endswith('-amd64'):
+    assert b'kmodloader' not in data and b'etc/modules-boot.d/' not in data
+    builtin = pathlib.Path('/usr/lib/modules', platform.release(), 'modules.builtin').read_text().splitlines()
+    assert {'btrfs.ko', 'xfs.ko'} <= {pathlib.Path(path).name for path in builtin}
+    rules = (b'etc/early-modules', b'usr/sbin/modprobe')
+else:
+    rules = (b'btrfs.ko', b'xfs.ko', b'etc/modules-boot.d/30-fs-btrfs', b'etc/modules-boot.d/30-fs-xfs')
+for name in rules:
     assert name in data, name
-print('kernelctl bootstrap contains btrfs/xfs modules and early rules')
+print('Verified early module loading and btrfs/xfs support')
 p.unlink()
 """
                         installed.run('python3 -c ' + shlex.quote(probe), timeout=180)

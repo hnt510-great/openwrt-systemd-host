@@ -18,7 +18,7 @@ GEN = '6.18.55-owrt-' + 'b' * 32 + '-r1-g2'
 
 
 class PreflightTests(unittest.TestCase):
-    def baseline_in(self, root):
+    def baseline_in(self, root, release=GEN):
         """Run the remote BASELINE script with absolute paths mapped into root."""
         import builtins, contextlib, io, pathlib, sys, types
         mapped = lambda name: pathlib.Path(root, str(name).lstrip('/'))
@@ -26,7 +26,7 @@ class PreflightTests(unittest.TestCase):
         fake.Path = lambda *parts: mapped(pathlib.PurePosixPath(*parts))
         output = io.StringIO()
         with patch.dict(sys.modules, {'pathlib': fake}), \
-                patch.object(os, 'uname', return_value=types.SimpleNamespace(release=GEN)), \
+                patch.object(os, 'uname', return_value=types.SimpleNamespace(release=release)), \
                 contextlib.redirect_stdout(output):
             exec(G.BASELINE, {'__builtins__': builtins,
                               'open': lambda name, *args: builtins.open(mapped(name), *args)})
@@ -57,6 +57,31 @@ class PreflightTests(unittest.TestCase):
             self.baseline_root(root, {'schema': 2, 'phase': 'adopting', 'kernels': {GEN: {}}})
             with self.assertRaises(SystemExit):
                 self.baseline_in(root)
+
+    def test_module_loader_for_mixed_rescue(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            state = {'schema': 2, 'kernels': {'7.3.9-106-amd64': {}, '7.3.8-105-amd64': {}}}
+            self.baseline_root(root, state)
+            # Run the capture with a modern running kernel and a separate rescue.
+            clean = self.baseline_in(root, '7.3.9-106-amd64')
+            self.assertFalse(clean['legacy_modules'])
+            G.validate_module_loader(clean, {})
+            state['kernels']['7.3.8-92-openwrt'] = {'kind': 'package'}
+            self.baseline_root(root, state)
+            mixed = self.baseline_in(root, '7.3.9-106-amd64')
+            self.assertTrue(mixed['legacy_modules'])
+            plan = {'plan': {'changes': []}}
+            with self.assertRaisesRegex(ValueError, 'Explicitly install'):
+                G.validate_module_loader(mixed, plan)
+            mixed['installed'] = 'P:kmodloader-compat\nV:1\n'
+            with self.assertRaisesRegex(ValueError, 'Explicitly install'):
+                G.validate_module_loader(mixed, plan)
+            mixed['world'] += 'kmodloader-compat\n'
+            G.validate_module_loader(mixed, plan)
+            plan['plan']['changes'].append(dict(name='kmodloader-compat', after=None))
+            with self.assertRaisesRegex(ValueError, 'must retain'):
+                G.validate_module_loader(mixed, plan)
 
     def test_baseline_rejects_an_interrupted_apk_transaction(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -458,7 +483,8 @@ class PreflightTests(unittest.TestCase):
                 G.authorize(self.root, self.results['kernel'], receipt, 'kernel')
 
     def test_low_level_production_publication_requires_coordinator(self):
-        with patch.object(G, 'policy', return_value={'ssh_target': 'router'}):
+        with patch.object(G, 'production_destination', return_value=True), \
+                patch.object(G, 'policy', side_effect=AssertionError('unexpected device policy')):
             with self.assertRaisesRegex(ValueError, 'coordinated staged'):
                 G.require_coordinator(self.root)
 

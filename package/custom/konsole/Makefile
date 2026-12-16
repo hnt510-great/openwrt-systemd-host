@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=konsole
-PKG_VERSION:=26.08.3
+PKG_VERSION:=26.12.0
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.kde.org/stable/release-service/26.08.3/src/
-PKG_HASH:=3189d1d048300fbe0628eab001b8ea11bfd6fe4fb6c0bbabc7c5aa0461dad430
+PKG_SOURCE_URL:=https://download.kde.org/stable/release-service/26.12.0/src/
+PKG_HASH:=91713d56582b28da2545a12498791a40e53ffa1387945e2f23ace7b99ec3e3aa
 PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
 
 KF6_TITLE:=Konsole terminal emulator

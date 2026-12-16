@@ -2,11 +2,15 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kwin
 PKG_VERSION:=6.8.4
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
 PKG_HASH:=f5aab060c861f0961b747585da631d7bd781052d5096335af2afbec535daad2b
 PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
+
+# QWindowSystemInterface tablet events use the private Qt GUI ABI.
+PKG_PREPARE_CONTENT_HASH:=1
+PKG_FILE_DEPENDS+=$(PKG_INFO_DIR)/qt6base-dev.dev-hash
 
 KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=KWin Wayland compositor

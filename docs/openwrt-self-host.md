@@ -35,9 +35,7 @@ M1 的源码和对应 feed 提交。按[本地构建文档](local-build.md#feed-
 umask 022
 ./scripts/feeds update -i -a
 ./scripts/feeds install -a
-cp configs/x86-64-native-router.config .config
-make defconfig
-make -j8 V=s
+make -j8 V=s NATIVE_CONFIG=configs/x86-64-native-router.config
 ```
 
 这里使用纯路由作为第一份构建产物。要生成包含开发环境的下一代镜像，可用
@@ -45,10 +43,5 @@ make -j8 V=s
 `configs/x86-64-native-desktop.config`。顶层 `make` 会按需准备签名、宿主打包工具、
 原生构建根和内核。旧工具链或签名仓需要与同一签名身份配套复用。
 
-## 构建上游 OpenWrt
-
-在上游 checkout 中用 `./scripts/feeds update -a` 和 `./scripts/feeds install -a`
-准备上游 feeds。在 `make menuconfig` 选择 **x86 → x86_64 → Generic x86/64**，再用
-`make prereq` 检查主机环境，通过后执行 `make -j8 V=s`。
-
 实测进度见[验证记录](openwrt-self-host-validation.md)。
+上游 checkout 的交叉构建步骤见[上游构建附录](archive/build/upstream-quickstart.md#构建上游-openwrt)。

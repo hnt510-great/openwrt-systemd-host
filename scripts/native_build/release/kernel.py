@@ -12,7 +12,7 @@ from native_build.inputs import differences, digest
 from native_build.kernel import evidence, profile, tools
 from native_build.kernel.decision import choose_sequence, reuse_action, same_inputs
 from native_build.kernel.history import GenerationConflict, manifest_at, published_history, reserved_sequences
-from native_build.kernel.inputs import kernel_build_inputs, manifest_inputs
+from native_build.kernel.inputs import cached_inputs, kernel_build_inputs, manifest_inputs
 from native_build.kernel.phase import normalize_phase
 from native_build.kernel.verification import verify_assets
 
@@ -24,13 +24,6 @@ FIELDS = ('schema_version', 'sequence', 'kernel_release', 'kernel_inputs_version
 SEQUENCE = re.compile(r'^CONFIG_OPENWRT_KERNEL_SEQUENCE=([1-9][0-9]{0,5})$', re.M)
 
 
-def read(path):
-    data = json.loads(path.read_text())
-    if not isinstance(data, dict):
-        raise ValueError(f'Expected an object in {path}')
-    return data
-
-
 def normalize(tree, paths, scratch, local, source=None):
     source = source or paths.config
     scan = paths.work / 'tmp'
@@ -40,21 +33,6 @@ def normalize(tree, paths, scratch, local, source=None):
                    env={**os.environ, 'KCONFIG_CONFIG': str(output), 'OPENWRT_KCONFIG_TMP_DIR': str(scan)})
     output.write_text(profile.project(output.read_text(), local))
     return output
-
-
-def cached_inputs(path, manifest):
-    """Never explain a different published batch with the local cache."""
-    try:
-        cached = read(path)
-        if 'kernel_inputs_version' not in manifest:
-            if 'kernel_inputs_version' not in cached and digest(cached) == manifest.get('kernel_inputs_sha256'):
-                return cached
-        elif (cached['schema'] == manifest['schema_version']
-              and all(manifest.get(k) == v for k, v in manifest_inputs(cached).items())):
-            return cached
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
-    return None
 
 
 def compare(manifest, cached, inputs):
@@ -140,7 +118,8 @@ def evaluate(tree, data, paths, scratch, config_path, report, *, scan_ready=True
         return
     evidence.verify_roots(tree, paths, config, scratch, report)
     record = evidence.verify_overlay(tree, paths, config, scratch)
-    inputs = kernel_build_inputs(tree, phase, selection, record)
+    previous = cached_inputs(cache, local) if local else None
+    inputs = kernel_build_inputs(tree, phase, selection, record, previous=previous)
     fields = manifest_inputs(inputs)
     report.update(fields, tools_sha256=digest(record), tool_count=len(record['packages']))
     for label, item in records.items():

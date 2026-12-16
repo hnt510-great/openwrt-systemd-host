@@ -148,6 +148,17 @@ sub package_abi_names() {
 	return %abimap;
 }
 
+sub parse_make_metadata() {
+	parse_package_metadata($ARGV[0]) or exit 1;
+
+	# Runtime dependencies may use the APK name with its ABI suffix.
+	# Keep explicit package names and virtual providers authoritative.
+	my %abi_names = package_abi_names();
+	for my $alias (keys %abi_names) {
+		$vpackage{$alias} //= [ $package{$abi_names{$alias}} ];
+	}
+}
+
 sub resolve_native_dep_pkg($$) {
 	my ($name, $active) = @_;
 	return $package{$name} if defined $package{$name};
@@ -687,7 +698,7 @@ sub gen_kernel_selection {
 
 sub gen_package_mk_selective() {
 	die "--selective requires --config <path>\n" unless defined $config_file && $config_file ne '';
-	parse_package_metadata($ARGV[0]) or exit 1;
+	parse_make_metadata();
 	my %cfg = load_dotconfig($config_file);
 	my %kernel_pkgs = load_kernel_manifest_pkgs($kernel_manifest_file);
 	if (($cfg{NATIVE_AMD64_KERNEL} // '') eq 'y') {
@@ -699,7 +710,6 @@ sub gen_package_mk_selective() {
 		}
 	}
 	my %root_pkgs = load_root_manifest_pkgs($root_manifest_file);
-	my %abi_names = package_abi_names();
 	my %repo_depends = load_repo_apk_depends($repo_metadata_file);
 	my $have_kernel_manifest = (defined $kernel_manifest_file && $kernel_manifest_file ne '' && -f $kernel_manifest_file) ? 1 : 0;
 
@@ -721,7 +731,7 @@ sub gen_package_mk_selective() {
 					if ($kernel_pkgs{$dep}) {
 						push @stack, $dep;
 					} else {
-						my $dp = resolve_native_dep_pkg($abi_names{$dep} // $dep, \%active_pkg);
+						my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
 						die "Track 1 APK '$cur' requires '$dep' with no native recipe\n" unless defined $dp;
 						$runtime{$dp->{name}} = $dp;
 					}
@@ -1083,7 +1093,7 @@ sub gen_package_mk() {
 	return gen_package_mk_selective() if $selective;
 	my $line;
 
-	parse_package_metadata($ARGV[0]) or exit 1;
+	parse_make_metadata();
 	foreach my $srcname (sort {uc($a) cmp uc($b)} keys %srcpackage) {
 		my $src = $srcpackage{$srcname};
 		my $variant_default;

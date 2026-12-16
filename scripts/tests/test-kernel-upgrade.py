@@ -30,6 +30,7 @@ def load(name, path):
     return module
 
 
+sys.path.insert(0, str(TREE / 'package/system/ubox/files/compat'))
 KERNELCTL = TREE / 'package/custom/openwrt-kernel-upgrade/files/kernelctl'
 K = load('kernelctl', KERNELCTL)
 B = load('kernel_bundle', TREE / 'scripts/kernel-bundle.py')
@@ -433,6 +434,32 @@ class RuntimeTests(unittest.TestCase):
 
     # -- boot counting -----------------------------------------------------------
 
+    def test_prepare_uses_saved_rules_only_on_rescue_boot(self):
+        state = self.adopt()
+        modern = '7.3.9-106-amd64'
+        state['kernels'][modern] = {'kind': 'package'}
+        state['default'] = modern
+        self.manager.save(state)
+        saved = self.root / 'usr/lib/modules' / state['rescue'] / 'openwrt'
+        (saved / 'modules.d').mkdir(parents=True)
+        (saved / '.fallback').touch()
+        (saved / 'modules.d/30-nic').write_text('nic mode=saved\n')
+        current = self.root / 'etc/modules.d'
+        current.mkdir(exist_ok=True)
+        (current / '30-nic').write_text('nic mode=current\n')
+        (current / 'local').write_text('local\n')
+        runtime = self.root / 'run/openwrt-kernel/modules.d'
+        self.running = modern
+        with patch.dict(sys.modules, {'legacy_modules': None}):
+            self.manager.prepare()
+            self.assertFalse(runtime.exists())
+            self.running = state['rescue']
+            with self.assertRaisesRegex(K.KernelError, 'kmodloader-compat'):
+                self.manager.prepare()
+        self.manager.prepare()
+        self.assertEqual((runtime / '30-nic').read_text(), 'nic mode=saved\n')
+        self.assertEqual((runtime / 'local').resolve(), current / 'local')
+
     def test_prepare_arms_the_counting_reboot_only_for_the_counted_kernel(self):
         self.adopt()
         name = self.install(2)
@@ -773,6 +800,42 @@ class RuntimeTests(unittest.TestCase):
         # Legacy baseline lacking ssh_service keeps compatible matching behavior.
         legacy_baseline = {k: v for k, v in baseline_with_ssh.items() if k != 'ssh_service'}
         self.assertTrue(K.KernelManager.matches_baseline(without_ssh, legacy_baseline))
+
+    def test_bootstrap_isolates_legacy_loader_and_saved_rules(self):
+        for name in ('usr/bin/busybox', 'usr/sbin/blkid', 'usr/sbin/modprobe', 'usr/sbin/kmodloader'):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        for script, target in [('init', 'openwrt-kernel-init'), ('load-modules', 'openwrt-load-modules')]:
+            shutil.copyfile(KERNELCTL.with_name(script), self.root / 'usr/libexec' / target)
+        modern = '7.3.9-106-amd64'
+        modules = self.root / 'usr/lib/modules'
+        (modules / modern).mkdir()
+        (modules / modern / 'modules.builtin').write_text('kernel/nic.ko\n')
+        rules = self.root / 'etc/kernel/initramfs-modules.d'
+        rules.mkdir(parents=True)
+        (rules / 'nic').write_text('nic\n')
+        saved = modules / self.running / 'openwrt/modules-boot.d'
+        saved.mkdir(parents=True)
+        (saved / 'nic').write_text('nic mode=saved\n')
+        current = self.root / 'etc/modules-boot.d'
+        current.mkdir()
+        (current / 'nic').write_text('nic mode=current\n')
+        archive = self.root / 'initramfs.gz'
+        with patch.object(K.shutil, 'which', return_value='/usr/bin/busybox'):
+            with patch.object(K, 'legacy_modules', side_effect=AssertionError):
+                self.manager.bootstrap(modern, archive)
+            data = gzip.decompress(archive.read_bytes())
+            self.assertIn(b'usr/sbin/modprobe', data)
+            self.assertIn(b'etc/early-modules', data)
+            self.assertNotIn(b'kmodloader', data)
+            self.assertNotIn(b'modules-boot.d', data)
+            self.manager.bootstrap(self.running, archive)
+            data = gzip.decompress(archive.read_bytes())
+            self.assertIn(b'usr/sbin/kmodloader', data)
+            self.assertIn(b'etc/modules-boot.d/nic', data)
+            self.assertIn(b'nic mode=saved', data)
+            self.assertNotIn(b'nic mode=current', data)
 
     def test_initramfs_archive_roundtrips_with_standard_cpio(self):
         archive_root = self.root / 'archive'; archive_root.mkdir()

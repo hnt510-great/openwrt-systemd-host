@@ -375,7 +375,7 @@ index 9d8dd785c42b9a7f7d4d7f895dfe3d01226a9fab..0b85721c8da22c1f33fa40876b1461e0
  
  define Package/rpcd-mod-rrdns/postinst
 diff --git a/luci.mk b/luci.mk
-index e95d73e38de1494017ed233cbf2b6ab18e211003..30ee7f119c0f6b6675be4eef3e2bd51a7e477386 100644
+index cd3d7f7a54631c6663c4bce7f31bc82548714a8d..30ee7f119c0f6b6675be4eef3e2bd51a7e477386 100644
 --- a/luci.mk
 +++ b/luci.mk
 @@ -127,9 +127,32 @@ endef
@@ -466,18 +466,19 @@ index e95d73e38de1494017ed233cbf2b6ab18e211003..30ee7f119c0f6b6675be4eef3e2bd51a
   endif
   ifneq ($(wildcard ${CURDIR}/htdocs),)
  	$(INSTALL_DIR) $(1)$(HTDOCS)
-@@ -255,9 +283,9 @@ define Package/$(PKG_NAME)/install
+@@ -255,10 +283,9 @@ define Package/$(PKG_NAME)/install
  	cp -pR $(PKG_BUILD_DIR)/root/* $(1)/
   endif
   ifneq ($(wildcard ${CURDIR}/src),)
 -	$(call Build/Install/Default)
  	$(CP) $(PKG_INSTALL_DIR)/* $(1)/
   endif
+-	chmod -R go-w $(1)/
 +	$(FIND) $(1) -not -type l -exec chmod go-w {} +
  endef
  
  ifndef Package/$(PKG_NAME)/postinst
-@@ -274,10 +302,7 @@ endif
+@@ -275,10 +302,7 @@ endif
  # some generic macros that can be used by all packages
  ifeq ($(LUCI_MINIFY_LUA),1)
    define SrcDiet
@@ -489,7 +490,7 @@ index e95d73e38de1494017ed233cbf2b6ab18e211003..30ee7f119c0f6b6675be4eef3e2bd51a
    endef
  else
    define SrcDiet
-@@ -287,10 +312,16 @@ endif
+@@ -288,10 +312,16 @@ endif
  
  ifeq ($(LUCI_MINIFY_JS),1)
    define JsMin
@@ -510,7 +511,7 @@ index e95d73e38de1494017ed233cbf2b6ab18e211003..30ee7f119c0f6b6675be4eef3e2bd51a
    endef
  else
    define JsMin
-@@ -300,10 +331,16 @@ endif
+@@ -301,10 +331,16 @@ endif
  
  ifeq ($(LUCI_MINIFY_CSS),1)
    define CssTidy
@@ -531,7 +532,7 @@ index e95d73e38de1494017ed233cbf2b6ab18e211003..30ee7f119c0f6b6675be4eef3e2bd51a
    endef
  else
    define CssTidy
-@@ -313,10 +350,13 @@ endif
+@@ -314,10 +350,13 @@ endif
  
  ifeq ($(LUCI_MINIFY_UT),1)
    define UtMin
@@ -549,7 +550,7 @@ index e95d73e38de1494017ed233cbf2b6ab18e211003..30ee7f119c0f6b6675be4eef3e2bd51a
    endef
  else
    define UtMin
-@@ -368,6 +408,18 @@ endif
+@@ -369,6 +408,18 @@ endif
  
  LUCI_BUILD_PACKAGES := $(PKG_NAME)
  
@@ -568,7 +569,7 @@ index e95d73e38de1494017ed233cbf2b6ab18e211003..30ee7f119c0f6b6675be4eef3e2bd51a
  # 1: LuCI language code
  # 2: BCP 47 language tag
  define LuciTranslation
-@@ -391,9 +443,8 @@ define LuciTranslation
+@@ -392,9 +443,8 @@ define LuciTranslation
  	echo "uci set luci.languages.$(subst -,_,$(1))='$(LUCI_LANG.$(2))'; uci commit luci" \
  		> $$(1)/etc/uci-defaults/luci-i18n-$(LUCI_BASENAME)-$(1)
  	$$(INSTALL_DIR) $$(1)$(LUCI_LIBRARYDIR)/i18n

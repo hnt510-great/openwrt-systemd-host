@@ -32,19 +32,22 @@ custom feed 不启用此逻辑。
 Mozilla ESR、Node.js LTS 和 SourceForge。发行列表按版本数值排序，
 排除草稿、预发行和不符合格式的标签。GitHub 使用只读的
 `git ls-remote --tags --refs` 获取全部标签，按维护分支筛选，不查询标签
-REST API。对于按正式发行跟踪的包，仅在发现更高的候选版本时查询该标签
-的发行 API，排除草稿、预发行和尚未发布的标签；已固定的版本无需扫描
-发行历史。标签及 HTTP 元数据在本次进程内按 URL/项目单飞缓存，并按主机限流
-并发查询（`--jobs`，默认 6 并发，其中 `api.github.com` 限制 2 并发；`--update`
-模式仅并发预热只读目录缓存，写入仍按组顺序原子提交）。
+REST API。对于按正式发行跟踪的包，只有比当前版本更高的候选标签才查询发行 API。
+跨分支审阅同样排除草稿、预发行和尚未发布的标签。Intel 媒体驱动按季度版本格式
+识别发行，IBus 只认三段版本号，Flatpak 跳过奇数次版本的开发分支。
+标签及 HTTP 元数据在本次进程内按 URL 或项目复用请求，并按主机限制并发数。
+`--jobs` 默认允许 6 个并发请求，`api.github.com` 上限为 2 个。
+`--update` 模式仅并发预热只读目录缓存，写入仍按组顺序原子提交。
 
 - `series`：固定当前版本的前两个数字段，例如 `1.2.x`；
   `0.41` 这样的两段版本保持在这一系列。KDE Plasma（`kwin` 等 32 项）和
   KDE Gear（`konsole`/`dolphin`）使用此策略跟踪当前维护线，跨系列发行单列审阅。
+  GTK 3 和 GCR 3 使用 `series_dir_pattern` 排除 3.9x 开发快照和另有配方的 4.x。
 - `major`：固定当前主版本。Firefox 保持当前 ESR，Node 保持当前 LTS 主版本，
   `mozjs140` 从 Mozilla 发行父目录跟踪 `140.*esr` 正式源码并校验 `SHA256SUMS`，
   使用整数发行目录的 GNOME 项目（如 `51/`）允许 `51.1 -> 51.2`、`51.2 -> 51.2.1`
-  并在扫描父目录时将下一整数系列单列审阅。
+  并在新目录中找到本项目对应系列的稳定源码包后单列审阅。
+  libvirt 和 Poppler 允许同一主版本内的月度升级，跨主版本仍需审阅。
 - `stable`：用于整数和日期/年份发布序列，跟随稳定发行。
 - `follow`：跟随指定基础配方的版本；相同源码的绑定同时使用基础配方的摘要。
   `glib2-gir` 跟随 `glib2`，`python3-libxml2` 跟随主树 `libxml2`。
@@ -52,10 +55,12 @@ REST API。对于按正式发行跟踪的包，仅在发现更高的候选版本
   额外附带源码通过 `linked_sources` 联动（例如 `xdg-desktop-portal` 联动
   `flatpak` 更新 `FLATPAK_INTERFACES_VERSION` 与 `FLATPAK_INTERFACES_HASH`）。
 - `feed_groups`：跨仓库联动组。Qt6 组以 `feeds/video/frameworks/qt6/common.mk`
-  为版本基准，将 `feeds/video` 中的 6 个 Qt6 模块、主树的 6 个 custom Qt6 模块
+  为版本基准，将 `feeds/video` 中的 6 个 Qt6 模块、主树的 7 个 custom Qt6 模块（含 Charts）
   和 `configs/feed-mirrors-snapshot.json` 中 `video` 条目指定的累积补丁作为一个原子更新组。
-  选择任一成员都会展开整组，默认跟踪 `6.11.x` 并将 `6.12` 等新系列单列审阅。任一模块缺失、
-  校验失败或两个仓库存在本地修改时，保留原组合不变。
+  选择任一成员都会展开整组，默认跟踪 `6.12.x` 并将后续新系列单列审阅。
+  更新前对全部 13 个源码包核对 Qt 官方 SHA-256，即使下载目录没有列出 `.sha256` 链接。
+  模块或校验文件缺失、摘要不匹配、待写入文件有本地修改时，整组保持原样。
+  如果任一成员的本地版本高于目标版本，整组保留并标出需要审阅的成员。
 - `local`：本地整合包（`local-integration`）、随内核/glibc 派生的包
   （`derived-from-base`）或有明确升级条件的固定上游源码（`pinned-upstream`），
   保留已有版本机制并在注册表中注明分类与重新评估条件。

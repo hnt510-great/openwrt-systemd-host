@@ -54,7 +54,7 @@ APK along with the UI when installing on older firmware.
 Matching APKs are emitted under `bin/systemd/packages/x86_64/` in this
 checkout. On a router using the LAN APK feed, install with
 `sudo apk add luci-app-qemu luci-i18n-qemu-zh-cn` (or install signed local
-APKs from the same build, e.g. `libvirt-daemon-12.9.0-r*.apk` and
+APKs from the same build, e.g. `libvirt-daemon-12.10.0-r*.apk` and
 `luci-app-qemu-*.apk`, then restart `rpcd` and clear `/tmp/luci-indexcache*`):
 
 ```sh
@@ -82,9 +82,10 @@ clear stale resource values and action controls.
 Local regression checks:
 
 ```sh
-python3 scripts/tests/test-luci-qemu.py
 node scripts/tests/test-luci-qemu-view.js
 ```
+
+The separate `test-luci-qemu.py` backend check needs [ucode in the legacy hostpkg directory](../scripts/tests/README.md#legacy-build-fixtures). The Node test covers the view only.
 
 The ucode tests use a fake virsh executable to exercise real parsing,
 unusual names, missing/zero counters, empty lists, daemon errors, bounded

@@ -16,8 +16,8 @@
 - **应用、容器与开发**：Flatpak（同时支持用户级与 D-Bus/polkit 授权的系统级安装及 Xwayland 兼容）、AppImage、Rootless Podman/Quadlet、Distrobox、原生开发工具链（`native-libs-dev`、`kernel-dev-headers`、Qt6 开发包）
 - **虚拟化**：QEMU/KVM、libvirt、virt-manager、SPICE/VirGL、OVMF（UEFI/Secure Boot）、`swtpm`（TPM 2.0，支持 Windows 11）、`virtiofsd`、PCI/USB 直通与每虚拟机 nftables 网络过滤
 - **路由与运维**：Full cone NAT、dnsmasq nftset netlink 快路径、LAN 发现流量 `notrack`、非特权 `pppd`（`ujail`）、`ttyd` HTTPS、`irqbalance` 网卡 CPU 池；默认 Passwall，可选 daed（eBPF，默认停用）；内置 `uci-history`（Git 版本化配置与定时自动回滚）、`needrestart` 与可选 `router-audit`（默认关闭）
-- **安装与滚动升级**：混合 BIOS/UEFI 安装 ISO 支持**离线签名可选组件安装**；LZ4 squashfs 加速滚动镜像打包；内核按批次独立打包（`linux-image-*`）并由 `kernelctl` 管理 GRUB 3 次试启动与回退；发布前自动执行 ELF 类型 ABI 诊断与真实路由器 APK 升级预检
-- **通用 amd64 内核**：三种原生配置均支持 [M12 内核布局](docs/native-kernel-m12.md)。在输入配置中设置 `CONFIG_NATIVE_AMD64_KERNEL=y` 启用。参见[内核迁移与回退](docs/kernel-upgrade.md)及[设备端检查](package/base-files/system-description.systemd.md)。
+- 混合 BIOS/UEFI **安装 ISO** 支持离线安装已签名的可选组件。LZ4 SquashFS 加快滚动镜像打包。`kernelctl` 管理多代内核，GRUB 试启动连续失败三次后自动回退。构建机在本地校验签名 APK 的依赖和 ELF 兼容性。[设备端升级预检](docs/apk-upgrade-preflight.md)需单独执行。
+- 三种原生配置均已设置 `CONFIG_NATIVE_AMD64_KERNEL=y`，默认采用 [M12 通用 amd64 内核布局](docs/native-kernel-m12.md)。参见[内核迁移与回退](docs/kernel-upgrade.md)及[设备端检查](package/base-files/system-description.systemd.md)。
 
 ## 构建
 
@@ -50,9 +50,15 @@ make package/custom/openwrt-desktop/compile V=s
 make rebuild-targets NATIVE_REBUILD_PACKAGES='openwrt-desktop'
 ```
 
-发布预检与离线包发布使用 `python3 scripts/build-and-publish.py build-only -j16 V=s` 与 `./scripts/publish-changed-feeds.sh`。已有工作区需要叠加可选片段（如 `configs/daed.config`、`configs/desktop-setup.config`）时，可先复制配置到独立可写文件再用 `scripts/kconfig.pl` 合并。
+### 只构建，不发布
 
-产物位于 `bin/systemd/`。更多说明见 [本地原生构建指南](docs/local-build.md)、[M1–M10 里程碑记录](docs/native-userspace-build-redo-plan.md) 与 [路由解耦方案](docs/systemd-router-decoupling-plan.md)。
+已配置的工作区可运行 `python3 scripts/build-and-publish.py build-only -j16 V=s`。
+若要只读查看已有签名产物的选包结果，运行 `./scripts/publish-changed-feeds.sh --explain-publish`。
+**发布脚本默认会更新线上仓库**，使用前请先核对[发布条件](docs/publication-readiness.md)。
+
+如需叠加 `configs/daed.config`、`configs/desktop-setup.config` 等可选片段，请按[叠加功能片段](docs/local-build.md#叠加功能片段)中的步骤，用 `scripts/kconfig.pl` 合并到独立可写的配置文件。
+
+产物位于 `bin/systemd/`。更多说明见[文档索引](docs/README.md)、[本地原生构建指南](docs/local-build.md)与[路由解耦验证](docs/systemd-router-decoupling-validation.md)。
 
 ## 安装
 
@@ -131,6 +137,8 @@ virt-manager-setup alice                       # 可选：本机虚拟机管理
 
 ## 升级
 
+如果设备仍保留采用旧版 OpenWrt 布局的内核（包括救援内核），请在升级 `ubox` 前完成[模块加载器迁移](docs/native-kernel-m12.md#legacy-module-loader)。只要这些内核仍在，就需保留 `kmodloader-compat`。
+
 设备通过构建机发布的统一签名 LAN APK 源（`/current/native/packages.adb` 与 `/kernel-upgrades/packages.adb`）进行用户态与内核滚动升级。构建机按
 [LAN APK feeds](docs/lan-apk-feeds.md) 发布后，在设备的 `/etc/lan-apk-feeds.conf`
 中填写真实 `base_url` 与 `repositories=native`，然后：
@@ -147,9 +155,9 @@ apk upgrade
 
 ## 文档
 
-- **构建与自举**：[本地原生构建指南](docs/local-build.md)、[M1–M10 原生构建计划](docs/native-userspace-build-redo-plan.md)、[在 OpenWrt 上构建 OpenWrt](docs/openwrt-self-host.md)、[可复用的设备配置](docs/openwrt-runtime-settings.md)
-- **系统与 init**：[原生 systemd](docs/systemd.md)、[systemd 单 init 方案](docs/systemd-only-plan.md)、[纯路由解耦](docs/systemd-router-decoupling-plan.md)、[服务桥接](docs/systemd-service-bridge.md)、[NAS 与辅助服务监管](docs/nas-systemd.md)、[udev 边界](docs/systemd-udev-boundary.md)、[普通用户](docs/multiuser.md)
-- **安装与升级**：[USB／光盘安装器](docs/installer-iso.md)、[离线可选组件](docs/installer-components-plan.md)、[内核升级](docs/kernel-upgrade.md)、[LAN APK feeds](docs/lan-apk-feeds.md)、[APK 复建诊断与发布](docs/apk-rebuild-release.md)、[LZ4 SquashFS](docs/squashfs-lz4.md)
+- **构建与自举**可参考[本地原生构建指南](docs/local-build.md)、[M1–M10 原生构建档案](docs/archive/native/native-userspace-build-redo-plan.md)、[在 OpenWrt 上构建 OpenWrt](docs/openwrt-self-host.md)、[可复用的设备配置](docs/openwrt-runtime-settings.md)
+- **系统与 init**：[原生 systemd](docs/systemd.md)、[systemd 单 init 方案](docs/systemd-only-plan.md)、[纯路由解耦](docs/systemd-router-decoupling-validation.md)、[服务桥接](docs/systemd-service-bridge.md)、[NAS 与辅助服务监管](docs/nas-systemd.md)、[udev 边界](docs/systemd-udev-boundary.md)、[普通用户](docs/multiuser.md)
+- **安装与升级**：[USB／光盘安装器](docs/installer-iso.md)、[离线可选组件](docs/installer-components-implementation-validation.md)、[内核升级](docs/kernel-upgrade.md)、[LAN APK feeds](docs/lan-apk-feeds.md)、[APK 复建诊断与发布](docs/apk-rebuild-release.md)、[LZ4 SquashFS](docs/squashfs-lz4.md)
 - **桌面与多媒体**：[GNOME](docs/gnome-desktop.md)、[KDE Plasma 6.8.4](docs/kde-plasma.md)、[桌面会话切换](docs/desktop-session-switcher.md)、[桌面设置向导](docs/desktop-setup.md)、[中文输入](docs/desktop-ime.md)、[音频](docs/desktop-audio.md)、[Firefox ESR](docs/firefox.md)、[Google Chrome](docs/google-chrome.md)、[Konsole](docs/konsole.md)、[硬件与内核支持](docs/desktop-kernel.md)
 - **应用、容器与开发**：[Flatpak](docs/flatpak.md)、[AppImage](docs/appimage.md)、[Podman](docs/podman-rootless.md)、[Distrobox](docs/distrobox.md)、[Libvirt](docs/libvirt.md)、[virt-manager](docs/virt-manager.md)、[原生开发](docs/native-development.md)、[Qt6 开发](docs/qt6-development.md)
 - **路由与运维**：[Full cone NAT](docs/fullcone-nat.md)、[DNS 快路径](docs/dnsmasq-nftset.md)、[daed](docs/daed.md)、[irqbalance 网卡 CPU 池](docs/irqbalance-netdev-cpus.md)、[配置历史 uci-history](docs/uci-history.md)、[路由审计 router-audit](docs/router-audit.md)、[重启建议 needrestart](docs/needrestart.md)

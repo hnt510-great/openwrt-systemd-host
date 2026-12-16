@@ -10,24 +10,24 @@ the shared IGT test library. Existing DRM, PCI, udev and GLib libraries supply
 its runtime dependencies. Cairo, pixman, libdw and libkmod are needed only by
 the upstream build configuration.
 
-Build and publish using the matching signed LAN feed:
+Build the package and preview the existing signed outputs.
 
 ```sh
 make package/custom/intel-gpu-tools/compile V=s
 ./scripts/publish-changed-feeds.sh --dry-run
-./scripts/publish-changed-feeds.sh
 ```
 
-Review the publisher preview before publishing other pending builds. On the
-router, refresh the feed and simulate the installation first:
+Review all pending changes before [authorized publication](lan-apk-feeds.md).
+On a separately authorized device, refresh the feed and simulate installation.
 
 ```sh
 sudo apk update
 sudo apk add --simulate intel-gpu-tools
-sudo apk add intel-gpu-tools
-sudo intel_gpu_top -L
-sudo intel_gpu_top
 ```
+
+After reviewing the simulation and obtaining installation authorization,
+run `sudo apk add intel-gpu-tools`. List GPUs with `sudo intel_gpu_top -L`,
+then run `sudo intel_gpu_top`.
 
 The monitor displays engine utilization (Render/3D, Blitter, Video and
 VideoEnhance), GPU frequency and available power counters. Individual

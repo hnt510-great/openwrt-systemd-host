@@ -1481,7 +1481,7 @@ start_service() {
 
 reload_service() {
 	local instance="$1"
-	local cfg running=""
+	local cfg running="" rc=0
 
 	# The configuration file and what procd holds of the instance, less
 	# the state of its process
@@ -1505,7 +1505,7 @@ reload_service() {
 		config_foreach check_running dnsmasq
 	fi
 
-	rc_procd start_service "$@"
+	rc_procd start_service "$@" || return $?
 
 	# SIGHUP makes a running instance read its hosts files again. An
 	# instance that this reload starts, or that procd restarts because
@@ -1513,9 +1513,11 @@ reload_service() {
 	# read them, and the signal would reach it before dnsmasq runs in
 	# its jail. That ends the instance or leaves it without a listener.
 	for cfg in $running; do
-		[ "${cfg#*:}" = "$(instance_sum "${cfg%%:*}")" ] &&
-			procd_send_signal dnsmasq "${cfg%%:*}"
+		if [ "${cfg#*:}" = "$(instance_sum "${cfg%%:*}")" ]; then
+			procd_send_signal dnsmasq "${cfg%%:*}" || rc=$?
+		fi
 	done
+	return "$rc"
 }
 
 stop_service() {

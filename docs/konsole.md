@@ -7,13 +7,13 @@ For a GNOME-only build, select it with `configs/konsole.config`.
 
 | Component | Version | Notes |
 | --- | --- | --- |
-| Konsole | 26.08.3 | KDE Gear, built with `-DWITH_LIBSSH=OFF` |
+| Konsole | 26.12.0 | KDE Gear, C++20, built with `-DWITH_LIBSSH=OFF` |
 | KDE Frameworks 6 | 6.33.0 | Frameworks and QML modules under `package/custom/` |
-| Qt 6 | 6.11.3 | `feeds/video` `qt6base` with xcb, Wayland (`qt6waylandclient`), DBus and PrintSupport |
-| Qt Quick | 6.11.3 | `feeds/video` `qt6quick`, required by KNewStuff and KF6 I18n QML |
-| Qt Multimedia | 6.11.3 | FFmpeg backend, PulseAudio output |
-| Qt TextToSpeech | 6.11.3 | Flite backend |
-| Qt Wayland | 6.11.3 | `qt6waylandclient` from `qt6base` (plus optional `qt6wayland-extras`) for GNOME/Plasma |
+| Qt 6 | 6.12.1 | `feeds/video` `qt6base` with xcb, Wayland (`qt6waylandclient`), DBus and PrintSupport |
+| Qt Quick | 6.12.1 | `feeds/video` `qt6quick`, required by KNewStuff and KF6 I18n QML |
+| Qt Multimedia | 6.12.1 | FFmpeg backend, PulseAudio output |
+| Qt TextToSpeech | 6.12.1 | Flite backend |
+| Qt Wayland | 6.12.1 | `qt6waylandclient` from `qt6base` (plus optional `qt6wayland-extras`) for GNOME/Plasma |
 | Platform | xcb + wayland | Native Wayland with XWayland fallback |
 
 The framework set is the transitive closure of Konsole's link line plus the
@@ -40,30 +40,23 @@ The full desktop feature set is enabled:
 
 Konsole turns `settings/KonsoleSettings.kcfgc` into C++ during the native
 CMake build. Its signed KF6 development dependencies provide the KConfig
-compiler and CMake metadata in the build sandbox. Qt 6.11.3 builds
+compiler and CMake metadata in the build sandbox. Qt 6.12.1 builds
 `qtwaylandscanner` and the Wayland client in `qt6base`. The optional
 `qt6wayland-extras` package is built separately. [Native build layout](local-build.md)
 
 ## Enabling the optional stack
 
-The fragment is merged by hand (there is no automatic fragment tool):
+The native desktop profile already selects Konsole. Build that recipe with
 
 ```sh
-./scripts/kconfig.pl + .config configs/konsole.config > .config.new
-mv .config.new .config
-make defconfig
+make package/custom/konsole/compile V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
 ```
 
-Build order is resolved by the package dependencies. For an incremental
-build:
-
-```sh
-make package/custom/konsole/compile V=s
-```
-
-The complete image can then be built with the usual
-`build-and-publish.py build-only` or `build-and-publish.sh` workflow. The native desktop profile already selects Konsole. For other profiles,
-select it before the build or use `make rebuild-targets NATIVE_REBUILD_PACKAGES=konsole`.
+For another profile, [merge the fragment](local-build.md#叠加功能片段)
+`configs/konsole.config`. Use `NATIVE_CONFIG="$profile"` for the package
+and `python3 scripts/build-and-publish.py build-only -j16 V=s NATIVE_CONFIG="$profile"`
+for the full image. Make resolves the build order. To rebuild by APK name,
+use `make rebuild-targets NATIVE_REBUILD_PACKAGES=konsole` with the same input.
 
 On a running system the package and its dependency closure install with:
 

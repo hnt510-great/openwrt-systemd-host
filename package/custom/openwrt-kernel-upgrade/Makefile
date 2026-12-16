@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openwrt-kernel-upgrade
 PKG_VERSION:=1
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
@@ -26,6 +26,7 @@ endef
 define Package/openwrt-kernel-upgrade/install
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/usr/libexec $(1)/etc/openwrt-kernel
 	$(INSTALL_BIN) ./files/kernelctl $(1)/usr/sbin/kernelctl
+	$(INSTALL_DATA) ./files/load-modules $(1)/usr/libexec/openwrt-load-modules
 	$(INSTALL_BIN) ./files/init $(1)/usr/libexec/openwrt-kernel-init
 	$(INSTALL_DIR) $(1)/usr/lib/systemd/system $(1)/etc/systemd/system/multi-user.target.wants
 	$(INSTALL_DATA) ./files/openwrt-kernel-boot.service $(1)/usr/lib/systemd/system/

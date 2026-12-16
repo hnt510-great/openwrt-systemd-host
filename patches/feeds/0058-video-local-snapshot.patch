@@ -55,7 +55,7 @@ index 4774fd3d01df03682869a012da8d2a71b1cf0510..d874e60ecc026a773f49d97834d4879e
 +CMAKE_OPTIONS += -DCMAKE_SKIP_RPATH=OFF -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON \
 +	-DCMAKE_SKIP_INSTALL_RPATH=ON
 diff --git a/frameworks/qt6/common.mk b/frameworks/qt6/common.mk
-index 12ce3f023090842cdfa31ea96b81ea1da1bc42db..254ed81de2bad156758a0b7ea87fc7773ebeb35c 100644
+index 12ce3f023090842cdfa31ea96b81ea1da1bc42db..aad8a88f0eb022034c29b8dc64d33cc7f1545737 100644
 --- a/frameworks/qt6/common.mk
 +++ b/frameworks/qt6/common.mk
 @@ -74,7 +74,7 @@ QT_HOST_LIBEXECS:=$(QT_HOSTPKG_LIBEXECS)
@@ -63,7 +63,7 @@ index 12ce3f023090842cdfa31ea96b81ea1da1bc42db..254ed81de2bad156758a0b7ea87fc777
  ifneq ($(QT_MODULE),)
  
 -PKG_VERSION?=6.9.3
-+PKG_VERSION?=6.11.3
++PKG_VERSION?=6.12.1
  
  PKG_SOURCE_URL?=https://download.qt.io/archive/qt/$(basename $(PKG_VERSION))/$(PKG_VERSION)/submodules
  PKG_SYS_NAME?=$(QT_MODULE)
@@ -163,7 +163,7 @@ index 37707f4ac4fca2ccc3d05a46ea964037b455f72b..0d93a01344b619b69567e1a1a277edfa
      bool "eglfs"
      depends on PACKAGE_qt6base-plugin-platforms-eglfs
 diff --git a/frameworks/qt6/qt6base/Makefile b/frameworks/qt6/qt6base/Makefile
-index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b2709ac4024 100644
+index 64968e040d055402455bef1d8c3e977bc2413234..6a5b563316e5f910cab23efa61ab153b9301167e 100644
 --- a/frameworks/qt6/qt6base/Makefile
 +++ b/frameworks/qt6/qt6base/Makefile
 @@ -14,7 +14,7 @@ include $(TOPDIR)/rules.mk
@@ -171,7 +171,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  PKG_NAME:=qt6base
  PKG_RELEASE:=1
 -PKG_HASH:=c5a1a2f660356ec081febfa782998ae5ddbc5925117e64f50e4be9cd45b8dc6e
-+PKG_HASH:=46de0710b594945a5d446ae44354daa386141c6903c53781b2ca547bc62f8f8f
++PKG_HASH:=cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53
  
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
  PKG_LICENSE:=LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
@@ -247,16 +247,17 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
    $(if $(CONFIG_BUILD_qt6base-gui_QPA_DEFAULT_EGLFS),eglfs) \
    $(if $(CONFIG_BUILD_qt6base-gui_QPA_DEFAULT_LINUXFB),linuxfb) \
    $(if $(CONFIG_BUILD_qt6base-gui_QPA_DEFAULT_VNC),vnc) \
-@@ -102,7 +129,7 @@ endef
+@@ -102,7 +129,8 @@ endef
  define Package/qt6base-core
    $(call Package/qt6base/Default)
    TITLE+=core
 -  DEPENDS+=+zlib +libzstd +libstdcpp $(ATOMIC64_DEPENDS) +libpcre2-16 +libdouble-conversion +BUILD_qt6base-core_ICU:icu
-+  DEPENDS+=+zlib +libzstd +liburing +glib2 +libstdcpp $(ATOMIC64_DEPENDS) +libpcre2-16 +libdouble-conversion +BUILD_qt6base-core_ICU:icu
++  DEPENDS+=+zlib +libzstd +liburing +glib2 +libstdcpp $(ATOMIC64_DEPENDS) +libpcre2-16 +libdouble-conversion \
++	+BUILD_qt6base-core_ICU:icu +BUILD_qt6base-network_SSL:libopenssl
  
  endef
  
-@@ -113,7 +140,11 @@ endef
+@@ -113,7 +141,11 @@ endef
  define Package/qt6base-gui
    $(call Package/qt6base/Default)
    TITLE+=gui
@@ -269,7 +270,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  
  endef
  
-@@ -143,6 +174,18 @@ define Package/qt6base-widgets
+@@ -143,6 +175,18 @@ define Package/qt6base-widgets
    DEPENDS+=+qt6base-gui
  endef
  
@@ -288,7 +289,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  define Package/qt6base-openglwidgets
    $(call Package/qt6base/Default)
    TITLE+=opengl widgets
-@@ -161,8 +204,28 @@ define Package/qt6base-opengl
+@@ -161,8 +205,28 @@ define Package/qt6base-opengl
    DEPENDS+=+qt6base-gui +libmesa @BUILD_qt6base-gui_OPENGL_OPENGLES2
  endef
  
@@ -317,7 +318,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  ####### generic / input
  
  define Package/qt6base-plugin-input-evdevkeyboard
-@@ -217,6 +280,14 @@ define Package/qt6base-plugin-platforms-offscreen
+@@ -217,6 +281,14 @@ define Package/qt6base-plugin-platforms-offscreen
    DEPENDS+=+qt6base-gui
  endef
  
@@ -332,7 +333,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  define Package/qt6base-plugin-platforms-linuxfb
    $(call Package/qt6base/Default)
    TITLE+=platform linuxfb (plugin)
-@@ -235,32 +306,21 @@ define Package/qt6base-plugin-platforms-eglfs
+@@ -235,32 +307,21 @@ define Package/qt6base-plugin-platforms-eglfs
    DEPENDS+=+qt6base-gui +qt6base-opengl +BUILD_qt6base-gui_UDEV:libudev +BUILD_qt6base-gui_DRM:libdrm
  endef
  
@@ -380,7 +381,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  CMAKE_OPTIONS += \
  	-DINSTALL_PREFIX=$(QT_INSTALL_PREFIX) \
  	-DINSTALL_ARCHDATADIR=$(QT_INSTALL_ARCHDATA) \
-@@ -285,6 +345,7 @@ CMAKE_OPTIONS += \
+@@ -285,6 +346,7 @@ CMAKE_OPTIONS += \
  	-DFEATURE_optimize_size=ON \
  	-DFEATURE_reduce_exports=OFF \
  	-DFEATURE_reduce_relocations=OFF \
@@ -388,7 +389,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  	-DFEATURE_rpath=OFF \
  	-DQT_GENERATE_SBOM=OFF \
  	-DFEATURE_intelcet=OFF \
-@@ -297,12 +358,13 @@ CMAKE_OPTIONS += \
+@@ -297,12 +359,13 @@ CMAKE_OPTIONS += \
  	-DFEATURE_pkg_config=ON \
  	-DFEATURE_gui=$(if $(CONFIG_PACKAGE_qt6base-gui),ON,OFF) \
  	-DFEATURE_widgets=$(if $(CONFIG_PACKAGE_qt6base-widgets),ON,OFF) \
@@ -405,7 +406,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  	-DFEATURE_inotify=$(if $(CONFIG_BUILD_qt6base-core_INOTIFY),ON,OFF) \
  	-DFEATURE_icu=$(if $(CONFIG_BUILD_qt6base-core_ICU),ON,OFF) \
  	-DINPUT_pcre=system \
-@@ -323,10 +385,10 @@ CMAKE_OPTIONS += \
+@@ -323,10 +386,10 @@ CMAKE_OPTIONS += \
  	-DFEATURE_system_proxies=ON \
  	-DFEATURE_cups=OFF \
  	-DFEATURE_emojisegmenter=OFF \
@@ -419,7 +420,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  	-DFEATURE_system_textmarkdownreader=OFF \
  	-DFEATURE_gtk3=OFF \
  	-DINPUT_opengl=$(if $(CONFIG_BUILD_qt6base-gui_OPENGL_OPENGLES2),es2,no) \
-@@ -345,179 +407,27 @@ CMAKE_OPTIONS += \
+@@ -345,179 +408,27 @@ CMAKE_OPTIONS += \
  	-DFEATURE_drm_atomic=$(if $(CONFIG_BUILD_qt6base-gui_DRM),ON,OFF) \
  	-DFEATURE_linuxfb=$(if $(CONFIG_PACKAGE_qt6base-plugin-platforms-linuxfb),ON,OFF) \
  	-DFEATURE_vnc=$(if $(CONFIG_PACKAGE_qt6base-plugin-platforms-vnc),ON,OFF) \
@@ -611,7 +612,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  
  define Package/qt6base-concurrent/install
  	$(call Build/Install/Libs,$(1),libQt6Concurrent)
-@@ -529,6 +439,7 @@ endef
+@@ -529,6 +440,7 @@ endef
  
  define Package/qt6base-gui/install
  	$(call Build/Install/Libs,$(1),libQt6Gui)
@@ -619,7 +620,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  endef
  
  define Package/qt6base-network/install
-@@ -544,6 +455,14 @@ define Package/qt6base-widgets/install
+@@ -544,6 +456,14 @@ define Package/qt6base-widgets/install
  	$(call Build/Install/Libs,$(1),libQt6Widgets)
  endef
  
@@ -634,7 +635,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  define Package/qt6base-openglwidgets/install
  	$(call Build/Install/Libs,$(1),libQt6OpenGLWidgets)
  endef
-@@ -556,6 +475,14 @@ define Package/qt6base-opengl/install
+@@ -556,6 +476,14 @@ define Package/qt6base-opengl/install
  	$(call Build/Install/Libs,$(1),libQt6OpenGL)
  endef
  
@@ -649,7 +650,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  define Package/qt6base-plugin-platforms-eglfs/install
  	$(call Build/Install/Libs,$(1),libQt6EglFSDeviceIntegration)
  	$(call Build/Install/Plugins,$(1),platforms,libqeglfs)
-@@ -565,6 +492,10 @@ define Package/qt6base-plugin-platforms-eglfs/install
+@@ -565,6 +493,10 @@ define Package/qt6base-plugin-platforms-eglfs/install
  	$(if $(QT6BASE_EGLFS_KMS),$(call Build/Install/Plugins,$(1),egldeviceintegrations,libqeglfs-kms-integration))
  endef
  
@@ -660,7 +661,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  define Package/qt6base-plugin-input-evdevkeyboard/install
  	$(call Build/Install/Plugins,$(1),generic,libqevdevkeyboardplugin)
  endef
-@@ -601,20 +532,153 @@ define Package/qt6base-plugin-platforms-offscreen/install
+@@ -601,20 +533,155 @@ define Package/qt6base-plugin-platforms-offscreen/install
  	$(call Build/Install/Plugins,$(1),platforms,libqoffscreen)
  endef
  
@@ -709,9 +710,11 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
 +			$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/qt6/libexec/$$$$tool \
 +				$(1)/usr/lib/qt6/libexec/; \
 +	done
-+	for tool in qmake qtpaths qdbuscpp2xml qdbusxml2cpp wasmdeployqt androiddeployqt androidtestrunner; do \
-+		[ ! -f $(PKG_INSTALL_DIR)/usr/bin/qt6/$$$$tool ] || \
-+			$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/qt6/$$$$tool $(1)/usr/bin/qt6/; \
++	# Qt6CoreTools imports the deployment tools and test runners for every
++	# enabled platform, including those used only by cross builds.
++	cd $(PKG_INSTALL_DIR)/usr/bin/qt6 && \
++	for tool in qmake qtpaths qdbuscpp2xml qdbusxml2cpp *deployqt *testrunner; do \
++		[ ! -f "$$$$tool" ] || $(INSTALL_BIN) "$$$$tool" $(1)/usr/bin/qt6/ || exit 1; \
 +	done
 +	$(LN) qmake $(1)/usr/bin/qt6/qmake6
 +	$(LN) qtpaths $(1)/usr/bin/qt6/qtpaths6
@@ -814,7 +817,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..d5b8224736493b7dc2cc7d5eb2ae9b27
  $(eval $(call BuildPackage,qt6base-plugin-input-evdevkeyboard))
  $(eval $(call BuildPackage,qt6base-plugin-input-evdevmouse))
  $(eval $(call BuildPackage,qt6base-plugin-input-evdevtablet))
-@@ -624,6 +688,8 @@ $(eval $(call BuildPackage,qt6base-plugin-imageformats-jpeg))
+@@ -624,6 +691,8 @@ $(eval $(call BuildPackage,qt6base-plugin-imageformats-jpeg))
  $(eval $(call BuildPackage,qt6base-plugin-platforms-minimal))
  $(eval $(call BuildPackage,qt6base-plugin-platforms-linuxfb))
  $(eval $(call BuildPackage,qt6base-plugin-platforms-offscreen))
@@ -878,7 +881,7 @@ index 0000000000000000000000000000000000000000..ec39a39f2a9566b7e85b1fdae01e5462
 +Sysroot=
 +SysrootifyPrefix=false
 diff --git a/frameworks/qt6/qt6quick/Makefile b/frameworks/qt6/qt6quick/Makefile
-index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..8812f045f13525f5d79858257990a92b2c32c02e 100644
+index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..a3cb139033ef986f47c367fcf4ca5e59128d289a 100644
 --- a/frameworks/qt6/qt6quick/Makefile
 +++ b/frameworks/qt6/qt6quick/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -886,7 +889,7 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..8812f045f13525f5d79858257990a92b
  PKG_NAME:=qt6declarative
  PKG_RELEASE:=1
 -PKG_HASH:=5a071b227229afbf5c976b7b59a0d850818d06ae861fcdf6d690351ca3f8a260
-+PKG_HASH:=6d6db328a02ae3bb0b1e6944aeef8dfe44cd6b55ab59b1708bbf0400f5759cb5
++PKG_HASH:=91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc
  
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
  PKG_LICENSE:=LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
@@ -914,7 +917,21 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..8812f045f13525f5d79858257990a92b
      CONFIG_PACKAGE_qt6quick-qml-debug \
      CONFIG_PACKAGE_qt6quick-widgets
  
-@@ -128,74 +128,6 @@ CMAKE_OPTIONS += \
+@@ -65,8 +65,12 @@ CMAKE_OPTIONS += \
+ 
+ # All features are set explicitly, except for the QML JIT, which Qt enables
+ # depending on the target architecture only. QML debugging and profiling are
+-# only built if their plugins are packaged.
++# only built if their plugins are packaged. Keep the optional design modules
++# and Labs StyleKit out of both the runtime and the native SDK.
+ CMAKE_OPTIONS += \
++	-DFEATURE_qml_designsupport=OFF \
++	-DFEATURE_quickshapes_designhelpers=OFF \
++	-DFEATURE_quickcontrols2_stylekit=OFF \
+ 	-DFEATURE_qml_network=ON \
+ 	-DFEATURE_qml_ssl=$(if $(CONFIG_BUILD_qt6base-network_SSL),ON,OFF) \
+ 	-DFEATURE_qml_debug=$(if $(CONFIG_PACKAGE_qt6quick-qml-debug),ON,OFF) \
+@@ -128,74 +132,6 @@ CMAKE_OPTIONS += \
  # quicktemplates2_container disabled, qquickpopupwindow.cpp still includes the
  # menubar header, whose sources are not built then. Only the separate modules
  # are disabled (Particles, the other Controls styles, WorkerScript, ...).
@@ -989,7 +1006,7 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..8812f045f13525f5d79858257990a92b
  define Package/qt6quick/Default
    SECTION:=video-frameworks
    CATEGORY:=Video
-@@ -278,6 +210,32 @@ define Package/qt6quick-widgets
+@@ -278,6 +214,32 @@ define Package/qt6quick-widgets
    DEPENDS+=+qt6quick +qt6base-widgets
  endef
  
@@ -1022,7 +1039,7 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..8812f045f13525f5d79858257990a92b
  ###
  
  define Package/qt6quick-qml
-@@ -529,8 +487,6 @@ endef
+@@ -529,8 +491,6 @@ endef
  
  ####
  
@@ -1031,7 +1048,7 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..8812f045f13525f5d79858257990a92b
  define Package/qt6quick/install
  	$(call Build/Install/Libs,$(1),libQt6Quick)
  endef
-@@ -571,6 +527,74 @@ define Package/qt6quick-widgets/install
+@@ -571,6 +531,75 @@ define Package/qt6quick-widgets/install
  	$(call Build/Install/Libs,$(1),libQt6QuickWidgets)
  endef
  
@@ -1061,6 +1078,11 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..8812f045f13525f5d79858257990a92b
 +				$(1)/usr/lib/qt6/libexec/; \
 +	done
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6QmlCompiler.so.* $(1)/usr/lib/
++	# Qt 6.12 exports the native lint plugins from QmlLintPrivate.
++	[ ! -d $(PKG_INSTALL_DIR)/$(QT_INSTALL_PLUGINS)/qmllint ] || { \
++		$(INSTALL_DIR) $(1)/$(QT_INSTALL_PLUGINS) && \
++		$(CP) $(PKG_INSTALL_DIR)/$(QT_INSTALL_PLUGINS)/qmllint $(1)/$(QT_INSTALL_PLUGINS)/; \
++	}
 +endef
 +
 +define Package/qt6quick-dev/install
@@ -1080,20 +1102,16 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..8812f045f13525f5d79858257990a92b
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6*.so $(1)/usr/lib/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.a $(1)/usr/lib/
 +	$(call Build/Install/QmakeDev,$(1))
-+	# Drop CMake/pkg-config metadata for optional Labs/DesignHelpers libs
-+	# that have no runtime package selected on the target.
-+	rm -rf $(1)/usr/lib/cmake/Qt6LabsStyleKit* \
-+		$(1)/usr/lib/cmake/Qt6LabsSynchronizer* \
-+		$(1)/usr/lib/cmake/Qt6QuickShapesDesignHelpersPrivate \
-+		$(1)/usr/lib/pkgconfig/Qt6LabsStyleKit*.pc \
++	# Drop CMake and pkg-config metadata for unshipped Labs libraries.
++	rm -rf $(1)/usr/lib/cmake/Qt6LabsSynchronizer* \
 +		$(1)/usr/lib/pkgconfig/Qt6LabsSynchronizer.pc \
 +		$(if $(CONFIG_PACKAGE_qt6labs-wavefrontmesh),, \
 +			$(1)/usr/lib/cmake/Qt6LabsWavefrontMesh* \
 +			$(1)/usr/lib/pkgconfig/Qt6LabsWavefrontMesh.pc)
-+	$(RM) $(foreach lib,LabsStyleKit LabsStyleKitImpl LabsSynchronizer QuickShapesDesignHelpers \
++	$(RM) $(foreach lib,LabsSynchronizer \
 +		$(if $(CONFIG_PACKAGE_qt6labs-wavefrontmesh),,LabsWavefrontMesh), \
 +		$(1)/usr/lib/libQt6$(lib).so $(1)/usr/lib/libQt6$(lib).prl) \
-+		$(foreach module,labsstylekit labssynchronizer quickshapesdesignhelpers \
++		$(foreach module,labssynchronizer \
 +		$(if $(CONFIG_PACKAGE_qt6labs-wavefrontmesh),,labswavefrontmesh), \
 +		$(1)/usr/lib/qt6/mkspecs/modules/qt_lib_$(module)*.pri \
 +		$(1)/usr/lib/qt6/metatypes/qt6$(module)*_metatypes.json)
@@ -1106,7 +1124,15 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..8812f045f13525f5d79858257990a92b
  ### libQt6Qml*.so*
  
  define Package/qt6quick-qml/install
-@@ -760,6 +784,8 @@ $(eval $(call BuildPackage,qt6quick-shapes))
+@@ -713,6 +742,7 @@ define Package/qt6quick-qml-mod-qtquick-controls/install
+ 	$(call Build/Install/QMLplugin,$(1),QtQuick/Controls/Imagine/impl,*)
+ 	$(call Build/Install/QMLplugin,$(1),QtQuick/Controls/Material,*)
+ 	$(call Build/Install/QMLplugin,$(1),QtQuick/Controls/Material/impl,*)
++	$(call Build/Install/QMLplugin,$(1),QtQuick/Controls/Native,*)
+ 	$(call Build/Install/QMLplugin,$(1),QtQuick/Controls/Universal,*)
+ 	$(call Build/Install/QMLplugin,$(1),QtQuick/Controls/Universal/impl,*)
+ endef
+@@ -760,6 +790,8 @@ $(eval $(call BuildPackage,qt6quick-shapes))
  $(eval $(call BuildPackage,qt6quick-templates2))
  $(eval $(call BuildPackage,qt6quick-test))
  $(eval $(call BuildPackage,qt6quick-widgets))
@@ -1115,14 +1141,14 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..8812f045f13525f5d79858257990a92b
  
  $(eval $(call BuildPackage,qt6quick-qml))
  $(eval $(call BuildPackage,qt6quick-qml-core))
-@@ -800,5 +826,3 @@ $(eval $(call BuildPackage,qt6quick-qml-mod-qtquick-shapes))
+@@ -800,5 +832,3 @@ $(eval $(call BuildPackage,qt6quick-qml-mod-qtquick-shapes))
  $(eval $(call BuildPackage,qt6quick-qml-mod-qtquick-templates))
  $(eval $(call BuildPackage,qt6quick-qml-mod-qtquick-window))
  $(eval $(call BuildPackage,qt6quick-qml-mod-qttest))
 -
 -$(eval $(call HostBuild))
 diff --git a/frameworks/qt6/qt6shadertools/Makefile b/frameworks/qt6/qt6shadertools/Makefile
-index cdd1681d0a320a0967411a6cf9cd99b4d4652ea2..6c95649c54b3d8ec64e2a6be64aba5d0ee09ef19 100644
+index cdd1681d0a320a0967411a6cf9cd99b4d4652ea2..70200fc43bfc570dbc2ac4cb5cee8bc93b40ea30 100644
 --- a/frameworks/qt6/qt6shadertools/Makefile
 +++ b/frameworks/qt6/qt6shadertools/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -1130,7 +1156,7 @@ index cdd1681d0a320a0967411a6cf9cd99b4d4652ea2..6c95649c54b3d8ec64e2a6be64aba5d0
  PKG_NAME:=qt6shadertools
  PKG_RELEASE:=1
 -PKG_HASH:=629804ee86a35503e4b616f9ab5175caef3da07bd771cf88a24da3b5d4284567
-+PKG_HASH:=d86079425ec71eecbb05f4d20623b0a403a7d21a5cfa7efb9734ea3d538d801b
++PKG_HASH:=f8c5b9c91eca0927198918c537d1b4d515f96dc9a3b178a88a1ff1d2f85c7877
  
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
  PKG_LICENSE:=LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
@@ -1186,7 +1212,7 @@ index cdd1681d0a320a0967411a6cf9cd99b4d4652ea2..6c95649c54b3d8ec64e2a6be64aba5d0
 +
 +$(eval $(call BuildPackage,qt6shadertools-dev))
 diff --git a/frameworks/qt6/qt6svg/Makefile b/frameworks/qt6/qt6svg/Makefile
-index d0a132c6a1de5a4317a64c85b4e4c0b7da072149..28ebbd436853298cf2ea9c9d763200d7fb778f8c 100644
+index d0a132c6a1de5a4317a64c85b4e4c0b7da072149..e8952973244b209cc1af5fded4566c760bd9adcf 100644
 --- a/frameworks/qt6/qt6svg/Makefile
 +++ b/frameworks/qt6/qt6svg/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -1194,7 +1220,7 @@ index d0a132c6a1de5a4317a64c85b4e4c0b7da072149..28ebbd436853298cf2ea9c9d763200d7
  PKG_NAME:=qt6svg
  PKG_RELEASE:=1
 -PKG_HASH:=db76aa3358cbbe6fce7da576ff4669cb9801920188c750d3b12783bbe97026e2
-+PKG_HASH:=9bdf6fa4b5a2d91c3eaa2edd12263fdff0ae19d0ac25d3c99946cd4189a07123
++PKG_HASH:=6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1
  
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
  PKG_LICENSE:=LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
@@ -1259,7 +1285,7 @@ index d0a132c6a1de5a4317a64c85b4e4c0b7da072149..28ebbd436853298cf2ea9c9d763200d7
 -$(eval $(call HostBuild))
 +$(eval $(call BuildPackage,qt6svg-dev))
 diff --git a/frameworks/qt6/qt6tools/Makefile b/frameworks/qt6/qt6tools/Makefile
-index 1e57c284e33a5d2906ded88b717f14a8d3a80ebb..5effd03a228ced62ee454ea9a7ca976556a01526 100644
+index 1e57c284e33a5d2906ded88b717f14a8d3a80ebb..06cd00ae2136211150e4a6b400dcfa43d8b0a51e 100644
 --- a/frameworks/qt6/qt6tools/Makefile
 +++ b/frameworks/qt6/qt6tools/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -1267,11 +1293,11 @@ index 1e57c284e33a5d2906ded88b717f14a8d3a80ebb..5effd03a228ced62ee454ea9a7ca9765
  PKG_NAME:=qt6tools
  PKG_RELEASE:=1
 -PKG_HASH:=0cf7ab0e975fc57f5ce1375576a0a76e9ede25e6b01db3cf2339cd4d9750b4e9
-+PKG_HASH:=524ca79ee653fa36d4644ce66a5c0825930ee2550ff1d0987e703a66fd6c61ec
++PKG_HASH:=0d3d1a7eba32d1477f36211fb527c2c75f60cb10f3ddc41fdb804fd94147b640
  
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
  # license of the tools built (Qt Linguist tools, kmap2qmap)
-@@ -19,22 +19,15 @@ PKG_LICENSE_FILES:= \
+@@ -19,28 +19,20 @@ PKG_LICENSE_FILES:= \
    LICENSES/GPL-3.0-only.txt \
    LICENSES/Qt-GPL-exception-1.0.txt
  
@@ -1295,7 +1321,13 @@ index 1e57c284e33a5d2906ded88b717f14a8d3a80ebb..5effd03a228ced62ee454ea9a7ca9765
  QT6TOOLS_OPTIONS:= \
  	-DFEATURE_linguist=ON \
  	-DFEATURE_assistant=OFF \
-@@ -51,9 +44,7 @@ QT6TOOLS_OPTIONS:= \
+ 	-DFEATURE_clang=OFF \
+ 	-DFEATURE_clang_rtti=OFF \
+-	-DFEATURE_clangcpp=OFF \
+ 	-DFEATURE_qdoc=OFF \
+ 	-DFEATURE_designer=OFF \
+ 	-DFEATURE_distancefieldgenerator=OFF \
+@@ -51,9 +43,7 @@ QT6TOOLS_OPTIONS:= \
  	-DFEATURE_qtdiag=OFF \
  	-DFEATURE_qtplugininfo=OFF \
  	-DCMAKE_DISABLE_FIND_PACKAGE_WrapLibClang=ON \
@@ -1305,7 +1337,7 @@ index 1e57c284e33a5d2906ded88b717f14a8d3a80ebb..5effd03a228ced62ee454ea9a7ca9765
  	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Quick=ON \
  	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6QuickWidgets=ON \
  	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6QmlLSPrivate=ON \
-@@ -65,32 +56,45 @@ QT6TOOLS_OPTIONS:= \
+@@ -65,32 +55,45 @@ QT6TOOLS_OPTIONS:= \
  CMAKE_OPTIONS += \
  	$(QT6TOOLS_OPTIONS) \
  	-DFEATURE_kmap2qmap=OFF \
@@ -1733,7 +1765,7 @@ index 8e3cc51da2cef837ce7586be7ea39c9b4c0ab981..00000000000000000000000000000000
 -                 for (int i = 0; i < symbol_dead_unicode_size; ++i) {
 -                     if (symbol_dead_unicode[i].dead == qtcode) {
 diff --git a/frameworks/qt6/qt6translations/Makefile b/frameworks/qt6/qt6translations/Makefile
-index 040d7b34f6b76bc891b40de0df8ed30efb629e1c..2226bd80ffeab834bb08a0dd1a8963dce3cdccd5 100644
+index 040d7b34f6b76bc891b40de0df8ed30efb629e1c..2ae74958c0a5313927048b6c70b483f06ed0a093 100644
 --- a/frameworks/qt6/qt6translations/Makefile
 +++ b/frameworks/qt6/qt6translations/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -1741,7 +1773,7 @@ index 040d7b34f6b76bc891b40de0df8ed30efb629e1c..2226bd80ffeab834bb08a0dd1a8963dc
  PKG_NAME:=qt6translations
  PKG_RELEASE:=1
 -PKG_HASH:=f36d545e6681b146fd79b3ebb74ef275e88694cf81eae8323327cae3bfc490a1
-+PKG_HASH:=499e3067b91e53675eead7a54a3cd771c30939d04d03b4e67f12167484e290f2
++PKG_HASH:=5d537a0b849df9a0586fb20435ce232bc3e21e95025134f6ea8f5cc19622158a
  
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
  PKG_LICENSE:=LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only

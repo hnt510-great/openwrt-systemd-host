@@ -2,11 +2,15 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=layer-shell-qt
 PKG_VERSION:=6.8.4
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
 PKG_HASH:=56a82dfa65ac139561bc27c68768746ba4ad521eb85112b3c41308bf301c9130
 PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
+
+# The shell integration subclasses private Qt Wayland types.
+PKG_PREPARE_CONTENT_HASH:=1
+PKG_FILE_DEPENDS+=$(PKG_INFO_DIR)/qt6waylandclient-dev.dev-hash
 
 KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=LayerShellQt

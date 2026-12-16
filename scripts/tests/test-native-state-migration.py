@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """Exercise the real Make stamp rules across a PKG_NAME -> recipe migration."""
 from pathlib import Path
+import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+from native_build.bootstrap import pipeline
 
 
 class PackageState(unittest.TestCase):
@@ -70,6 +76,86 @@ $(STAMP_BUILT): $(STAMP_CONFIGURED)
         (self.work / 'tmp/.compiler-inputs').touch()
         self.make('compile')
         self.assertTrue((self.work / 'calls').exists())
+
+    def compiler(self):
+        root = self.work / pipeline.m2.M2_ROOT_NAME
+        for name in ('bin/gcc', 'bin/g++', 'bin/as', 'bin/ld', 'bin/ar', 'bin/ranlib',
+                     'bin/nm', 'bin/objcopy', 'bin/strip', 'lib/libc.so.6', 'lib/libgcc_s.so.1',
+                     'lib/libstdc++.so.6', 'include/stdio.h', 'libexec/gcc/cc1',
+                     'lib/gcc/x86/15/plugin/plugin.la', 'lib/gcc/x86/15/plugin/plugin.so'):
+            path = root / 'usr' / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(name)
+        return root
+
+    def inventory(self, identity):
+        (self.work / pipeline.m2.M2_MANIFEST_NAME).write_text(json.dumps(
+            dict(apks={'linux-uapi-headers-1.apk': 'sha'}, root_tree_sha256=identity)))
+        with patch.object(pipeline, 'apk_header_paths', return_value=[]):
+            pipeline.write_compiler_inputs(self.work, self.work, host_apk=Path('apk'))
+
+    def test_compiler_metadata_and_plugin(self):
+        root = self.compiler()
+        self.inventory('old')
+        output = self.work / 'tmp/.compiler-inputs'
+        stamp = self.work / 'tmp/.compiler-inputs.stamp'
+        old = output.read_bytes()
+        stamp.unlink()
+        os.utime(output, (9000, 9000))
+        plugin = root / 'usr/lib/gcc/x86/15/plugin'
+        (plugin / 'plugin.la').write_text('corrected metadata')
+        self.inventory('new')
+        self.assertNotEqual(old, output.read_bytes())
+        self.assertEqual(stamp.stat().st_mtime, 9000)
+        self.make('compile')
+        (plugin / 'plugin.la').unlink()
+        self.inventory('removed')
+        self.make('compile')
+        self.assertFalse((self.work / 'calls').exists())
+        (plugin / 'plugin.so').write_text('new binary')
+        self.inventory('binary')
+        self.make('compile')
+        self.inventory('binary')
+        self.make('compile')
+        self.assertEqual((self.work / 'calls').read_text().splitlines(), ['configure', 'compile'])
+
+    def test_compiler_migration_checks_actual_inputs(self):
+        root = self.compiler()
+        self.inventory('old')
+        (self.work / 'tmp/.compiler-inputs.stamp').unlink()
+        os.utime(self.work / 'tmp/.compiler-inputs', (9000, 9000))
+        (root / 'usr/include/stdio.h').write_text('new header')
+        self.inventory('changed')
+        self.make('compile')
+        self.assertEqual((self.work / 'calls').read_text().splitlines(), ['configure', 'compile'])
+
+    def test_compiler_migration_rejects_invalid_cache(self):
+        self.compiler()
+        self.inventory('old')
+        (self.work / 'tmp/.compiler-inputs.stamp').unlink()
+        output = self.work / 'tmp/.compiler-inputs'
+        output.write_text('{')
+        os.utime(output, (9000, 9000))
+        self.inventory('old')
+        self.assertIn('usr/bin/gcc', json.loads(output.read_text()))
+        self.make('compile')
+        self.assertTrue((self.work / 'calls').exists())
+
+    def test_legacy_checkout_replaced_compiler(self):
+        self.compiler()
+        self.inventory('current')
+        output = self.work / 'tmp/.compiler-inputs'
+        stamp = self.work / 'tmp/.compiler-inputs.stamp'
+        os.utime(stamp, (9000, 9000))
+        other = json.loads(output.read_text())
+        other['usr/bin/gcc'] = 'f' * 64
+        output.write_text(json.dumps(other))
+        (self.work / 'tmp/.compiler-inputs.generation').write_text('legacy')
+        self.inventory('current')
+        self.make('compile', 'PKGARCH=all')
+        self.assertFalse((self.work / 'calls').exists())
+        self.make('compile')
+        self.assertEqual((self.work / 'calls').read_text().splitlines(), ['configure', 'compile'])
 
     def test_incomplete_build(self):
         (self.objects / '.built').unlink()

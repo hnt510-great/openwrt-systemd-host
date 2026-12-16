@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=evince
-PKG_VERSION:=48.5
+PKG_VERSION:=48.6
 PKG_RELEASE:=1
-PKG_SOURCE:=evince-48.5.tar.xz
+PKG_SOURCE:=evince-48.6.tar.xz
 PKG_SOURCE_URL:=https://download.gnome.org/sources/evince/48/
-PKG_HASH:=0c7aba9485d0b6fb9f3e0ee75be916544744dc2ed9d58a2f9936a2e0434ac4a6
+PKG_HASH:=94aa305ecab7588fd72862489bb1cc75148a8f3a5f993ed33e6a30d2671c473f
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_LICENSE_FILES:=COPYING
 NATIVE_DEV_DEPENDS:=dbus-dev libgtk3-dev libhandy-dev libsecret-dev \

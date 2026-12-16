@@ -42,6 +42,17 @@ MICROCODE = 'microcode.cpio'
 COUNTING_DROPIN = '/run/systemd/system/openwrt-kernel-boot.service.d/50-boot-counting.conf'
 
 
+def legacy_modules():
+    sys.path.insert(0, '/usr/lib/openwrt-kernel')
+    try:
+        import legacy_modules as legacy
+        return legacy
+    except ModuleNotFoundError as exc:
+        raise KernelError('Old kernel requires kmodloader-compat') from exc
+    finally:
+        sys.path.pop(0)
+
+
 def sha256(path):
     with Path(path).open('rb') as stream:
         digest = hashlib.sha256()
@@ -550,47 +561,8 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
             return
         state = self.state()
         release = self.release()
-        entry = state['kernels'].get(release) or next(
-            (e for e in state['kernels'].values() if e.get('release') == release), {})
-        runtime = self.path('/run/openwrt-kernel')
-        legacy = entry.get('kind', '').startswith('legacy-')
-        fallback = release.endswith('-openwrt') and (
-            self.path('/usr/lib/modules') / identifier(release) / 'openwrt/.fallback').is_file()
-        for directory in ('modules.d', 'modules-boot.d', 'modprobe.d'):
-            target = runtime / directory
-            if not legacy and not fallback:
-                # Kernel packages use the standard /etc rules of the kmod packages.
-                if target.is_dir() and not target.is_symlink():
-                    shutil.rmtree(target)
-                continue
-            if entry.get('kind') == 'legacy-rescue':
-                base = self.path('/usr/lib/openwrt-kernel') / state['rescue']
-            else:
-                base = self.path('/usr/lib/modules') / identifier(release) / 'openwrt'
-            target.mkdir(parents=True, exist_ok=True)
-            for old in target.iterdir():
-                if old.is_symlink():
-                    old.unlink()
-            for source in (base / directory, self.path('/etc') / directory):
-                if source.is_dir():
-                    for item in sorted(source.iterdir()):
-                        link = target / item.name
-                        if not link.exists() and not link.is_symlink():
-                            link.symlink_to(item.resolve())
-        modprobe = self.path('/run/modprobe.d')
-        if legacy or fallback:
-            modprobe.mkdir(parents=True, exist_ok=True)
-            for item in (runtime / 'modprobe.d').iterdir():
-                link = modprobe / item.name
-                if link.is_symlink():
-                    link.unlink()
-                if not link.exists():
-                    link.symlink_to(item.resolve())
-            firmware = self.path('/usr/lib/openwrt-kernel') / (
-                state['rescue'] if entry.get('kind') == 'legacy-rescue' else release) / 'firmware'
-            parameter = self.path('/sys/module/firmware_class/parameters/path')
-            if parameter.exists() and firmware.is_dir():
-                parameter.write_text(str(firmware))
+        if not release.endswith('-amd64'):
+            legacy_modules().prepare(self, state, identifier(release))
         dropin = self.path(COUNTING_DROPIN)
         if state.get('counting') == release:
             # An unhealthy counted boot must end in a reboot so GRUB can count
@@ -716,11 +688,11 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
             self.save(state)
             return state
         self.boot_mount()
+        capabilities = {'apk-policy': '1'}
         if self.release().endswith('-amd64'):
             self.image(self.release())
-            capabilities = {'apk-policy': '1'}
         else:
-            capabilities = {'apk-policy': '1', 'kmodloader-policy': '1'}
+            capabilities.update(legacy_modules().CAPABILITIES)
         for capability, expected in capabilities.items():
             if self.path('/usr/share/openwrt-kernel/' + capability).read_text().strip() != expected:
                 raise KernelError('Required kernel transaction support is missing: ' + capability)
@@ -853,6 +825,22 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
 
     # ---- kernel installation (kernel-install / update-grub) -----------------
 
+    def early_modules(self, available):
+        names = []
+        for rule in sorted(self.path('/etc/kernel/initramfs-modules.d').glob('*')):
+            if not rule.is_file():
+                continue
+            for line in rule.read_text().splitlines():
+                words = shlex.split(line, comments=True)
+                if not words:
+                    continue
+                if len(words) != 1 or not re.fullmatch(r'[a-zA-Z0-9_-]+', words[0]):
+                    raise KernelError('Expected a single early module name')
+                if words[0].replace('-', '_') not in available:
+                    raise KernelError('Missing early module: ' + words[0])
+                names.append(words[0])
+        return names
+
     def bootstrap(self, release, destination):
         """Freeze target tools/libraries and matching early modules into a cpio."""
         with tempfile.TemporaryDirectory(prefix='kernel-initramfs-', dir=self.path('/tmp')) as temp:
@@ -883,7 +871,19 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
                 return '/' + relative.as_posix()
 
             modern = release.endswith('-amd64')
-            loader = '/usr/sbin/modprobe' if modern else '/usr/sbin/kmodloader'
+            modules = self.path('/usr/lib/modules') / release
+            target_modules = root / 'usr/lib/modules' / release
+            available = {p.name.split('.ko', 1)[0].replace('-', '_')
+                         for p in modules.rglob('*.ko*') if p.is_file()}
+            available.update(Path(line).name.removesuffix('.ko').replace('-', '_')
+                             for line in (modules / 'modules.builtin').read_text().splitlines())
+            if modern:
+                loader = '/usr/sbin/modprobe'
+                names = self.early_modules(available)
+                (root / 'etc/early-modules').write_text(''.join(name + '\n' for name in names))
+                shutil.copy2(self.path('/usr/libexec/openwrt-load-modules'), root / 'load-modules')
+            else:
+                loader, names = legacy_modules().bootstrap(self, root, release, available)
             binary_path = copy_binary(loader)
             blkid = copy_binary('/usr/sbin/blkid')
             for applet in ('sh', 'mount', 'umount', 'mkdir', 'cat', 'head', 'ln', 'sleep', 'switch_root'):
@@ -898,8 +898,13 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
                 (root / loader.lstrip('/')).symlink_to(binary_path)
             if blkid != '/usr/sbin/blkid':
                 (root / 'usr/sbin/blkid').symlink_to(blkid)
-            modules = self.path('/usr/lib/modules') / release
-            target_modules = root / 'usr/lib/modules' / release
+            shutil.copy2(self.path('/usr/libexec/openwrt-kernel-init'), root / 'init')
+            early_modules = set()
+            for name in names:
+                dependencies = self.command('modprobe', '-S', release, '--show-depends', name)
+                for dependency in dependencies.splitlines():
+                    if dependency.startswith('insmod '):
+                        early_modules.add(dependency.split()[1])
             if modern:
                 target_modules.mkdir(parents=True)
                 for index in modules.glob('modules.*'):
@@ -908,46 +913,6 @@ if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
                 for directory in ('usr/lib/modprobe.d', 'etc/modprobe.d'):
                     if (self.root / directory).is_dir():
                         shutil.copytree(self.root / directory, root / directory)
-            else:
-                shutil.copytree(modules, target_modules, symlinks=True,
-                                ignore=shutil.ignore_patterns('build', 'source'))
-            # The kmod packages' standard early-boot rules select the modules.
-            early = root / 'etc/modules-boot.d'
-            early.mkdir()
-            source = self.path('/etc/kernel/initramfs-modules.d' if modern else '/etc/modules-boot.d')
-            if source.exists():
-                for entry in source.iterdir():
-                    if entry.resolve().is_file():
-                        shutil.copy2(entry.resolve(), early / entry.name)
-            shutil.copy2(self.path('/usr/libexec/openwrt-kernel-init'), root / 'init')
-            early_modules = set()
-            # Generic OpenWrt autoload rules may name drivers for several
-            # platforms. kmodloader skips absent names; do the same, while
-            # still resolving dependencies strictly for installed modules.
-            available = {p.name.split('.ko', 1)[0].replace('-', '_')
-                         for p in modules.rglob('*.ko*') if p.is_file()}
-            available.update(Path(line).name.removesuffix('.ko').replace('-', '_')
-                             for line in (modules / 'modules.builtin').read_text().splitlines())
-            for rule in early.iterdir():
-                for line in rule.read_text().splitlines():
-                    words = shlex.split(line, comments=True)
-                    if not words:
-                        continue
-                    if modern and (len(words) != 1 or not re.fullmatch(r'[a-zA-Z0-9_-]+', words[0])):
-                        raise KernelError('Expected a single early module name')
-                    if words[0].replace('-', '_') not in available:
-                        if modern:
-                            raise KernelError('Missing early module: ' + words[0])
-                        continue
-                    dependencies = self.command('modprobe', '-S', release, '--show-depends', words[0])
-                    for dependency in dependencies.splitlines():
-                        if dependency.startswith('insmod '):
-                            early_modules.add(dependency.split()[1])
-            if modern:
-                (root / 'etc/early-modules').write_text(''.join(
-                    name + '\n' for rule in sorted(early.iterdir())
-                    for line in rule.read_text().splitlines() for name in shlex.split(line, comments=True)))
-                shutil.rmtree(early)
                 for path in early_modules:
                     relative = self.path(path).resolve().relative_to(modules.resolve())
                     destination_module = target_modules / relative
