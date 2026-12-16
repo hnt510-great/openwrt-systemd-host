@@ -252,6 +252,21 @@ archive with the x86 overlays. The sync covered source checks only.
 The subsequent [M14 and M15 release run](native-build-m14-m15-release.md)
 built and verified the signed 7.3.9 generation 106 packages.
 
+## OpenWrt upstream sync through `5e5b4b3dbe`, 2026-12-16
+
+[Kernel.org](https://www.kernel.org/releases.json) lists Linux 7.3.9 as
+stable and 7.4-rc7 as mainline. The `linux-6.18.y` tip still matches
+v6.18.68 at `a3c82e3f4eda`, covered by the previous review.
+
+The [OpenWrt changes since 14d187f4a3](https://github.com/openwrt/openwrt/compare/14d187f4a3...5e5b4b3dbe)
+leave `target/linux/x86` unchanged. The only generic 6.18 patch adds
+the IC Plus IP804AR I²C PoE controller for the ramips Cudy C200P.
+The generic config leaves it disabled. None of the native x86/64
+profiles selects the driver, so no 7.3 backport is needed.
+
+All 359 patches applied with zero fuzz to the SHA-256-verified 7.3.9
+archive with the x86 overlays. This sync covered static checks only.
+
 ## Known Optional-Config Issue
 
 - **MAP-E `ip6_tunnel.c` compilation error (`CONFIG_IPV6_TUNNEL=y`, unset in current configs)**: `target/linux/generic/pending-7.3/666-Add-support-for-MAP-E-FMRs-mesh-mode.patch` changes `HASH()` in `net/ipv6/ip6_tunnel.c` to take one argument (line 77), while two wildcard lookup calls at lines 155 and 168 still pass two arguments (`HASH(&any, local)` and `HASH(remote, &any)`). Zero-fuzz patch application does not catch this because `CONFIG_IPV6_TUNNEL` is unset.

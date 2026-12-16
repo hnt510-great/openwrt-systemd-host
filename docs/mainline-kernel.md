@@ -1,6 +1,6 @@
 # x86-64 mainline kernel
 
-The x86/64 subtarget selects Linux 7.3, currently `7.3.8`. Other x86
+The x86/64 subtarget selects Linux 7.3, currently `7.3.9`. Other x86
 subtargets and boards retain their existing kernel selection. The versioned 6.18 configuration and patch
 directories remain available.
 
@@ -21,8 +21,8 @@ packaging or the mac80211 backports recipe alone do not change that
 kernel. Check the selected layout when reviewing upstream changes.
 
 The current tracked source in `target/linux/generic/kernel-7.3` is Linux
-`7.3.8` (`https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz`,
-SHA-256 `92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec`,
+`7.3.9` (`https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz`,
+SHA-256 `0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae`,
 verified against kernel.org's `v7.x/sha256sums.asc`).
 
 ## Explicit synchronization
