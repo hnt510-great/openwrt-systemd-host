@@ -235,7 +235,8 @@
       "provider": "github",
       "policy": "series",
       "project": "flatpak/flatpak",
-      "catalog": "releases"
+      "catalog": "releases",
+      "tag_pattern": "(?P<version>[0-9]+\\.[0-9]*[02468]\\.[0-9]+)"
     },
     "freerdp": {
       "provider": "directory",
@@ -248,7 +249,8 @@
       "policy": "series",
       "index": "https://download.gnome.org/sources/gcr/3.41/",
       "filename_pattern": "gcr\\-(?P<version>[0-9]+(?:\\.[0-9]+)*)\\.tar\\.xz",
-      "series_index": "https://download.gnome.org/sources/gcr/"
+      "series_index": "https://download.gnome.org/sources/gcr/",
+      "series_dir_pattern": "3\\.[0-8]?[0-9]"
     },
     "gcr4": {
       "provider": "directory",
@@ -495,8 +497,8 @@
       "provider": "github",
       "policy": "series",
       "project": "intel/media-driver",
-      "catalog": "tags",
-      "tag_pattern": "intel-media-(?P<version>[0-9]+(?:\\.[0-9]+)*)"
+      "catalog": "releases",
+      "tag_pattern": "intel-media-(?P<version>[0-9]{2}\\.[1-4]\\.[0-9]+)"
     },
     "iso-codes": {
       "provider": "local",
@@ -792,7 +794,8 @@
       "policy": "series",
       "index": "https://download.gnome.org/sources/gtk/3.24/",
       "filename_pattern": "gtk\\-(?P<version>[0-9]+(?:\\.[0-9]+)*(?:\\.pl[0-9]+)?)\\.tar\\.xz",
-      "series_index": "https://download.gnome.org/sources/gtk/"
+      "series_index": "https://download.gnome.org/sources/gtk/",
+      "series_dir_pattern": "3\\.[0-8]?[0-9]"
     },
     "libgtop": {
       "provider": "directory",
@@ -824,7 +827,8 @@
       "provider": "github",
       "policy": "series",
       "project": "ibus/ibus",
-      "catalog": "releases"
+      "catalog": "releases",
+      "tag_pattern": "(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)"
     },
     "libime": {
       "provider": "directory",
@@ -920,7 +924,7 @@
     },
     "libvirt": {
       "provider": "directory",
-      "policy": "series",
+      "policy": "major",
       "index": "https://download.libvirt.org/",
       "filename_pattern": "libvirt\\-(?P<version>[0-9]+(?:\\.[0-9]+)*(?:\\.pl[0-9]+)?)\\.tar\\.xz"
     },
@@ -1221,7 +1225,7 @@
     },
     "poppler": {
       "provider": "directory",
-      "policy": "series",
+      "policy": "major",
       "index": "https://poppler.freedesktop.org/",
       "filename_pattern": "poppler\\-(?P<version>[0-9]+(?:\\.[0-9]+)*)\\.tar\\.xz"
     },

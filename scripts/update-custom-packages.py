@@ -216,6 +216,42 @@ def stable_tag(tag, pattern=r'v?(?P<version>[0-9]+(?:\.[0-9]+)*)'):
     return match['version'] if match else None
 
 
+def directory_source(entry, filename):
+    match = re.fullmatch(entry['filename_pattern'], filename)
+    if not match:
+        return None
+    source_version = match.groupdict().get('source_version')
+    version = package_version(match['version'].replace('_', '.') if source_version else match['version'])
+    if entry.get('stable_pattern') and not re.fullmatch(entry['stable_pattern'], version):
+        return None
+    return version, source_version
+
+
+def review_series(entry, fetcher, current):
+    """Find the newest GNOME branch with a matching stable source archive."""
+    parent = entry['series_index']
+    policy = entry.get('policy', 'series')
+    branches = set()
+    for link in Links(fetcher.get(parent).decode(), parent).links:
+        series = urlparse(link).path.rstrip('/').rsplit('/', 1)[-1]
+        if policy == 'major':
+            if not re.fullmatch(r'[0-9]+', series):
+                continue
+        elif not re.fullmatch(r'[0-9]+\.[0-9]+', series) or int(series.split('.')[1]) % 2:
+            continue
+        if entry.get('series_dir_pattern') and not re.fullmatch(entry['series_dir_pattern'], series):
+            continue
+        if version_key(series) > version_key(current) and not in_branch(series, current, policy):
+            branches.add(series)
+    for series in sorted(branches, key=version_key, reverse=True):
+        url = urljoin(parent, series + '/')
+        for link in Links(fetcher.get(url).decode(), url).links:
+            source = directory_source(entry, unquote(urlparse(link).path.rsplit('/', 1)[-1]))
+            if source and in_branch(source[0], series, policy):
+                return series, url
+    return None
+
+
 def catalog(entry, fetcher, current=None):
     provider = entry['provider']
     versions = {}
@@ -275,14 +311,10 @@ def catalog(entry, fetcher, current=None):
             links = Links(fetcher.get(scan_url).decode(), scan_url).links
             by_name = {unquote(urlparse(link).path.rsplit('/', 1)[-1]): link for link in links}
             for name, link in by_name.items():
-                match = re.fullmatch(entry['filename_pattern'], name)
-                if match:
+                source = directory_source(entry, name)
+                if source:
                     found_in_dir = True
-                    source_version = match.groupdict().get('source_version')
-                    version = package_version(match['version'].replace('_', '.') if source_version
-                                              else match['version'])
-                    if entry.get('stable_pattern') and not re.fullmatch(entry['stable_pattern'], version):
-                        continue
+                    version, source_version = source
                     meta = {'catalog': scan_url}
                     if source_version:
                         meta['source_version'] = source_version
@@ -297,18 +329,12 @@ def catalog(entry, fetcher, current=None):
                     versions[version] = meta
             if entry.get('version_dir_pattern') and found_in_dir:
                 break
-        # GNOME publishes maintenance branches in separate directories.
-        if entry.get('series_index'):
-            parent = entry['series_index']
-            policy = entry.get('policy', 'series')
-            for link in Links(fetcher.get(parent).decode(), parent).links:
-                series = urlparse(link).path.rstrip('/').rsplit('/', 1)[-1]
-                if policy == 'major' and re.fullmatch(r'[0-9]+', series):
-                    versions.setdefault(series + '.0', {'catalog': parent, 'review_only': True,
-                                                        'review_series': series})
-                elif re.fullmatch(r'[0-9]+\.[0-9]+', series) and int(series.split('.')[1]) % 2 == 0:
-                    versions.setdefault(series + '.0', {'catalog': parent, 'review_only': True,
-                                                        'review_series': series})
+        if entry.get('series_index') and current is not None:
+            review = review_series(entry, fetcher, current)
+            if review:
+                series, url = review
+                versions.setdefault(series + '.0', {'catalog': url, 'review_only': True,
+                                                    'review_series': series})
     elif provider == 'pypi':
         url = f'https://pypi.org/simple/{entry["project"]}/'
         # PEP 691 JSON is also selectable through the format query parameter.
@@ -487,7 +513,8 @@ SUPPORTED_PROVIDERS = {
                              'source_url', 'companion_assets', 'rebuild_dependents', 'linked_sources'}),
     'gitlab': ({'host', 'project'}, {'catalog', 'tag_pattern', 'policy', 'checksums', 'checksum_filename',
                                      'source_url', 'rebuild_dependents', 'linked_sources'}),
-    'directory': ({'index', 'filename_pattern'}, {'series_index', 'version_dir_pattern', 'subdir',
+    'directory': ({'index', 'filename_pattern'}, {'series_index', 'series_dir_pattern',
+                                                  'version_dir_pattern', 'subdir',
                                                   'stable_pattern', 'policy', 'checksums',
                                                   'checksum_filename', 'source_url',
                                                   'rebuild_dependents', 'linked_sources'}),
@@ -615,6 +642,10 @@ class Updater:
                     errors.append(f'{name}: directory index must be HTTPS')
                 if entry.get('series_index') and urlparse(entry['series_index']).scheme != 'https':
                     errors.append(f'{name}: series_index must be HTTPS')
+                if 'series_dir_pattern' in entry:
+                    if not entry.get('series_index'):
+                        errors.append(f'{name}: series_dir_pattern requires series_index')
+                    validate_regex(entry['series_dir_pattern'], f'{name}.series_dir_pattern', errors)
                 if entry.get('filename_pattern'):
                     validate_regex(entry['filename_pattern'], f'{name}.filename_pattern', errors, require_version=True)
                 if 'version_dir_pattern' in entry:
@@ -824,14 +855,19 @@ class Updater:
                 meta['hash'] = valid_hash(followed['PKG_HASH'])
         else:
             versions = catalog(entry, self.fetcher, current=current)
-            allowed = [v for v, info in versions.items() if not info.get('review_only') and
-                       in_branch(v, current, entry.get('policy', 'series'))]
-            # Existing pinned versions need no release-history request. Validate
-            # only newer candidates, keeping draft/prerelease filtering intact.
-            published = []
-            for candidate in sorted(allowed, key=version_key, reverse=True):
+            policy = entry.get('policy', 'series')
+            version = None
+            # Higher branches sort before the maintenance line. Both review
+            # and upgrade candidates must be published, even when a tag exists.
+            for candidate in sorted(versions, key=version_key, reverse=True):
                 info = versions[candidate]
-                if version_key(candidate) > version_key(current) and info.get('release_url'):
+                newer = version_key(candidate) > version_key(current)
+                maintenance = in_branch(candidate, current, policy)
+                if not maintenance and (not newer or 'review_version' in row):
+                    continue
+                if maintenance and info.get('review_only'):
+                    continue
+                if newer and info.get('release_url'):
                     try:
                         release = self.fetcher.json(info['release_url'])
                     except FetchError as error:
@@ -846,21 +882,18 @@ class Updater:
                     if release.get('tag_name') != info['tag']:
                         raise UpdateError('Upstream release/tag mismatch for ' + name)
                     info.update(release=release, catalog=info['release_url'])
-                published.append(candidate)
+                if not maintenance:
+                    row['review_version'] = info.get('review_series', candidate)
+                    continue
+                version = candidate
                 break
-            allowed = published
-            available = max(versions, key=version_key)
-            if version_key(available) > version_key(current) and not in_branch(
-                    available, current, entry.get('policy', 'series')):
-                row['review_version'] = versions[available].get('review_series', available)
-            version = max(allowed, key=version_key) if allowed else current
+            if version is None:
+                row.update(status='review', new_version=current,
+                           reason='Current maintenance branch is not advertised upstream')
+                return None
             if version_key(version) < version_key(current):
                 row.update(status='ahead', new_version=current,
                            reason='Local version is newer than the advertised maintenance releases')
-                return None
-            if not allowed:
-                row.update(status='review', new_version=current,
-                           reason='Current maintenance branch is not advertised upstream')
                 return None
             meta = versions[version]
         # A placeholder digest allows source names to be expanded before downloading.

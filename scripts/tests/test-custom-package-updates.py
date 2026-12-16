@@ -200,7 +200,9 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse((self.root / 'record').exists())
 
     def test_fastfetch_stable_updates_upgrade_legacy_snapshot_versions(self):
-        apk = TREE / 'staging_dir/host/bin/apk'
+        apk = Path(os.environ.get('NATIVE_HOST_ROOT', TREE / 'build_dir/native-host')) / 'staging_dir/host/bin/apk'
+        if not apk.is_file() and 'NATIVE_HOST_ROOT' not in os.environ:
+            apk = TREE / 'staging_dir/host/bin/apk'
         if not apk.exists():
             self.skipTest('Build host apk first')
         source = (TREE / 'package/custom/fastfetch/Makefile').read_text()
@@ -449,11 +451,46 @@ class UpdateTests(unittest.TestCase):
 
     def test_existing_github_release_uses_no_api_quota(self):
         self.github_recipe()
-        self.github_tags('v1.2.3', 'v2.0.0')
+        self.github_tags('v1.2.3', 'v1.2.2', 'v1.1.9')
         updater = self.updater(False)
-        self.assertEqual(self.execute(updater), 1)  # Review the other branch only.
+        self.assertEqual(self.execute(updater), 0)
         self.assertEqual(updater.report['packages']['fixture']['new_version'], '1.2.3')
         self.assertEqual(self.fetcher.requests, ['git-tags:owner/repo'])
+
+    def test_github_reviews_only_published_stable_branches(self):
+        self.github_recipe()
+        self.github_tags('v1.2.3', 'v1.3.0', 'v1.4.0', 'v1.4.1', 'v2.0.0')
+        url = 'https://api.github.com/repos/owner/repo/releases/tags/'
+        self.fetcher.data[url + 'v2.0.0'] = {'tag_name': 'v2.0.0', 'draft': False, 'prerelease': True}
+        self.fetcher.data[url + 'v1.4.1'] = {'tag_name': 'v1.4.1', 'draft': True, 'prerelease': False}
+        self.fetcher.data[url + 'v1.4.0'] = U.FetchError('Not found', 404)
+        self.fetcher.data[url + 'v1.3.0'] = {'tag_name': 'v1.3.0', 'draft': False, 'prerelease': False}
+        updater = self.updater(False)
+        self.assertEqual(self.execute(updater), 1)
+        row = updater.report['packages']['fixture']
+        self.assertEqual((row['new_version'], row['review_version']), ('1.2.3', '1.3.0'))
+        self.assertFalse(self.fetcher.downloads)
+
+    def test_github_unpublished_branch_alone_needs_no_review(self):
+        self.github_recipe()
+        self.github_tags('v1.2.3', 'v1.3.0')
+        url = 'https://api.github.com/repos/owner/repo/releases/tags/v1.3.0'
+        self.fetcher.data[url] = U.FetchError('Not found', 404)
+        updater = self.updater(False)
+        self.assertEqual(self.execute(updater), 0)
+        self.assertNotIn('review_version', updater.report['packages']['fixture'])
+
+    def test_live_registry_rejects_historical_and_development_tags(self):
+        packages = json.loads((TREE / 'configs/custom-package-updates.json').read_text())['packages']
+        for name, stable, excluded in (
+                ('intel-media-driver', 'intel-media-26.3.5', 'intel-media-600.0132'),
+                ('libibus', '1.5.35', '20080901'),
+                ('flatpak', '1.18.6', '1.19.4')):
+            with self.subTest(name=name):
+                entry = packages[name]
+                self.assertEqual(entry['catalog'], 'releases')
+                self.assertIsNotNone(U.stable_tag(stable, entry['tag_pattern']))
+                self.assertIsNone(U.stable_tag(excluded, entry['tag_pattern']))
 
     def test_new_github_releases_filter_draft_prerelease_and_unpublished_tags(self):
         self.github_recipe()
@@ -848,6 +885,15 @@ class UpdateTests(unittest.TestCase):
                          {p.parent.name for p in (TREE / 'package/custom').glob('*/Makefile')})
         U.Updater(TREE, data['packages'], feed_groups=data.get('feed_groups', {})).validate_registry()
 
+    def test_monthly_releases_stop_at_the_next_major_version(self):
+        packages = json.loads((TREE / 'configs/custom-package-updates.json').read_text())['packages']
+        for name, current, monthly, major in (('libvirt', '12.9.0', '12.10.0', '13.0.0'),
+                                              ('poppler', '26.11.0', '26.12.0', '27.01.0')):
+            with self.subTest(name=name):
+                policy = packages[name]['policy']
+                self.assertTrue(U.in_branch(monthly, current, policy))
+                self.assertFalse(U.in_branch(major, current, policy))
+
     def test_offline_registry_validation_reports_all_errors_before_network(self):
         self.recipe('bad-provider')
         self.recipe('cycle-a')
@@ -901,13 +947,39 @@ class UpdateTests(unittest.TestCase):
         self.fetcher.data['https://download.gnome.org/sources/gnome-control-center/51/gnome-control-center-51.2.1.sha256sum'] = (
             xz_digest + '  gnome-control-center-51.2.1.tar.xz\n').encode()
         self.fetcher.data['https://download.gnome.org/sources/gnome-control-center/'] = (
-            b'<a href="50/">50/</a><a href="51/">51/</a><a href="52/">52/</a>')
+            b'<a href="50/">50/</a><a href="51/">51/</a><a href="52/">52/</a><a href="53/">53/</a>')
+        self.fetcher.data['https://download.gnome.org/sources/gnome-control-center/53/'] = (
+            b'<a href="gnome-control-center-53.alpha.tar.xz">alpha</a>')
+        self.fetcher.data['https://download.gnome.org/sources/gnome-control-center/52/'] = (
+            b'<a href="gnome-control-center-52.1.tar.xz">52.1</a>')
         updater = self.updater(False)
         self.assertEqual(self.execute(updater), 1)
         row = updater.report['packages']['gnome-control-center']
         self.assertEqual(row['status'], 'available')
         self.assertEqual(row['new_version'], '51.2.1')
         self.assertEqual(row['review_version'], '52')
+
+    def test_gnome_review_requires_stable_source_for_the_selected_project_and_branch(self):
+        packages = json.loads((TREE / 'configs/custom-package-updates.json').read_text())['packages']
+        entry = packages['evince']
+        parent = entry['series_index']
+        self.fetcher.data[parent] = b'<a href="49/">49</a>'
+        self.fetcher.data[parent + '49/'] = (
+            b'<a href="evince-49.alpha.tar.xz">alpha</a><a href="evince-49.0.sha256sum">sha</a>'
+            b'<a href="evince-48.6.tar.xz">old</a><a href="other-49.1.tar.xz">other</a>')
+        self.assertIsNone(U.review_series(entry, self.fetcher, '48.6'))
+
+    def test_parallel_gnome_libraries_exclude_4_and_its_development_snapshots(self):
+        packages = json.loads((TREE / 'configs/custom-package-updates.json').read_text())['packages']
+        for name, current, project in (('gcr3', '3.41.2', 'gcr'), ('libgtk3', '3.24.52', 'gtk')):
+            with self.subTest(name=name):
+                entry = packages[name]
+                parent = entry['series_index']
+                self.fetcher.data[parent] = (
+                    b'<a href="3.42/">3.42</a><a href="3.43/">3.43</a>'
+                    b'<a href="3.98/">3.98</a><a href="4.4/">4.4</a>')
+                self.fetcher.data[parent + '3.42/'] = f'<a href="{project}-3.42.1.tar.xz">src</a>'.encode()
+                self.assertEqual(U.review_series(entry, self.fetcher, current), ('3.42', parent + '3.42/'))
 
     def test_mozjs140_parent_dir_esr_discovery_and_checksums(self):
         xz_payload = b'\xfd7zXZ\x00fixture mozjs archive'
