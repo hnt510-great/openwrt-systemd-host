@@ -1,0 +1,23 @@
+FreeRDP 3.34.2: only lock clipboard data when both endpoints support it
+
+The FUSE client advertises file transfer without CB_CAN_LOCK_CLIPDATA.
+Using only the server's offer caused it to send unnegotiated lock
+requests and lose the clipboard channel with GNOME Remote Desktop.
+Keep the unlocked path when the local client did not advertise locking.
+
+---
+--- a/client/common/client_cliprdr_file.c
++++ b/client/common/client_cliprdr_file.c
+@@ -311,7 +311,11 @@ static BOOL does_server_support_clipdata
+ {
+ 	WINPR_ASSERT(file_context);
+ 
+-	return (cliprdr_file_context_remote_get_flags(file_context) & CB_CAN_LOCK_CLIPDATA) != 0;
++	/* Locking requires both endpoints to advertise the capability. */
++	const UINT32 local = cliprdr_file_context_current_flags(file_context);
++	const UINT32 remote = cliprdr_file_context_remote_get_flags(file_context);
++
++	return (local & remote & CB_CAN_LOCK_CLIPDATA) != 0;
+ }
+ 
+ static UINT32 get_next_free_clip_data_id(CliprdrFileContext* file_context)

@@ -46,7 +46,10 @@ With a staged Weston RDP backend and desktop IME packages, run `python3 scripts/
 - `test-installer-components-vm.py`: disposable KVM acceptance for selectable installer components.
 - `test-kde-plasma-vm.py`: disposable KVM validation for KDE Plasma 6.8.4.
 - `test-native-plasma-vm.py`: disposable KVM validation for the native M8 Plasma and on-device Qt 6 SDK image.
-- `test-systemd-router-pppoe-vm.py`: pure-router UEFI KVM validation (systemd PID 1, failsafe, PPPoE AC, LAN NAT).
+- `test-systemd-router-pppoe-vm.py` checks UEFI boot, failsafe, PPPoE redial and LAN NAT.
+  The default profile enforces pure-router package isolation. Use `--desktop` for a
+  desktop image and supply its signed `rp-pppoe-common` and `rp-pppoe-server` APKs.
+  See the [native VM example](../../docs/native-build-incremental-20261216.md).
 - `test-uci-history-vm.py`: exact-image KVM gate for `uci-history` rollback and reboot recovery.
 - `test-input-hotplug.py`: procd/libudev input hotplug probe against a running disposable QEMU VM (`--no-desktop` for non-desktop images; pairs with `input-hotplug-monitor.py`).
 - `spice-gl-reset.py`: SPICE pending-draw reset and input teardown check in a disposable VM.

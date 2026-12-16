@@ -26,6 +26,10 @@ together under `/srv/openwrt-feeds/public/active` after the configured
 router passes simulation and a baseline recheck. Private receipts live in
 `/srv/openwrt-feeds/upgrade-receipts/`. See [publication readiness](publication-readiness.md).
 
+The [2026-12-16 validation record](native-build-incremental-20261216.md) covers
+incremental build decisions, router and desktop VM tests, and verification of
+the signed feeds against a frozen native bundle.
+
 The standard endpoints at `http://apk.example.invalid:8088` are
 `/current/native/packages.adb` and `/kernel-upgrades/packages.adb`.
 Check both indexes and download changed APKs over HTTP after promotion.
