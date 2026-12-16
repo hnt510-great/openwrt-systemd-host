@@ -16120,9 +16120,18 @@ index 9c9117ed51f1c55bb7a81809d67faef540410f5b..449b2088e93f5b6e57518d0b6e082baa
  $(eval $(call BuildPackage,bc))
 -$(eval $(call BuildPackage,dc))
 diff --git a/utils/btrfs-progs/Makefile b/utils/btrfs-progs/Makefile
-index eda74b8308d5e53a07909f1840331632a49e34d9..848e21305fe3df7ef4e7a2de29b7ffed33a59fa5 100644
+index eda74b8308d5e53a07909f1840331632a49e34d9..91e81ffd69c5037e0fad47d74597bacd59f1a4ef 100644
 --- a/utils/btrfs-progs/Makefile
 +++ b/utils/btrfs-progs/Makefile
+@@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=btrfs-progs
+ PKG_VERSION:=7.3
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE:=$(PKG_NAME)-v$(PKG_VERSION).tar.xz
+ PKG_SOURCE_URL:=@KERNEL/linux/kernel/people/kdave/btrfs-progs
 @@ -20,6 +20,7 @@ PKG_LICENSE_FILES:=COPYING
  
  PKG_INSTALL:=1
@@ -16145,7 +16154,7 @@ index eda74b8308d5e53a07909f1840331632a49e34d9..848e21305fe3df7ef4e7a2de29b7ffed
  	--disable-backtrace \
  	--disable-convert \
  	--disable-documentation \
-@@ -68,17 +67,11 @@ CONFIGURE_ARGS += \
+@@ -68,21 +67,15 @@ CONFIGURE_ARGS += \
  	--disable-python
  
  ifneq ($(CONFIG_BTRFS_PROGS_ZSTD),y)
@@ -16163,8 +16172,14 @@ index eda74b8308d5e53a07909f1840331632a49e34d9..848e21305fe3df7ef4e7a2de29b7ffed
 -
  define Package/btrfs-progs/install
  	$(INSTALL_DIR) $(1)/usr/lib
- 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbtrfs.so* $(1)/usr/lib
-@@ -92,4 +85,19 @@ define Package/btrfs-progs/install
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbtrfs.so* $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbtrfsutil.so* $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbtrfs.so.* $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbtrfsutil.so.* $(1)/usr/lib
+ 	$(INSTALL_DIR) $(1)/usr/bin
+ 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/btrfs.box $(1)/usr/bin/btrfs
+ 	$(foreach prog,$(boxprogs),$(LN) btrfs $(1)/usr/bin/$(prog);)
+@@ -92,4 +85,20 @@ define Package/btrfs-progs/install
  	$(LN) ./85_btrfs_scan_post $(1)/lib/preinit/78_btrfs_scan_pre
  endef
  
@@ -16177,8 +16192,9 @@ index eda74b8308d5e53a07909f1840331632a49e34d9..848e21305fe3df7ef4e7a2de29b7ffed
 +endef
 +
 +define Package/btrfs-progs-dev/install
-+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
-+	$(CP) $(PKG_INSTALL_DIR)/usr/include/btrfs $(1)/usr/include/
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
++	$(CP) $(PKG_INSTALL_DIR)/usr/include/btrfs $(PKG_INSTALL_DIR)/usr/include/btrfsutil.h $(1)/usr/include/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libbtrfsutil.pc $(1)/usr/lib/pkgconfig/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbtrfs.so $(PKG_INSTALL_DIR)/usr/lib/libbtrfsutil.so $(1)/usr/lib/
 +endef
 +

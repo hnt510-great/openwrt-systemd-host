@@ -163,7 +163,7 @@ index 37707f4ac4fca2ccc3d05a46ea964037b455f72b..0d93a01344b619b69567e1a1a277edfa
      bool "eglfs"
      depends on PACKAGE_qt6base-plugin-platforms-eglfs
 diff --git a/frameworks/qt6/qt6base/Makefile b/frameworks/qt6/qt6base/Makefile
-index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c9d34f677 100644
+index 64968e040d055402455bef1d8c3e977bc2413234..6a5b563316e5f910cab23efa61ab153b9301167e 100644
 --- a/frameworks/qt6/qt6base/Makefile
 +++ b/frameworks/qt6/qt6base/Makefile
 @@ -14,7 +14,7 @@ include $(TOPDIR)/rules.mk
@@ -247,16 +247,17 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
    $(if $(CONFIG_BUILD_qt6base-gui_QPA_DEFAULT_EGLFS),eglfs) \
    $(if $(CONFIG_BUILD_qt6base-gui_QPA_DEFAULT_LINUXFB),linuxfb) \
    $(if $(CONFIG_BUILD_qt6base-gui_QPA_DEFAULT_VNC),vnc) \
-@@ -102,7 +129,7 @@ endef
+@@ -102,7 +129,8 @@ endef
  define Package/qt6base-core
    $(call Package/qt6base/Default)
    TITLE+=core
 -  DEPENDS+=+zlib +libzstd +libstdcpp $(ATOMIC64_DEPENDS) +libpcre2-16 +libdouble-conversion +BUILD_qt6base-core_ICU:icu
-+  DEPENDS+=+zlib +libzstd +liburing +glib2 +libstdcpp $(ATOMIC64_DEPENDS) +libpcre2-16 +libdouble-conversion +BUILD_qt6base-core_ICU:icu
++  DEPENDS+=+zlib +libzstd +liburing +glib2 +libstdcpp $(ATOMIC64_DEPENDS) +libpcre2-16 +libdouble-conversion \
++	+BUILD_qt6base-core_ICU:icu +BUILD_qt6base-network_SSL:libopenssl
  
  endef
  
-@@ -113,7 +140,11 @@ endef
+@@ -113,7 +141,11 @@ endef
  define Package/qt6base-gui
    $(call Package/qt6base/Default)
    TITLE+=gui
@@ -269,7 +270,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
  
  endef
  
-@@ -143,6 +174,18 @@ define Package/qt6base-widgets
+@@ -143,6 +175,18 @@ define Package/qt6base-widgets
    DEPENDS+=+qt6base-gui
  endef
  
@@ -288,7 +289,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
  define Package/qt6base-openglwidgets
    $(call Package/qt6base/Default)
    TITLE+=opengl widgets
-@@ -161,8 +204,28 @@ define Package/qt6base-opengl
+@@ -161,8 +205,28 @@ define Package/qt6base-opengl
    DEPENDS+=+qt6base-gui +libmesa @BUILD_qt6base-gui_OPENGL_OPENGLES2
  endef
  
@@ -317,7 +318,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
  ####### generic / input
  
  define Package/qt6base-plugin-input-evdevkeyboard
-@@ -217,6 +280,14 @@ define Package/qt6base-plugin-platforms-offscreen
+@@ -217,6 +281,14 @@ define Package/qt6base-plugin-platforms-offscreen
    DEPENDS+=+qt6base-gui
  endef
  
@@ -332,7 +333,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
  define Package/qt6base-plugin-platforms-linuxfb
    $(call Package/qt6base/Default)
    TITLE+=platform linuxfb (plugin)
-@@ -235,32 +306,21 @@ define Package/qt6base-plugin-platforms-eglfs
+@@ -235,32 +307,21 @@ define Package/qt6base-plugin-platforms-eglfs
    DEPENDS+=+qt6base-gui +qt6base-opengl +BUILD_qt6base-gui_UDEV:libudev +BUILD_qt6base-gui_DRM:libdrm
  endef
  
@@ -380,7 +381,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
  CMAKE_OPTIONS += \
  	-DINSTALL_PREFIX=$(QT_INSTALL_PREFIX) \
  	-DINSTALL_ARCHDATADIR=$(QT_INSTALL_ARCHDATA) \
-@@ -285,6 +345,7 @@ CMAKE_OPTIONS += \
+@@ -285,6 +346,7 @@ CMAKE_OPTIONS += \
  	-DFEATURE_optimize_size=ON \
  	-DFEATURE_reduce_exports=OFF \
  	-DFEATURE_reduce_relocations=OFF \
@@ -388,7 +389,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
  	-DFEATURE_rpath=OFF \
  	-DQT_GENERATE_SBOM=OFF \
  	-DFEATURE_intelcet=OFF \
-@@ -297,12 +358,13 @@ CMAKE_OPTIONS += \
+@@ -297,12 +359,13 @@ CMAKE_OPTIONS += \
  	-DFEATURE_pkg_config=ON \
  	-DFEATURE_gui=$(if $(CONFIG_PACKAGE_qt6base-gui),ON,OFF) \
  	-DFEATURE_widgets=$(if $(CONFIG_PACKAGE_qt6base-widgets),ON,OFF) \
@@ -405,7 +406,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
  	-DFEATURE_inotify=$(if $(CONFIG_BUILD_qt6base-core_INOTIFY),ON,OFF) \
  	-DFEATURE_icu=$(if $(CONFIG_BUILD_qt6base-core_ICU),ON,OFF) \
  	-DINPUT_pcre=system \
-@@ -323,10 +385,10 @@ CMAKE_OPTIONS += \
+@@ -323,10 +386,10 @@ CMAKE_OPTIONS += \
  	-DFEATURE_system_proxies=ON \
  	-DFEATURE_cups=OFF \
  	-DFEATURE_emojisegmenter=OFF \
@@ -419,7 +420,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
  	-DFEATURE_system_textmarkdownreader=OFF \
  	-DFEATURE_gtk3=OFF \
  	-DINPUT_opengl=$(if $(CONFIG_BUILD_qt6base-gui_OPENGL_OPENGLES2),es2,no) \
-@@ -345,179 +407,27 @@ CMAKE_OPTIONS += \
+@@ -345,179 +408,27 @@ CMAKE_OPTIONS += \
  	-DFEATURE_drm_atomic=$(if $(CONFIG_BUILD_qt6base-gui_DRM),ON,OFF) \
  	-DFEATURE_linuxfb=$(if $(CONFIG_PACKAGE_qt6base-plugin-platforms-linuxfb),ON,OFF) \
  	-DFEATURE_vnc=$(if $(CONFIG_PACKAGE_qt6base-plugin-platforms-vnc),ON,OFF) \
@@ -611,7 +612,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
  
  define Package/qt6base-concurrent/install
  	$(call Build/Install/Libs,$(1),libQt6Concurrent)
-@@ -529,6 +439,7 @@ endef
+@@ -529,6 +440,7 @@ endef
  
  define Package/qt6base-gui/install
  	$(call Build/Install/Libs,$(1),libQt6Gui)
@@ -619,7 +620,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
  endef
  
  define Package/qt6base-network/install
-@@ -544,6 +455,14 @@ define Package/qt6base-widgets/install
+@@ -544,6 +456,14 @@ define Package/qt6base-widgets/install
  	$(call Build/Install/Libs,$(1),libQt6Widgets)
  endef
  
@@ -634,7 +635,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
  define Package/qt6base-openglwidgets/install
  	$(call Build/Install/Libs,$(1),libQt6OpenGLWidgets)
  endef
-@@ -556,6 +475,14 @@ define Package/qt6base-opengl/install
+@@ -556,6 +476,14 @@ define Package/qt6base-opengl/install
  	$(call Build/Install/Libs,$(1),libQt6OpenGL)
  endef
  
@@ -649,7 +650,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
  define Package/qt6base-plugin-platforms-eglfs/install
  	$(call Build/Install/Libs,$(1),libQt6EglFSDeviceIntegration)
  	$(call Build/Install/Plugins,$(1),platforms,libqeglfs)
-@@ -565,6 +492,10 @@ define Package/qt6base-plugin-platforms-eglfs/install
+@@ -565,6 +493,10 @@ define Package/qt6base-plugin-platforms-eglfs/install
  	$(if $(QT6BASE_EGLFS_KMS),$(call Build/Install/Plugins,$(1),egldeviceintegrations,libqeglfs-kms-integration))
  endef
  
@@ -660,7 +661,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
  define Package/qt6base-plugin-input-evdevkeyboard/install
  	$(call Build/Install/Plugins,$(1),generic,libqevdevkeyboardplugin)
  endef
-@@ -601,20 +532,153 @@ define Package/qt6base-plugin-platforms-offscreen/install
+@@ -601,20 +533,155 @@ define Package/qt6base-plugin-platforms-offscreen/install
  	$(call Build/Install/Plugins,$(1),platforms,libqoffscreen)
  endef
  
@@ -709,9 +710,11 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
 +			$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/qt6/libexec/$$$$tool \
 +				$(1)/usr/lib/qt6/libexec/; \
 +	done
-+	for tool in qmake qtpaths qdbuscpp2xml qdbusxml2cpp wasmdeployqt androiddeployqt androidtestrunner; do \
-+		[ ! -f $(PKG_INSTALL_DIR)/usr/bin/qt6/$$$$tool ] || \
-+			$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/qt6/$$$$tool $(1)/usr/bin/qt6/; \
++	# Qt6CoreTools imports the deployment tools and test runners for every
++	# enabled platform, including those used only by cross builds.
++	cd $(PKG_INSTALL_DIR)/usr/bin/qt6 && \
++	for tool in qmake qtpaths qdbuscpp2xml qdbusxml2cpp *deployqt *testrunner; do \
++		[ ! -f "$$$$tool" ] || $(INSTALL_BIN) "$$$$tool" $(1)/usr/bin/qt6/ || exit 1; \
 +	done
 +	$(LN) qmake $(1)/usr/bin/qt6/qmake6
 +	$(LN) qtpaths $(1)/usr/bin/qt6/qtpaths6
@@ -814,7 +817,7 @@ index 64968e040d055402455bef1d8c3e977bc2413234..26272cea4ae5101baac38fee53529e3c
  $(eval $(call BuildPackage,qt6base-plugin-input-evdevkeyboard))
  $(eval $(call BuildPackage,qt6base-plugin-input-evdevmouse))
  $(eval $(call BuildPackage,qt6base-plugin-input-evdevtablet))
-@@ -624,6 +688,8 @@ $(eval $(call BuildPackage,qt6base-plugin-imageformats-jpeg))
+@@ -624,6 +691,8 @@ $(eval $(call BuildPackage,qt6base-plugin-imageformats-jpeg))
  $(eval $(call BuildPackage,qt6base-plugin-platforms-minimal))
  $(eval $(call BuildPackage,qt6base-plugin-platforms-linuxfb))
  $(eval $(call BuildPackage,qt6base-plugin-platforms-offscreen))
