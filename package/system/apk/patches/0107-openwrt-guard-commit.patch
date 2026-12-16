@@ -119,11 +119,12 @@ package data is synced before and after the database records it.
  	run_commit_hooks(db, POST_COMMIT_HOOK);
  	if (kernel_policy(db, changeset, "apk-post", errors) < 0) errors++;
  
-@@ -751,6 +825,7 @@ done:
+@@ -751,6 +825,8 @@ done:
  				installed_packages);
  		}
  	}
-+	if (!noop) commit_guard_end(db);
++	if (!noop)
++		commit_guard_end(db);
  	return errors;
  }
  

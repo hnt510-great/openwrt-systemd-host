@@ -6,7 +6,7 @@ and commit path. Preserve installed firmware dependencies.
 ---
 --- a/libapk/commit.c
 +++ b/libapk/commit.c
-@@ -1559,6 +1559,32 @@ int apk_solver_plan(struct apk_database
+@@ -1563,6 +1563,32 @@ int apk_solver_plan(struct apk_database
  			}
  		}
  	}

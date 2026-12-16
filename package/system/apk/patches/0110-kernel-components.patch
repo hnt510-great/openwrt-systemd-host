@@ -30,7 +30,7 @@ package group. Report the image selected by the new tracker when present.
  					apk_err(&db->ctx->out, "Run kernelctl migrate before installing versioned kernels.");
  					return -1;
  				}
-@@ -1281,7 +1289,7 @@ static bool openwrt_kernel_bound(const s
+@@ -1285,7 +1293,7 @@ static bool openwrt_kernel_bound(const s
  	const char *name = pkg->name->name;
  
  	if (!strcmp(name, "kernel") || !strncmp(name, "kmod-", 5) ||
@@ -39,7 +39,7 @@ package group. Report the image selected by the new tracker when present.
  		return true;
  	apk_array_foreach(dep, pkg->depends)
  	{
-@@ -1369,7 +1377,8 @@ static const struct apk_dependency *kern
+@@ -1373,7 +1381,8 @@ static const struct apk_dependency *kern
  	{
  		if (dep->op == APK_VERSION_EQUAL &&
  		    !strncmp(dep->name->name, "linux-image-", 12) &&
@@ -49,7 +49,7 @@ package group. Report the image selected by the new tracker when present.
  			return dep;
  	}
  	return NULL;
-@@ -1449,9 +1458,11 @@ static int openwrt_plan_json(struct apk_
+@@ -1453,9 +1462,11 @@ static int openwrt_plan_json(struct apk_
  	fputs("],\"kernel\":{\"before\":", file);
  	plan_json_kernel(
  	    file, apk_pkg_get_installed(apk_db_get_name(db, APK_BLOB_STRLIT("kernel"))),

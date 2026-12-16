@@ -102,7 +102,17 @@ kernel policy. APK_OPENWRT_JOURNAL enables the journal for --root tests.
  	snprintf(status, sizeof status, "%d", errors);
  	snprintf(flags, sizeof flags, "%d", !!(db->ctx->flags & (APK_NO_SCRIPTS | APK_NO_COMMIT_HOOKS)));
  	char *argv[] = { "/usr/sbin/kernelctl", (char *)phase,
-@@ -658,6 +674,8 @@ int apk_solver_commit_changeset(struct a
+@@ -441,6 +457,9 @@ static bool world_changed(struct apk_dep
+ 
+ static bool commit_is_noop(struct apk_database *db, struct apk_dependency_array *world, unsigned int changes)
+ {
++	/* Resuming a world-only transaction must finish its hooks and journal. */
++	if (db->ctx->openwrt_resume)
++		return false;
+ 	if (changes || db->fix_directory_permissions) return false;
+ 	if (db->ctx->open_flags & APK_OPENF_CREATE) return false;
+ 	if (db->write_arch || db->idb_dirty) return false;
+@@ -658,6 +677,8 @@ int apk_solver_commit_changeset(struct a
  	bool noop;
  
  	assert(world);
@@ -111,7 +121,7 @@ kernel policy. APK_OPENWRT_JOURNAL enables the journal for --root tests.
  	if (apk_db_check_world(db, world) != 0) {
  		apk_err(out, "Not committing changes due to missing repository tags.");
  		return -APKE_REPOSITORY_TAG;
-@@ -754,6 +772,10 @@ int apk_solver_commit_changeset(struct a
+@@ -754,6 +775,10 @@ int apk_solver_commit_changeset(struct a
  		commit_guard_end(db);
  		return -APKE_COMMIT_HOOK;
  	}
@@ -122,7 +132,7 @@ kernel policy. APK_OPENWRT_JOURNAL enables the journal for --root tests.
  
  	if (db->fix_directory_permissions)
  		apk_hash_foreach(&db->installed.dirs, fix_directory_permissions, db);
-@@ -785,10 +807,13 @@ int apk_solver_commit_changeset(struct a
+@@ -785,10 +810,13 @@ int apk_solver_commit_changeset(struct a
  
  	apk_dependency_array_copy(&db->world, world);
  	commit_barrier(db);
@@ -136,7 +146,7 @@ kernel policy. APK_OPENWRT_JOURNAL enables the journal for --root tests.
  
  done:
  	if (!db->preupgrade_now) {
-@@ -1552,3 +1577,629 @@ int apk_solver_commit(struct apk_databas
+@@ -1553,3 +1581,631 @@ int apk_solver_commit(struct apk_databas
  	apk_change_array_free(&set.changes);
  	return r;
  }
@@ -381,7 +391,8 @@ kernel policy. APK_OPENWRT_JOURNAL enables the journal for --root tests.
 +	apk_blob_t data, line;
 +	unsigned attempt = 0;
 +
-+	if (apk_blob_from_file(db->root_fd, JOURNAL_FILE, APK_IO_ALL, &data) < 0) return 0;
++	if (apk_blob_from_file(db->root_fd, JOURNAL_FILE, APK_IO_ALL, &data) < 0)
++		return 0;
 +	apk_blob_foreach_token(l, data, APK_BLOB_STRLIT("\n")) {
 +		line = l;
 +		if (apk_blob_starts_with(line, APK_BLOB_STRLIT("attempt "))) {
@@ -399,7 +410,8 @@ kernel policy. APK_OPENWRT_JOURNAL enables the journal for --root tests.
 +	apk_blob_t data;
 +	bool payloads = false;
 +
-+	if (apk_blob_from_file(db->root_fd, JOURNAL_FILE, APK_IO_ALL, &data) < 0) return false;
++	if (apk_blob_from_file(db->root_fd, JOURNAL_FILE, APK_IO_ALL, &data) < 0)
++		return false;
 +	apk_blob_foreach_token(l, data, APK_BLOB_STRLIT("\n"))
 +		if (!apk_blob_compare(l, APK_BLOB_STRLIT("payloads 1"))) payloads = true;
 +	free(data.ptr);
