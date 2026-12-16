@@ -27,7 +27,12 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
     def normalize(self, base_config, overrides=()):
         conf = KCONFIG_TREE / 'scripts/config/conf'
         kconfig_pl = KCONFIG_TREE / 'scripts/kconfig.pl'
-        if not conf.exists() or not (KCONFIG_TREE / 'tmp/.config-package.in').exists():
+        native = KCONFIG_TREE / 'build_dir/native/tmp'
+        default = native if (native / '.config-package.in').exists() else KCONFIG_TREE / 'tmp'
+        tmp = Path(os.environ.get('OPENWRT_KCONFIG_TMP_DIR') or default)
+        if not tmp.is_absolute():
+            tmp = KCONFIG_TREE / tmp
+        if not conf.exists() or not (tmp / '.config-package.in').exists():
             self.skipTest('Kconfig metadata or scripts/config/conf is missing in ' + str(KCONFIG_TREE))
         with tempfile.TemporaryDirectory(prefix='router-decoupling-kconfig-') as temporary:
             temp = Path(temporary)
@@ -51,6 +56,7 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
             env = os.environ.copy()
             env['KCONFIG_CONFIG'] = str(output)
             env['TOPDIR'] = str(KCONFIG_TREE)
+            env['OPENWRT_KCONFIG_TMP_DIR'] = str(tmp)
             result = subprocess.run(
                 [str(conf), '--fatalrecursive', '--defconfig=' + str(seed),
                  '-w', str(output), 'Config.in'],
@@ -80,7 +86,8 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
         self.assertIn('define Download/flatpak-interfaces', recipe)
         self.assertIn('$(eval $(call Download,flatpak-interfaces))', recipe)
         self.assertIn('-Dflatpak-interfaces=enabled', recipe)
-        self.assertIn('-Dflatpak-interfaces-dir=$(FLATPAK_INTERFACES_DIR)', recipe)
+        self.assertIn('FLATPAK_INTERFACES_DIR:=$(PKG_BUILD_DIR)/flatpak-interfaces', recipe)
+        self.assertIn('-Dflatpak-interfaces-dir=/work/src/flatpak-interfaces', recipe)
         self.assertIn('org.freedesktop.portal.Flatpak.xml', recipe)
 
         # Avoid reserved ELF migration outputs in configs/apk-elf-rebuilds.mk.
@@ -102,8 +109,8 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
         recipe = (TREE / 'package/custom/virt-manager/Makefile').read_text()
         block = re.search(r'define Package/virt-manager\n(.*?)endef', recipe, re.S).group(1)
         self.assertNotIn('+openwrt-desktop', block)
-        for dep in ('+libvirt-daemon', '+shadow-groupadd', '+shadow-gpasswd', '+shadow-usermod'):
-            self.assertIn(dep, block)
+        for dep in ('+libvirt-daemon', '+shadow'):
+            self.assertIn(dep, block.split())
 
         setup = TREE / 'package/custom/virt-manager/files/virt-manager-setup'
         text = setup.read_text()
@@ -185,9 +192,9 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
                     self.assertNotEqual(res.returncode, 0, f'Expected failure for {bad_user!r}')
 
     def test_pure_router_config_kconfig_isolation(self):
-        cfg = self.normalize(TREE / 'configs/x86-64-systemd-router.config')
+        cfg = self.normalize(TREE / 'configs/x86-64-native-router.config')
         self.assertSelected(cfg, [
-            'TARGET_x86_64', 'USE_GLIBC', 'USE_APK', 'OPENWRT_SYSTEMD',
+            'TARGET_x86_64', 'NATIVE_AMD64_KERNEL', 'USE_GLIBC', 'USE_APK', 'OPENWRT_SYSTEMD',
             'OPENWRT_SYSTEMD_SERVICE_BRIDGE', 'OPENWRT_KERNEL_UPGRADE',
             'SIGNED_PACKAGES', 'TARGET_ROOTFS_SQUASHFS', 'GRUB_EFI_IMAGES',
             'PACKAGE_systemd-openwrt', 'PACKAGE_systemd-openwrt-services',
@@ -196,11 +203,16 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
             'PACKAGE_odhcp6c', 'PACKAGE_odhcpd-ipv6only', 'PACKAGE_ppp',
             'PACKAGE_ppp-mod-pppoe', 'PACKAGE_luci', 'PACKAGE_luci-i18n-base-zh-cn',
             'PACKAGE_openssh-server-pam', 'PACKAGE_openssh-keygen', 'PACKAGE_sudo',
-            'PACKAGE_shadow-groupadd', 'PACKAGE_shadow-useradd', 'PACKAGE_shadow-usermod',
-            'PACKAGE_kmod', 'PACKAGE_kmod-nvme', 'PACKAGE_kmod-r8169',
+            'PACKAGE_shadow', 'PACKAGE_libpam',
+            'PACKAGE_kmod', 'PACKAGE_kmod-r8169',
             'PACKAGE_kmod-igc', 'PACKAGE_kmod-igb', 'PACKAGE_kmod-e1000e',
             'PACKAGE_kmod-e1000',
         ])
+        # The common kernel must be able to mount an NVMe root before loading
+        # any modules. The package symbol only feeds Kconfig selection.
+        self.assertIn(cfg.get('PACKAGE_kmod-nvme'), ('m', 'y'))
+        kernel = parse_config((TREE / 'configs/kernel/amd64.config').read_text())
+        self.assertEqual(kernel.get('BLK_DEV_NVME'), 'y')
         self.assertUnselected(cfg, [
             'TARGET_PREINIT_DISABLE_FAILSAFE', 'INSTALLER_ISO_IMAGES', 'ISO_IMAGES',
             'PACKAGE_video-support', 'PACKAGE_dnsmasq', 'PACKAGE_dropbear',
@@ -215,12 +227,12 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
 
     def test_busybox_pam_default_dependency(self):
         recipe = (TREE / 'package/utils/busybox/Makefile').read_text()
-        self.assertIn('BUSYBOX_DEFAULT_PAM:libpam', recipe)
+        self.assertRegex(recipe, r'(?m)^NATIVE_DEV_DEPENDS\s*:?=.*\blibpam-dev\b')
         self.assertIn('+(BUSYBOX_CONFIG_PAM||BUSYBOX_DEFAULT_PAM):libpam', recipe)
 
     def test_gnome_without_flatpak_kconfig(self):
         cfg = self.normalize(
-            TREE / 'configs/x86-64-systemd-router.config',
+            TREE / 'configs/x86-64-native-router.config',
             [TREE / 'configs/gnome-desktop-core.config'],
         )
         self.assertSelected(cfg, [
@@ -237,7 +249,7 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
 
     def test_gnome_with_flatpak_kconfig(self):
         cfg = self.normalize(
-            TREE / 'configs/x86-64-systemd-router.config',
+            TREE / 'configs/x86-64-native-router.config',
             [
                 TREE / 'configs/gnome-desktop-core.config',
                 'CONFIG_PACKAGE_openwrt-flatpak=y\n',
@@ -255,7 +267,7 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
 
     def test_podman_without_distrobox_kconfig(self):
         cfg = self.normalize(
-            TREE / 'configs/x86-64-systemd-router.config',
+            TREE / 'configs/x86-64-native-router.config',
             [TREE / 'configs/podman.config'],
         )
         self.assertSelected(cfg, [
@@ -269,7 +281,7 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
 
     def test_distrobox_kconfig(self):
         cfg = self.normalize(
-            TREE / 'configs/x86-64-systemd-router.config',
+            TREE / 'configs/x86-64-native-router.config',
             [TREE / 'configs/distrobox.config'],
         )
         self.assertSelected(cfg, [
@@ -282,7 +294,7 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
 
     def test_samba_with_and_without_discovery_kconfig(self):
         no_disc = self.normalize(
-            TREE / 'configs/x86-64-systemd-router.config',
+            TREE / 'configs/x86-64-native-router.config',
             [
                 'CONFIG_PACKAGE_samba4-server=y\n'
                 'CONFIG_PACKAGE_luci-app-samba4=y\n'
@@ -300,7 +312,7 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
         ])
 
         with_disc = self.normalize(
-            TREE / 'configs/x86-64-systemd-router.config',
+            TREE / 'configs/x86-64-native-router.config',
             [TREE / 'configs/samba4.config'],
         )
         self.assertSelected(with_disc, [
@@ -314,7 +326,7 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
 
     def test_headless_virtualization_and_virt_manager_kconfig(self):
         headless = self.normalize(
-            TREE / 'configs/x86-64-systemd-router.config',
+            TREE / 'configs/x86-64-native-router.config',
             [TREE / 'configs/virt-headless.config'],
         )
         self.assertSelected(headless, [
@@ -328,21 +340,21 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
         ])
 
         vm_gui = self.normalize(
-            TREE / 'configs/x86-64-systemd-router.config',
+            TREE / 'configs/x86-64-native-router.config',
             ['CONFIG_PACKAGE_virt-manager=y'],
         )
         self.assertSelected(vm_gui, [
             'PACKAGE_virt-manager', 'PACKAGE_libvirt-daemon',
-            'PACKAGE_shadow-groupadd', 'PACKAGE_shadow-gpasswd', 'PACKAGE_shadow-usermod',
+            'PACKAGE_shadow',
         ])
         self.assertUnselected(vm_gui, [
             'PACKAGE_openwrt-desktop', 'PACKAGE_gnome-shell', 'PACKAGE_flatpak',
         ])
 
     def test_full_desktop_config_retains_existing_features(self):
-        cfg = self.normalize(TREE / 'configs/x86-64-systemd-desktop.config')
+        cfg = self.normalize(TREE / 'configs/x86-64-native-desktop.config')
         self.assertSelected(cfg, [
-            'OPENWRT_SYSTEMD', 'USE_GLIBC', 'USE_APK', 'INSTALLER_ISO_IMAGES',
+            'OPENWRT_SYSTEMD', 'NATIVE_AMD64_KERNEL', 'USE_GLIBC', 'USE_APK', 'INSTALLER_ISO_IMAGES',
             'PACKAGE_openwrt-desktop', 'PACKAGE_gnome-remote-desktop',
             'PACKAGE_openwrt-flatpak', 'PACKAGE_flatpak',
             'PACKAGE_xdg-desktop-portal', 'PACKAGE_xdg-desktop-portal-gnome',
