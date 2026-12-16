@@ -5688,13 +5688,13 @@ index b521033c586ff57a741c30a9fc58ebc5a472ec14..52e8e4284930ca0e51f2e17b1566cfdd
  $(eval $(call BuildPackage,confuse))
 +$(eval $(call BuildPackage,confuse-dev))
 diff --git a/libs/expat/Makefile b/libs/expat/Makefile
-index 1e7a4036f8bdddb9239ee8d53f0b634440cf3b37..a81c7d62ccb17eeedccfc90f2f138e579ae78497 100644
+index 9cd69048e5caf8a7c50695a6ce6885449c6aff8f..d695ecc9e485bf265fffc355242a610693b80094 100644
 --- a/libs/expat/Makefile
 +++ b/libs/expat/Makefile
 @@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=expat
- PKG_VERSION:=2.8.5
+ PKG_VERSION:=2.11.0
 -PKG_RELEASE:=1
 +PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
  
@@ -15012,7 +15012,7 @@ index ad03af9eaba052c5a265d6b4c3700022fa88ef35..d4b4b7a274264377a9f3722e783a8336
  endef
  
 diff --git a/net/weechat/Makefile b/net/weechat/Makefile
-index e4564dfde9c7d9312201abf0b0b903103da45dab..d6508b4193906c8c29d3d2a57235ab97b24a675e 100644
+index d85fc977cf1ba72176bddfa4243d1d9fe5c5dfb2..e4a16225041acdd6decb7e72969d440a4d2fa3a7 100644
 --- a/net/weechat/Makefile
 +++ b/net/weechat/Makefile
 @@ -63,6 +63,7 @@ define Package/weechat-minimal
@@ -16120,42 +16120,32 @@ index 9c9117ed51f1c55bb7a81809d67faef540410f5b..449b2088e93f5b6e57518d0b6e082baa
  $(eval $(call BuildPackage,bc))
 -$(eval $(call BuildPackage,dc))
 diff --git a/utils/btrfs-progs/Makefile b/utils/btrfs-progs/Makefile
-index d1a8246bad948fa4b00d1ea6fa0c395dcc822e04..d0b7fdb1ea2721ae8a4d0e776230c8fdb59c53a1 100644
+index eda74b8308d5e53a07909f1840331632a49e34d9..848e21305fe3df7ef4e7a2de29b7ffed33a59fa5 100644
 --- a/utils/btrfs-progs/Makefile
 +++ b/utils/btrfs-progs/Makefile
-@@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=btrfs-progs
- PKG_VERSION:=6.11
--PKG_RELEASE:=4
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-v$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=@KERNEL/linux/kernel/people/kdave/btrfs-progs
-@@ -20,7 +20,7 @@ PKG_LICENSE_FILES:=COPYING
+@@ -20,6 +20,7 @@ PKG_LICENSE_FILES:=COPYING
  
  PKG_INSTALL:=1
  PKG_BUILD_PARALLEL:=1
--PKG_BUILD_DEPENDS:=acl
-+NATIVE_DEV_DEPENDS:=libacl-dev libattr-dev util-linux-dev zlib-dev liblzo-dev BTRFS_PROGS_ZSTD:libzstd-dev
++NATIVE_DEV_DEPENDS:=util-linux-dev zlib-dev liblzo-dev BTRFS_PROGS_ZSTD:libzstd-dev
  PKG_BUILD_FLAGS:=gc-sections
+ PKG_CONFIG_DEPENDS:=CONFIG_BTRFS_PROGS_ZSTD
  
- include $(INCLUDE_DIR)/package.mk
-@@ -57,11 +57,9 @@ endef
+@@ -55,11 +56,9 @@ endef
  boxprogs = btrfsck mkfs.btrfs btrfs-image btrfstune btrfs-find-root
  progs = btrfs-map-logical btrfs-select-super
  
--TARGET_LDFLAGS += -Wl,--as-needed
-+NATIVE_EXTRA_LDFLAGS += -Wl,--as-needed
+-# The upstream Makefile takes CFLAGS from configure and ignores CPPFLAGS
+-TARGET_CFLAGS += $(TARGET_CPPFLAGS)
+-TARGET_LDFLAGS += -Wl,--as-needed -Wl,--no-export-dynamic
++NATIVE_EXTRA_LDFLAGS += -Wl,--as-needed -Wl,--no-export-dynamic
  
--EXTRA_CFLAGS=$(TARGET_CPPFLAGS)
--
 -CONFIGURE_ARGS += \
 +NATIVE_CONFIGURE_ARGS += \
  	--disable-backtrace \
  	--disable-convert \
  	--disable-documentation \
-@@ -69,19 +67,13 @@ CONFIGURE_ARGS += \
+@@ -68,17 +67,11 @@ CONFIGURE_ARGS += \
  	--disable-python
  
  ifneq ($(CONFIG_BTRFS_PROGS_ZSTD),y)
@@ -16163,10 +16153,7 @@ index d1a8246bad948fa4b00d1ea6fa0c395dcc822e04..d0b7fdb1ea2721ae8a4d0e776230c8fd
 +NATIVE_CONFIGURE_ARGS += --disable-zstd
  endif
  
--MAKE_INSTALL_FLAGS += BUILD_PROGRAMS=0
-+NATIVE_MAKE_INSTALL_FLAGS += BUILD_PROGRAMS=0
- 
- Build/Compile=$(call Build/Compile/Default,btrfs.box $(progs))
+ Build/Compile=$(call Build/Compile/Default,all btrfs.box $(progs))
  
 -define Build/InstallDev
 -	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
@@ -16177,7 +16164,7 @@ index d1a8246bad948fa4b00d1ea6fa0c395dcc822e04..d0b7fdb1ea2721ae8a4d0e776230c8fd
  define Package/btrfs-progs/install
  	$(INSTALL_DIR) $(1)/usr/lib
  	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libbtrfs.so* $(1)/usr/lib
-@@ -95,4 +87,19 @@ define Package/btrfs-progs/install
+@@ -92,4 +85,19 @@ define Package/btrfs-progs/install
  	$(LN) ./85_btrfs_scan_post $(1)/lib/preinit/78_btrfs_scan_pre
  endef
  
