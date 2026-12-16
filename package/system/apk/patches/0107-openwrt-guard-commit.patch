@@ -7,8 +7,8 @@ hangups and job-control signals do not reach them; and on a live root the
 package data is synced before and after the database records it.
 
 ---
---- a/src/commit.c
-+++ b/src/commit.c
+--- a/libapk/commit.c
++++ b/libapk/commit.c
 @@ -7,6 +7,8 @@
   * SPDX-License-Identifier: GPL-2.0-only
   */
@@ -18,8 +18,8 @@ package data is synced before and after the database records it.
  #include <sys/stat.h>
  #include <unistd.h>
  #include "apk_defines.h"
-@@ -391,6 +393,71 @@ static int run_commit_hooks(struct apk_d
- 		NULL);
+@@ -447,6 +449,71 @@ static bool commit_is_noop(struct apk_da
+ 	return !world_changed(db->world, world);
  }
  
 +/* OpenWrt: a commit runs to its database write once it has started.
@@ -90,8 +90,8 @@ package data is synced before and after the database records it.
  static void sync_if_needed(struct apk_database *db)
  {
  	struct apk_ctx *ac = db->ctx;
-@@ -613,11 +680,16 @@ int apk_solver_commit_changeset(struct a
- 		if (r > 0) apk_msg(out, "Proceeding with upgrade...");
+@@ -677,11 +744,16 @@ int apk_solver_commit_changeset(struct a
+ 		goto done;
  	}
  
 -	if (kernel_policy(db, changeset, "apk-pre", 0) < 0)
@@ -101,17 +101,17 @@ package data is synced before and after the database records it.
  		return -1;
 +	}
  
--	if (run_commit_hooks(db, PRE_COMMIT_HOOK) == -2)
-+	if (run_commit_hooks(db, PRE_COMMIT_HOOK) == -2) {
+-	if (run_commit_hooks(db, PRE_COMMIT_HOOK) == -APKE_COMMIT_HOOK)
++	if (run_commit_hooks(db, PRE_COMMIT_HOOK) == -APKE_COMMIT_HOOK) {
 +		commit_guard_end(db);
- 		return -1;
+ 		return -APKE_COMMIT_HOOK;
 +	}
  
- 	/* Go through changes */
- 	db->indent_level = 1;
-@@ -648,7 +720,9 @@ int apk_solver_commit_changeset(struct a
+ 	if (db->fix_directory_permissions)
+ 		apk_hash_foreach(&db->installed.dirs, fix_directory_permissions, db);
+@@ -712,7 +784,9 @@ int apk_solver_commit_changeset(struct a
+ 	errors += run_triggers(db, changeset);
  
- all_done:
  	apk_dependency_array_copy(&db->world, world);
 +	commit_barrier(db);
  	if (apk_db_write_config(db) != 0) errors++;
@@ -119,17 +119,17 @@ package data is synced before and after the database records it.
  	run_commit_hooks(db, POST_COMMIT_HOOK);
  	if (kernel_policy(db, changeset, "apk-post", errors) < 0) errors++;
  
-@@ -685,6 +759,7 @@ all_done:
+@@ -751,6 +825,7 @@ done:
  				installed_packages);
  		}
  	}
-+	commit_guard_end(db);
++	if (!noop) commit_guard_end(db);
  	return errors;
  }
  
---- a/src/process.c
-+++ b/src/process.c
-@@ -138,6 +138,9 @@ pid_t apk_process_fork(struct apk_proces
+--- a/libapk/process.c
++++ b/libapk/process.c
+@@ -159,6 +159,9 @@ pid_t apk_process_fork(struct apk_proces
  	pid_t pid = fork();
  	if (pid < 0) return pid;
  	if (pid == 0) {

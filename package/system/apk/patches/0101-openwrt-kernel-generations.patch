@@ -1,7 +1,7 @@
 Subject: [PATCH] apk: retain kernel generations and gate activation on transaction outcome
 
---- a/src/commit.c
-+++ b/src/commit.c
+--- a/libapk/commit.c
++++ b/libapk/commit.c
 @@ -7,6 +7,7 @@
   * SPDX-License-Identifier: GPL-2.0-only
   */
@@ -9,8 +9,8 @@ Subject: [PATCH] apk: retain kernel generations and gate activation on transacti
 +#include <sys/stat.h>
  #include <unistd.h>
  #include "apk_defines.h"
- #include "apk_database.h"
-@@ -34,6 +35,80 @@ static bool running_on_host(void)
+ #include "apk_internal.h"
+@@ -38,6 +39,80 @@ static bool running_on_host(void)
  static bool running_on_host(void) { return false; }
  #endif
  
@@ -91,25 +91,25 @@ Subject: [PATCH] apk: retain kernel generations and gate activation on transacti
  struct apk_stats {
  	uint64_t bytes;
  	unsigned int changes;
-@@ -473,6 +548,9 @@ int apk_solver_commit_changeset(struct a
- 		if (r > 0) apk_msg(out, "Proceeding with upgrade...");
+@@ -537,6 +612,9 @@ int apk_solver_commit_changeset(struct a
+ 		goto done;
  	}
  
 +	if (kernel_policy(db, changeset, "apk-pre", 0) < 0)
 +		return -1;
 +
- 	if (run_commit_hooks(db, PRE_COMMIT_HOOK) == -2)
- 		return -1;
+ 	if (run_commit_hooks(db, PRE_COMMIT_HOOK) == -APKE_COMMIT_HOOK)
+ 		return -APKE_COMMIT_HOOK;
  
-@@ -507,6 +585,7 @@ all_done:
+@@ -571,6 +649,7 @@ int apk_solver_commit_changeset(struct a
  	apk_dependency_array_copy(&db->world, world);
  	if (apk_db_write_config(db) != 0) errors++;
  	run_commit_hooks(db, POST_COMMIT_HOOK);
 +	if (kernel_policy(db, changeset, "apk-post", errors) < 0) errors++;
  
- 	if (!db->performing_preupgrade) {
- 		char buf2[32];
-@@ -962,6 +1041,7 @@ int apk_solver_commit(struct apk_databas
+ done:
+ 	if (!db->preupgrade_now) {
+@@ -1033,6 +1112,7 @@ int apk_solver_commit(struct apk_databas
  {
  	struct apk_out *out = &db->ctx->out;
  	struct apk_changeset changeset = {};
@@ -117,8 +117,8 @@ Subject: [PATCH] apk: retain kernel generations and gate activation on transacti
  	int r;
  
  	if (apk_db_check_world(db, world) != 0) {
-@@ -969,6 +1049,14 @@ int apk_solver_commit(struct apk_databas
- 		return -1;
+@@ -1040,6 +1120,14 @@ int apk_solver_commit(struct apk_databas
+ 		return -APKE_REPOSITORY_TAG;
  	}
  
 +	apk_dependency_array_init(&retained_world);
@@ -132,7 +132,7 @@ Subject: [PATCH] apk: retain kernel generations and gate activation on transacti
  	apk_change_array_init(&changeset.changes);
  	r = apk_solver_solve(db, solver_flags, world, &changeset);
  	if (r == 0)
-@@ -976,5 +1064,6 @@ int apk_solver_commit(struct apk_databas
+@@ -1047,5 +1135,6 @@ int apk_solver_commit(struct apk_databas
  	else
  		apk_solver_print_errors(db, &changeset, world);
  	apk_change_array_free(&changeset.changes);

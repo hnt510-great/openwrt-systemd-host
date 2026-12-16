@@ -7,13 +7,16 @@ userspace garbage.
 ---
 --- a/plug/hotplug.c
 +++ b/plug/hotplug.c
-@@ -687,12 +687,21 @@ static void hotplug_handler(struct uloop
+@@ -699,25 +699,29 @@ static bool hotplug_path_has_dotdot(cons
+ static void hotplug_handler(struct uloop_fd *u, unsigned int ev)
  {
+ 	struct sockaddr_nl nls = {};
+-	socklen_t nlslen = sizeof(nls);
  	int i = 0;
  	static char buf[4096];
--	int len = recv(u->fd, buf, sizeof(buf) - 1, MSG_DONTWAIT);
+-	int len = recvfrom(u->fd, buf, sizeof(buf) - 1, MSG_DONTWAIT,
+-			   (struct sockaddr *)&nls, &nlslen);
 -	if (len < 1)
-+	struct sockaddr_nl nls = {};
 +	struct iovec iov = { .iov_base = buf, .iov_len = sizeof(buf) };
 +	struct msghdr msg = {
 +		.msg_name = &nls,
@@ -23,17 +26,25 @@ userspace garbage.
 +	};
 +	int len = recvmsg(u->fd, &msg, MSG_DONTWAIT);
 +
-+	if (len < 1 || (msg.msg_flags & MSG_TRUNC) ||
-+	    msg.msg_namelen < sizeof(nls) || nls.nl_pid ||
-+	    nls.nl_groups != 1 || buf[len - 1] != '\0')
++	if (len < 1 || (msg.msg_flags & MSG_TRUNC) || buf[len - 1] != '\0')
  		return;
+ 
+ 	/*
+ 	 * Any process with CAP_NET_ADMIN can send messages to the uevent
+ 	 * multicast group. Only trust the kernel, which uses port id 0.
+ 	 */
+-	if (nlslen != sizeof(nls) || nls.nl_pid != 0) {
++	if (msg.msg_namelen != sizeof(nls) || nls.nl_pid != 0 || nls.nl_groups != 1) {
+ 		P_DEBUG(2, "Ignoring uevent from port id %u\n", nls.nl_pid);
+ 		return;
+ 	}
  
 -	buf[len] = '\0';
 -
  	blob_buf_init(&b, 0);
  	while (i < len) {
  		int l = strlen(buf + i) + 1;
-@@ -730,7 +739,7 @@ void hotplug(char *rules)
+@@ -760,7 +764,7 @@ void hotplug(char *rules)
  	rule_file = strdup(rules);
  	nls.nl_family = AF_NETLINK;
  	nls.nl_pid = 0;

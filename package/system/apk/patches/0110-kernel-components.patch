@@ -4,9 +4,9 @@ Apply the existing live adoption and userspace-only checks to the entire
 package group. Report the image selected by the new tracker when present.
 
 ---
---- a/src/commit.c
-+++ b/src/commit.c
-@@ -81,6 +81,13 @@
+--- a/libapk/commit.c
++++ b/libapk/commit.c
+@@ -85,6 +85,13 @@ int apk_solver_kernel_retain(struct apk_
  
  static int kernel_policy_run(struct apk_database *db, const char *phase, int errors);
  
@@ -20,7 +20,7 @@ package group. Report the image selected by the new tracker when present.
  static int kernel_policy(struct apk_database *db, struct apk_changeset *changeset,
  			 const char *phase, int errors)
  {
-@@ -93,7 +100,8 @@
+@@ -97,7 +104,8 @@ static int kernel_policy(struct apk_data
  			(target.st_dev != live.st_dev || target.st_ino != live.st_ino);
  		if (!strcmp(phase, "apk-pre") && !offline) {
  			apk_array_foreach(change, changeset->changes) {
@@ -30,7 +30,7 @@ package group. Report the image selected by the new tracker when present.
  					apk_err(&db->ctx->out, "Run kernelctl migrate before installing versioned kernels.");
  					return -1;
  				}
-@@ -1207,7 +1214,7 @@
+@@ -1281,7 +1289,7 @@ static bool openwrt_kernel_bound(const s
  	const char *name = pkg->name->name;
  
  	if (!strcmp(name, "kernel") || !strncmp(name, "kmod-", 5) ||
@@ -39,7 +39,7 @@ package group. Report the image selected by the new tracker when present.
  		return true;
  	apk_array_foreach(dep, pkg->depends)
  	{
-@@ -1295,7 +1302,8 @@
+@@ -1369,7 +1377,8 @@ static const struct apk_dependency *kern
  	{
  		if (dep->op == APK_VERSION_EQUAL &&
  		    !strncmp(dep->name->name, "linux-image-", 12) &&
@@ -49,7 +49,7 @@ package group. Report the image selected by the new tracker when present.
  			return dep;
  	}
  	return NULL;
-@@ -1375,9 +1383,11 @@
+@@ -1449,9 +1458,11 @@ static int openwrt_plan_json(struct apk_
  	fputs("],\"kernel\":{\"before\":", file);
  	plan_json_kernel(
  	    file, apk_pkg_get_installed(apk_db_get_name(db, APK_BLOB_STRLIT("kernel"))),

@@ -5,9 +5,26 @@ ABI-bound packages with temporary constraints for userspace-only updates.
 Authenticate payloads before commit and report input-bound plans.
 
 ---
---- a/src/apk_context.h
-+++ b/src/apk_context.h
-@@ -71,6 +71,8 @@ struct apk_ctx {
+--- a/doc/apk-upgrade.8.scd
++++ b/doc/apk-upgrade.8.scd
+@@ -57,3 +57,14 @@ following options:
+ *--prune*
+ 	Prune the _world_ by removing packages which are no longer available
+ 	from any configured repository.
++
++*--userspace-only*
++	Upgrade userspace while retaining installed kernel-bound packages by identity.
++	The extra constraints are temporary and do not change world. This option
++	requires a full upgrade and cannot be combined with --available, --prune
++	or --preupgrade-only. The default upgrade never falls back to this mode.
++*--plan-json* _FILE_
++	Write a schema-1 JSON transaction plan, including input/index digests,
++	kernel identities, package changes and blocking reasons. Works with
++	--simulate and writes a blocked report when dependency or policy checks fail.
++	The file is relative to the caller, not the --root installation.
+--- a/libapk/apk_context.h
++++ b/libapk/apk_context.h
+@@ -82,6 +82,8 @@ struct apk_ctx {
  	const char *keys_dir;
  	const char *cache_dir;
  	const char *repositories_file;
@@ -16,9 +33,9 @@ Authenticate payloads before commit and report input-bound plans.
  	const char *uvol;
  	const char *apknew_suffix;
  	apk_blob_t default_pkgname_spec;
---- a/src/apk_solver.h
-+++ b/src/apk_solver.h
-@@ -54,3 +54,8 @@ void apk_solver_print_errors(struct apk_
+--- a/libapk/apk_solver.h
++++ b/libapk/apk_solver.h
+@@ -61,3 +61,8 @@ void apk_solver_print_errors(struct apk_
  
  int apk_solver_commit(struct apk_database *db, unsigned short solver_flags,
  		      struct apk_dependency_array *world);
@@ -27,9 +44,9 @@ Authenticate payloads before commit and report input-bound plans.
 +		    struct apk_dependency_array *world, struct apk_changeset *changeset);
 +
 +int apk_solver_verify_changeset(struct apk_database *db, struct apk_changeset *changeset);
---- a/src/commit.c
-+++ b/src/commit.c
-@@ -14,6 +14,9 @@
+--- a/libapk/commit.c
++++ b/libapk/commit.c
+@@ -18,6 +18,9 @@
  #include "apk_package.h"
  #include "apk_solver.h"
  #include "apk_print.h"
@@ -39,7 +56,7 @@ Authenticate payloads before commit and report input-bound plans.
  
  #ifdef __linux__
  static bool running_on_host(void)
-@@ -459,6 +462,65 @@ int apk_solver_precache_changeset(struct
+@@ -515,6 +518,65 @@ int apk_solver_precache_changeset(struct
  	return prog.done.packages;
  }
  
@@ -105,7 +122,7 @@ Authenticate payloads before commit and report input-bound plans.
  int apk_solver_commit_changeset(struct apk_database *db,
  				struct apk_changeset *changeset,
  				struct apk_dependency_array *world)
-@@ -542,6 +604,9 @@ int apk_solver_commit_changeset(struct a
+@@ -599,6 +661,9 @@ int apk_solver_commit_changeset(struct a
  		}
  	}
  
@@ -114,8 +131,8 @@ Authenticate payloads before commit and report input-bound plans.
 +
  	if (db->ctx->cache_predownload && apk_db_cache_active(db)) {
  		r = apk_solver_precache_changeset(db, changeset, true);
- 		if (r < 0) return -1;
-@@ -1035,35 +1100,304 @@ void apk_solver_print_errors(struct apk_
+ 		if (r < 0) return r;
+@@ -1106,35 +1171,309 @@ void apk_solver_print_errors(struct apk_
  		apk_print_indented_line(&ps.i, "Huh? Error reporter did not find the broken constraints.\n");
  }
  
@@ -360,13 +377,17 @@ Authenticate payloads before commit and report input-bound plans.
 +	const char *blocker = NULL;
  	int r;
  
--	if (apk_db_check_world(db, world) != 0) {
--		apk_err(out, "Not committing changes due to missing repository tags.");
--		return -1;
 +	apk_change_array_init(&set->changes);
 +	apk_dependency_array_init(&protected_world);
 +	apk_dependency_array_copy(&protected_world, world);
-+	if (apk_db_check_world(db, world) != 0 || kernel_retain(db, &protected_world) < 0) {
+ 	if (apk_db_check_world(db, world) != 0) {
+-		apk_err(out, "Not committing changes due to missing repository tags.");
+-		return -APKE_REPOSITORY_TAG;
++		blocker = "invalid-world-or-protected-dependencies";
++		r = -APKE_REPOSITORY_TAG;
++		goto out;
++	}
++	if (kernel_retain(db, &protected_world) < 0) {
 +		blocker = "invalid-world-or-protected-dependencies";
 +		r = -1;
 +		goto out;
@@ -445,7 +466,7 @@ Authenticate payloads before commit and report input-bound plans.
  }
 --- a/src/app_upgrade.c
 +++ b/src/app_upgrade.c
-@@ -37,6 +37,8 @@ struct upgrade_ctx {
+@@ -39,6 +39,8 @@ struct upgrade_ctx {
  	OPT(OPT_UPGRADE_preupgrade,		APK_OPT_BOOL "preupgrade") \
  	OPT(OPT_UPGRADE_preupgrade_only,	"preupgrade-only") \
  	OPT(OPT_UPGRADE_prune,			"prune") \
@@ -454,7 +475,7 @@ Authenticate payloads before commit and report input-bound plans.
  	OPT(OPT_UPGRADE_self_upgrade,		APK_OPT_BOOL "self-upgrade") \
  	OPT(OPT_UPGRADE_self_upgrade_only,	"self-upgrade-only")
  
-@@ -68,6 +70,12 @@ static int upgrade_parse_option(void *ct
+@@ -70,6 +72,12 @@ static int upgrade_parse_option(void *ct
  	case OPT_UPGRADE_ignore:
  		uctx->ignore = 1;
  		break;
@@ -467,7 +488,7 @@ Authenticate payloads before commit and report input-bound plans.
  	case OPT_UPGRADE_prune:
  		uctx->prune = 1;
  		break;
-@@ -133,6 +141,20 @@ int apk_do_preupgrade(struct apk_databas
+@@ -135,6 +143,20 @@ int apk_do_preupgrade(struct apk_databas
  	}
  	if (r == 0) goto ret;
  
@@ -486,9 +507,9 @@ Authenticate payloads before commit and report input-bound plans.
 +	}
 +
  	/* Create new commit for preupgrades with minimal other changes */
- 	db->performing_preupgrade = 1;
+ 	db->preupgrade_now = 1;
  
-@@ -211,6 +233,11 @@ static int upgrade_main(void *ctx, struc
+@@ -213,6 +235,11 @@ static int upgrade_main(void *ctx, struc
  	}
  	if (apk_db_repository_check(db) != 0) return -1;
  
@@ -500,20 +521,3 @@ Authenticate payloads before commit and report input-bound plans.
  	solver_flags = APK_SOLVERF_UPGRADE | uctx->solver_flags;
  	if ((uctx->preupgrade_only || !ac->root_set) && uctx->preupgrade && apk_array_len(args) == 0) {
  		r = apk_do_preupgrade(db, solver_flags, uctx->preupgrade_only);
---- a/doc/apk-upgrade.8.scd
-+++ b/doc/apk-upgrade.8.scd
-@@ -57,3 +57,14 @@ following options:
- *--prune*
- 	Prune the _world_ by removing packages which are no longer available
- 	from any configured repository.
-+
-+*--userspace-only*
-+	Upgrade userspace while retaining installed kernel-bound packages by identity.
-+	The extra constraints are temporary and do not change world. This option
-+	requires a full upgrade and cannot be combined with --available, --prune
-+	or --preupgrade-only. The default upgrade never falls back to this mode.
-+*--plan-json* _FILE_
-+	Write a schema-1 JSON transaction plan, including input/index digests,
-+	kernel identities, package changes and blocking reasons. Works with
-+	--simulate and writes a blocked report when dependency or policy checks fail.
-+	The file is relative to the caller, not the --root installation.
