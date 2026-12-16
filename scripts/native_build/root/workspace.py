@@ -17,7 +17,18 @@ from native_build.root.metadata import (
     is_dev_package, package_abi, seed_apk_repo_metadata, strip_abi_suffix, write_abi_stamps,
 )
 from native_build.root.repository.imports import import_m2_to_repo
+from native_build.root.repository.producers import read_producers_ledger
 from native_build.root.verification import verify_native_root
+
+
+def toolchain_sonames(index_info: dict, producers: dict) -> str:
+    """Collect implicit linker inputs from the current signed M2 packages."""
+    names = set()
+    for filename, info in index_info.items():
+        owner = producers.get(info['name'], {})
+        if owner.get('track') == 'm2' and owner.get('filename') == filename:
+            names.update(p for p in info.get('provides') or () if p.startswith('so:'))
+    return ''.join(name + '\n' for name in sorted(names))
 
 
 def sync_repo_metadata_to_workspace(
@@ -151,6 +162,8 @@ def sync_repo_metadata_to_workspace(
         for base in sorted(removed_bases):
             write_abi_stamps(pkg_info_dir, base, {'name': base}, '')
 
+        write_text_atomic(pkg_info_dir / '.m2.sonames',
+                          toolchain_sonames(index_info, read_producers_ledger(repo_dir)))
         write_text_atomic(
             meta_cache_path,
             json.dumps({'schema_version': 2, 'apks': dict(sorted(new_cache.items()))}, indent=2, sort_keys=True) + '\n',

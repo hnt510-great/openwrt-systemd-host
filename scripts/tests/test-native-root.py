@@ -14,7 +14,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
 from native_build.compat import load_script
-from native_build.root import assembly, cli, overlay
+from native_build.root import assembly, cli, overlay, workspace
 from native_build.root.repository import producers, publish, transaction
 
 
@@ -150,6 +150,18 @@ class ActivationTests(unittest.TestCase):
 
 
 class RepositoryTests(unittest.TestCase):
+    def test_implicit_libraries_match_current_m2_producers(self):
+        index = {
+            'tool.apk': dict(name='tool', provides=['tool-any', 'so:libcxx.so.1=0']),
+            'user.apk': dict(name='user', provides=['so:libuser.so.1=0']),
+            'old.apk': dict(name='tool', provides=['so:libcxx.so.0=0']),
+            'untracked.apk': dict(name='extra', provides=['so:libextra.so.1=0']),
+        }
+        owners = {'tool': dict(track='m2', filename='tool.apk'),
+                  'user': dict(track='userspace', filename='user.apk')}
+        self.assertEqual(workspace.toolchain_sonames(index, owners), 'so:libcxx.so.1=0\n')
+        self.assertEqual(workspace.toolchain_sonames(index, {}), '')
+
     def test_last_removal_rolls_back_then_drops_index(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)

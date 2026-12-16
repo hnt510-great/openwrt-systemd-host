@@ -205,6 +205,108 @@ class ElfAbiTests(unittest.TestCase):
         run()
         self.assertEqual((self.work / 'events').read_text().splitlines(), ['rebuild', 'rebuild'])
 
+    def test_native_abi_edges_check_imports_against_both_closures(self):
+        info = self.work / 'info'
+        info.mkdir()
+        for entry in ('viewer.version', 'viewer.sonames', 'pdf.sonames', 'pdf.private',
+                      'codec-dev.sonames', 'codec.sonames'):
+            (info / entry).touch()
+        source = (TREE / 'include/package.mk').read_text()
+        rules = source[source.index('find_library_dependency_names ='):source.index('# External modules')]
+        (self.work / 'Makefile').write_text(
+            'PKG_INFO_DIR:=info\nBUILD_PACKAGES:=app\nCONFIG_USE_APK:=y\nPKG_BUILD_DIR:=build\n'
+            'NATIVE_PUBLISH_PKGS:=app\n'
+            'Package/app/depends:=viewer\nPackage/viewer/depends:=pdf\n'
+            'Package/codec-dev/depends:=codec\nNATIVE_RESOLVED_DEV_DEPENDS:=codec-dev\n'
+            + rules + '\nbuilt: $(call find_library_dependencies,app)\n'
+            '\t@echo $(sort $^)\n\t@echo $(call find_private_library_dependencies,app)\n')
+
+        def deps(*options):
+            lines = subprocess.check_output(['make', '-rs', 'built', *options], cwd=self.work, text=True)
+            build, private = lines.splitlines()
+            self.assertEqual(private.strip(), 'info/pdf.private')
+            return set(build.split())
+
+        direct = {'info/viewer.version', 'info/viewer.sonames'}
+        runtime = direct | {'info/pdf.sonames'}
+        dev = {'info/codec-dev.sonames', 'info/codec.sonames'}
+        native = 'NATIVE_DAILY_USERSPACE=1'
+        imports = self.work / 'build/.pkgdir/app.elf.depends'
+        imports.parent.mkdir(parents=True)
+        # A different variant builds app in a separate package directory.
+        # Its absent inventory must not pull every provider into this one.
+        self.assertEqual(deps(native, 'NATIVE_PUBLISH_PKGS=other'), set())
+        self.assertEqual(deps(native), runtime | dev)
+        imports.write_text('so:libpdf.so.1 so:libcodec.so.2\n')
+        self.assertEqual(deps(native), runtime | dev)
+        (info / 'pdf.sonames').write_text('so:libpdf.so.1=0\n')
+        (info / 'codec.sonames').write_text('so:libcodec.so.2=0\n')
+        self.assertEqual(deps(native), {'info/viewer.version'})
+        imports.write_text('so:libpdf.so.1 so:libcodec.so.2 so:libhelper.so.1\n')
+        sibling = imports.with_name('helper.elf.provides')
+        sibling.write_text('so:libhelper.so.1=0\n')
+        self.assertEqual(deps(native), runtime | dev)
+        options = [native, 'Package/helper/install=install', 'IDEPEND_app=helper']
+        self.assertEqual(deps(*options), {'info/viewer.version'})
+        sibling.unlink()
+        self.assertEqual(deps(*options), runtime | dev)
+        imports.write_text('so:libpdf.so.1 so:libcodec.so.2\n')
+        (info / 'codec.sonames').write_text('so:libcodec.so.2=0\nso:libextra.so.1=0\n')
+        self.assertEqual(deps(native), {'info/viewer.version'})
+        (info / 'pdf.sonames').write_text('so:libpdf.so.2=0\n')
+        self.assertEqual(deps(native), runtime | dev)
+        (info / 'pdf.sonames').write_text('so:libpdf.so.1=0\n')
+        (info / 'codec.sonames').write_text('so:libextra.so.1=0\n')
+        self.assertEqual(deps(native), runtime | dev)
+        imports.write_text('\n')
+        self.assertEqual(deps(native), {'info/viewer.version'})
+        self.assertEqual(deps(), runtime)
+
+    def test_native_rebuilds_only_when_linked_soname_is_lost(self):
+        info = self.work / 'info'
+        info.mkdir()
+        imports = self.work / 'build/.pkgdir/app.elf.depends'
+        imports.parent.mkdir(parents=True)
+        imports.write_text('so:libused.so.1\n')
+        provider = info / 'library.sonames'
+        provider.write_text('so:libused.so.1=0\n')
+        source = (TREE / 'include/package.mk').read_text()
+        rules = source[source.index('find_library_dependency_names ='):source.index('# External modules')]
+        (self.work / 'Makefile').write_text(
+            'PKG_INFO_DIR:=info\nPKG_BUILD_DIR:=build\nNATIVE_DAILY_USERSPACE:=1\nCONFIG_USE_APK:=y\n'
+            'BUILD_PACKAGES:=app\nNATIVE_PUBLISH_PKGS:=app\nNATIVE_RESOLVED_DEV_DEPENDS:=library-dev\n'
+            'Package/library-dev/depends:=library\n' + rules +
+            '\nbuilt: $(call find_library_dependencies,app)\n\t@echo rebuild >> events\n\t@touch built\n')
+
+        def builds():
+            subprocess.run(['make', '-rs'], cwd=self.work, check=True)
+            return (self.work / 'events').read_text().splitlines()
+
+        self.assertEqual(builds(), ['rebuild'])
+        built = self.work / 'built'
+        os.utime(built, (1, 1))
+        provider.write_text('so:libused.so.1=0\nso:libextra.so.1=0\n')
+        self.assertEqual(builds(), ['rebuild'])
+        provider.write_text('so:libused.so.1=0\n')
+        self.assertEqual(builds(), ['rebuild'])
+        provider.write_text('so:libused.so.2=0\n')
+        self.assertEqual(builds(), ['rebuild', 'rebuild'])
+        imports.write_text('so:libused.so.2\n')
+        os.utime(built, (1, 1))
+        self.assertEqual(builds(), ['rebuild', 'rebuild'])
+        imports.write_text('so:libused.so.2 so:libcxx.so.1\n')
+        implicit = info / '.m2.sonames'
+        implicit.write_text('so:libcxx.so.1=0\n')
+        self.assertEqual(builds(), ['rebuild', 'rebuild'])
+        implicit.write_text('so:libcxx.so.1=0\nso:libextra.so.1=0\n')
+        self.assertEqual(builds(), ['rebuild', 'rebuild'])
+        implicit.write_text('so:libcxx.so.2=0\n')
+        self.assertEqual(builds(), ['rebuild'] * 3)
+        imports.write_text('so:libused.so.2 so:libcxx.so.2\n')
+        os.utime(built, (1, 1))
+        (info / 'library.version').write_text('2\n')
+        self.assertEqual(builds(), ['rebuild'] * 4)
+
     def test_sibling_packages_stage_libraries_before_both_elf_checks(self):
         source = (TREE / 'include/package-pack.mk').read_text()
         rules = source[source.index('define AddDependency'):source.index('# Format dependencies')]

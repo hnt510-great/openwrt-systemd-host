@@ -369,7 +369,11 @@ define Native/CoreTargets
         $$(STAMP_CONFIGURED): FORCE
       endif
     endif
-    $$(STAMP_PREPARED): $$(call library_abi_stamps,$$(sort $$(NATIVE_RESOLVED_DEV_DEPENDS) $$(call _dep_closure,$$(NATIVE_RESOLVED_DEV_DEPENDS),)))
+    # package.mk checks the development and runtime ABI closures together
+    # against each selected output's actual ELF imports.
+    ifeq ($(CONFIG_USE_APK),)
+      $$(STAMP_PREPARED): $$(call library_abi_stamps,$$(call _dep_closure,$$(NATIVE_RESOLVED_DEV_DEPENDS),))
+    endif
   else ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1-host-tools)
     # The M1 orchestrator supplies the resolved signed closure through NATIVE_BOOTSTRAP_UPPER.
   else ifneq ($(strip $(NATIVE_RESOLVED_DEV_DEPENDS) $(NATIVE_RESOLVED_TOOL_DEPENDS)),)
