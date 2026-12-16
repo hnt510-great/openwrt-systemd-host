@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=poppler
-PKG_VERSION:=26.11.0
+PKG_VERSION:=26.12.0
 PKG_RELEASE:=1
-PKG_SOURCE:=poppler-26.11.0.tar.xz
+PKG_SOURCE:=poppler-26.12.0.tar.xz
 PKG_SOURCE_URL:=https://poppler.freedesktop.org/
-PKG_HASH:=41c32680160addf5a8dd7a830e4869c01e9f6bee1abb91e44fabd1ba9d7828fb
+PKG_HASH:=1c15f3b4ce790e30bc3c4d32d98efb068a4d48701820ea377d257ced083be024
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_LICENSE_FILES:=COPYING
 PKG_INSTALL:=1

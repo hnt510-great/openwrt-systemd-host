@@ -11,8 +11,8 @@ This tree supports **KDE Plasma 6.8.4 (Wayland)** alongside GNOME 51 on x86_64/g
 - **KDE Frameworks 6.33.0 (`package/custom/extra-cmake-modules`, `package/custom/kf6-*`)**:
   - Build Extra CMake Modules and all 54 KF6 recipes together. The [custom package updater](custom-package-updates.md) tracks them as the `extra-cmake-modules` group. Rebuild KWin, Plasma Workspace, and Dolphin against the updated development APKs.
   - `kf6-kwallet` builds only the client library (`-DBUILD_KSECRETD=OFF -DBUILD_KWALLETD=OFF -DBUILD_KWALLET_QUERY=OFF`) so KWallet never contends with `gnome-keyring-daemon` over `org.freedesktop.secrets`.
-- **KDE Plasma 6.8.4 & Dolphin 26.08.3 (`package/custom/*`)**:
-  - 32 Plasma 6.8.4 packages plus `dolphin` 26.08.3 and `konsole` 26.08.3 (with optional Fcitx integration).
+- **KDE Plasma 6.8.4 & Dolphin 26.12.0 (`package/custom/*`)**:
+  - 32 Plasma 6.8.4 packages plus `dolphin` 26.12.0 and `konsole` 26.12.0 (with optional Fcitx integration).
   - `kwin` builds with `-DKWIN_BUILD_X11=ON` to provide XWayland support for `kwin_wayland_wrapper --xwayland`.
   - `plasma-workspace` builds with `-DWITH_X11=OFF -DBUILD_xembed-sni-proxy=OFF -DBUILD_GEOTIMEZONED=OFF` and optional Flatpak notification integration disabled (`001-disable-optional-flatpak.patch`) so pure Plasma never pulls unselected `flatpak`.
   - `kscreenlocker` ships `/etc/pam.d/kde` (`pam_unix.so`, without `pam_rootok`).

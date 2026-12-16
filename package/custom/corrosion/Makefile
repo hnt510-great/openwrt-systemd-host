@@ -3,15 +3,15 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=corrosion
-PKG_VERSION:=0.5.2
+PKG_VERSION:=0.6.1
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/corrosion-rs/corrosion/tar.gz/v$(PKG_VERSION)?
-PKG_HASH:=6bc02411e29183a896aa60c58db6819ec6cf57c08997481d0b0da9029356b529
+PKG_HASH:=e9e95b1ee2bad52681f347993fb1a5af5cce458c5ce8a2636c9e476e4babf8e3
 PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=LICENSE
 
-NATIVE_TOOL_DEPENDS:=cmake ninja rust cargo rust-std
+NATIVE_TOOL_DEPENDS:=cmake ninja
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/rust-values.mk
@@ -19,9 +19,7 @@ include $(INCLUDE_DIR)/cmake.mk
 
 CMAKE_OPTIONS += \
 	-DCORROSION_BUILD_TESTS=OFF \
-	-DCORROSION_DEV_MODE=OFF \
-	-DCORROSION_NATIVE_TOOLING=OFF \
-	-DCORROSION_INSTALL_EXECUTABLE=OFF
+	-DCORROSION_INSTALL_ONLY=ON
 
 define Package/corrosion
   SECTION:=devel

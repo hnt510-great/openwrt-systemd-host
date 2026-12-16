@@ -48,7 +48,13 @@ class SourceVersionTests(unittest.TestCase):
         cases = []
         for recipe, packages, previous in (
                 ('package/network/services/ppp', ('ppp', 'ppp-mod-pppoe'), '2.5.5-r1'),
-                ('package/custom/libvirt', ('libvirt', 'libvirt-daemon'), '12.9.0-r1'),
+                ('package/custom/libvirt', ('libvirt', 'libvirt-dev', 'virsh'), '12.9.0-r2'),
+                ('package/custom/libvirt', ('libvirt-daemon',), '12.9.0-r3'),
+                ('package/custom/libvirt-python', ('python3-libvirt',), '12.9.0-r1'),
+                ('package/custom/corrosion', ('corrosion',), '0.5.2-r1'),
+                ('package/custom/poppler', ('poppler', 'poppler-dev'), '26.11.0-r1'),
+                ('package/custom/konsole', ('konsole',), '26.08.3-r1'),
+                ('package/custom/dolphin', ('dolphin',), '26.08.3-r1'),
                 ('feeds/packages/multimedia/ffmpeg', ('ffmpeg', 'libffmpeg', 'libffmpeg-dev'), '9.1-r2')):
             values = dict(line.split(':=', 1) for line in (TREE / recipe / 'Makefile').read_text().splitlines()
                           if line.startswith(('PKG_VERSION:=', 'PKG_RELEASE:=')))

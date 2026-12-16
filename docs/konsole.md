@@ -7,7 +7,7 @@ For a GNOME-only build, select it with `configs/konsole.config`.
 
 | Component | Version | Notes |
 | --- | --- | --- |
-| Konsole | 26.08.3 | KDE Gear, built with `-DWITH_LIBSSH=OFF` |
+| Konsole | 26.12.0 | KDE Gear, built with `-DWITH_LIBSSH=OFF` |
 | KDE Frameworks 6 | 6.33.0 | Frameworks and QML modules under `package/custom/` |
 | Qt 6 | 6.11.3 | `feeds/video` `qt6base` with xcb, Wayland (`qt6waylandclient`), DBus and PrintSupport |
 | Qt Quick | 6.11.3 | `feeds/video` `qt6quick`, required by KNewStuff and KF6 I18n QML |

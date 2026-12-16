@@ -1,7 +1,7 @@
 # Libvirt and virsh on native-systemd OpenWrt
 
 This package targets x86_64/glibc with `CONFIG_OPENWRT_SYSTEMD=y`. It provides
-libvirt 12.9.0, virsh, modular QEMU/secret/directory-storage daemons, the
+libvirt 12.10.0, virsh, modular QEMU/secret/directory-storage daemons, the
 node-device and network-filter daemons, virtlogd and virtlockd, plus UEFI
 (OVMF) firmware, the swtpm virtual TPM and virtiofsd for virtio-fs shares. Select CONFIG_PACKAGE_libvirt-daemon=y and
 CONFIG_PACKAGE_virsh=y, run make defconfig, then build:
@@ -31,7 +31,7 @@ root-owned and mode 0600. Run the client as root or through sudo. TCP/TLS
 listeners and the remote proxy are not included. Ordinary-user session
 management is outside the supported scope. QEMU processes run under the locked, non-login libvirt-qemu service
 account, with supplementary membership in the kvm and render groups. No human
-account, password or SSH key is seeded. `libvirt-daemon` (`12.9.0-r5`) ships
+account, password or SSH key is seeded. `libvirt-daemon` ships
 `/usr/lib/udev/rules.d/65-libvirt-devices.rules` to set `/dev/kvm`
 (`root:kvm 0660`, including `static_node=kvm`) and `/dev/dri/renderD*`
 (`root:render 0660`) directly in udev, leaving udev's `0666` default untouched
