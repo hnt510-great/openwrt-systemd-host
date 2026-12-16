@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=qt6multimedia
-PKG_VERSION:=6.11.3
+PKG_VERSION:=6.12.1
 PKG_RELEASE:=1
 PKG_SOURCE:=qtmultimedia-everywhere-src-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.11/$(PKG_VERSION)/submodules/
+PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.12/$(PKG_VERSION)/submodules/
 PKG_BUILD_DIR:=$(BUILD_DIR)/qtmultimedia-everywhere-src-$(PKG_VERSION)
-PKG_HASH:=3d172de9bdd137686c3871762a4adff988a1ec0faec15df0c4560cfc417288e6
+PKG_HASH:=5a125bc2bede8c6512296e0f3204a9922741fd144fcae7d4a66b3c007bb125e3
 PKG_LICENSE:=LGPL-3.0-only GPL-2.0-only GPL-3.0-only
 PKG_LICENSE_FILES:= \
 	LICENSES/LicenseRef-Qt-Commercial.txt \
@@ -34,6 +34,7 @@ CMAKE_OPTIONS += \
 	-DFEATURE_linux_dmabuf=OFF \
 	-DFEATURE_vaapi=OFF \
 	-DFEATURE_spatialaudio=OFF \
+	-DFEATURE_multimedia_quick=OFF \
 	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Quick=ON \
 	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Qml=ON \
 	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Quick3D=ON \

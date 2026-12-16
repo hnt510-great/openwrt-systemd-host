@@ -5,6 +5,12 @@ Linguist command-line tools. The development files are packaged separately
 from the runtime libraries so normal images and updates do not carry headers
 or build tools.
 
+The native recipes target Qt 6.12.1. Qt requires CMake 3.25 or later for
+building and consuming these libraries. The desktop profile includes the
+`QtQuick.Controls.Native` import, which selects Fusion on Linux. The optional
+`QtQml.DesignSupport`, `QtQuick.Shapes.DesignHelpers` and Labs StyleKit modules
+have no runtime package here.
+
 ## Install
 
 ```sh
@@ -16,7 +22,7 @@ apk add make ninja pkgconf qt6base-dev qt6quick-dev qt6svg-dev qt6charts-dev \
 ```
 
 `qt6quick-dev` pulls `qt6quick-tools` and `qt6base-dev`; the other module
-development packages pull `qt6base-dev` as well. Since Qt 6.11.3,
+development packages pull `qt6base-dev` as well. Since Qt 6.11,
 `qt6waylandclient-dev` is built by `qt6base` and pulls in the Wayland library
 headers, scanner and protocols. `qt6tools-dev` provides the CMake exports for Linguist
 and UiTools. Its runtime dependency `qt6tools` includes the Linguist CLI and
@@ -43,6 +49,7 @@ make defconfig
 | `/usr/lib/pkgconfig/Qt6*.pc` | pkg-config metadata |
 | `/usr/lib/qt6/mkspecs` | qmake specs, including the native `linux-g++` spec |
 | `/usr/lib/qt6/libexec` | `moc`, `uic`, `rcc`, `qtwaylandscanner`, `qmlcachegen`, `qmltyperegistrar`, `qmlimportscanner`, `qmljsrootgen` and `qmlaotstats` |
+| `/usr/lib/qt6/plugins/qmllint` | Native lint plugins for Qt Quick and Qt Design Studio |
 | `/usr/lib/qt6/metatypes` | Qt module metatypes JSON used by CMake and the meta-object tools |
 | `/usr/bin` | `moc`, `uic`, `rcc`, `qmake6`, `qmake`, `qtpaths6`, `qt-cmake` |
 | `/usr/bin` | `qml`, `qmlscene`, `qmltestrunner`, `qmleasing`, `qmllint`, `qmlformat`, `qmldom`, `qmltc`, `qmlplugindump`, `qmlprofiler`, `qmltime` |
@@ -59,7 +66,7 @@ g++ -std=c++17 $(pkg-config --cflags Qt6Widgets) main.cpp \
 ```
 
 ```cmake
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.25)
 project(myapp LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_AUTOMOC ON)

@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=qt65compat
-PKG_VERSION:=6.11.3
+PKG_VERSION:=6.12.1
 PKG_RELEASE:=1
 PKG_SOURCE:=qt5compat-everywhere-src-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.11/$(PKG_VERSION)/submodules/
+PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.12/$(PKG_VERSION)/submodules/
 PKG_BUILD_DIR:=$(BUILD_DIR)/qt5compat-everywhere-src-$(PKG_VERSION)
-PKG_HASH:=2e998067417de46355b6750c3709aaa6032fb27e4b16edb5f73fba79fe436516
+PKG_HASH:=32f47f68de1299d48faf02858be66fd708ee1273b1579e4fad474e7e728318b5
 PKG_LICENSE:=LGPL-3.0-only GPL-2.0-only GPL-3.0-only
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1

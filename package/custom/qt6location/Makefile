@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=qt6location
-PKG_VERSION:=6.11.3
+PKG_VERSION:=6.12.1
 PKG_RELEASE:=1
 PKG_SOURCE:=qtlocation-everywhere-src-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.11/$(PKG_VERSION)/submodules/
+PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.12/$(PKG_VERSION)/submodules/
 PKG_BUILD_DIR:=$(BUILD_DIR)/qtlocation-everywhere-src-$(PKG_VERSION)
-PKG_HASH:=5413fa6bb540d4042080ec468a723f01e3d21b312935c604127a2af1b375520e
+PKG_HASH:=2bf9c9f48550412b2d4d18f3fa7bacd9af9a236a88a1376dc5741be2f6f9eb7b
 PKG_LICENSE:=LGPL-3.0-only GPL-2.0-only GPL-3.0-only
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1

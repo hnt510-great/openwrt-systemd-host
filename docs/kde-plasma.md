@@ -4,8 +4,9 @@ This tree supports **KDE Plasma 6.8.4 (Wayland)** alongside GNOME 51 on x86_64/g
 
 ## Architecture & Package Layout
 
-- **Qt 6.11.3 (`feeds/video/frameworks/qt6/*`, `package/custom/qt6*`)**:
-  - Upgraded from 6.9.3 to 6.11.3. Following Qt 6.11's upstream Wayland consolidation, `qt6waylandclient` and `qt6waylandclient-dev` are built and packaged by `qt6base` (with `wayland-scanner` supplied by a signed native APK), while `package/custom/qt6wayland` provides optional `qt6wayland-extras`.
+- **Qt 6.12.1 (`feeds/video/frameworks/qt6/*`, `package/custom/qt6*`)**:
+  - The `qt6base` recipe supplies `qt6waylandclient`, `qt6waylandclient-dev` and `qtwaylandscanner`. A signed native APK supplies `wayland-scanner`. The optional `qt6wayland-extras` package adds the Adwaita decoration plugin and both the IVI and Qt shell integrations.
+  - Keep all 13 Qt source modules on the same release. Before publishing a new minor series, rebuild consumers of private Qt APIs against the matching [Qt development packages](qt6-development.md) and regenerate compiled QML caches.
   - `qt6base-core` enables `-DFEATURE_glib=ON` (required by `pulseaudio-qt` / `plasma-pa`) and `qt6tools` packages `libQt6UiTools.so.*` (required by `aurorae` and `kwin`).
   - Added `qt65compat`, `qt6positioning`, `qt6location`, `polkit-qt6` (0.201.1), `qcoro6` (0.13.0), `qtkeychain-qt6` (0.18.0 with `libsecret`), `kirigami-addons` (1.16.2), and `pulseaudio-qt` (1.9.0).
 - **KDE Frameworks 6.33.0 (`package/custom/extra-cmake-modules`, `package/custom/kf6-*`)**:

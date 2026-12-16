@@ -1,12 +1,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=qt6speech
-PKG_VERSION:=6.11.3
+PKG_VERSION:=6.12.1
 PKG_RELEASE:=1
 PKG_SOURCE:=qtspeech-everywhere-src-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.11/$(PKG_VERSION)/submodules/
+PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.12/$(PKG_VERSION)/submodules/
 PKG_BUILD_DIR:=$(BUILD_DIR)/qtspeech-everywhere-src-$(PKG_VERSION)
-PKG_HASH:=cfadb37721f20c2dc85926a1edbf6c165d9162ea38ccdb6cbc4466109a21578c
+PKG_HASH:=9df7bab664597abf09d5f3a012a487545125e2a2f8b585681ccfd184d9eacdbd
 PKG_LICENSE:=LGPL-3.0-only GPL-2.0-only GPL-3.0-only
 PKG_LICENSE_FILES:= \
 	LICENSES/LicenseRef-Qt-Commercial.txt \
