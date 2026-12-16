@@ -1048,7 +1048,7 @@ class UpdateTests(unittest.TestCase):
         subprocess.run(['git', '-C', str(video), 'config', 'user.name', 'Test'], check=True)
         subprocess.run(['git', '-C', str(video), 'config', 'user.email', 'test@localhost'], check=True)
         common = video / 'frameworks/qt6/common.mk'
-        common.write_text('PKG_VERSION?=6.11.0\n')
+        common.write_text('PKG_VERSION?=6.12.0\n')
         feed_mods = {
             'qt6base': 'qtbase', 'qt6quick': 'qtdeclarative', 'qt6shadertools': 'qtshadertools',
             'qt6svg': 'qtsvg', 'qt6tools': 'qttools', 'qt6translations': 'qttranslations',
@@ -1060,20 +1060,21 @@ class UpdateTests(unittest.TestCase):
         subprocess.run(['git', '-C', str(video), 'add', '.'], check=True)
         subprocess.run(['git', '-C', str(video), 'commit', '-qm', 'base'], check=True)
         base_rev = subprocess.check_output(['git', '-C', str(video), 'rev-parse', 'HEAD'], text=True).strip()
-        common.write_text('PKG_VERSION?=6.11.3\n')
-        subprocess.run(['git', '-C', str(video), 'commit', '-qam', 'qt6 6.11.3'], check=True)
+        common.write_text('PKG_VERSION?=6.12.1\n')
+        subprocess.run(['git', '-C', str(video), 'commit', '-qam', 'qt6 6.12.1'], check=True)
 
         custom_mods = {
-            'qt65compat': 'qt5compat', 'qt6location': 'qtlocation', 'qt6multimedia': 'qtmultimedia',
+            'qt65compat': 'qt5compat', 'qt6charts': 'qtcharts',
+            'qt6location': 'qtlocation', 'qt6multimedia': 'qtmultimedia',
             'qt6positioning': 'qtpositioning', 'qt6speech': 'qtspeech', 'qt6wayland': 'qtwayland',
         }
         for name, mod in custom_mods.items():
             p = self.root / 'package/custom' / name / 'Makefile'
             p.parent.mkdir(parents=True)
             p.write_text(
-                f'PKG_NAME:={name}\nPKG_VERSION:=6.11.3\nPKG_RELEASE:=1\n'
+                f'PKG_NAME:={name}\nPKG_VERSION:=6.12.1\nPKG_RELEASE:=1\n'
                 f'PKG_SOURCE:={mod}-everywhere-src-$(PKG_VERSION).tar.xz\n'
-                f'PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.11/$(PKG_VERSION)/submodules/\n'
+                f'PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.12/$(PKG_VERSION)/submodules/\n'
                 f'PKG_HASH:={"a"*64}\n')
             self.entries[name] = {
                 'provider': 'follow',
@@ -1118,28 +1119,29 @@ class UpdateTests(unittest.TestCase):
                 },
             }
         }
-        self.fetcher.data['https://download.qt.io/archive/qt/'] = b'<a href="6.11/">6.11/</a><a href="6.12/">6.12/</a>'
-        self.fetcher.data['https://download.qt.io/archive/qt/6.11/'] = b'<a href="6.11.3/">6.11.3/</a><a href="6.11.4/">6.11.4/</a>'
+        self.fetcher.data['https://download.qt.io/archive/qt/'] = b'<a href="6.12/">6.12/</a><a href="6.13/">6.13/</a>'
+        self.fetcher.data['https://download.qt.io/archive/qt/6.12/'] = b'<a href="6.12.1/">6.12.1/</a><a href="6.12.2/">6.12.2/</a>'
         all_mods = list(feed_mods.values()) + list(custom_mods.values())
         if not include_last_module:
             all_mods = all_mods[:-1]
-        sub_url = 'https://download.qt.io/archive/qt/6.11/6.11.4/submodules/'
+        sub_url = 'https://download.qt.io/archive/qt/6.12/6.12.2/submodules/'
         links = []
         for mod in all_mods:
-            fname = f'{mod}-everywhere-src-6.11.4.tar.xz'
+            fname = f'{mod}-everywhere-src-6.12.2.tar.xz'
             links.append(f'<a href="{fname}">{fname}</a>')
             self.fetcher.data[sub_url + fname] = xz_payload
+            self.fetcher.data[sub_url + fname + '.sha256'] = f'{xz_digest}  {fname}\n'.encode()
         self.fetcher.data[sub_url] = '\n'.join(links).encode()
         return feed_groups, common, patch_file, xz_digest
 
-    def test_qt6_group_updates_all_12_modules_and_patch_mirror_atomically(self):
+    def test_qt6_group_updates_all_13_modules_and_patch_mirror_atomically(self):
         feed_groups, common, patch_file, xz_digest = self.qt6_group_fixture(include_last_module=True)
         updater = self.updater(update=True, feed_groups=feed_groups)
         self.assertEqual(self.execute(updater, ['qt6wayland']), 0)
-        self.assertIn('PKG_VERSION?=6.11.4\n', common.read_text())
+        self.assertIn('PKG_VERSION?=6.12.2\n', common.read_text())
         self.assertIn('PKG_HASH:=' + xz_digest + '\n', (self.root / 'feeds/video/frameworks/qt6/qt6base/Makefile').read_text())
-        self.assertIn('PKG_VERSION:=6.11.4\n', (self.root / 'package/custom/qt6wayland/Makefile').read_text())
-        self.assertIn('+PKG_VERSION?=6.11.4', patch_file.read_text())
+        self.assertIn('PKG_VERSION:=6.12.2\n', (self.root / 'package/custom/qt6wayland/Makefile').read_text())
+        self.assertIn('+PKG_VERSION?=6.12.2', patch_file.read_text())
         manifest = json.loads((self.root / 'configs/feed-mirrors-snapshot.json').read_text())
         self.assertNotIn('commit', manifest['video'])
         self.assertNotEqual(manifest['video']['tree'], '')
@@ -1148,8 +1150,57 @@ class UpdateTests(unittest.TestCase):
         actual_tree = subprocess.check_output(
             ['git', '-C', str(feed_dir), 'write-tree'], text=True).strip()
         self.assertEqual(manifest['video']['tree'], actual_tree)
-        self.assertEqual(updater.report['packages']['qt6base']['review_version'], '6.12')
-        self.assertEqual(updater.report['packages']['qt6wayland']['status'], 'updated')
+        expected_patch = subprocess.check_output(
+            ['git', '-C', str(feed_dir), 'diff', '--cached', '--binary', '--full-index', manifest['video']['base']])
+        self.assertEqual(patch_file.read_bytes(), expected_patch)
+        self.assertEqual(updater.report['packages']['qt6base']['review_version'], '6.13')
+        self.assertEqual(len(updater.report['packages']), 13)
+        for row in updater.report['packages'].values():
+            self.assertEqual(row['status'], 'updated')
+            self.assertEqual(row['verification'], 'upstream-sha256')
+        self.assertIn('PKG_HASH:=' + xz_digest, (self.root / 'package/custom/qt6charts/Makefile').read_text())
+
+    def test_qt6_unlisted_checksum_is_required_before_writing_either_checkout(self):
+        feed_groups, common, patch_file, _ = self.qt6_group_fixture()
+        url = ('https://download.qt.io/archive/qt/6.12/6.12.2/submodules/'
+               'qtcharts-everywhere-src-6.12.2.tar.xz.sha256')
+        for response, message in ((U.FetchError('missing checksum', 404), 'missing checksum'),
+                                  (b'0' * 64, 'SHA256 mismatch.*qt6charts')):
+            with self.subTest(message=message):
+                self.fetcher.data[url] = response
+                updater = self.updater(update=True, feed_groups=feed_groups)
+                with self.assertRaisesRegex(U.UpdateError, message):
+                    self.execute(updater, ['qt6charts'])
+                self.assertEqual(self.git('status', '--porcelain'), b'')
+                self.assertEqual(self.git('-C', 'feeds/video', 'status', '--porcelain'), b'')
+                self.assertEqual(common.read_text(), 'PKG_VERSION?=6.12.1\n')
+                self.assertEqual(patch_file.read_text(), 'old diff\n')
+
+    def test_qt6_newer_custom_module_blocks_downgrading_the_group(self):
+        feed_groups, common, patch_file, _ = self.qt6_group_fixture()
+        charts = self.root / 'package/custom/qt6charts/Makefile'
+        charts.write_text(charts.read_text().replace('6.12.1', '6.12.3'))
+        self.commit()
+        updater = self.updater(update=True, feed_groups=feed_groups)
+        self.assertEqual(self.execute(updater, ['qt6base']), 0)
+        self.assertEqual(updater.report['packages']['qt6charts']['status'], 'ahead')
+        self.assertEqual(updater.report['packages']['qt6base']['status'], 'review')
+        self.assertFalse(self.fetcher.downloads)
+        self.assertEqual(common.read_text(), 'PKG_VERSION?=6.12.1\n')
+        self.assertEqual(patch_file.read_text(), 'old diff\n')
+        self.assertEqual(self.git('status', '--porcelain'), b'')
+
+    def test_qt6_catchup_rejects_repacked_same_version_member(self):
+        feed_groups, common, patch_file, _ = self.qt6_group_fixture()
+        charts = self.root / 'package/custom/qt6charts/Makefile'
+        charts.write_text(charts.read_text().replace('6.12.1', '6.12.2'))
+        self.commit()
+        updater = self.updater(update=True, feed_groups=feed_groups)
+        with self.assertRaisesRegex(U.UpdateError, 'Same-version source digest changed.*qt6charts'):
+            self.execute(updater, ['qt6quick'])
+        self.assertEqual(common.read_text(), 'PKG_VERSION?=6.12.1\n')
+        self.assertEqual(patch_file.read_text(), 'old diff\n')
+        self.assertEqual(self.git('status', '--porcelain'), b'')
 
     def test_qt6_missing_last_module_preserves_all_recipes_and_mirror(self):
         feed_groups, common, patch_file, _ = self.qt6_group_fixture(include_last_module=False)

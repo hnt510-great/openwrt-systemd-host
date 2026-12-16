@@ -14,9 +14,12 @@
       "feed_name": "video",
       "rebuild_dependents": [
         "extra-cmake-modules",
+        "kf6-sonnet",
         "kwin",
+        "plasma-integration",
         "plasma-workspace",
-        "dolphin"
+        "dolphin",
+        "konsole"
       ],
       "feed_modules": {
         "qt6base": {

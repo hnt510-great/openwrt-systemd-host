@@ -55,10 +55,12 @@ REST API。对于按正式发行跟踪的包，只有比当前版本更高的候
   额外附带源码通过 `linked_sources` 联动（例如 `xdg-desktop-portal` 联动
   `flatpak` 更新 `FLATPAK_INTERFACES_VERSION` 与 `FLATPAK_INTERFACES_HASH`）。
 - `feed_groups`：跨仓库联动组。Qt6 组以 `feeds/video/frameworks/qt6/common.mk`
-  为版本基准，将 `feeds/video` 中的 6 个 Qt6 模块、主树的 6 个 custom Qt6 模块
+  为版本基准，将 `feeds/video` 中的 6 个 Qt6 模块、主树的 7 个 custom Qt6 模块（含 Charts）
   和 `configs/feed-mirrors-snapshot.json` 中 `video` 条目指定的累积补丁作为一个原子更新组。
-  选择任一成员都会展开整组，默认跟踪 `6.11.x` 并将 `6.12` 等新系列单列审阅。任一模块缺失、
-  校验失败或两个仓库存在本地修改时，保留原组合不变。
+  选择任一成员都会展开整组，默认跟踪 `6.12.x` 并将后续新系列单列审阅。
+  更新前对全部 13 个源码包核对 Qt 官方 SHA-256，即使下载目录没有列出 `.sha256` 链接。
+  模块或校验文件缺失、摘要不匹配、待写入文件有本地修改时，整组保持原样。
+  如果任一成员的本地版本高于目标版本，整组保留并标出需要审阅的成员。
 - `local`：本地整合包（`local-integration`）、随内核/glibc 派生的包
   （`derived-from-base`）或有明确升级条件的固定上游源码（`pinned-upstream`），
   保留已有版本机制并在注册表中注明分类与重新评估条件。

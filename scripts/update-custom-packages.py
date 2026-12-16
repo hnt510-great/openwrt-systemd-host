@@ -1088,11 +1088,10 @@ class Updater:
                     ['git', '-C', str(feed_repo), 'update-index', '--cacheinfo', f'{mode},{blob},{rel}'],
                     env=env, check=True, capture_output=True)
             diff_args = ['git', '-C', str(feed_repo), 'diff', '--cached']
-            if not manifest_paths:
-                diff_args.append('--binary')
-            diff_args += ['--stat', '--patch', base_rev]
             if manifest_paths:
-                diff_args += ['--', *manifest_paths]
+                diff_args += ['--stat', '--patch', base_rev, '--', *manifest_paths]
+            else:
+                diff_args += ['--binary', '--full-index', base_rev]
             diff = subprocess.run(diff_args, env=env, check=True, capture_output=True).stdout.decode()
             new_tree = subprocess.run(
                 ['git', '-C', str(feed_repo), 'write-tree'],
@@ -1169,7 +1168,7 @@ class Updater:
         sub_links = Links(self.fetcher.get(submodules_url).decode(), submodules_url).links
         by_name = {unquote(urlparse(link).path.rsplit('/', 1)[-1]): link for link in sub_links}
 
-        # 2. Verify all 12 modules (feed + custom) exist for the target version.
+        # 2. Check every feed and custom archive before downloading any of them.
         feed_modules = group['feed_modules']
         module_specs = []
         needs_update = target_ver != current
@@ -1182,8 +1181,7 @@ class Updater:
             filename = f'{mod["module"]}-everywhere-src-{target_ver}.tar.xz'
             if filename not in by_name:
                 raise UpdateError(f'Missing {group_name} module archive in {submodules_url}: {mod_name} ({filename})')
-            checksum_url = next((by_name[filename + s] for s in ('.sha256sum', '.sha256') if filename + s in by_name), None)
-            module_specs.append(('feed', mod_name, mod_path, mod_text, current, filename, by_name[filename], checksum_url))
+            module_specs.append(('feed', mod_name, mod_path, mod_text, current, filename, by_name[filename]))
 
         for name in custom_members:
             mod_path = self.recipe(name)
@@ -1197,10 +1195,13 @@ class Updater:
             filename, url = source_location(proposed)
             if filename not in by_name:
                 raise UpdateError(f'Missing {group_name} module archive in {submodules_url}: {name} ({filename})')
-            checksum_url = next((by_name[filename + s] for s in ('.sha256sum', '.sha256') if filename + s in by_name), None)
-            module_specs.append(('custom', name, mod_path, mod_text, old_ver, filename, url, checksum_url))
+            module_specs.append(('custom', name, mod_path, mod_text, old_ver, filename, url))
 
-        for kind, mod_name, _, _, old_ver, _, url, _ in module_specs:
+        # Every member shares one Qt ABI. A newer custom module must also
+        # block a downgrade when the common version file is still behind.
+        ahead = [name for _, name, _, _, old, _, _ in module_specs
+                 if version_key(old) > version_key(target_ver)]
+        for kind, mod_name, _, _, old_ver, _, url in module_specs:
             row = {
                 'old_version': old_ver,
                 'new_version': target_ver,
@@ -1213,16 +1214,19 @@ class Updater:
                 row['review_version'] = review_series
             if group.get('rebuild_dependents'):
                 row['rebuild_dependents'] = list(group['rebuild_dependents'])
-            if version_key(target_ver) < version_key(old_ver):
+            if mod_name in ahead:
                 row.update(status='ahead', new_version=old_ver,
                            reason='Local version is newer than the advertised maintenance releases')
+            elif ahead:
+                row.update(status='review', new_version=old_ver,
+                           reason='Newer local group members: ' + ', '.join(ahead))
             elif not needs_update:
                 row['status'] = 'review' if review_series else 'current'
             else:
                 row['status'] = 'available'
             self.report['packages'][mod_name] = row
 
-        if not needs_update or version_key(target_ver) < version_key(current) or not self.update:
+        if not needs_update or ahead or not self.update:
             return
 
         # 3. Check both repos' cleanliness and video feed base commit BEFORE downloading.
@@ -1241,7 +1245,8 @@ class Updater:
         if ancestor.returncode != 0:
             raise UpdateError(f'Feed repository {group["feed_repo"]} HEAD does not descend from manifest base {feed_spec["base"]}')
 
-        # 4. Download & verify all 12 tarballs before writing any file.
+        # 4. Verify the complete set before writing any file. Qt serves
+        # per-archive SHA256 files even when the directory listing hides them.
         originals = {version_file: common_text}
         changes = {}
         feed_proposed = {}
@@ -1250,19 +1255,21 @@ class Updater:
             changes[version_file] = new_common
             feed_proposed[version_file] = new_common
 
-        for kind, mod_name, mod_path, mod_text, old_ver, filename, url, checksum_url in module_specs:
+        for kind, mod_name, mod_path, mod_text, old_ver, filename, url in module_specs:
             originals[mod_path] = mod_text
-            expected_digest = checksum_for(self.fetcher.get(checksum_url), filename) if checksum_url else None
+            checksum_url = (by_name.get(filename + '.sha256sum') or by_name.get(filename + '.sha256')
+                            or urljoin(submodules_url, filename + '.sha256'))
+            expected_digest = checksum_for(self.fetcher.get(checksum_url), filename)
+            if old_ver == target_ver and expected_digest != variable_value(mod_text, 'PKG_HASH'):
+                raise UpdateError('Same-version source digest changed; review ' + mod_name + ' manually')
             with tempfile.TemporaryDirectory(prefix='openwrt-qt6-source-') as temporary:
                 downloaded = Path(temporary) / filename
                 self.fetcher.download(url, downloaded)
                 validate_payload(downloaded, filename)
                 actual = file_hash(downloaded)
-            if expected_digest and actual != expected_digest:
+            if actual != expected_digest:
                 raise UpdateError(f'Upstream SHA256 mismatch for {group_name} module {mod_name}')
-            self.report['packages'][mod_name].update(
-                sha256=actual,
-                verification='upstream-sha256' if expected_digest else 'downloaded-https-source')
+            self.report['packages'][mod_name].update(sha256=actual, verification='upstream-sha256')
             if kind == 'feed':
                 updated = rewrite_variable(mod_text, 'PKG_HASH', actual)
                 if target_ver != old_ver:
@@ -1291,7 +1298,7 @@ class Updater:
             feed_repo: [p for p in changes if p in feed_paths],
         }
         self.apply(changes, originals, repo_paths=repo_paths)
-        for _, mod_name, _, _, _, _, _, _ in module_specs:
+        for _, mod_name, *_ in module_specs:
             self.report['packages'][mod_name]['status'] = 'updated'
 
     def apply(self, changes, originals, repo_paths=None):
