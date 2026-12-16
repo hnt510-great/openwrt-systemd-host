@@ -7,18 +7,47 @@ contents require a new version.
 
 ## Native release allocation
 
+Use the native coordinator for existing signed outputs. All these checks
+are local to the publication host.
+
 ```sh
+./scripts/publish-changed-feeds.sh --explain-publish --package netifd
 ./scripts/publish-changed-feeds.sh --dry-run
 ./scripts/publish-changed-feeds.sh --dry-run --allocate-rebuilds
 ```
 
-For a finding that requires review, add `--approval FILE` using the
-digest-bound format below. An authorized allocation writes
-`configs/native-apk-releases.mk`, rebuilds through `make rebuild-targets`
-and refreshes the rolling graph. The reservation remains available after an
-interrupted rebuild. Track 1 and M2 packages follow their generation or
-toolchain rules. Settle conflicts in the build inputs before freezing a
-release bundle.
+A conflict row records both APK digests, signature verification, the
+diagnostic report digest, the decision and any required approval. When
+both views contain the same conflict, the rows share one report digest
+and one release allocation. For `review_before_allocate`,
+review the actual changes and supply `--approval FILE` in the digest-bound
+format below. A filtered explanation still includes global blockers. Do
+not submit the explanation as an approval. A preview shows a reason for
+each blocked item. It writes no release numbers and may finish before any
+repository solver checks.
+
+For authorized publication, remove `--dry-run` only after resolving every
+blocker. Under the checkout and publication locks the coordinator rereads
+the producer, history, recipe, approval and `configs/native-apk-releases.mk`
+and reclassifies the signed files. It reserves the entire batch atomically.
+M2 and Track 1 must use their own workflows. A frozen `--artifacts` bundle
+cannot request allocation.
+
+The publication lock is released before `make rebuild-targets`. The coordinator
+checks the output versions, recomputes the kernel plan, refreshes the rolling
+inventory and freezes again. On a full build it reassembles the media
+from the new selection. Up to three rounds may be needed. The pre-bump
+signed files and diagnosis records in `$NATIVE_WORK_DIR/release-allocations/`
+let a retry verify an interrupted rebuild against the original evidence.
+Keep this directory and the reservation until promotion. A retry can reuse
+an unconsumed reservation. If another checkout has already published that
+identity, the coordinator checks the new conflict and preserves the published
+bytes. A further allocation needs its own matching evidence.
+Only the version metadata, matching ELF inventory
+version and exact pins to the allocated APK names and versions can change.
+Unexpected payloads and unrelated dependency changes stop publication.
+Restore the reviewed input or review the new differences before retrying.
+See the [M16 tests](native-build-m16-validation.md).
 
 ## Legacy per-feed diagnostics and allocation
 

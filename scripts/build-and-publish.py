@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 """Build and publish signed userspace plus a complete kernel generation."""
+import sys
+
+if any(flag in sys.argv for flag in ('--explain-kernel', '--explain-m2', '--explain-publish')):
+    sys.dont_write_bytecode = True
+
 import argparse
 from datetime import datetime, timezone
 import fcntl
@@ -10,14 +15,25 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 
-if '--explain-kernel' in sys.argv or '--explain-m2' in sys.argv:
-    sys.dont_write_bytecode = True
-
 TREE = Path(__file__).resolve().parents[1]
+if str(TREE / 'scripts') not in sys.path:
+    sys.path.insert(0, str(TREE / 'scripts'))
+
+if __name__ == '__main__' and '--legacy' in sys.argv and '--explain-publish' in sys.argv:
+    sys.exit('--explain-publish is a native operation')
+
+# Dispatch before importing any part of the historical build orchestrator.
+if __name__ == '__main__' and '--legacy' not in sys.argv[1:]:
+    from native_build.compat import load_script
+    try:
+        sys.exit(load_script('native-release').main())
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.CalledProcessError) as error:
+        sys.exit(f'Build/publication failed: {error}')
+
+from native_build.release.progress import Progress
 
 
 def load(name, filename):
@@ -38,50 +54,6 @@ ALLOCATE = LAN.ALLOCATE
 # Each round may change exact-version dependents (ELF_DEP_*), so allow a short
 # cascade, but never loop on a rebuild that keeps producing new bytes.
 ALLOCATION_ROUNDS = 3
-
-
-class Progress:
-    """Show workflow progress on stderr, keeping stdout available for JSON."""
-    def __init__(self, enabled=True, stream=None):
-        self.stream = stream if stream is not None else sys.stderr
-        self.enabled = enabled
-        self.terminal = self.stream.isatty()
-        self.started = time.monotonic()
-        self.updated = 0
-        self.percent = 0
-        self.phase = None
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *error):
-        if self.enabled and self.terminal and self.phase is not None:
-            print(file=self.stream, flush=True)
-
-    def __call__(self, percent, phase, detail=''):
-        if not self.enabled:
-            return
-        now = time.monotonic()
-        changed = phase != self.phase
-        self.percent = max(self.percent, min(100, int(percent)))
-        if not changed and (not self.terminal or now - self.updated < 0.1):
-            return
-        self.phase = phase
-        self.updated = now
-        label = phase + (': ' + detail if detail else '')
-        elapsed = f'{now - self.started:.1f}s'
-        if self.terminal:
-            filled = self.percent // 5
-            bar = '#' * filled + '-' * (20 - filled)
-            width = max(1, shutil.get_terminal_size().columns - 1)
-            prefix, suffix = f'[{bar}] {self.percent:3d}% ', f' ({elapsed})'
-            available = max(0, width - len(prefix) - len(suffix))
-            if len(label) > available:
-                label = label[:max(0, available - 3)] + '...'[:available]
-            line = prefix + label + suffix
-            print('\r\033[2K' + line[:width], end='', file=self.stream, flush=True)
-        else:
-            print(f'[{self.percent:3d}%] {label} ({elapsed})', file=self.stream, flush=True)
 
 
 def configuration(tree):
@@ -1342,11 +1314,8 @@ def main():
 
 if __name__ == '__main__':
     try:
-        if '--legacy' in sys.argv[1:]:
-            sys.argv.remove('--legacy')
-            main()
-        else:
-            load('native_release', 'native-release.py').main()
+        sys.argv.remove('--legacy')
+        main()
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         print('Build/publication failed: ' + str(error), file=sys.stderr)
         if isinstance(error, subprocess.CalledProcessError) and error.stderr:

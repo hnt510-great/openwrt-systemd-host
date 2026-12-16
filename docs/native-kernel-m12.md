@@ -118,7 +118,7 @@ in the original root or the matching bootstrap. Systemd builds of fstools
 no longer scan the raw overlay upper directory.
 
 For an existing installation, inspect `kernelctl list` and `/etc/apk/world`
-before publishing the split. Any retained non-amd64 kernel, including a
+before upgrading that device to the split packages. Any retained non-amd64 kernel, including a
 rescue entry, needs the following one-time migration.
 
 1. Prepare the signed candidate userspace repository and check the APK
@@ -131,8 +131,9 @@ rescue entry, needs the following one-time migration.
    selection, saved rules and recovery entries are preserved.
 2. During the authorized device upgrade, repeat that transaction without
    `--simulate`. Keep `kmodloader-compat` in world. Verify `apk info -e kmodloader-compat`
-   and `readlink /usr/sbin/modprobe`. Rerun native publication preflight.
-   It checks the installed package, world and the final simulated transaction.
+   and `readlink /usr/sbin/modprobe`. Check the installed package, world and
+   final simulated transaction on that device. [Host publication](lan-apk-feeds.md)
+   cannot establish the device’s retained kernel set or satisfy this migration check.
 3. Retain the package while any old kernel still needs it. A system booted
    into amd64 with a generation 92 `-openwrt` rescue entry still needs it.
    The compatibility loading hooks skip amd64 boots.

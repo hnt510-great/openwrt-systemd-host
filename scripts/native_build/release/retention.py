@@ -12,7 +12,10 @@ def reviewed_apks(work: Path) -> dict:
     path = work / 'retain-published.json'
     if not path.exists():
         return {}
-    records = json.loads(path.read_text())
+    return validate_pairs(json.loads(path.read_text()), path)
+
+
+def validate_pairs(records, path):
     if not isinstance(records, dict):
         raise ValueError(f'Invalid published APK selections in {path}')
     for name, pair in records.items():

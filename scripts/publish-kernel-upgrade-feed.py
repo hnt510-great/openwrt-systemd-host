@@ -158,6 +158,52 @@ def retained_packages(packages, images, image_sequences, apk):
             {name: abi for name, abi in images.items() if name in keep_images})
 
 
+def select_channel(packages, incoming, previous, apk):
+    """Validate the merged group and return exactly the retained channel, without staging."""
+    images = {entry['info']['name']: entry['info']['version'] for entry in packages.values()
+              if entry['info']['name'].startswith('linux-image-') and
+              entry['info']['name'] not in TRACKERS}
+    trackers = [entry['info'] for entry in packages.values()
+                if entry['info']['name'] in TRACKERS]
+    if not images or not trackers:
+        raise ValueError('No versioned image and rolling tracker found')
+    image_sequences = {name: image_sequence(name, version) for name, version in images.items()}
+    validate_amd64_groups(packages, images)
+    for tracker in trackers:
+        version = re.fullmatch(r'(?:1|[0-9][0-9a-z._]*)-r([0-9]+)', tracker['version'])
+        pins = [d.split('=', 1) for d in tracker.get('depends', [])
+                if d.startswith('linux-image-') and '=' in d]
+        if (not version or len(pins) != 1 or images.get(pins[0][0]) != pins[0][1]
+                or image_sequences[pins[0][0]] != int(version[1])):
+            raise ValueError('Rolling tracker and image generation disagree')
+        if LEGACY_IMAGE.fullmatch(pins[0][0]) and 'kernel=' + pins[0][1] not in tracker.get('depends', []):
+            raise ValueError('Rolling tracker and image generation disagree')
+    for entry in packages.values():
+        info = entry['info']
+        if '-owrt-' in info['name'] and info['name'].startswith(('kmod-', 'kernel-dev-headers-')):
+            dependencies = [d for d in info.get('depends', []) if d.startswith('linux-image-')]
+            if len(dependencies) != 1 or '=' not in dependencies[0]:
+                raise ValueError('Unpinned generation payload: ' + info['name'])
+            image, version = dependencies[0].split('=', 1)
+            if images.get(image) != version or not info['name'].endswith(image[len('linux-image-'):]):
+                raise ValueError('Module/image ABI mismatch: ' + info['name'])
+        if info['name'].startswith('linux-headers-') and info['name'] != 'linux-headers-amd64':
+            image = 'linux-image-' + info['name'][len('linux-headers-'):]
+            if images.get(image) != info['version']:
+                raise ValueError('Kernel headers without their image: ' + info['name'])
+    sequence = max(int(info['version'].split('-r')[1]) for info in trackers)
+    incoming_sequences = [int(entry['info']['version'].split('-r')[1])
+        for filename, entry in packages.items() if filename in incoming and
+        entry['info']['name'] in TRACKERS]
+    packages, images = retained_packages(packages, images, image_sequences, apk)
+    new_images = set(images) - set(previous['images']) if previous else set(images)
+    if previous and incoming_sequences and max(incoming_sequences) < previous['sequence']:
+        raise ValueError('Refusing to publish a stale kernel generation')
+    if previous and any(image_sequences[name] <= previous['sequence'] for name in new_images):
+        raise ValueError('New kernel generations require an increasing publication sequence')
+    return packages, images, sequence, image_sequences
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -243,50 +289,10 @@ def publish(source, destination, apk, key, keys, dry_run=False, stage_only=False
                     raise ValueError('Kernel channel package changed during copy: ' + filename)
             if changed_support:
                 _raise_changed_support_error(apk, active, keys, destination, changed_support)
-            images = {entry['info']['name']: entry['info']['version'] for entry in packages.values()
-                      if entry['info']['name'].startswith('linux-image-') and
-                      entry['info']['name'] not in TRACKERS}
-            trackers = [entry['info'] for entry in packages.values()
-                        if entry['info']['name'] in TRACKERS]
-            if not images or not trackers:
-                raise ValueError('No versioned image and rolling tracker found')
-            image_sequences = {name: image_sequence(name, version) for name, version in images.items()}
-            validate_amd64_groups(packages, images)
-            for tracker in trackers:
-                version = re.fullmatch(r'(?:1|[0-9][0-9a-z._]*)-r([0-9]+)', tracker['version'])
-                pins = [d.split('=', 1) for d in tracker.get('depends', [])
-                        if d.startswith('linux-image-') and '=' in d]
-                if (not version or len(pins) != 1 or images.get(pins[0][0]) != pins[0][1]
-                        or image_sequences[pins[0][0]] != int(version[1])):
-                    raise ValueError('Rolling tracker and image generation disagree')
-                if LEGACY_IMAGE.fullmatch(pins[0][0]) and 'kernel=' + pins[0][1] not in tracker.get('depends', []):
-                    raise ValueError('Rolling tracker and image generation disagree')
-            for entry in packages.values():
-                info = entry['info']
-                if '-owrt-' in info['name'] and info['name'].startswith(('kmod-', 'kernel-dev-headers-')):
-                    dependencies = [d for d in info.get('depends', []) if d.startswith('linux-image-')]
-                    if len(dependencies) != 1 or '=' not in dependencies[0]:
-                        raise ValueError('Unpinned generation payload: ' + info['name'])
-                    image, version = dependencies[0].split('=', 1)
-                    if images.get(image) != version or not info['name'].endswith(image[len('linux-image-'):]):
-                        raise ValueError('Module/image ABI mismatch: ' + info['name'])
-                if info['name'].startswith('linux-headers-') and info['name'] != 'linux-headers-amd64':
-                    image = 'linux-image-' + info['name'][len('linux-headers-'):]
-                    if images.get(image) != info['version']:
-                        raise ValueError('Kernel headers without their image: ' + info['name'])
-            sequence = max(int(info['version'].split('-r')[1]) for info in trackers)
-            incoming_sequences = [int(entry['info']['version'].split('-r')[1])
-                for filename, entry in packages.items() if filename in incoming and
-                entry['info']['name'] in TRACKERS]
-            packages, images = retained_packages(packages, images, image_sequences, apk)
+            packages, images, sequence, image_sequences = select_channel(packages, incoming, previous, apk)
             for path in stage.glob('*.apk'):
                 if path.name not in packages:
                     path.unlink()
-            new_images = set(images) - set(previous['images']) if previous else set(images)
-            if previous and incoming_sequences and max(incoming_sequences) < previous['sequence']:
-                raise ValueError('Refusing to publish a stale kernel generation')
-            if previous and any(image_sequences[name] <= previous['sequence'] for name in new_images):
-                raise ValueError('New kernel generations require an increasing publication sequence')
             kept_sequences = {str(image_sequences[name]) for name in images}
             generations = {
                 seq_key: rec for seq_key, rec in (previous.get('generations') or {}).items()

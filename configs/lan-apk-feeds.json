@@ -1,7 +1,4 @@
 {
   "base_url": "http://apk.example.invalid:8088",
-  "destination": "/srv/openwrt-feeds",
-  "upgrade_preflight": {
-    "ssh_target": ""
-  }
+  "destination": "/srv/openwrt-feeds"
 }

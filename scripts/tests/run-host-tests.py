@@ -48,6 +48,7 @@ HOST_SUITES = {
         'test-native-m15.py',
         'test-native-pkg.py',
         'test-native-prune.py',
+        'test-native-publish-plan.py',
         'test-native-release.py',
         'test-native-root.py',
         'test-native-run.py',

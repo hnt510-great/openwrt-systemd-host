@@ -34,7 +34,7 @@ Validation: [apk-transaction-recovery-validation.md](apk-transaction-recovery-va
 | Resume | `apk fix --openwrt-resume` | Re-solves the journaled transaction with solver-local identity pins, requires exactly the journaled changes and commits them. If the database had already been written, only the post-commit hooks and `kernelctl apk-post` run again. |
 | Boot recovery | `apk-transaction-guard` | `apk-resume.service` runs before `openwrt-services.service` (after ubusd/procd, so maintainer scripts work). |
 | Caller isolation | `apk-transaction-guard` hook `00-transaction-scope` | Under systemd, the pre-commit hook moves APK into `apk-transaction-<pid>.scope` and starts `apk-transaction-inhibit-<pid>.service`, a `shutdown:sleep` block inhibitor that lasts until APK exits. |
-| Publication | `scripts/apk-upgrade-preflight.py` | The router baseline refuses publication while a journal is pending. |
+| Device upgrades | [APK upgrade preflight](apk-upgrade-preflight.md) | Resolve a pending journal on the device before upgrading. [M16](native-build-m16-plan.md) publishes repositories without querying devices. |
 
 ## Journal
 

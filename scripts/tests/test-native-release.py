@@ -10,9 +10,10 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
+from native_release_fixture import SignedRepo
 from native_build.compat import load_script
 from native_build.kernel import inputs, packaging
-from native_build.release import kernel as planning
+from native_build.release import allocation, kernel as planning
 from native_build.release.retention import published_replacements, reviewed_apks
 from native_build.root.metadata import seed_kernel_baseline
 from native_build.root.repository.producers import read_producers_ledger, write_producers_ledger
@@ -119,12 +120,9 @@ class NativeReleaseTests(unittest.TestCase):
         self.root = Path(folder.name)
         self.destination = self.root / 'server'
         self.public = self.destination / 'public'
-        self.data = {'destination': self.destination, 'base_url': 'http://apk.example:8088',
-                     'upgrade_preflight': {'ssh_target': 'test@192.0.2.1'}}
+        self.data = {'destination': self.destination, 'base_url': 'http://apk.example:8088'}
         self.kernel = {'sequence': 92, 'kernel_release': '7.3.8-92-openwrt'}
-        self.manifest = {'sequence': 92, 'release': self.kernel['kernel_release']}
         self.native = argparse.Namespace(apk=self.root / 'apk', keys=self.root / 'keys')
-        self.baseline = {'model': 'packages'}
 
     def test_pending_batch_blocks_readers(self):
         paths = argparse.Namespace(kernel=self.root / 'custom.json')
@@ -138,77 +136,15 @@ class NativeReleaseTests(unittest.TestCase):
         pending.unlink()
         self.assertEqual(RELEASE.workspace_kernel(paths), self.kernel)
 
-    def make_views(self):
-        def user_publish(_):
-            view = Path(tempfile.mkdtemp(dir=self.public))
-            (view / 'native').mkdir()
-            (view / 'native/packages.adb').write_bytes(b'userspace')
-            RELEASE.write_json(view / 'manifest.json', {'apk_files': {}})
-            path = self.public / 'current'
-            return {'status': 'prepared', 'snapshot': str(view), 'alias': str(path),
-                    'previous': str(path.resolve()) if path.exists() else None}
-
-        def kernel_publish(*args, **kwargs):
-            view = Path(tempfile.mkdtemp(dir=self.public))
-            (view / 'packages.adb').write_bytes(b'kernel')
-            RELEASE.write_json(view / 'manifest.json', {'packages': {}})
-            path = self.public / 'kernel-upgrades'
-            return {'status': 'prepared', 'snapshot': str(view), 'alias': str(path),
-                    'previous': str(path.resolve()) if path.exists() else None}
-
-        return user_publish, kernel_publish
-
-    def coordinate(self, dry_run, fail=False):
-        userspace, kernel = self.make_views()
-
-        def stage_kernel(_data, _paths, _kernel, _packages, stage):
-            stage.mkdir()
-            return 'abi'
-
-        with (
-            patch.object(RELEASE.GUARD, 'policy', return_value=None),
-            patch.object(RELEASE.GUARD, 'capture', return_value=self.baseline),
-            patch.object(RELEASE.GUARD, 'preflight', side_effect=ValueError('solver failure') if fail else None,
-                         return_value={'baseline': self.baseline, 'simulation': {'plan': {'status': 'passed'}}}),
-            patch.object(RELEASE.GUARD, 'authorize'),
-            patch.object(RELEASE.GUARD, 'same_baseline', return_value=True),
-            patch.object(RELEASE, 'verify_bundle', return_value=(self.manifest, self.kernel, [])),
-            patch.object(RELEASE, 'prepare_generation', side_effect=stage_kernel),
-            patch.object(RELEASE, 'managed_elf_apks', return_value=set()),
-            patch.object(RELEASE.LAN, 'publish', side_effect=userspace),
-            patch.object(RELEASE.KERNEL, 'publish', side_effect=kernel),
-            patch.object(RELEASE.LAN, 'validate_snapshot_installability'),
-        ):
-            return RELEASE.coordinate(self.root, self.data, self.native, self.root / 'bundle',
-                                      dry_run=dry_run, progress=lambda *args: None)
-
-    def test_dry_run_keeps_candidate_out_of_served_aliases(self):
-        self.assertEqual(self.coordinate(True)['status'], 'dry-run')
-        self.assertFalse((self.public / 'current').is_symlink())
-        self.assertFalse((self.public / 'kernel-upgrades').is_symlink())
-        self.assertFalse((self.public / 'active').exists())
-        self.assertEqual(list((self.public / 'staging').iterdir()), [])
-
-    def test_joint_promotion_and_failed_followup(self):
-        result = self.coordinate(False)
-        self.assertEqual(result['status'], 'published')
-        live = self.public / 'active'
-        self.assertEqual((self.public / 'current').resolve(), live.resolve() / 'current')
-        self.assertEqual((self.public / 'kernel-upgrades').resolve(), live.resolve() / 'kernel-upgrades')
-        with self.assertRaisesRegex(ValueError, 'solver failure'):
-            self.coordinate(False, fail=True)
-        self.assertEqual(live.readlink().as_posix(), result['active'])
-        self.assertEqual(list((self.public / 'staging').iterdir()), [])
-
     def test_history_retains_identity_even_outside_active_view(self):
         old = self.public / 'releases/old'
         (old / 'current').mkdir(parents=True)
         (old / 'kernel-upgrades').mkdir()
-        RELEASE.write_json(old / 'current/manifest.json', {'apk_files': {'native/example-1.apk': 'old-digest'}})
+        RELEASE.write_json(old / 'current/manifest.json', {'apk_files': {'native/example-1.apk': 'a' * 64}})
         RELEASE.write_json(old / 'kernel-upgrades/manifest.json', {'packages': {}})
         RELEASE.atomic_link(self.public / 'active', Path('releases/different'))
         self.assertEqual(RELEASE.published_hashes(self.public)['example-1.apk'],
-                         ('old-digest', old / 'current/native/example-1.apk'))
+                         ('a' * 64, old / 'current/native/example-1.apk'))
 
     def test_managed_elf_apks_uses_signed_candidate_and_native_history(self):
         paths = [self.public / 'releases/native-old/current/native',
@@ -371,53 +307,240 @@ class NativeReleaseTests(unittest.TestCase):
         source = 'package/feeds/luci/luci-app-commands'
         upstream = '26.341.59102~ebef9e6'
         packageinfo.write_text(f'Source-Makefile: {source}/Makefile\nPackage: {name}\nVersion: x\n')
-        producer = {'source': source, 'track': 'userspace', 'version': upstream, 'sha256': 'candidate'}
+        producer = {'source': source, 'track': 'userspace', 'version': upstream, 'sha256': 'candidate',
+                    'filename': f'{name}-{upstream}.apk'}
         entry = {'name': name, 'version': upstream, 'new_sha256': 'candidate',
                  'trust': {'verified': True}, 'decision': {'action': 'allocate_release'}}
         producer_path = self.native.repo / RELEASE.IMAGE.PRODUCERS_LEDGER_NAME
         RELEASE.write_json(producer_path, {'packages': {name: producer}})
-        with patch.object(RELEASE.subprocess, 'check_output', return_value='='):
-            result = RELEASE.allocate_releases(self.root, self.data, self.native, [entry], None, dry_run=False)
-            self.assertEqual(result, [{'name': name, 'before': upstream, 'after': upstream + '-r1'}])
+        with patch.object(allocation, 'compare_apk_versions', return_value='='):
+            def reserve():
+                rows = allocation.plan(self.root, self.data, self.native, [entry])
+                ledger.write_text(allocation.update(ledger.read_text(), rows))
+                return allocation.releases(rows)
+
+            self.assertEqual(reserve(), [{'name': name, 'before': upstream, 'after': upstream + '-r1'}])
             producer['version'] = entry['version'] = upstream + '-r1'
+            producer['filename'] = f'{name}-{upstream}-r1.apk'
             RELEASE.write_json(producer_path, {'packages': {name: producer}})
-            RELEASE.allocate_releases(self.root, self.data, self.native, [entry], None, dry_run=False)
+            reserve()
         self.assertEqual(ledger.read_text(), f'ELF_REBUILD_{name}_{upstream}:={upstream}-r2\n')
 
         entry['new_sha256'] = 'stale'
         with self.assertRaisesRegex(ValueError, 'does not match the current native producer'):
-            RELEASE.allocate_releases(self.root, self.data, self.native, [entry], None, dry_run=True)
+            reserve()
+
+
+class SignedBaselineTests(SignedRepo):
+    def setUp(self):
+        super().setUp()
+        for module in (RELEASE.GUARD, RELEASE.LAN.GUARD, RELEASE.KERNEL.GUARD):
+            for name in ('capture', 'preflight', 'remote', 'same_baseline', 'readiness'):
+                self.enterContext(patch.object(module, name, side_effect=AssertionError(name)))
+
+    def test_dry_run_keeps_candidate_out_of_served_aliases(self):
+        self.assertEqual(self.coordinate(self.freeze(), dry_run=True)['status'], 'dry-run')
+        for alias in ('active', 'current', 'kernel-upgrades'):
+            self.assertFalse((self.public / alias).is_symlink())
+        self.assertFalse((self.server / 'upgrade-receipts').exists())
+        self.assertEqual(list((self.public / 'staging').iterdir()), [])
+
+    def test_joint_promotion_and_failed_followup(self):
+        result = self.coordinate(self.freeze())
+        self.assertEqual(result['status'], 'published')
+        for view in ('current', 'kernel-upgrades'):
+            self.assertEqual((self.public / view).resolve(), self.active.resolve() / view)
+        self.add('broken', depends=['absent-provider'])
+        self.index()
+        with self.assertRaisesRegex(ValueError, 'unsatisfiable'):
+            self.coordinate(self.freeze('bad'))
+        self.assertEqual(self.active.readlink().as_posix(), result['active'])
+        self.assertEqual(list((self.public / 'staging').iterdir()), [])
 
     def test_rollback_checks_both_views_before_moving_pointer(self):
-        batch = 'native-old'
+        batch = Path(self.coordinate(self.freeze())['active']).name
         target = self.public / 'releases' / batch
-        stages = {}
-        for kind, name in (('userspace', 'current'), ('kernel', 'kernel-upgrades')):
-            view = target / name
-            view.mkdir(parents=True)
-            (view / 'packages.adb').write_bytes(kind.encode())
-            stages[kind] = {'files': RELEASE.GUARD.snapshot_hashes(view)}
-        receipts = self.destination / 'upgrade-receipts'
-        receipts.mkdir()
-        kernel = target / 'kernel-manifest.json'
-        RELEASE.write_json(kernel, dict(self.kernel, schema_version=1, kernel_inputs_sha256='a' * 64))
-        RELEASE.write_json(target / 'manifest.json',
-                           dict(self.manifest, files={kernel.name: RELEASE.LAN.sha256(kernel)}))
-        RELEASE.write_json(receipts / (batch + '.json'),
-                           {'status': 'passed', 'baseline': self.baseline, 'stages': stages})
-        with patch.object(RELEASE.LAN, 'verify'):
-            RELEASE.rollback(self.data, self.native, batch)
-            pointer = self.public / 'active'
-            self.assertEqual(pointer.resolve(), target)
-            pending = target / 'kernel-manifest.json.pending'
-            pending.touch()
-            with self.assertRaisesRegex(ValueError, 'Incomplete kernel transaction'):
-                RELEASE.rollback(self.data, self.native, batch)
-            pending.unlink()
-            (target / 'kernel-upgrades/packages.adb').write_bytes(b'changed')
-            with self.assertRaisesRegex(ValueError, 'rollback snapshot changed'):
-                RELEASE.rollback(self.data, self.native, batch)
-            self.assertEqual(pointer.resolve(), target)
+        self.add('other')
+        self.index()
+        current = self.coordinate(self.freeze('other'))
+        pending = target / 'kernel-manifest.json.pending'
+        pending.touch()
+        with self.assertRaisesRegex(ValueError, 'Incomplete kernel transaction'):
+            RELEASE.rollback(self.data, self.paths, batch)
+        pending.unlink()
+        (target / 'kernel-upgrades/packages.adb').write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'rollback snapshot changed'):
+            RELEASE.rollback(self.data, self.paths, batch)
+        self.assertEqual(self.active.readlink().as_posix(), current['active'])
+
+    def test_both_wrappers_select_native(self):
+        import subprocess
+        for wrapper in ('build-and-publish.sh', 'publish-changed-feeds.sh'):
+            output = subprocess.check_output([ROOT / 'scripts' / wrapper, '--help'], text=True)
+            self.assertIn('--rollback', output)
+
+    def test_staging_vs_signed_producer_and_inactive_history(self):
+        from native_build.root.repository.publish import publish_apks
+        old = self.package(self.root / 'stage', 'demo', content='older staged output')
+        original = RELEASE.LAN.sha256(self.demo)
+        bundle = self.freeze()
+        manifest, _, entries = RELEASE.verify_bundle(self.paths, bundle)
+        self.assertEqual(manifest['files']['packages/' + old.name], original)
+        self.assertEqual(next(e for e in entries if e['name'] == 'demo')['source'], 'package/demo')
+        first = self.coordinate(bundle)
+        self.assertEqual(RELEASE.LAN.sha256(self.active / 'current/native' / old.name), original)
+        self.assertEqual(len(list((self.active / 'kernel-upgrades').glob('*.apk'))), 3)
+        self.add('other')
+        self.index()
+        second = self.coordinate(self.freeze('second'))
+        RELEASE.rollback(self.data, self.paths, Path(first['active']).name)
+        self.add('other', content='changed in inactive history')
+        self.index()
+        with self.assertRaisesRegex(RELEASE.LAN.SameVersionRebuildError, 'previously published'):
+            self.coordinate(self.freeze('third'))
+        self.assertEqual(self.active.readlink().as_posix(), first['active'])
+        self.assertTrue((self.public / second['active']).is_dir())
+        dev = self.package(old.parent, 'demo-dev')
+        publish_apks(self.tree, self.repo, self.repo / '.repo-index.flock',
+                     [('demo', old, self.demo), ('demo-dev', dev, self.repo / dev.name)],
+                     source='package/demo', auto_index=True, sign_key=self.key,
+                     pub_key=self.paths.keys / 'public-key.pem')
+        changed = RELEASE.LAN.sha256(old)
+        self.assertEqual(read_producers_ledger(self.repo)['demo']['sha256'], changed)
+        refreshed = self.freeze('refreshed')
+        self.assertEqual(RELEASE.LAN.sha256(refreshed / 'packages' / old.name), changed)
+        with self.assertRaises(RELEASE.LAN.SameVersionRebuildError) as conflict:
+            self.coordinate(refreshed, dry_run=True)
+        self.assertIn('demo', [entry['name'] for entry in conflict.exception.entries])
+        self.assertEqual(self.active.readlink().as_posix(), first['active'])
+
+
+
+class SiblingPublicationTests(SignedRepo):
+    """Trace the production Make expansion and real publish-apks on signed fixtures."""
+
+    def setUp(self):
+        super().setUp()
+        self.dev = self.add('demo-dev')
+        self.index()
+        self.coordinate(self.freeze())
+        self.original = RELEASE.LAN.sha256(self.demo)
+        self.stage = self.root / 'stage'
+        self.payload = self.root / 'payload'
+        self.payload.mkdir()
+        self.info = self.root / 'info'
+        self.info.mkdir()
+        self.stamp = self.root / 'published.stamp'
+        self.trace = self.root / 'produced'
+        self.staged = self.package(self.stage, 'demo', content='alternate runtime')
+        self.package(self.stage, 'demo-dev')
+        for name in ('demo', 'demo-dev'):
+            (self.info / (name + '.provides')).touch()
+            self.package(self.root / 'incoming', name, content='rebuilt ' + name)
+        (self.info / 'demo-dev.dev-hash').touch()
+        self.stamp.touch()
+        # Exercise the exact stamp prerequisites and publish command. Replace
+        # only the expensive package builder with copying a pre-signed fixture.
+        native = (ROOT / 'include/native-package.mk').read_text()
+        start = native.index('  $(NATIVE_PUBLISH_STAMP):')
+        publish_rule = native[start:native.index('\nendef', start)]
+        pack = (ROOT / 'include/package-pack.mk').read_text()
+        start = pack.index('        NATIVE_PUBLISH_PKGS +=')
+        prereqs = pack[start:pack.index('        $$(PACK_', start)]
+        force = pack.split('    $$(PACK_TARGET_$(1)): ', 1)[1].split(' $(STAMP_BUILT)', 1)[0]
+        self.makefile = self.root / 'Makefile'
+        self.makefile.write_text(f'''
+NATIVE_PUBLISH_STAMP:={self.stamp}
+NATIVE_AUTO_INDEX:=1
+NATIVE_REPO_LOCK:={self.repo}/.repo-index.flock
+PACKAGE_DIR:={self.repo}
+PKG_INFO_DIR:={self.info}
+SCRIPT_DIR:={ROOT}/scripts
+TOPDIR:={self.tree}
+BUILD_SUBDIR:=package/demo
+BUILD_KEY_APK_SEC:={self.key}
+BUILD_KEY_APK_PUB:={self.paths.keys}/public-key.pem
+native_dev_packages = $(filter %-dev,$(1))
+.PHONY: FORCE
+FORCE:
+define Output
+PACK_$(1):={self.repo}/$(1)-1-r1.apk
+STAGE_PACK_$(1):={self.stage}/$(1)-1-r1.apk
+IDIR_$(1):={self.payload}
+{prereqs}
+$$(STAGE_PACK_$(1)): {force} $(if $(filter $(1),$(REBUILD)),FORCE)
+\tcp {self.root}/incoming/$(1)-1-r1.apk $$@
+\ttouch {self.info}/$(1).provides
+\techo $(1) >>{self.trace}
+endef
+define Publish
+{publish_rule}
+endef
+$(eval $(call Output,demo))
+$(eval $(call Output,demo-dev))
+$(eval $(Publish))
+''')
+
+    def refresh(self, *rebuilt):
+        import subprocess
+        subprocess.run(['make', '-rs', '-f', self.makefile, 'REBUILD=' + ' '.join(rebuilt), self.stamp],
+                       check=True, cwd=self.tree)
+        produced = self.trace.read_text().splitlines() if self.trace.exists() else []
+        result = self.freeze('checked')
+        frozen, _, entries = RELEASE.verify_bundle(self.paths, result)
+        producers = read_producers_ledger(self.repo)
+        for file in (self.demo, self.dev):
+            item = next(p for p in entries if p['filename'] == file.name)
+            selected = RELEASE.LAN.sha256(file)
+            self.assertEqual(selected, item['sha256'])
+            self.assertEqual(selected, producers[item['name']]['sha256'])
+            self.assertEqual(selected, frozen['files']['packages/' + file.name])
+            self.assertEqual(item['source'], 'package/demo')
+        return produced, result
+
+    def test_existing_stage_alone_is_not_an_input_to_freeze(self):
+        self.assertEqual(self.refresh()[0], [])
+        self.assertEqual(RELEASE.LAN.sha256(self.demo), self.original)
+
+    def test_dev_refresh_and_provides_recovery_include_unproduced_sibling(self):
+        (self.info / 'demo-dev.provides').unlink()
+        produced, result = self.refresh()
+        self.assertEqual(produced, ['demo-dev'])
+        self.assertNotEqual(RELEASE.LAN.sha256(self.demo), self.original)
+        self.assertEqual(RELEASE.LAN.sha256(self.staged), RELEASE.LAN.sha256(self.demo))
+        with self.assertRaises(RELEASE.LAN.SameVersionRebuildError):
+            self.coordinate(result)
+        self.assertEqual(RELEASE.LAN.sha256(self.active / 'current/native' / self.demo.name), self.original)
+
+    def test_only_dev_repacked(self):
+        produced, _ = self.refresh('demo-dev')
+        self.assertEqual(produced, ['demo-dev'])
+        self.assertEqual(RELEASE.LAN.sha256(self.demo), RELEASE.LAN.sha256(self.staged))
+        self.assertTrue((self.info / 'demo-dev.dev-hash').read_text().strip())
+
+    def test_real_runtime_output_with_same_identity_is_checked(self):
+        produced, result = self.refresh('demo', 'demo-dev')
+        self.assertEqual(set(produced), {'demo', 'demo-dev'})
+        self.assertEqual(RELEASE.LAN.sha256(self.demo), RELEASE.LAN.sha256(self.root / 'incoming' / self.demo.name))
+        with self.assertRaises(RELEASE.LAN.SameVersionRebuildError):
+            self.coordinate(result)
+
+    def test_missing_output_is_restored(self):
+        self.demo.unlink()
+        self.assertEqual(self.refresh()[0], [])
+        self.assertEqual(RELEASE.LAN.sha256(self.demo), RELEASE.LAN.sha256(self.staged))
+
+    def test_retry_after_pack_before_publish_needs_unproduced_output(self):
+        # The preceding invocation completed the APK and then stopped before
+        # publish-apks. The retry itself never executes the runtime pack rule.
+        import subprocess
+        subprocess.run(['make', '-rs', '-f', self.makefile, 'REBUILD=demo', self.staged],
+                       check=True, cwd=self.tree)
+        self.assertEqual(self.trace.read_text().splitlines(), ['demo'])
+        self.trace.unlink()
+        produced, _ = self.refresh('demo-dev')
+        self.assertEqual(produced, ['demo-dev'])
+        self.assertEqual(RELEASE.LAN.sha256(self.demo), RELEASE.LAN.sha256(self.root / 'incoming' / self.demo.name))
 
 
 if __name__ == '__main__':

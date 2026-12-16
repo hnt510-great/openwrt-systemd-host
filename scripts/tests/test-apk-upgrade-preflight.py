@@ -483,7 +483,8 @@ class PreflightTests(unittest.TestCase):
                 G.authorize(self.root, self.results['kernel'], receipt, 'kernel')
 
     def test_low_level_production_publication_requires_coordinator(self):
-        with patch.object(G, 'policy', return_value={'ssh_target': 'router'}):
+        with patch.object(G, 'production_destination', return_value=True), \
+                patch.object(G, 'policy', side_effect=AssertionError('unexpected device policy')):
             with self.assertRaisesRegex(ValueError, 'coordinated staged'):
                 G.require_coordinator(self.root)
 

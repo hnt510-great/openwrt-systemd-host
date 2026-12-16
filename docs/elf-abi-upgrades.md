@@ -41,23 +41,50 @@ The default workspace stores package metadata under
 `build_dir/native/staging_dir/pkginfo/`. The native release audit uses the
 resulting signed packages.
 
-The publisher independently extracts and scans every newest candidate, including
-retained incremental packages. Missing/stale inventories, absent dependencies,
-inaccurate providers and unresolved libraries stop publication. Historical APKs
-are retained for rollback but cannot satisfy this newest-candidate check. All
-published package identities are immutable: changed bytes require a new version,
-including metadata-only changes. Ucode and its consumers use this same check
-and appear in the same aggregated conflict report as other packages. The ucode
-interpreter/module ABI lock remains active, since SONAME alone cannot describe
-that plugin ABI.
+The [M16 coordinator](lan-apk-feeds.md#native-publication) verifies both staged
+indexes and requests each signed APK identity separately. It runs
+`apk add --simulate` in an empty offline root, checks the requested version and
+package count, and maps every selected name and version back to a unique signed
+index digest. A missing or ambiguous selection stops publication. This covers
+the default solution for each request, including requests for retained versions.
+It does not enumerate every possible world or inspect installed files.
 
-The coordinated release preflight also inventories actual installed ELF files.
-It combines unchanged installed packages with the exact APK transaction plan
-and validates the resulting file view. This catches old installed consumers
-without `so:` metadata, rather than trusting a self-consistent new repository.
-Receipts bind the scanner, loader policy, migration ledger, router state and
-prepared signed snapshots. The complete transaction is simulated with
-`--no-preupgrade`, avoiding the early self-upgrade solver's simulated state.
+The publisher extracts each userspace identity once for the ELF and ucode
+checks. Missing or stale inventories, incorrect library declarations and
+unresolved libraries stop publication. The newest-by-name manifest remains
+available for [device upgrade checks](apk-upgrade-preflight.md). The ELF check
+uses the libraries in each actual solution. For example, a client pinned to an
+older library must work with that version. A newer export cannot satisfy the
+pin. An additional package can constrain a dependency, so the check covers
+consumers pulled in by the request as well. Ucode retains its interpreter and
+module ABI locks. Published identities remain immutable, even for metadata-only
+changes.
+
+[The native ELF check](../scripts/native_build/release/abi.py) uses the rebuild
+analyzer's dynamic symbols and the packaging code's loader paths. Each non-weak
+GNU version requirement must have a definition in the named library. Strong
+imports may resolve through reachable dependencies. Function and GNU IFUNC
+definitions are compatible. A known conflict between functions, objects and
+TLS stops publication. Unknown types do not establish a conflict. A default
+`foo@@V` satisfies both `foo` and `foo@V`. For an unversioned relocation glibc
+also accepts a non-default definition at GNU version index 2, the first
+non-base version. Other hidden versions require a matching versioned import.
+
+Shared objects may import unversioned callbacks from a host. A previously
+resolved import disappearing from the consumer's entire dependency chain
+is an error, even if it had moved into a helper library. For a new combination
+the consumer's own solution supplies the comparison. Unattributed callbacks,
+runtime loading and C/C++ type layouts still need application testing.
+
+For an older request already present in the active batch, the publisher
+recomputes the active solution from its signed indexes. Only existing defects
+for that exact request, consumer identity, ELF path and failed requirement may
+remain. An additional missing symbol on the same path fails. Latest requests
+and newly introduced older identities must pass in full. The publication result
+reports the number of affected paths in `retained_abi_incompatibilities` when
+nonzero. The receipt lists the requests, consumers and paths under
+`stages.userspace.retained_incompatibilities`. No symbol database or list of
+exempt packages is kept.
 
 ## Legacy one-time metadata migration
 
@@ -203,8 +230,8 @@ consumers, stable Make dependency stamps, inventory validation and preservation
 of world-pin types. Record package builds, disposable-VM migration and physical
 router validation separately.
 
-SONAME checks detect library removal/name changes, not arbitrary incompatible
-symbol changes hidden behind an unchanged SONAME or every `dlopen()` contract.
+Symbol checks cannot establish type or layout compatibility, arbitrary
+symbol interposition or every `dlopen()` contract.
 For same-version rebuild diagnosis, DWARF/libabigail type-ABI evidence
 (`scripts/elf-type-abi.py`), guarded cold rebuilds, and atomic ledger
 allocation (`--allocate-rebuilds`), see

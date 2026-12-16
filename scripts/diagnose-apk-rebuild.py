@@ -535,6 +535,7 @@ def inspect_loadable_elf(path, data):
             'dt_flags_1': 0,
             'verneed': [],
             'verdef': [],
+            'verdef_indices': {},
             'exported_symbols': {},
             'imported_symbols': {},
             'has_dynamic': False,
@@ -586,6 +587,7 @@ def inspect_loadable_elf(path, data):
                     if aux_list:
                         idx = int(verdef['vd_ndx']) & 0x7fff
                         ver_by_index[idx] = ('', aux_list[0].name)
+                        facts['verdef_indices'][aux_list[0].name] = idx
                         verdef_entries.append((aux_list[0].name, int(verdef['vd_flags'])))
             elif isinstance(sec, GNUVerSymSection):
                 versym_sec = sec

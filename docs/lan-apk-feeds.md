@@ -1,5 +1,39 @@
 # Local LAN APK feeds
 
+## Publishing from a source checkout
+
+This checkout uses the LAN feed address and destination shown below in
+`configs/lan-apk-feeds.json`. For another server, pass your own URL and
+writable destination in `--config FILE`. A new installation needs only the native
+build outputs and its signing keys. The host reads local files and ignores
+old `upgrade_preflight` settings, including when hashing publication policy.
+No installed router, LAN address, staging web server or device credentials
+are required.
+
+```json
+{
+  "base_url": "http://apk.example.invalid:8088",
+  "destination": "/srv/openwrt-feeds"
+}
+```
+
+For existing signed outputs, start with the read-only explanation.
+
+```sh
+./scripts/build-and-publish.sh --explain-publish
+./scripts/publish-changed-feeds.sh --explain-publish --package netifd
+./scripts/publish-changed-feeds.sh --explain-publish --artifacts /path/to/frozen-bundle
+```
+
+Both wrappers and `python3 scripts/native-release.py` use the same native
+entry point. The JSON includes input hashes, active batch, per-view coverage,
+actions and package details. Compare `local_sha256`, `history_sha256` and
+`selected_sha256`. An incremental carry-over can have no local producer.
+`--package` filters only the details. Exit 0 means the checked selection
+is clear, 1 means blocked and 2 means missing or unstable evidence. Check
+`blockers`, `missing_inputs` and `unchecked` before proceeding. The report
+neither approves changes nor replaces the full repository checks.
+
 ## Native kernel inputs
 
 With `CONFIG_NATIVE_AMD64_KERNEL=y`, the standard workflow selects the
@@ -17,20 +51,38 @@ Run `scripts/native-release.py build-only --explain-kernel` before allocation.
 Migrating v1 preserves the recorded fingerprint. Changed phase rules or tool
 digests can require a new sequence. Never edit the published manifest to force reuse.
 
-## Native M10 publishing
+<a id="native-m10-publishing"></a>
+## Native publication
 
-The M10 release coordinator also serves the unified M11 build and the
-[M12 amd64 group](native-kernel-m12.md). It freezes the signed repository,
-producer ledger and kernel manifest. Userspace and kernel indexes advance
-together under `/srv/openwrt-feeds/public/active` after the configured
-router passes simulation and a baseline recheck. Private receipts live in
-`/srv/openwrt-feeds/upgrade-receipts/`. See [publication readiness](publication-readiness.md).
+The [M16 coordinator](native-build-m16-plan.md) freezes the unified signed
+repository, producer ledger and kernel manifest. Under `.upgrade-publish.lock`
+it verifies the frozen bytes, checks both views against all published batches,
+including inactive ones, and validates the kernel group and ELF/ucode ABI.
+It uses an empty APK root, both signed file indexes and `--no-network` to
+solve each identity in both views separately, including retained image and
+headers trackers. Installed files cannot satisfy missing dependencies.
+The [ELF audit](elf-abi-upgrades.md#build-and-publication) checks each
+solution's userspace libraries, GNU versions, strong imports and symbol types.
+An older request may retain existing failures only when the same requirements
+already fail in the active batch. The result reports affected paths in
+`retained_abi_incompatibilities`. New failures block the batch.
+
+A dry run removes the staged views without activation or a release receipt.
+Allow space for both complete views. Staged APKs are isolated from the live
+files so that a failed write cannot change a retained release.
+An unchanged run also leaves the active batch in place. For a changed batch
+the coordinator rechecks the files, policy, ledger, history and aliases, writes
+a private mode 0600 schema 2 receipt under `<destination>/upgrade-receipts/`
+and switches `public/active` once for both views. The result reports
+`repository_checks=passed` and `preflight=not_run`. Neither publication nor
+rollback inspects a device. See [M16 validation](native-build-m16-validation.md)
+and [device checks](apk-upgrade-preflight.md).
 
 The [2026-12-16 validation record](native-build-incremental-20261216.md) covers
 incremental build decisions, router and desktop VM tests, and verification of
 the signed feeds against a frozen native bundle.
 
-The standard endpoints at `http://apk.example.invalid:8088` are
+The standard endpoints under the configured `base_url` are
 `/current/native/packages.adb` and `/kernel-upgrades/packages.adb`.
 Check both indexes and download changed APKs over HTTP after promotion.
 
@@ -51,33 +103,26 @@ for a targeted rebuild. Device upgrades require separate authorization.
 Check [existing base package constraints](base-files-upgrade.md) first.
 For routers retaining a pre-amd64 kernel, including a rescue entry, complete
 the [one-time loader migration](native-kernel-m12.md#legacy-module-loader)
-before publishing the split `ubox` package.
+before upgrading the device to the split `ubox` package.
 
-On Fedora install nginx and python3-pyelftools and install
-`configs/native-apk-feeds.nginx.conf` as `/etc/openwrt-feeds/nginx.conf`.
-Use the supplied `lan-apk-feeds.service`. Give the publisher ownership of
-`/srv/openwrt-feeds` and label its public content `httpd_sys_content_t`.
-On SELinux systems assign TCP 8088 to `http_port_t`. The nginx staging
-location lets the router fetch only candidate indexes over the direct LAN
-address. After a successful first promotion, reserve `192.0.2.119` for
-the build host bridge and point the router's LAN DNS for `apk.example.invalid`
-to it. Use the documented `uci-history` 300-second transaction for DHCP
-and DNS. Back up `/etc/lan-apk-feeds.conf` and the affected APK repository
-files separately.
+For LAN serving, adapt the example `configs/native-apk-feeds.nginx.conf`
+and `lan-apk-feeds.service` to the server address, allowed clients, service
+user and destination. Serve only the active APKs and signed indexes. The
+native example denies HTTP access to staging. Check the destination's
+SELinux labels and verify the served bytes after an authorized promotion.
 
-Set `base_url=http://apk.example.invalid:8088` and `repositories=native` on
-the router. Run `sudo lan-apk-feeds-sync`, confirm the two indexes and run
-`sudo apk update`. Verify SSH, LuCI and DNS before confirming the
-configuration transaction. Simulate an upgrade, then simulate and
-install the explicitly selected package. Feed publication, router
-configuration and installation each have their own authorization.
-The managed APK transaction needs an active cache. On this router
-`/etc/apk/cache` points to `/var/cache/apk`, which a tmpfiles rule creates
-after boot. An individual transaction may also pass
-`apk --cache-dir /var/cache/apk ...`.
+A device administrator can configure `base_url` and `repositories=native`
+on the device and run `sudo lan-apk-feeds-sync`. Check the installed world,
+retained kernels and [upgrade simulation](apk-upgrade-preflight.md) separately.
+Use an active APK cache for the managed transaction. Feed publication,
+device configuration and installation each require authorization.
+
 To restore a previously published feed batch, pass
 `--rollback native-RELEASE_ID` to `publish-changed-feeds.sh` with the
-recorded release ID.
+recorded release ID. The host checks the two signed snapshots, their file
+digests and the frozen manifest against the private receipt. Old schema 1
+receipts retain their baseline requirement and are read locally. Rollback
+does not free an APK identity or change any device.
 
 ### Retaining reviewed development rebuilds
 
@@ -110,8 +155,10 @@ With selections enabled, a full release runs the same package graph as
 isolated signed candidate. The image and ISO use the same index as the
 frozen release. The development repository and M2 remain intact. Ordinary
 local builds and already frozen `--artifacts` keep their original inputs.
-Use `./scripts/build-and-publish.sh --dry-run -j16` to check the selection
-and router simulation before promotion.
+Use `./scripts/publish-changed-feeds.sh --dry-run` for local validation of
+existing outputs. `build-and-publish.sh --dry-run` still runs the build.
+An existing frozen bundle keeps its exact signed bytes, without new local
+retention rules or automatic ADB stream substitution.
 
 ### Native first-release validation
 
@@ -359,9 +406,9 @@ record each snapshot once before simulation, then rehash both snapshots in
 the coordinator before either pointer can move. Formal publication also
 rehashes each view at its own promotion boundary. The redundant rehash at
 the end of simulation is omitted. No persistent metadata or mtime cache is
-used. Signature, ABI, immutable-version and router upgrade checks still run
-as before. The coordinator still performs its router upgrade preflight when
-both feeds are unchanged.
+used. The historical per-feed coordinator also checked its configured device
+even when both feeds were unchanged. Current native publication uses the
+[host-only workflow](#native-publication).
 
 On 2026-10-27, batching and parallel hashing reduced an unprofiled no-change
 dry run over 1,566 build APKs (about 0.93 GiB) from 41.5 to 32.6 seconds on

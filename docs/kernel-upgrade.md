@@ -66,9 +66,10 @@ packages in one operation. The publisher prepares two signed indexes.
 - `/kernel-upgrades/packages.adb` supplies the versioned Linux group,
   trackers, headers and upgrade support. It retains rollback generations.
 
-One atomic release pointer activates both indexes after the real router's
-coordinated upgrade preflight. On a router already running the selected
-generation, the simulation must leave its kernel group and headers intact.
+[M16](native-build-m16-plan.md) verifies both signed indexes on the host and
+activates them with one atomic pointer switch. Publication does not inspect
+installed systems. Before upgrading a device already running the selected
+generation, verify that its simulation leaves the kernel group and headers intact.
 See [LAN APK feeds](lan-apk-feeds.md) and [APK upgrade preflight](apk-upgrade-preflight.md).
 
 ## Using it on the router

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind a prepared signed release to a fresh, read-only router upgrade check."""
+"""Local snapshot guards and the historical device-specific upgrade checks."""
 import hashlib
 import base64
 import importlib.util
@@ -24,20 +24,30 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def policy(destination):
-    """The canonical production config applies even to low-level CLI callers."""
+def production_destination(destination):
     config = json.loads((TREE / 'configs/lan-apk-feeds.json').read_text())
-    if Path(config['destination']).resolve() != Path(destination).resolve():
+    return Path(config['destination']).resolve() == Path(destination).resolve()
+
+
+def native_destination(destination):
+    public = Path(destination) / 'public'
+    return (public / 'active').is_symlink() or (public / 'releases').exists()
+
+
+def policy(destination):
+    """Device settings are only for the historical upgrade workflow."""
+    if not production_destination(destination):
         return None
-    result = config.get('upgrade_preflight')
-    if not result or not result.get('ssh_target'):
-        raise ValueError('Production publication requires upgrade_preflight.ssh_target')
-    return result
+    result = json.loads((TREE / 'configs/lan-apk-feeds.json').read_text()).get('upgrade_preflight')
+    return result if result and result.get('ssh_target') else None
 
 
-def require_coordinator(destination, prepared=False):
-    if policy(destination) and not prepared:
-        raise ValueError('Production feeds require the coordinated staged upgrade preflight; '
+def require_coordinator(destination, prepared=False, *, configured=False):
+    """Protect the native aliases even on an empty host with no device settings."""
+    if prepared:
+        return
+    if configured or production_destination(destination) or native_destination(destination):
+        raise ValueError('Production feeds require the coordinated staged publication; '
                          'use scripts/publish-changed-feeds.sh')
 
 
@@ -608,6 +618,8 @@ def preflight(destination, origin, userspace, kernel, *, progress=None, expected
 def authorize(destination, result, receipt, kind):
     if not receipt or receipt.get('schema') != 1 or receipt.get('status') != 'passed':
         raise ValueError('Missing successful upgrade preflight receipt')
+    if native_destination(destination) or (production_destination(destination) and not policy(destination)):
+        raise ValueError('Native feeds require the coordinated staged publication')
     if policy(destination) and not receipt.get('baseline'):
         raise ValueError('Production release lacks a router baseline')
     if (receipt['policy_sha256'] != digest(TREE / 'configs/lan-apk-feeds.json') or

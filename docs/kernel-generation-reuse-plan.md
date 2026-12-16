@@ -8,8 +8,10 @@
 `build_dir/native/kernel/kernel-manifest.json`。运行
 `./scripts/build-and-publish.sh --explain-kernel` 核对本地、已发布和拟用代次。
 [M12](native-kernel-m12.md) 分开记录 Linux 与固件、GRUB 输入。
-只改固件或 GRUB 选择时可复用签名 Linux 组。发布前必须通过实机预检，
-两个签名索引由 `public/active` 一次切换。见[发布流程](lan-apk-feeds.md)。
+只改固件或 GRUB 选择时可复用签名 Linux 组。两个签名索引由 `public/active`
+一次切换。[M16](native-build-m16-plan.md) 在发布主机校验仓库，发布、试运行和回滚均不连接设备。
+可先用 `--explain-publish` 只读核对两个视图。针对在用内核的升级模拟属于独立授权的设备升级流程。
+见[发布流程](lan-apk-feeds.md)。
 
 下文是 2026-11-23 的旧分仓实现及 84/85 代复盘（提交 `978038e643`）。
 其中的 `kernel-reuse.py`、`tmp/.kernel-publication-inputs.json`、ABI 别名、
