@@ -6,7 +6,7 @@ This directory holds host unit tests, LuCI frontend assertions, KVM/VM drivers, 
 
 Run from the repository root. [Jenkinsfile](../../Jenkinsfile) uses the same commands.
 The pipeline tests the checkout or its existing outputs. It never builds images,
-publishes feeds, requests approval, starts a VM or connects to a device.
+publishes feeds, requests approval or connects to a physical device.
 
 ```sh
 python3 -B scripts/tests/run-host-tests.py --gate commit -j4 --junit logs/host-tests.xml
@@ -20,14 +20,17 @@ The runner leaves those checkouts alone. Select one test run per job.
 | Jenkins parameter | What runs |
 | --- | --- |
 | `GATE=commit` (default) | Source checks, host fixtures and Node views. Requires Python 3, Node.js, Git, GNU Make, a host C compiler, OpenSSL and standard Linux utilities. No generated config, package links, native root, keys or images are needed. |
-| `GATE=artifact` | Native packaging, service and RPC checks against a prepared native build workspace. Includes a signed index check. Run after the build in that workspace. |
+| `GATE=artifact` | Native packaging, service and RPC checks against a prepared native build workspace. Includes a signed index check. After these checks pass, run VM tests on the same image unless APK_ONLY is set. |
+| `GATE=vm` | Run just the VM stage on existing image outputs. |
+| `VM_SUITE=auto` | Always check router networking on image jobs. Add cases based on the changed files. |
 | `PROFILE=auto` | Select tests using `NATIVE_CONFIG` or the build's `build_dir/native/tmp/.effective.config`. Explicit `router`, `router-dev` and `desktop` use the corresponding config snapshot for selection. |
 | `APK_ONLY=true` | Omit disk and ISO checks. The native tool, repository and sandbox tests still run. |
 
 The two router profiles check the disk image. Desktop also checks the installer
 ISO, its offline repository and preflight behavior. Media tests compare the
 effective config and output digests to the image manifest. Choosing a profile
-does not rebuild the workspace. Profile and APK settings apply only to artifacts.
+does not rebuild the workspace. The VM stage reads the installed packages in the image manifest and checks an
+explicit profile against them. APK_ONLY applies to artifact jobs.
 
 ```sh
 python3 -B scripts/tests/run-host-tests.py --gate artifact --profile router --list
@@ -37,7 +40,7 @@ python3 -B scripts/tests/run-host-tests.py --verify-inventory
 python3 -B scripts/tests/run-host-tests.py --gate vm --list
 ```
 
-Use `--suite` to narrow either gate to `native`, `publish`, `systemd`, `desktop`,
+Use `--suite` to narrow the commit or artifact gate to `native`, `publish`, `systemd`, `desktop`,
 `luci`, `installer` or `uci-history`. Without a gate, `--suite all` selects both
 sets of active tests without profile filtering. The `publish` tests exercise
 local fixtures. For focused [M16 checks](../../docs/native-build-m16-validation.md)
@@ -101,6 +104,66 @@ with `--kernel-manifest` includes the kernel probe.
 With a staged Weston RDP backend and desktop IME packages, run `python3 scripts/tests/desktop-ime-smoke.py` explicitly. It builds `desktop-ime-entry.c` and `desktop-ime-rdp.c`, drives the Pinyin and English toggles over RDP, checks the committed text `你好abc` and saves a candidate screenshot. The default desktop profile uses GNOME or Plasma. See the [GNOME desktop validation](../../docs/gnome-desktop-validation.md) for the current GNOME input checks.
 
 ## Non-Host Test Categories
+
+### Run VM tests
+
+Jenkins runs a separate VM stage after artifact checks. Locally, use the same
+entry point from the repository root. The commit and APK-only gates never boot
+guests. No extra router image is needed for desktop or router-dev builds.
+
+```sh
+python3 -B scripts/tests/run-host-tests.py --gate vm --list --base HEAD~3
+python3 -B scripts/tests/run-host-tests.py --gate vm
+python3 -B scripts/tests/run-host-tests.py --gate vm --suite smoke
+python3 -B scripts/tests/run-host-tests.py --gate vm --suite virtualization,systemd
+python3 -B scripts/tests/run-host-tests.py --gate vm --suite all --profile router --list
+```
+
+Auto selection compares the workspace to the previous successful Jenkins
+commit or `HEAD^` locally. Feed snapshot changes use the feed commit diff,
+falling back to paths in its recorded patch with a warning. Use `--base REF`
+to override the comparison. Explicit suites replace automatic selection.
+Use `--list` to preview [the rules](vm_tests.py) without KVM.
+
+| Suite | Coverage |
+| --- | --- |
+| smoke | Two guests check systemd, WAN/LAN DHCP, DNS, NAT, LuCI and ubus. |
+| network | PPPoE redial, failsafe and daed core/client cases. Auto adds only the matching drivers. |
+| systemd, virtualization | Share the smoke guests. Check services, boot readiness, libvirt, virt-manager, SPICE and nested KVM as applicable. |
+| desktop | Native Plasma apps, KDE ISO install, GNOME and session switching. |
+| upgrade | Interrupted APK transactions, kernel upgrade and rollback, UCI history. Auto selects each independently. |
+| installer | Optical ISO, offline components and combined image. The components run already includes the full GNOME case. |
+
+Use Linux with writable `/dev/kvm`, QEMU x86_64, qemu-img, OVMF, Python 3.11+
+and scratch space in `/var/tmp`. The runner verifies the media against the native
+manifest in `NATIVE_IMAGES_DIR`. It runs drivers serially with private disposable
+disks and a per-driver timeout of 3600 seconds (override with `--timeout`).
+Absent profile features show as SKIP. Missing required inputs fail the selected
+driver. Only provision the inputs for the cases you run.
+
+- PPPoE needs rp-pppoe-common and rp-pppoe-server APKs in `NATIVE_REPO_DIR`.
+- Virtualization needs nested KVM. Plasma RDP uses FreeRDP 3, xvfb-run,
+  xclip, xdotool and ffmpeg. Set `VM_DESKTOP_FIXTURES` to a read-only ext4
+  fixture disk for AppImage and Flatpak or these two checks are skipped.
+- APK recovery uses pexpect and the matching signed `NATIVE_REPO_DIR`.
+  Kernel rollback needs a second same-family release in
+  `$VM_FEED_ROOT/kernel-upgrades/packages.adb` with its signed packages.
+  These tests and the KDE ISO case use mkfs.ext4 to attach read-only data.
+- Live VLESS, hotplug against an existing SSH/QMP guest and the GPU reset
+  harness with a separate kernel/initrd remain manual.
+
+Keep the image's frozen `packages.adb` and its APKs together until the VM
+stage finishes. A later rebuild of the development index can change its
+digest. Use the frozen repository as `NATIVE_REPO_DIR` for the VM stage only.
+For kernel tests, point `VM_FEED_ROOT` at a fixed local snapshot containing
+the signed `kernel-upgrades` directory. No publication is needed. A second
+older kernel tests switching and rollback, not a forward upgrade.
+
+Agents read `logs/vm-tests/summary.json` for status, image digest, failed step,
+source location, exit code and log path. Jenkins archives that file,
+`logs/vm-tests/junit.xml` and the filtered failure logs even on failure.
+Raw serial output, commands and disks stay in the disposable directory.
+A driver failure exits 1 and setup errors exit 2.
 
 ### KVM / VM Drivers (Host-driven QEMU, disposable disks only)
 

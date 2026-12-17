@@ -18,7 +18,7 @@ import sys
 import tempfile
 import time
 
-from vm_helpers import extract_base, gql
+from vm_helpers import extract_base, free_port, gql
 
 HERE = Path(__file__).resolve()
 SPEC = importlib.util.spec_from_file_location('image_network', HERE.parents[1] / 'test-image-network.py')
@@ -165,10 +165,7 @@ def test_daed(image, work):
         extract_base(image, base)
         with tempfile.TemporaryDirectory(prefix='owrt-daed-') as temporary:
             runtime = Path(temporary)
-            listener = socket.socket()
-            listener.bind(('127.0.0.1', 0))
-            lan_port = listener.getsockname()[1]
-            listener.close()
+            lan_port = free_port()
             responder = shlex.join([sys.executable, str(HERE.parents[1] / 'test-image-network.py'),
                                     '--wan-response', token])
             socks = shlex.join([sys.executable, str(HERE), '--socks-response', token])

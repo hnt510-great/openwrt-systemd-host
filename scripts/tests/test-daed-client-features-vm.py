@@ -33,7 +33,7 @@ import tempfile
 import threading
 import time
 
-from vm_helpers import extract_base, gql
+from vm_helpers import extract_base, free_port, gql
 
 HERE = Path(__file__).resolve()
 SPEC = importlib.util.spec_from_file_location('image_network', HERE.parents[1] / 'test-image-network.py')
@@ -203,10 +203,7 @@ def run_v10_real_vless(base: Path, work: Path, vless_file: Path, receipt: dict):
         secret_img.write_bytes(payload + b'\x00' * (65536 - len(payload)))
         secret_img.chmod(0o600)
 
-        listener = socket.socket()
-        listener.bind(('127.0.0.1', 0))
-        lan_port = listener.getsockname()[1]
-        listener.close()
+        lan_port = free_port()
 
         # WAN without restrict=on so router can reach the real VLESS endpoint.
         router_net = [
@@ -344,10 +341,7 @@ def run_isolated_suite(image: Path, work: Path, vless_file: Path | None):
                 mock_state_file.write_text(json.dumps(st))
 
             set_mock_mode('v1')
-            listener = socket.socket()
-            listener.bind(('127.0.0.1', 0))
-            lan_port = listener.getsockname()[1]
-            listener.close()
+            lan_port = free_port()
 
             direct_cmd = shlex.join([sys.executable, str(HERE.parents[1] / 'test-image-network.py'), '--wan-response', 'direct-ok'])
             p1_cmd = shlex.join([sys.executable, str(HERE), '--socks-label', 'proxy1'])

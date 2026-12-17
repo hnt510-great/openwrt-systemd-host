@@ -25,7 +25,8 @@ rm /srv/libvirt/state/.smoke
 ubus call network.interface.lan status | grep -q '"up": true'
 ! ip link show virbr0 >/dev/null 2>&1
 test ! -e /usr/sbin/virtnetworkd
-test ! -e /usr/sbin/virtnwfilterd
+test -x /usr/sbin/virtnwfilterd
+systemctl is-active --quiet virtnwfilterd.socket
 test ! -e /usr/sbin/virtproxyd
 sysupgrade -l | grep -q '^/etc/libvirt/'
 echo libvirt-native-smoke-passed

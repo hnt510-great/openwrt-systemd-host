@@ -2,7 +2,7 @@
 """Read-only runner and inventory guard for host-runnable tests in scripts/tests/.
 
 Invokes existing test scripts as unmodified subprocesses from the repository
-root. Never executes KVM/VM drivers or target-only router checks.
+root. Only --gate vm starts disposable KVM guests.
 """
 import argparse
 from contextlib import suppress
@@ -32,6 +32,7 @@ COMMIT = {
         'test-native-state-migration.py',
         'test-run-host-tests.py',
         'test-vm-helpers.py',
+        'test-vm-runner.py',
     ],
     'publish': [
         'test-apk-hooks.py',
@@ -367,8 +368,6 @@ def run_plan(plan, jobs, timeout):
 
 
 def selected_tests(suites, gate, config=None, apk_only=False):
-    if gate == 'vm':
-        return [('vm', name) for name in NON_HOST_TESTS['vm']]
     registry = {'commit': COMMIT, 'artifact': ARTIFACT, None: HOST_SUITES}[gate]
     packages = {'test-irqbalance-netdev-cpus.py': 'irqbalance',
                 'test-gnome-keyring.py': 'gnome-keyring',
@@ -391,7 +390,8 @@ def selected_tests(suites, gate, config=None, apk_only=False):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--gate', choices=('commit', 'artifact', 'vm'), help='VM drivers are list-only')
+    parser.add_argument('--gate', choices=('commit', 'artifact', 'vm'), help='Run one test stage')
+    parser.add_argument('--base', help='Git baseline for automatic VM selection')
     parser.add_argument('--profile', choices=('router', 'router-dev', 'desktop'))
     parser.add_argument('--apk-only', action='store_true', help='Exclude media checks')
     parser.add_argument('--junit', type=Path, help='Write a Jenkins JUnit XML report')
@@ -399,7 +399,8 @@ def main() -> int:
         '--suite',
         action='append',
         default=[],
-        help='Suite(s) to run or list: all (active suites), ' + ', '.join(HOST_SUITES),
+        help='Suite(s) to run or list: all (active suites), ' + ', '.join(HOST_SUITES) +
+             '. VM: auto, smoke, network, systemd, virtualization, desktop, upgrade, installer, all',
     )
     parser.add_argument(
         '--include-legacy',
@@ -413,15 +414,19 @@ def main() -> int:
         help='Verify every test-*.{py,js,sh} in scripts/tests/ is classified and present',
     )
     parser.add_argument('-j', '--jobs', type=int, default=1, help='Maximum parallel test processes (default: 1)')
-    parser.add_argument('--timeout', type=int, default=300, help='Per-test timeout in seconds (default: 300)')
+    parser.add_argument('--timeout', type=int, help='Per-driver seconds (host 300, VM 3600)')
     parser.add_argument('-v', '--verbose', action='store_true', help='Print test output even on pass/skip')
     args = parser.parse_args()
-    if args.gate == 'vm' and (not args.list or args.suite):
-        parser.error('use --gate vm --list and run the selected VM driver separately')
+    if args.timeout is None:
+        args.timeout = 3600 if args.gate == 'vm' else 300
+    if args.base and args.gate != 'vm':
+        parser.error('--base requires --gate vm')
     if args.gate and args.include_legacy:
         parser.error('--include-legacy is for local runs without --gate')
-    if (args.profile or args.apk_only) and args.gate != 'artifact':
-        parser.error('--profile and --apk-only require --gate artifact')
+    if args.profile and args.gate not in ('artifact', 'vm'):
+        parser.error('--profile requires --gate artifact or vm')
+    if args.apk_only and args.gate != 'artifact':
+        parser.error('--apk-only requires --gate artifact')
 
     if args.jobs < 1 or args.timeout < 1:
         parser.error('--jobs and --timeout must be positive')
@@ -436,8 +441,13 @@ def main() -> int:
     if errors:
         for err in errors:
             print(f'INVENTORY ERROR: {err}', file=sys.stderr)
-        if args.verify_inventory or not args.list:
+        if args.gate != 'vm' and (args.verify_inventory or not args.list):
             return setup_failure('inventory', '\n'.join(errors))
+
+    if args.gate == 'vm':
+        import vm_tests
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
+        return vm_tests.run(args, write_junit, errors)
 
     suites = resolve_suites(args.suite, args.include_legacy)
     config = None

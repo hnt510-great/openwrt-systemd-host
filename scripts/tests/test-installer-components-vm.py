@@ -33,7 +33,7 @@ import tempfile
 import time
 
 from installer_media import check_components
-from vm_helpers import alternate_kernel, free_port, start_http_server
+from vm_helpers import alternate_kernel, extract_base, free_port, repository_disk, start_http_server, step
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('installer_iso_vm', ROOT / 'scripts/tests/test-installer-iso-vm.py')
@@ -64,27 +64,6 @@ def check_installed_packages(guest, required, forbidden, planned):
     if mismatches:
         raise RuntimeError(f'Installed package versions differ from the signed offline plan: {mismatches}')
     return len(installed)
-
-
-def check_lan_client(client, password):
-    script = '#!/bin/sh\nif [ "$1" = bound ] || [ "$1" = renew ]; then ip addr flush dev eth0; ip addr add "$ip/24" dev eth0; echo "$ip" > /tmp/lease; fi\n'
-    encoded = base64.b64encode(script.encode()).decode()
-    client.run('echo ' + encoded + ' | base64 -d > /tmp/dhcp-script; chmod 700 /tmp/dhcp-script; ip link set eth0 up; udhcpc -i eth0 -n -q -t 10 -T 3 -s /tmp/dhcp-script', timeout=60)
-    lease = client.run('cat /tmp/lease')
-    if not re.fullmatch(r'192\.168\.71\.(?:1[0-4][0-9])', lease):
-        raise RuntimeError('Lease outside requested pool: ' + lease)
-    login = ('code=$(curl --noproxy "*" -k -L -sS --max-time 20 -o /tmp/luci.html -w "%{http_code}" '
-             '-c /tmp/luci.cookies --data-urlencode luci_username=root --data-urlencode '
-             + shlex.quote('luci_password=' + password)
-             + ' https://192.168.71.1/cgi-bin/luci/); echo HTTPS_STATUS="$code"; test "$code" = 200; grep -qi luci /tmp/luci.html')
-    client.run(login)
-    askpass = '#!/bin/sh\nprintf "%s\\n" ' + shlex.quote(password) + '\n'
-    encoded = base64.b64encode(askpass.encode()).decode()
-    client.run('echo ' + encoded + ' | base64 -d > /tmp/askpass; chmod 700 /tmp/askpass; '
-               'SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=/tmp/askpass DISPLAY=:0 '
-               'ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null '
-               '-o PreferredAuthentications=password -n root@192.168.71.1 true')
-    return {'dhcp': lease, 'luci_https': 200, 'ssh_password': 'pass'}
 
 
 def test_rolling_upgrade(guest, port, forbidden):
@@ -181,17 +160,31 @@ def test_failsafe(disk, work, firmware, bus, password, netargs):
     return 'pass'
 
 
-def test_kernel_upgrade_and_rollback(disk, work, firmware, bus, password, netargs):
+def test_kernel_upgrade_and_rollback(disk, work, firmware, bus, password, netargs, repo=None):
     """Install a second kernel generation from local feed, reboot to bless it, then rollback."""
+    step('install alternate kernel')
+    extra = []
+    if repo:
+        source = work / 'kernel-feed.raw'
+        repository_disk(repo, source)
+        extra = ['-drive', f'if=virtio,format=raw,readonly=on,file={source}']
     with tempfile.TemporaryDirectory(prefix='owrt-kctl-1-') as runtime:
-        g = iso_vm.Guest('kctl-install', work, Path(runtime), disk, firmware=firmware, bus=bus, password=password, netargs=netargs)
+        g = iso_vm.Guest('kctl-install', work, Path(runtime), disk, firmware=firmware, bus=bus, password=password, netargs=netargs, extra=extra)
         try:
             running = g.run('uname -r').strip()
-            g.run('apk update', timeout=60)
-            target_k = alternate_kernel(running, g.run("apk search -q 'linux-image-*'"))
-            g.run(f'mkdir -p /tmp/apk-cache && apk --cache-dir /tmp/apk-cache add linux-image-{shlex.quote(target_k)} && kernelctl list && kernelctl set-default {shlex.quote(target_k)} && sync')
+            apk = 'apk'
+            if repo:
+                g.run('mkdir -p /mnt/feed && mount -o ro /dev/vdb /mnt/feed')
+                apk += ' --no-network --repositories-file /dev/null --repository /mnt/feed/packages.adb'
+            else:
+                g.run('apk update', timeout=60)
+            step('select second kernel generation')
+            target_k = alternate_kernel(running, g.run(apk + " search -q 'linux-image-*'"))
+            step('install and select kernel')
+            g.run(f'mkdir -p /tmp/apk-cache && {apk} --cache-dir /tmp/apk-cache add linux-image-{shlex.quote(target_k)} && kernelctl list && kernelctl set-default {shlex.quote(target_k)} && sync')
         finally:
             g.close()
+    step('boot alternate kernel and roll back')
     with tempfile.TemporaryDirectory(prefix='owrt-kctl-2-') as runtime:
         g = iso_vm.Guest('kctl-newboot', work, Path(runtime), disk, firmware=firmware, bus=bus, password=password, netargs=netargs)
         try:
@@ -200,6 +193,7 @@ def test_kernel_upgrade_and_rollback(disk, work, firmware, bus, password, netarg
             g.run('kernelctl rollback && sync')
         finally:
             g.close()
+    step('verify restored kernel')
     with tempfile.TemporaryDirectory(prefix='owrt-kctl-3-') as runtime:
         g = iso_vm.Guest('kctl-rollback', work, Path(runtime), disk, firmware=firmware, bus=bus, password=password, netargs=netargs)
         try:
@@ -211,7 +205,9 @@ def test_kernel_upgrade_and_rollback(disk, work, firmware, bus, password, netarg
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--iso', required=True, type=Path)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument('--iso', type=Path)
+    source.add_argument('--image', type=Path, help='Test kernel upgrade and rollback on a disk image')
     p.add_argument('--work', required=True, type=Path)
     p.add_argument('--case', choices=['base_only', 'gnome_core', 'full_desktop', 'headless_virt_containers', 'all'], default='all')
     p.add_argument('--static-only', action='store_true')
@@ -222,10 +218,21 @@ def main():
     p.add_argument('--check-session-switch', action='store_true',
                    help='In full_desktop, switch the same user to Plasma and back to GNOME')
     a = p.parse_args()
-    a.iso = a.iso.resolve()
     a.work = a.work.resolve()
     if a.work == ROOT or ROOT in a.work.parents:
         p.error('--work must be outside the repository')
+    if a.image:
+        if not a.feed_root or not (a.feed_root / 'kernel-upgrades/packages.adb').is_file() or a.static_only:
+            p.error('--image requires --feed-root with a signed kernel-upgrades repository')
+        a.work.mkdir(parents=True)
+        raw, disk = a.work / 'base.img', a.work / 'kernel.qcow2'
+        extract_base(a.image, raw)
+        subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', '-F', 'raw', '-b', raw, disk], check=True)
+        outcome = test_kernel_upgrade_and_rollback(disk, a.work, 'ovmf', 'virtio', None,
+                                                   ['-nic', 'user,restrict=on'], a.feed_root / 'kernel-upgrades')
+        (a.work / 'receipt.json').write_text(json.dumps({'kernel_upgrade_rollback': outcome}))
+        return
+    a.iso = a.iso.resolve()
     a.work.mkdir(parents=True, exist_ok=True)
 
     receipt = {'iso': str(a.iso), 'sha256': network.sha256(a.iso), 'cases': {}}
@@ -386,7 +393,7 @@ def main():
 
                     receipt['cases'][name]['installed_package_count'] = pkg_count
                     receipt['cases'][name]['offline_package_versions'] = 'pass'
-                    receipt['cases'][name]['lan_client'] = check_lan_client(client, password)
+                    receipt['cases'][name]['lan_client'] = iso_vm.check_lan_client(client, password)
                     if server is not None:
                         receipt['cases'][name]['rolling_upgrade'] = test_rolling_upgrade(installed, feed_port, forb)
                 finally:

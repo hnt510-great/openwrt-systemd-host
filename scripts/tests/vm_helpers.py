@@ -3,11 +3,69 @@ import functools
 import gzip
 import http.server
 import json
+import os
 from pathlib import Path
 import re
 import shlex
 import socket
+import subprocess
 import threading
+import time
+
+
+GUEST_CHECKS = ('systemd-guest-smoke.sh', 'boot-readiness-guest.py', 'libvirt-guest-smoke.sh',
+                'test-libvirt-secondary-drivers.py',
+                'virt-manager-smoke.sh', 'virtio-spice-smoke.py', 'desktop-kernel-smoke.py')
+
+
+def step(label):
+    """Only static step names go to the agent. Never write commands or guest text."""
+    if output := os.environ.get('OPENWRT_VM_STEPS'):
+        with open(output, 'a') as stream:
+            stream.write(label + '\n')
+
+
+def send_keys(qmp, characters):
+    with socket.socket(socket.AF_UNIX) as connection:
+        connection.settimeout(10)
+        connection.connect(str(qmp))
+        with connection.makefile('rwb') as stream:
+            json.loads(stream.readline())
+            commands = [{'execute': 'qmp_capabilities'}]
+            commands.extend({
+                'execute': 'send-key',
+                'arguments': {
+                    'keys': [{'type': 'qcode', 'data': code}
+                             for code in (key if isinstance(key, tuple) else (key,))],
+                    'hold-time': 50,
+                },
+            } for key in characters)
+            for command in commands:
+                stream.write(json.dumps(command).encode() + b'\n')
+                stream.flush()
+                while True:
+                    reply = json.loads(stream.readline())
+                    if 'error' in reply:
+                        raise RuntimeError(reply['error'])
+                    if 'return' in reply:
+                        break
+                time.sleep(0.08)
+
+
+def repository_disk(repo, disk):
+    size = sum(p.stat().st_size for p in repo.rglob('*') if p.is_file())
+    with disk.open('xb') as stream:
+        stream.truncate(max(2 << 30, size + max(256 << 20, size // 5)))
+    subprocess.run(['mkfs.ext4', '-q', '-L', 'apkfeeds', '-d', str(repo), str(disk)], check=True)
+
+
+def ovmf_files():
+    for directory in (Path('/usr/share/OVMF'), Path('/usr/share/edk2/ovmf')):
+        for suffix in ('_4M', ''):
+            code, variables = (directory / f'OVMF_{name}{suffix}.fd' for name in ('CODE', 'VARS'))
+            if code.is_file() and variables.is_file():
+                return code, variables
+    raise FileNotFoundError('OVMF CODE and VARS raw firmware files are required')
 
 
 def free_port():

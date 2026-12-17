@@ -19,14 +19,11 @@ import tempfile
 import time
 
 from installer_media import check_iso as static_checks
-from vm_helpers import extract_base
+from vm_helpers import extract_base, free_port, ovmf_files, step
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('network_vm', ROOT / 'scripts/test-image-network.py')
 network = importlib.util.module_from_spec(spec); spec.loader.exec_module(network)
-
-
-ovmf_files = network.ovmf_files
 
 
 class Guest(network.Guest):
@@ -156,6 +153,27 @@ def extroot_regression(work, installed_disk, netargs, password):
     return 'pass'
 
 
+def check_lan_client(client, password):
+    script = '#!/bin/sh\nif [ "$1" = bound ] || [ "$1" = renew ]; then ip addr flush dev eth0; ip addr add "$ip/24" dev eth0; echo "$ip" > /tmp/lease; fi\n'
+    encoded = base64.b64encode(script.encode()).decode()
+    client.run('echo ' + encoded + ' | base64 -d > /tmp/dhcp-script; chmod 700 /tmp/dhcp-script; ip link set eth0 up; udhcpc -i eth0 -n -q -t 10 -T 3 -s /tmp/dhcp-script', timeout=60)
+    lease = client.run('cat /tmp/lease')
+    if not re.fullmatch(r'192\.168\.71\.(?:1[0-4][0-9])', lease):
+        raise RuntimeError('Lease outside requested pool: ' + lease)
+    login = ('code=$(curl --noproxy "*" -k -L -sS --max-time 20 -o /tmp/luci.html -w "%{http_code}" '
+             '-c /tmp/luci.cookies --data-urlencode luci_username=root --data-urlencode '
+             + shlex.quote('luci_password=' + password)
+             + ' https://192.168.71.1/cgi-bin/luci/); echo HTTPS_STATUS="$code"; test "$code" = 200; grep -qi luci /tmp/luci.html')
+    client.run(login)
+    askpass = '#!/bin/sh\nprintf "%s\\n" ' + shlex.quote(password) + '\n'
+    encoded = base64.b64encode(askpass.encode()).decode()
+    client.run('echo ' + encoded + ' | base64 -d > /tmp/askpass; chmod 700 /tmp/askpass; '
+               'SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=/tmp/askpass DISPLAY=:0 '
+               'ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null '
+               '-o PreferredAuthentications=password -n root@192.168.71.1 true')
+    return {'dhcp': lease, 'luci_https': 200, 'ssh_password': 'pass'}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--iso', required=True, type=Path)
@@ -184,9 +202,9 @@ def main():
             if disk.exists(): raise ValueError('Evidence target already exists: ' + str(disk))
             subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', str(disk), '16G'], check=True)
             with tempfile.TemporaryDirectory(prefix='owrt-iso-') as runtime:
-                with socket.socket() as sock:
-                    sock.bind(('127.0.0.1', 0)); lan_port = sock.getsockname()[1]
-                net = ['-netdev', f'socket,id=lan,listen=127.0.0.1:{lan_port}', '-device', 'e1000,netdev=lan,mac=52:54:00:10:00:01', '-netdev', 'user,id=wan', '-device', 'e1000,netdev=wan,mac=52:54:00:10:00:02']
+                step(f'installer case {name} boot')
+                lan_port = free_port()
+                net = ['-netdev', f'socket,id=lan,listen=127.0.0.1:{lan_port}', '-device', 'e1000,netdev=lan,mac=52:54:00:10:00:01', '-netdev', 'user,id=wan,restrict=on', '-device', 'e1000,netdev=wan,mac=52:54:00:10:00:02']
                 live = Guest('live', work, Path(runtime), disk, a.iso, firmware, bus, netargs=net, media=a.media)
                 try:
                     live.run('for i in $(seq 1 30); do test -e /sys/class/net/eth1/device && break; sleep 1; done; grep -qw openwrt.installer=1 /proc/cmdline; findmnt -rn -t tmpfs | grep /tmp/root; systemctl is-active openwrt-installer.target; ls /sys/class/net/eth0/device /sys/class/net/eth1/device')
@@ -259,17 +277,7 @@ p.unlink()
                     if not fullcone and 'masquerade fullcone' in rules: raise RuntimeError('Unexpected full-cone NAT')
                     if 'Accept lan to wan forwarding' not in rules: raise RuntimeError('Missing LAN to WAN forwarding')
                     receipt['cases'][name]['installed_boot'] = 'pass'
-                    script = '#!/bin/sh\nif [ "$1" = bound ] || [ "$1" = renew ]; then ip addr flush dev eth0; ip addr add "$ip/24" dev eth0; echo "$ip" > /tmp/lease; fi\n'
-                    encoded = base64.b64encode(script.encode()).decode()
-                    client.run('echo ' + encoded + ' | base64 -d > /tmp/dhcp-script; chmod 700 /tmp/dhcp-script; ip link set eth0 up; udhcpc -i eth0 -n -q -t 10 -T 3 -s /tmp/dhcp-script', timeout=60)
-                    lease = client.run('cat /tmp/lease')
-                    if not re.fullmatch(r'192\.168\.71\.(?:1[0-4][0-9])', lease): raise RuntimeError('Lease outside requested pool: ' + lease)
-                    login = 'code=$(curl --noproxy "*" -k -L -sS --max-time 20 -o /tmp/luci.html -w "%{http_code}" -c /tmp/luci.cookies --data-urlencode luci_username=root --data-urlencode ' + shlex.quote('luci_password=' + password) + ' https://192.168.71.1/cgi-bin/luci/); echo HTTPS_STATUS="$code"; test "$code" = 200; grep -qi luci /tmp/luci.html'
-                    client.run(login)
-                    askpass = '#!/bin/sh\nprintf "%s\\n" ' + shlex.quote(password) + '\n'
-                    encoded = base64.b64encode(askpass.encode()).decode()
-                    client.run('echo ' + encoded + ' | base64 -d > /tmp/askpass; chmod 700 /tmp/askpass; SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=/tmp/askpass DISPLAY=:0 ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PreferredAuthentications=password -n root@192.168.71.1 true')
-                    receipt['cases'][name]['lan_client'] = {'dhcp': lease, 'luci_https': 200, 'ssh_password': 'pass'}
+                    receipt['cases'][name]['lan_client'] = check_lan_client(client, password)
                 finally:
                     if client is not None:
                         client.close()

@@ -32,7 +32,7 @@ UNWANTED_PACKAGES = (
 )
 
 
-class VmGuest:
+class VmGuest(network.Guest):
     def __init__(self, name, work, runtime, base, netargs, *, desktop=False):
         self.name = name
         self.work = work
@@ -72,7 +72,7 @@ class VmGuest:
         ]
         try:
             self.process = subprocess.Popen(
-                args, stdout=self.output, stderr=subprocess.STDOUT, start_new_session=True
+                args, stdout=self.output, stderr=subprocess.STDOUT
             )
             deadline = time.monotonic() + 240
             while not serial.exists():
@@ -87,10 +87,6 @@ class VmGuest:
         except BaseException:
             self.close()
             raise
-
-    def alive(self):
-        if self.process and self.process.poll() is not None:
-            raise RuntimeError(f'{self.name} exited: ' + (self.work / f'{self.name}.qemu.log').read_text())
 
     def _wait_prompt(self, deadline, wait_ubus=True):
         data = b''
@@ -120,12 +116,6 @@ class VmGuest:
         if wait_ubus:
             self.run('for n in $(seq 1 60); do ubus call system board >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1', timeout=150)
 
-    def send_wire(self, text):
-        raw = text.encode()
-        for offset in range(0, len(raw), 64):
-            self.socket.sendall(raw[offset:offset + 64])
-            time.sleep(0.01)
-
     def reconnect_after_reboot(self, wait_ubus=True, timeout=240):
         deadline = time.monotonic() + timeout
         time.sleep(4)
@@ -148,45 +138,6 @@ class VmGuest:
                         raise RuntimeError(str(reply['error']))
                     if 'return' in reply:
                         break
-
-    def run(self, command, timeout=60, check=True):
-        token = secrets.token_hex(12)
-        begin, end = 'BEGIN_' + token, 'END_' + token
-        cmd_b64 = base64.b64encode(command.encode()).decode()
-        lines = [
-            f"printf '\\n{begin}\\n'",
-            "umask 077",
-            f": > /tmp/vc-{token}.b64",
-        ]
-        for i in range(0, len(cmd_b64), 120):
-            lines.append(f"printf %s {shlex.quote(cmd_b64[i:i + 120])} >> /tmp/vc-{token}.b64")
-        lines.extend([
-            f"python3 -c \"import base64,pathlib;pathlib.Path('/tmp/vc-{token}.sh').write_bytes(base64.b64decode(pathlib.Path('/tmp/vc-{token}.b64').read_text()))\"",
-            f"/bin/sh -e /tmp/vc-{token}.sh > /tmp/vc-{token}.out 2>&1; rc=$?",
-            f"python3 -c \"import base64,hashlib,pathlib;d=pathlib.Path('/tmp/vc-{token}.out').read_bytes();b=base64.b64encode(d).decode();print();[print('DATA_{token}:'+b[i:i+76]) for i in range(0,len(b),76)];print('HASH_{token}:'+hashlib.sha256(d).hexdigest())\"",
-            f"rm -f /tmp/vc-{token}.b64 /tmp/vc-{token}.sh /tmp/vc-{token}.out",
-            f"printf '\\n{end}:%s\\n' \"$rc\"",
-        ])
-        self.send_wire('\n'.join(lines) + '\n')
-        data = b''
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            self.alive()
-            try:
-                data += self.socket.recv(65536).replace(b'\r', b'')
-            except socket.timeout:
-                continue
-            match = re.search(rb'\r?\n' + end.encode() + rb':(\d+)\r?\n', data)
-            if match:
-                output = network.command_output(data[:match.start()], token)
-                rc = int(match[1])
-                with (self.work / f'{self.name}.commands.log').open('a') as log:
-                    log.write(f'{command}\n{output}\nstatus={rc}\n')
-                if check and rc != 0:
-                    raise RuntimeError(f'{self.name} command failed ({rc}): {command}\n{output}')
-                return (rc, output.strip()) if not check else output.strip()
-        raise TimeoutError(f'{self.name} command timed out: {command}\n'
-                           + data[-2000:].decode(errors='replace'))
 
     def upload_file(self, src_path, dest_path):
         b64 = base64.b64encode(Path(src_path).read_bytes()).decode()

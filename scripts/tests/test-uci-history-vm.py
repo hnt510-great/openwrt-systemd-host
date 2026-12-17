@@ -4,7 +4,6 @@
 The supplied image must contain UCI history and configuration backup support.
 """
 import argparse
-import gzip
 import importlib.util
 import json
 import re
@@ -14,6 +13,8 @@ import socket
 import sys
 import tempfile
 import time
+
+from vm_helpers import extract_base, free_port
 
 HERE = Path(__file__).resolve()
 SPEC = importlib.util.spec_from_file_location('image_network', HERE.parents[1] / 'test-image-network.py')
@@ -135,21 +136,10 @@ def validate(image, work):
     result_file.write_text(json.dumps(receipt, indent=2) + '\n')
     base = work / 'base.img'
     try:
-        with gzip.open(image, 'rb') as src, base.open('wb') as dst:
-            zero = bytes(1024 * 1024)
-            while block := src.read(len(zero)):
-                if block == zero[:len(block)]:
-                    dst.seek(len(block), 1)
-                else:
-                    dst.write(block)
-            dst.truncate()
-        base.chmod(0o400)
+        extract_base(image, base)
         with tempfile.TemporaryDirectory(prefix='uci-history-vm-') as tmp:
             runtime = Path(tmp)
-            sock = socket.socket()
-            sock.bind(('127.0.0.1', 0))
-            port = sock.getsockname()[1]
-            sock.close()
+            port = free_port()
             wan = 'user,id=wan,net=10.203.0.0/24,host=10.203.0.2,dns=10.203.0.3,ipv6=off,restrict=on'
             router_net = ['-netdev', f'socket,id=lan,listen=127.0.0.1:{port}',
                           '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:ec:01:01',

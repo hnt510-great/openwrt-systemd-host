@@ -2,6 +2,7 @@
 """Check host-side VM helpers without starting a guest."""
 import gzip
 from pathlib import Path
+import runpy
 import tempfile
 import unittest
 
@@ -15,6 +16,16 @@ class VmHelpers(unittest.TestCase):
         self.assertEqual(alternate_kernel('7.3.9-106-amd64', names), '7.3.9-107-amd64')
         with self.assertRaisesRegex(ValueError, 'second kernel'):
             alternate_kernel('7.3.5-70-openwrt', names)
+
+    def test_apk_replay_uses_a_range_of_sizes(self):
+        packages = runpy.run_path(str(Path(__file__).with_name('test-apk-transaction-vm.py')))['packages']
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            installed = [(f'tool{i}', '1') for i in range(1, 9)]
+            for size, (name, version) in enumerate(installed, 1):
+                (repo / f'{name}-{version}.apk').write_bytes(bytes(size))
+            self.assertEqual(packages(installed, repo, 4), ['tool8', 'tool6', 'tool4', 'tool2', 'rpcd'])
+            self.assertEqual(len(packages(installed, repo, 80)), 9)
 
     def test_sparse_image_preserves_trailing_zeros(self):
         content = bytes(1024 * 1024) + b'data' + bytes(1024 * 1024 + 33)

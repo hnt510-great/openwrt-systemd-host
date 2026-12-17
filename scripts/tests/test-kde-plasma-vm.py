@@ -34,7 +34,7 @@ import time
 import urllib.request
 import ssl
 
-from vm_helpers import free_port, start_http_server
+from vm_helpers import free_port, repository_disk, send_keys, step
 
 ROOT = Path(__file__).resolve().parents[2]
 iso_spec = importlib.util.spec_from_file_location('installer_iso_vm', ROOT / 'scripts/tests/test-installer-iso-vm.py')
@@ -44,7 +44,7 @@ network = iso_vm.network
 
 
 def hash_password(password):
-    return subprocess.check_output(['openssl', 'passwd', '-6', password], text=True).strip()
+    return subprocess.check_output(['openssl', 'passwd', '-6', '-stdin'], input=password + '\n', text=True).strip()
 
 
 class DesktopGuest(iso_vm.Guest):
@@ -234,7 +234,12 @@ def test_freerdp_client(work, rdp_port, password, expected_clipboard, input_text
     log_path = work / 'xfreerdp3.log'
     clip_path = work / 'xfreerdp3-clipboard.txt'
     shot_path = work / 'xfreerdp3-xvfb.png'
-    ver = subprocess.check_output(['xfreerdp3', '--version'], text=True).strip()
+    client = shutil.which('xfreerdp3') or shutil.which('xfreerdp')
+    if not client:
+        raise FileNotFoundError('FreeRDP 3 required')
+    ver = subprocess.check_output([client, '/version'], text=True).strip()
+    if not re.search(r'\b3\.', ver):
+        raise RuntimeError('FreeRDP 3 required')
     input_probe = 'xdotool key Return 2>/dev/null || true'
     if input_text is not None:
         input_probe = f'''
@@ -251,7 +256,7 @@ fi
     script = f"""
 set -u
 export WLOG_LEVEL=DEBUG
-xfreerdp3 /v:127.0.0.1:{rdp_port} /u:alice /p:{shlex.quote(password)} \
+{shlex.quote(client)} /v:127.0.0.1:{rdp_port} /u:alice /p:{shlex.quote(password)} \
     /cert:ignore +clipboard /sound:sys:fake /size:1024x768 \
     /network:lan '/t:OpenWrt KRdp' > {shlex.quote(str(log_path))} 2>&1 &
 RDP_PID=$!
@@ -352,11 +357,11 @@ def main():
         results['phase0_install'] = 'pass'
 
     # Boot the installed disk once for Steps 1, 2, 3
-    repo_port = free_port()
     https_port = free_port()
     rdp_port = free_port()
     sunshine_port = free_port()
-    http_srv = start_http_server(comp_dir / 'repo', repo_port)
+    offline = work / 'offline.raw'
+    repository_disk(comp_dir / 'repo', offline)
 
     boot_net = [
         '-netdev', (
@@ -366,10 +371,11 @@ def main():
             f'hostfwd=tcp:127.0.0.1:{sunshine_port}-192.168.71.1:47990'
         ),
         '-device', 'virtio-net-pci,netdev=lan',
-        '-netdev', 'user,id=wan,net=10.0.2.0/24,host=10.0.2.2,restrict=off',
+        '-netdev', 'user,id=wan,restrict=on',
         '-device', 'virtio-net-pci,netdev=wan',
     ]
     boot_extra = [
+        '-drive', f'if=virtio,format=raw,readonly=on,file={offline}',
         '-device', 'qemu-xhci', '-device', 'usb-kbd', '-device', 'usb-tablet',
         '-audiodev', 'driver=none,id=testaudio', '-device', 'intel-hda',
         '-device', 'hda-duplex,audiodev=testaudio',
@@ -380,6 +386,7 @@ def main():
             g = DesktopGuest('plasma-vm', work, Path(rt), disk, password=password, netargs=boot_net, extra=boot_extra)
             try:
                 # ---------------- STEP 1: Pure Plasma ----------------
+                step('Plasma desktop')
                 print('==> Step 1: Verifying pure Plasma desktop, Konsole, IME, PipeWire audio...')
                 installed = set(g.run('apk list --installed --manifest | cut -d" " -f1').splitlines())
                 req1 = [
@@ -443,13 +450,18 @@ def main():
                     'audio_play_ok': 'AUDIO_PLAY_OK' in audio_out,
                     'audio_detail': audio_out[:600],
                 }
+                step('Plasma Konsole and audio')
+                if 'KONSOLE_WAYLAND_OK' not in konsole_out or not results['step1']['audio_play_ok']:
+                    raise RuntimeError('Plasma Konsole or audio probe failed')
                 print('    Step 1 done:', results['step1']['konsole'], 'audio=', results['step1']['audio_play_ok'])
 
                 # ---------------- STEP 2: Add GNOME + LuCI switch ----------------
+                step('GNOME and Plasma switch')
                 print('==> Step 2: Installing GNOME from offline repo & switching Plasma -> GNOME -> Plasma via LuCI...')
                 g.run(
-                    f'mkdir -p /tmp/apk-cache && apk add --cache-dir /tmp/apk-cache '
-                    f'--repositories-file /dev/null --repository http://10.0.2.2:{repo_port}/packages.adb '
+                    'mkdir -p /mnt/feed /tmp/apk-cache && mount -o ro /dev/vdb /mnt/feed && '
+                    'apk add --no-network --cache-dir /tmp/apk-cache '
+                    '--repositories-file /dev/null --repository /mnt/feed/packages.adb '
                     'openwrt-desktop-core openwrt-desktop-rdp openwrt-desktop-ime',
                     timeout=300,
                 )
@@ -502,6 +514,9 @@ def main():
                 print('    Step 2 done: Plasma -> GNOME -> Plasma OK')
 
                 # ---------------- STEP 3: KRdp + RDPSND + Clipboard + Sunshine ----------------
+                if 'KONSOLE_AFTER_SWITCH_OK' not in konsole_after:
+                    raise RuntimeError('Konsole failed after session switch')
+                step('KRdp connection')
                 print('==> Step 3: Testing KRdp (video/input/RDPSND audio/Chinese clipboard) + Sunshine...')
                 rdp_pw = 'RdpTest-' + secrets.token_hex(4)
                 g.run(f'printf "%s\\n" {shlex.quote(rdp_pw)} | desktop-rdp-setup alice --session plasma --password-stdin', timeout=60)
@@ -522,11 +537,32 @@ def main():
                 krdp_journal = g.run('journalctl _UID=$(id -u alice) --no-pager -n 60 2>&1 | grep -i -E "krdp|rdp|audio|pipewire|clip|double free" | tail -n 40 || true')
                 (work / 'krdp-journal.log').write_text(krdp_journal)
 
-                # Sunshine setup & check
-                sunshine_setup = g.run('sunshine-setup alice --capture=portal 2>&1 || true', timeout=60)
-                run_as_alice(g, 'systemctl --user daemon-reload && systemctl --user restart app-dev.lizardbyte.app.Sunshine.service || true', timeout=30)
-                sunshine_ss = g.run('sleep 4; ss -ltnp | grep -E "47989|47990|48010" || true; uid=$(id -u alice); XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus su -s /bin/sh alice -c "systemctl --user is-active app-dev.lizardbyte.app.Sunshine.service" 2>&1 || true')
-                sunshine_http = g.run('curl -ksS --max-time 10 -o /dev/null -w "HTTP %{http_code}" https://192.168.71.1:47990/ 2>&1 || true')
+                for key in ('connected', 'rdpsnd_activity', 'clipboard_match'):
+                    if not rdp_res[key]:
+                        step('KRdp failed: ' + key)
+                        raise RuntimeError('KRdp check failed: ' + key)
+                if krdp_after.strip() != 'active':
+                    raise RuntimeError('KRdp stopped after disconnect')
+                step('Sunshine portal')
+                sunshine_setup = g.run('sunshine-setup alice --capture=portal', timeout=60)
+                unit = 'app-dev.lizardbyte.app.Sunshine.service'
+                run_as_alice(g, f'systemctl --user daemon-reload && systemctl --user restart {unit}', timeout=30)
+                # On first use KDE waits for a decision before opening the web listener.
+                # Drive the disposable guest's keyboard only, never the host desktop.
+                time.sleep(6)
+                if not g.run("ss -Hltn 'sport = :47990'"):
+                    run_as_alice(g, f'systemctl --user is-active --quiet {unit}')
+                    try_screenshot(g, 'sunshine-portal.png')
+                    send_keys(g.qmp, ['tab', 'tab', 'ret'])
+                step('Sunshine HTTPS')
+                sunshine_http = g.run(
+                    'curl --noproxy "*" -ksS --max-time 4 --retry 20 --retry-delay 2 '
+                    '--retry-connrefused -o /dev/null -w "HTTP %{http_code}" https://192.168.71.1:47990/',
+                    timeout=100)
+                # The serial console merges curl's retry warnings with its final status.
+                sunshine_http = sunshine_http.splitlines()[-1]
+                sunshine_ss = g.run("ss -Hltn 'sport = :47990'")
+                run_as_alice(g, f'systemctl --user is-active --quiet {unit}')
 
                 results['step3'] = {
                     'krdp_listen': krdp_ss.strip(),
@@ -536,11 +572,13 @@ def main():
                     'sunshine_listen': sunshine_ss.strip(),
                     'sunshine_https_probe': sunshine_http.strip(),
                 }
+                if '192.168.71.1:47990' not in sunshine_ss or not re.fullmatch(r'HTTP ([23]\d\d|401|403)', sunshine_http.strip()):
+                    raise RuntimeError('Sunshine service or HTTPS check failed')
                 print('    Step 3 done:', rdp_res)
             finally:
                 g.close()
     finally:
-        http_srv.shutdown()
+        offline.unlink(missing_ok=True)
 
     (work / 'results.json').write_text(json.dumps(results, indent=2, ensure_ascii=False) + '\n')
     print('==> Validation complete! Summary written to', work / 'results.json')

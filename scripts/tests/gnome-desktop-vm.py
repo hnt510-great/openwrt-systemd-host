@@ -16,6 +16,8 @@ import time
 
 import pexpect
 
+from vm_helpers import ovmf_files
+
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--raw', type=Path, required=True)
@@ -62,10 +64,11 @@ else:
 if args.share:
     options += ['-virtfs', 'local,path=' + str(args.share.resolve()) +
                 ',mount_tag=gnometest,security_model=none,readonly=on']
+code, template = ovmf_files()
 variables = args.out / 'OVMF_VARS.fd'
 if not variables.exists():
-    shutil.copyfile('/usr/share/OVMF/OVMF_VARS_4M.fd', variables)
-options += ['-drive', 'if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd',
+    shutil.copyfile(template, variables)
+options += ['-drive', f'if=pflash,format=raw,readonly=on,file={code}',
             '-drive', 'if=pflash,format=raw,file=' + str(variables)]
 (args.out / 'qemu-command.json').write_text(json.dumps(['qemu-system-x86_64', *options], indent=2) + '\n')
 log = (args.out / 'serial.log').open('a')
