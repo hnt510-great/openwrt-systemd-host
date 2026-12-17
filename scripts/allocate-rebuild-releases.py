@@ -31,7 +31,6 @@ Usage:
 import argparse
 import datetime
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -39,6 +38,11 @@ import re
 import subprocess
 import sys
 import tempfile
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from native_build.compat import load_script
 
 TREE = Path(__file__).resolve().parent.parent
 APK = TREE / 'staging_dir/host/bin/apk'
@@ -48,10 +52,7 @@ PACKAGE_ROOT = 'bin/systemd/packages/x86_64'
 TARGET_PACKAGES = 'bin/systemd/targets/x86/64-glibc/packages'
 SECTION = 'automatic same-version rebuild allocations'
 
-_diagnose_spec = importlib.util.spec_from_file_location(
-    'allocate_diagnose_rebuild', Path(__file__).with_name('diagnose-apk-rebuild.py'))
-DIAGNOSE = importlib.util.module_from_spec(_diagnose_spec)
-_diagnose_spec.loader.exec_module(DIAGNOSE)
+DIAGNOSE = load_script('diagnose-apk-rebuild')
 
 
 def sha256_bytes(data):

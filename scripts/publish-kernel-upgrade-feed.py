@@ -4,7 +4,6 @@ import argparse
 import fcntl
 from functools import cmp_to_key
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -12,8 +11,14 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import time
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from native_build.compat import load_script
 
 # Like Fedora's installonly_limit: the newest kernels stay installable.
 KEEP_GENERATIONS = 3
@@ -21,10 +26,7 @@ CURRENT_IMAGE = re.compile(r'linux-image-(.+)-([0-9]+)-(?:openwrt|amd64)')
 TRACKERS = {'linux-image-openwrt', 'linux-image-amd64'}
 COMPONENTS = ('linux-base-', 'linux-binary-', 'linux-modules-', 'linux-headers-')
 LEGACY_IMAGE = re.compile(r'linux-image-(.+)-owrt-([0-9a-f]{32})-r([0-9]+)-g([0-9]+)')
-_guard_spec = importlib.util.spec_from_file_location(
-    'kernel_upgrade_preflight', Path(__file__).with_name('apk-upgrade-preflight.py'))
-GUARD = importlib.util.module_from_spec(_guard_spec)
-_guard_spec.loader.exec_module(GUARD)
+GUARD = load_script('apk-upgrade-preflight')
 
 
 class SameVersionRebuildError(ValueError):
@@ -45,14 +47,8 @@ def _raise_changed_support_error(apk, active, keys, destination, changed_support
     entries = []
     snapshot = str(active.resolve()) if active.exists() else None
     try:
-        alloc_spec = importlib.util.spec_from_file_location(
-            'kernel_allocate_rebuilds', Path(__file__).with_name('allocate-rebuild-releases.py'))
-        allocate = importlib.util.module_from_spec(alloc_spec)
-        alloc_spec.loader.exec_module(allocate)
-        diag_spec = importlib.util.spec_from_file_location(
-            'kernel_diagnose_rebuild', Path(__file__).with_name('diagnose-apk-rebuild.py'))
-        diagnose = importlib.util.module_from_spec(diag_spec)
-        diag_spec.loader.exec_module(diagnose)
+        allocate = load_script('allocate-rebuild-releases')
+        diagnose = allocate.DIAGNOSE
         context = {'baseline_snapshot': snapshot, 'destination': str(destination)}
         raw_entries = []
         for idx, (filename, old_path, new_path) in enumerate(changed_support):

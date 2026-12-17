@@ -187,6 +187,13 @@ class RetainedAPKTests(unittest.TestCase):
 
 
 class NativeReleaseTests(unittest.TestCase):
+    def test_publishers_share_script_instances(self):
+        self.assertIs(RELEASE.LAN.GUARD, RELEASE.GUARD)
+        self.assertIs(RELEASE.KERNEL.GUARD, RELEASE.GUARD)
+        self.assertIs(RELEASE.LAN.ELF, RELEASE.GUARD.ELF)
+        self.assertIs(RELEASE.LAN.DIAGNOSE, RELEASE.LAN.ALLOCATE.DIAGNOSE)
+        self.assertIs(RELEASE.GUARD.MIGRATIONS, load_script('apk-migrations'))
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory(prefix='native-release-test-')
         self.addCleanup(folder.cleanup)
