@@ -3295,7 +3295,7 @@ index 0000000000000000000000000000000000000000..c94772fd2befc27cbaf9c58393ec6f2a
 +     IsInDevelopmentTree = true;
 +     DevelopmentTreeLayout = CMakeBuildModeStyle;
 diff --git a/libs/mesa/Makefile b/libs/mesa/Makefile
-index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b2440681e 100644
+index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c8355703d8f27ec 100644
 --- a/libs/mesa/Makefile
 +++ b/libs/mesa/Makefile
 @@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
@@ -3307,7 +3307,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
  PKG_SOURCE_URL:=https://archive.mesa3d.org/
-@@ -13,17 +13,39 @@ PKG_LICENSE:=BSD-3-Clause
+@@ -13,17 +13,47 @@ PKG_LICENSE:=BSD-3-Clause
  
  PKG_INSTALL:=1
  
@@ -3316,7 +3316,14 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
 -
 -PKG_BUILD_DEPENDS:=$(MESA_PYTHON_BUILD_DEPENDS) glslang/host libva vulkan-headers \
 -		   MESA_TARGET_LLVM:llvm MESA_USE_LLVM:mesa/host
--
++SCAN_DEPS = vulkan-packages.mk
++PKG_PREPARE_CONTENT_HASH:=1
++# The combined driver builds its own ICDs. Keep tracking the driver selection,
++# Meson options and patches, but skip standalone Vulkan package declarations.
++ifeq ($(BUILD_VARIANT),virtualization)
++  PKG_PREPARE_EXCLUDE:=$(CURDIR)/vulkan-packages.mk
++endif
+ 
 -HOST_BUILD_DEPENDS:=$(MESA_PYTHON_BUILD_DEPENDS) spirv-tools/host MESA_USE_LLVM:llvm
 +VENUS_PROTOCOL_VERSION:=1.1.3
 +VENUS_PROTOCOL_SOURCE:=venus-protocol-v$(VENUS_PROTOCOL_VERSION).tar.bz2
@@ -3354,7 +3361,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
  	CONFIG_PACKAGE_libmesa-tegra \
  	CONFIG_PACKAGE_libmesa-etnaviv \
  	CONFIG_PACKAGE_libmesa-broadcom \
-@@ -46,25 +68,32 @@ PKG_CONFIG_DEPENDS:= \
+@@ -46,25 +76,32 @@ PKG_CONFIG_DEPENDS:= \
  	CONFIG_PACKAGE_libteflon-rocket \
  	CONFIG_PACKAGE_libteflon-etnaviv
  
@@ -3397,7 +3404,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
    TITLE:=Mesa3D
    URL:=https://www.mesa3d.org
  endef
-@@ -80,29 +109,57 @@ config HAVE_MESA
+@@ -80,29 +117,57 @@ config HAVE_MESA
  	default y
  
  config MESA_USE_LLVM
@@ -3466,7 +3473,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
             +wayland-protocols
    PROVIDES:=libmesa
    CONFLICTS:=$(LIBMESA_PROVIDERS)
-@@ -110,12 +167,11 @@ $(call Package/mesa/Default)
+@@ -110,12 +175,11 @@ $(call Package/mesa/Default)
    TITLE+= OpenGL and friends
  endef
  
@@ -3481,7 +3488,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
    VARIANT:=amd
  endef
  
-@@ -139,11 +195,28 @@ endef
+@@ -139,11 +203,28 @@ endef
  
  define Package/libmesa-intel
  $(call Package/libmesa/Default,$(1))
@@ -3511,7 +3518,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
  define Package/libmesa-intel/description
  A collection of drivers for GPUs embedded in Intel's CPUs.
  
-@@ -164,10 +237,9 @@ Intel i915
+@@ -164,10 +245,9 @@ Intel i915
  The i915 driver supports older Intel i915 and i945 chipsets.
  endef
  
@@ -3523,7 +3530,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
    TITLE+= (NVIDIA Tegra)
    VARIANT:=tegra
  endef
-@@ -178,10 +250,9 @@ a reverse-engineered, community-developed driver, and is not endorsed by
+@@ -178,10 +258,9 @@ a reverse-engineered, community-developed driver, and is not endorsed by
  NVIDIA.
  endef
  
@@ -3535,7 +3542,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
    TITLE+= (Vivante)
    VARIANT:=etnaviv
  endef
-@@ -192,10 +263,9 @@ It's a reverse-engineered, community-developed driver, and is not
+@@ -192,10 +271,9 @@ It's a reverse-engineered, community-developed driver, and is not
  endorsed by Vivante.
  endef
  
@@ -3547,7 +3554,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
    TITLE+= (NVIDIA)
    VARIANT:=nouveau
  endef
-@@ -207,12 +277,11 @@ It's a reverse-engineered, community-developed driver, and is not
+@@ -207,12 +285,11 @@ It's a reverse-engineered, community-developed driver, and is not
  endorsed by NVIDIA.
  endef
  
@@ -3561,7 +3568,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
  endef
  
  define Package/libmesa-broadcom/description
-@@ -229,12 +298,11 @@ This package contains both, VC4 and V3D drivers and covers all
+@@ -229,12 +306,11 @@ This package contains both, VC4 and V3D drivers and covers all
  RaspberryPi boards.
  endef
  
@@ -3575,7 +3582,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
  endef
  
  define Package/libmesa-lima/description
-@@ -252,12 +320,11 @@ Newer Mali chips based on the Midgard/Bifrost architectures (Mali T or G
+@@ -252,12 +328,11 @@ Newer Mali chips based on the Midgard/Bifrost architectures (Mali T or G
  series) are handled by the Panfrost driver, not Lima.
  endef
  
@@ -3589,7 +3596,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
  endef
  
  define Package/libmesa-panfrost/description
-@@ -277,12 +344,11 @@ G310, G610                      Valhall (v10)   3.1             3.1
+@@ -277,12 +352,11 @@ G310, G610                      Valhall (v10)   3.1             3.1
  Other Midgard and Bifrost chips (e.g. G71) are not yet supported.
  endef
  
@@ -3603,7 +3610,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
  endef
  
  define Package/libmesa-virgl/description
-@@ -292,12 +358,11 @@ GPU to accelerate 3D rendering. The plan is to have a guest GPU that is
+@@ -292,12 +366,11 @@ GPU to accelerate 3D rendering. The plan is to have a guest GPU that is
  fully independent of the host GPU.
  endef
  
@@ -3617,7 +3624,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
  endef
  
  define Package/libmesa-zink/description
-@@ -306,7 +371,6 @@ of targeting a specific GPU architecture. This can be used to get full
+@@ -306,7 +379,6 @@ of targeting a specific GPU architecture. This can be used to get full
  desktop OpenGL support on devices that only support Vulkan.
  endef
  
@@ -3625,7 +3632,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
  define Package/libmesa-softpipe
  $(call Package/libmesa/Default,$(1))
    TITLE+= (Softpipe)
-@@ -323,7 +387,7 @@ endef
+@@ -323,7 +395,7 @@ endef
  define Package/libmesa-llvmpipe
  $(call Package/libmesa/Default,$(1))
    TITLE+= (LLVMpipe)
@@ -3634,106 +3641,145 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
    VARIANT:=llvmpipe
  endef
  
-@@ -336,10 +400,9 @@ advantage of multiple CPU cores (up to 32 at this time). It's the
+@@ -336,136 +408,7 @@ advantage of multiple CPU cores (up to 32 at this time). It's the
  fastest software rasterizer for Mesa.
  endef
  
 -
- define Package/libvulkan-broadcom
- $(call Package/mesa/Default)
--  DEPENDS+=accel-support +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
-+  DEPENDS+=+accel-support +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
- 	   @(arm||aarch64) @HAS_FPU
-   TITLE+= Broadcom Vulkan driver
-   VARIANT:=vulkan
-@@ -352,7 +415,7 @@ endef
- 
- define Package/libvulkan-imagination
- $(call Package/mesa/Default)
--  DEPENDS+=accel-support +libatomic +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd \
-+  DEPENDS+=+accel-support +libatomic +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd \
- 	   +zlib @(aarch64||arm||mips||mips64||mipsel||mips64el||riscv64)
-   TITLE+= Imagination PowerVR driver (EXPERIMENTAL)
-   VARIANT:=vulkan
-@@ -376,8 +439,8 @@ endef
- 
- define Package/libvulkan-intel
- $(call Package/mesa/Default)
--  DEPENDS+=accel-support +libdisplay-info +libdrm-intel +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
--	   @(i386||i686||x86_64) @MESA_USE_LLVM
-+  DEPENDS+=+accel-support +libdisplay-info +libdrm-intel +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
-+	   @(i386||i686||x86_64) @MESA_USE_LLVM @!PACKAGE_libmesa-virtualization @LLVM_ENABLE_SPIRV_TRANSLATOR
-   TITLE+= Intel Gen9+ Vulkan driver
-   VARIANT:=vulkan
- endef
-@@ -389,8 +452,8 @@ endef
- 
- define Package/libvulkan-intel-hasvk
- $(call Package/mesa/Default)
--  DEPENDS+=accel-support +libdisplay-info +libdrm-intel +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
--	   @(i386||i686||x86_64) @MESA_USE_LLVM
-+  DEPENDS+=+accel-support +libdisplay-info +libdrm-intel +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
-+	   @(i386||i686||x86_64) @MESA_USE_LLVM @!PACKAGE_libmesa-virtualization @LLVM_ENABLE_SPIRV_TRANSLATOR
-   TITLE+= Intel Gen7/Gen8 Vulkan driver
-   VARIANT:=vulkan
- endef
-@@ -402,7 +465,7 @@ endef
- 
- define Package/libvulkan-lvp
- $(call Package/mesa/Default)
--  DEPENDS+=+libatomic +libdisplay-info +libdrm +libstdcpp +libudev +libwayland +libzstd +zlib @MESA_USE_LLVM
-+  DEPENDS+=+libatomic +libdisplay-info +libdrm +libstdcpp +libudev +libwayland +libzstd +zlib @MESA_USE_LLVM @LLVM_TARGET_X86 @!MESA_VIRT_LLVMPIPE +MESA_SHARED_LLVM:libllvm
-   TITLE+= LLVM JIT CPU rendering Vulkan driver
-   VARIANT:=llvmpipe
- endef
-@@ -415,9 +478,9 @@ endef
- define Package/libvulkan-nouveau
- $(call Package/mesa/Default)
-   TITLE+= nouveau Vulkan driver for nVidia GPUs
--  DEPENDS+=accel-support @USE_RUST_TOOLCHAIN @MESA_USE_LLVM @BROKEN
-+  DEPENDS+=+accel-support @USE_RUST_TOOLCHAIN @MESA_USE_LLVM @BROKEN
-   VARIANT:=vulkan
--# needs rust-bindgen which currently can't be built
-+# NVK requires the native Rust tools and a verified offline Meson crate bundle.
- endef
- 
- define Package/libvulkan-nouveau/description
-@@ -431,7 +494,7 @@ endef
- 
- define Package/libvulkan-panfrost
- $(call Package/mesa/Default)
--  DEPENDS+=accel-support +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
-+  DEPENDS+=+accel-support +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
- 	   @(arm||aarch64) @MESA_USE_LLVM
-   TITLE+= ARM Mali Midgard/Bifrost/Valhall Vulkan driver
-   VARIANT:=vulkan
-@@ -443,10 +506,10 @@ and Bifrost GPUs.
- endef
- 
- define Package/libvulkan-radeon
+-define Package/libvulkan-broadcom
 -$(call Package/mesa/Default)
-+$(call Package/mesa/Default) @!MESA_VIRT_AMD @LLVM_TARGET_AMDGPU +MESA_SHARED_LLVM:libllvm
-   TITLE+= AMD Radeon Vulkan driver
+-  DEPENDS+=accel-support +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
+-	   @(arm||aarch64) @HAS_FPU
+-  TITLE+= Broadcom Vulkan driver
+-  VARIANT:=vulkan
+-endef
+-
+-define Package/libvulkan-broadcom/description
+-V3DV Vulkan graphics driver, notably used on the Raspberry Pi 4 and
+-Raspberry Pi 5.
+-endef
+-
+-define Package/libvulkan-imagination
+-$(call Package/mesa/Default)
+-  DEPENDS+=accel-support +libatomic +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd \
+-	   +zlib @(aarch64||arm||mips||mips64||mipsel||mips64el||riscv64)
+-  TITLE+= Imagination PowerVR driver (EXPERIMENTAL)
+-  VARIANT:=vulkan
+-endef
+-
+-define Package/libvulkan-imagination/description
+-PowerVR is a Vulkan driver for Imagination Technologies PowerVR GPUs,
+-starting with those based on the Rogue architecture.
+-
+-The driver is not yet fully conformant so it requires exporting
+-PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1 to the environment before running
+-any Vulkan content.
+-
+-The following hardware is currently in active development:
+-
+-Product         Series          B.V.N.C         Vulkan  Conformant
+-GX6250          Series 6XT      4.40.2.51       1.0     No
+-AXE-1-16M       A-Series        33.15.11.3      1.0     No
+-BXS-4-64        B-Series        36.53.104.796   1.0     No
+-endef
+-
+-define Package/libvulkan-intel
+-$(call Package/mesa/Default)
+-  DEPENDS+=accel-support +libdisplay-info +libdrm-intel +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
+-	   @(i386||i686||x86_64) @MESA_USE_LLVM
+-  TITLE+= Intel Gen9+ Vulkan driver
+-  VARIANT:=vulkan
+-endef
+-
+-define Package/libvulkan-intel/description
+-Intel ANV for Skylake "Gen9" and newer graphics. It's officially
+-supported by Intel and is their official Vulkan driver for Linux.
+-endef
+-
+-define Package/libvulkan-intel-hasvk
+-$(call Package/mesa/Default)
+-  DEPENDS+=accel-support +libdisplay-info +libdrm-intel +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
+-	   @(i386||i686||x86_64) @MESA_USE_LLVM
+-  TITLE+= Intel Gen7/Gen8 Vulkan driver
+-  VARIANT:=vulkan
+-endef
+-
+-define Package/libvulkan-intel-hasvk/description
+-The ANV vulkan driver supports Intel's Gen 7/8 hardware. It's officially
+-supported by Intel and is their official Vulkan driver for Linux.
+-endef
+-
+-define Package/libvulkan-lvp
+-$(call Package/mesa/Default)
+-  DEPENDS+=+libatomic +libdisplay-info +libdrm +libstdcpp +libudev +libwayland +libzstd +zlib @MESA_USE_LLVM
+-  TITLE+= LLVM JIT CPU rendering Vulkan driver
+-  VARIANT:=llvmpipe
+-endef
+-
+-define Package/libvulkan-lvp/description
+-The Vulkan LLVMpipe driver is a software rasterizer that uses LLVM to do
+-runtime code generation.
+-endef
+-
+-define Package/libvulkan-nouveau
+-$(call Package/mesa/Default)
+-  TITLE+= nouveau Vulkan driver for nVidia GPUs
+-  DEPENDS+=accel-support @USE_RUST_TOOLCHAIN @MESA_USE_LLVM @BROKEN
+-  VARIANT:=vulkan
+-# needs rust-bindgen which currently can't be built
+-endef
+-
+-define Package/libvulkan-nouveau/description
+-NVK is a Vulkan driver for NVIDIA GPUs.
+-
+-NVK currently supports Turing (RTX 20XX and GTX 16XX) and later GPUs.
+-Eventually, we plan to support as far back as Kepler (GeForce 600 and
+-700 series) GPUs but anything pre-Turing is currently disabled by
+-default.
+-endef
+-
+-define Package/libvulkan-panfrost
+-$(call Package/mesa/Default)
+-  DEPENDS+=accel-support +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
+-	   @(arm||aarch64) @MESA_USE_LLVM
+-  TITLE+= ARM Mali Midgard/Bifrost/Valhall Vulkan driver
+-  VARIANT:=vulkan
+-endef
+-
+-define Package/libvulkan-panfrost/description
+-The PanVk driver is an Open Source Vulkan driver for ARM Mali Midgard
+-and Bifrost GPUs.
+-endef
+-
+-define Package/libvulkan-radeon
+-$(call Package/mesa/Default)
+-  TITLE+= AMD Radeon Vulkan driver
 -  DEPENDS+=accel-support +libdisplay-info +libdrm-amdgpu +libelf +libexpat +libstdcpp +libudev +libwayland \
 -	   +libzstd +zlib @MESA_USE_LLVM
-+  DEPENDS+=+accel-support +libdisplay-info +libdrm-amdgpu +libelf +libexpat +libstdcpp +libudev +libwayland \
-+	   +libzstd +zlib @MESA_USE_LLVM @!MESA_VIRT_AMD @LLVM_TARGET_AMDGPU +MESA_SHARED_LLVM:libllvm
-   VARIANT:=vulkan
- endef
- 
-@@ -455,9 +518,9 @@ RADV is a Vulkan driver for AMD GCN/RDNA GPUs.
- endef
- 
- define Package/libvulkan-virtio
+-  VARIANT:=vulkan
+-endef
+-
+-define Package/libvulkan-radeon/description
+-RADV is a Vulkan driver for AMD GCN/RDNA GPUs.
+-endef
+-
+-define Package/libvulkan-virtio
 -$(call Package/mesa/Default)
-+$(call Package/mesa/Default) @!PACKAGE_libmesa-virtualization
-   TITLE+= virtio-gpu Vulkan driver (venus)
+-  TITLE+= virtio-gpu Vulkan driver (venus)
 -  DEPENDS+=accel-support +libdisplay-info +libdrm +libstdcpp +libudev +libwayland +libzstd +zlib
-+  DEPENDS+=+accel-support +libdisplay-info +libdrm +libstdcpp +libudev +libwayland +libzstd +zlib @!PACKAGE_libmesa-virtualization
-   VARIANT:=vulkan
- endef
+-  VARIANT:=vulkan
+-endef
+-
+-define Package/libvulkan-virtio/description
+-Venus is a Vulkan driver for virtio-gpu, used inside virtual machines
+-to forward Vulkan API calls to a Vulkan-capable GPU on the host via
+-the virtio-gpu transport.
+-endef
++include ./vulkan-packages.mk
  
-@@ -494,266 +557,74 @@ backend for VeriSilicon VIP9000-class NPUs (e.g. NXP i.MX 8M Plus,
+ define Package/libteflon-rocket
+ $(call Package/mesa/Default)
+@@ -494,266 +437,74 @@ backend for VeriSilicon VIP9000-class NPUs (e.g. NXP i.MX 8M Plus,
  i.MX 95).
  endef
  
@@ -4063,7 +4109,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
  endef
  
  define Package/libvulkan-radeon/install
-@@ -827,6 +698,14 @@ endef
+@@ -827,6 +578,14 @@ endef
  Package/libteflon-rocket/install = $(Package/libteflon/install)
  Package/libteflon-etnaviv/install = $(Package/libteflon/install)
  
@@ -4078,7 +4124,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
  Package/libmesa-intel/install = $(Package/libmesa/install)
  Package/libmesa-amd/install = $(Package/libmesa/install)
  Package/libmesa-tegra/install = $(Package/libmesa/install)
-@@ -843,6 +722,7 @@ Package/libmesa-llvmpipe/install = $(Package/libmesa/install)
+@@ -843,6 +602,7 @@ Package/libmesa-llvmpipe/install = $(Package/libmesa/install)
  $(eval $(call BuildPackage,mesa3d))
  $(eval $(call BuildPackage,libmesa-amd))
  $(eval $(call BuildPackage,libmesa-intel))
@@ -4086,7 +4132,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..94ae0647826e821a3a98857cde74655b
  $(eval $(call BuildPackage,libmesa-tegra))
  $(eval $(call BuildPackage,libmesa-etnaviv))
  $(eval $(call BuildPackage,libmesa-broadcom))
-@@ -864,4 +744,43 @@ $(eval $(call BuildPackage,libvulkan-radeon))
+@@ -864,4 +624,43 @@ $(eval $(call BuildPackage,libvulkan-radeon))
  $(eval $(call BuildPackage,libvulkan-virtio))
  $(eval $(call BuildPackage,libteflon-rocket))
  $(eval $(call BuildPackage,libteflon-etnaviv))
@@ -4318,6 +4364,142 @@ index 0ca85cf2d74b987f485efc739bd2834de8eb2d44..00000000000000000000000000000000
 -+if with_tools.contains('panfrost') and dep_libdrm.found()
 -    subdir('tools')
 - endif
+diff --git a/libs/mesa/vulkan-packages.mk b/libs/mesa/vulkan-packages.mk
+new file mode 100644
+index 0000000000000000000000000000000000000000..abbbd7e262311f90f4519f467332bf254a609b84
+--- /dev/null
++++ b/libs/mesa/vulkan-packages.mk
+@@ -0,0 +1,130 @@
++# Standalone Vulkan APK metadata only. Shared build and install rules stay in Makefile.
++define Package/libvulkan-broadcom
++$(call Package/mesa/Default)
++  DEPENDS+=+accel-support +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
++	   @(arm||aarch64) @HAS_FPU
++  TITLE+= Broadcom Vulkan driver
++  VARIANT:=vulkan
++endef
++
++define Package/libvulkan-broadcom/description
++V3DV Vulkan graphics driver, notably used on the Raspberry Pi 4 and
++Raspberry Pi 5.
++endef
++
++define Package/libvulkan-imagination
++$(call Package/mesa/Default)
++  DEPENDS+=+accel-support +libatomic +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd \
++	   +zlib @(aarch64||arm||mips||mips64||mipsel||mips64el||riscv64)
++  TITLE+= Imagination PowerVR driver (EXPERIMENTAL)
++  VARIANT:=vulkan
++endef
++
++define Package/libvulkan-imagination/description
++PowerVR is a Vulkan driver for Imagination Technologies PowerVR GPUs,
++starting with those based on the Rogue architecture.
++
++The driver is not yet fully conformant so it requires exporting
++PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1 to the environment before running
++any Vulkan content.
++
++The following hardware is currently in active development:
++
++Product         Series          B.V.N.C         Vulkan  Conformant
++GX6250          Series 6XT      4.40.2.51       1.0     No
++AXE-1-16M       A-Series        33.15.11.3      1.0     No
++BXS-4-64        B-Series        36.53.104.796   1.0     No
++endef
++
++define Package/libvulkan-intel
++$(call Package/mesa/Default)
++  DEPENDS+=+accel-support +libdisplay-info +libdrm-intel +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
++	   @(i386||i686||x86_64) @MESA_USE_LLVM @!PACKAGE_libmesa-virtualization @LLVM_ENABLE_SPIRV_TRANSLATOR
++  TITLE+= Intel Gen9+ Vulkan driver
++  VARIANT:=vulkan
++endef
++
++define Package/libvulkan-intel/description
++Intel ANV for Skylake "Gen9" and newer graphics. It's officially
++supported by Intel and is their official Vulkan driver for Linux.
++endef
++
++define Package/libvulkan-intel-hasvk
++$(call Package/mesa/Default)
++  DEPENDS+=+accel-support +libdisplay-info +libdrm-intel +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
++	   @(i386||i686||x86_64) @MESA_USE_LLVM @!PACKAGE_libmesa-virtualization @LLVM_ENABLE_SPIRV_TRANSLATOR
++  TITLE+= Intel Gen7/Gen8 Vulkan driver
++  VARIANT:=vulkan
++endef
++
++define Package/libvulkan-intel-hasvk/description
++The ANV vulkan driver supports Intel's Gen 7/8 hardware. It's officially
++supported by Intel and is their official Vulkan driver for Linux.
++endef
++
++define Package/libvulkan-lvp
++$(call Package/mesa/Default)
++  DEPENDS+=+libatomic +libdisplay-info +libdrm +libstdcpp +libudev +libwayland +libzstd +zlib @MESA_USE_LLVM @LLVM_TARGET_X86 @!MESA_VIRT_LLVMPIPE +MESA_SHARED_LLVM:libllvm
++  TITLE+= LLVM JIT CPU rendering Vulkan driver
++  VARIANT:=llvmpipe
++endef
++
++define Package/libvulkan-lvp/description
++The Vulkan LLVMpipe driver is a software rasterizer that uses LLVM to do
++runtime code generation.
++endef
++
++define Package/libvulkan-nouveau
++$(call Package/mesa/Default)
++  TITLE+= nouveau Vulkan driver for nVidia GPUs
++  DEPENDS+=+accel-support @USE_RUST_TOOLCHAIN @MESA_USE_LLVM @BROKEN
++  VARIANT:=vulkan
++# NVK requires the native Rust tools and a verified offline Meson crate bundle.
++endef
++
++define Package/libvulkan-nouveau/description
++NVK is a Vulkan driver for NVIDIA GPUs.
++
++NVK currently supports Turing (RTX 20XX and GTX 16XX) and later GPUs.
++Eventually, we plan to support as far back as Kepler (GeForce 600 and
++700 series) GPUs but anything pre-Turing is currently disabled by
++default.
++endef
++
++define Package/libvulkan-panfrost
++$(call Package/mesa/Default)
++  DEPENDS+=+accel-support +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
++	   @(arm||aarch64) @MESA_USE_LLVM
++  TITLE+= ARM Mali Midgard/Bifrost/Valhall Vulkan driver
++  VARIANT:=vulkan
++endef
++
++define Package/libvulkan-panfrost/description
++The PanVk driver is an Open Source Vulkan driver for ARM Mali Midgard
++and Bifrost GPUs.
++endef
++
++define Package/libvulkan-radeon
++$(call Package/mesa/Default) @!MESA_VIRT_AMD @LLVM_TARGET_AMDGPU +MESA_SHARED_LLVM:libllvm
++  TITLE+= AMD Radeon Vulkan driver
++  DEPENDS+=+accel-support +libdisplay-info +libdrm-amdgpu +libelf +libexpat +libstdcpp +libudev +libwayland \
++	   +libzstd +zlib @MESA_USE_LLVM @!MESA_VIRT_AMD @LLVM_TARGET_AMDGPU +MESA_SHARED_LLVM:libllvm
++  VARIANT:=vulkan
++endef
++
++define Package/libvulkan-radeon/description
++RADV is a Vulkan driver for AMD GCN/RDNA GPUs.
++endef
++
++define Package/libvulkan-virtio
++$(call Package/mesa/Default) @!PACKAGE_libmesa-virtualization
++  TITLE+= virtio-gpu Vulkan driver (venus)
++  DEPENDS+=+accel-support +libdisplay-info +libdrm +libstdcpp +libudev +libwayland +libzstd +zlib @!PACKAGE_libmesa-virtualization
++  VARIANT:=vulkan
++endef
++
++define Package/libvulkan-virtio/description
++Venus is a Vulkan driver for virtio-gpu, used inside virtual machines
++to forward Vulkan API calls to a Vulkan-capable GPU on the host via
++the virtio-gpu transport.
++endef
 diff --git a/libs/pango/Makefile b/libs/pango/Makefile
 index 264df16a593632b301bce1f342b05ac11264eb81..8a92e2efbad7e2b7fd2cbbd9cc0cba49045200ee 100644
 --- a/libs/pango/Makefile

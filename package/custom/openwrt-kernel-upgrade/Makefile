@@ -5,6 +5,10 @@ PKG_VERSION:=1
 PKG_RELEASE:=3
 PKG_LICENSE:=GPL-2.0-only
 
+# Host tests import kernelctl directly. Only the source script is installed.
+PKG_PREPARE_CONTENT_HASH:=1
+PKG_PREPARE_EXCLUDE:=*/files/__pycache__/*
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/openwrt-kernel-upgrade

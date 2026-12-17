@@ -246,10 +246,10 @@ index f68b43443e1382d9862b26dc70364baf4333c697..b3654caa9ea03a0dcaad67a315883a5c
  
  $(eval $(call BuildPackage,bison))
 diff --git a/devel/cargo-c/Makefile b/devel/cargo-c/Makefile
-index 13c3b4a3c575477e5da925edcaf0e98fe2f9b491..0fcfda7800454e136cb4d7583b3bf1a916a626b3 100644
+index 13c3b4a3c575477e5da925edcaf0e98fe2f9b491..f1a93ecf178115d148422dbc51fda8b7c492e448 100644
 --- a/devel/cargo-c/Makefile
 +++ b/devel/cargo-c/Makefile
-@@ -1,48 +1,32 @@
+@@ -1,48 +1,35 @@
  # SPDX-License-Identifier: GPL-2.0-only
 -#
 -# Copyright (C) 2024 Luca Barbato
@@ -281,6 +281,9 @@ index 13c3b4a3c575477e5da925edcaf0e98fe2f9b491..0fcfda7800454e136cb4d7583b3bf1a9
  
 -HOST_BUILD_PARALLEL:=1
 -PKG_HOST_ONLY:=1
++# A feed merge can rewrite this recipe without changing its inputs.
++PKG_PREPARE_CONTENT_HASH:=1
++
 +NATIVE_DEV_DEPENDS:=libopenssl-dev libcurl-dev zlib-dev libzstd-dev libsqlite3-dev libnghttp2-dev
 +NATIVE_EXTRA_ENV:=OPENSSL_NO_VENDOR=1 LIBSQLITE3_SYS_USE_PKG_CONFIG=1 LIBZ_SYS_STATIC=0
  
