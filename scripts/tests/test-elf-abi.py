@@ -10,13 +10,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from native_test import APK, test_keys
+
 TREE = Path(__file__).resolve().parents[2]
-NATIVE_HOST = Path(os.environ.get('NATIVE_HOST_ROOT') or TREE / 'build_dir/native-host')
-APK = NATIVE_HOST / 'staging_dir/host/bin/apk'
-KEYS = NATIVE_HOST / 'keys'
-if not APK.is_file():
-    APK = TREE / 'staging_dir/host/bin/apk'
-    KEYS = TREE
 spec = importlib.util.spec_from_file_location('elf_abi_test', TREE / 'scripts/elf-abi.py')
 E = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(E)
@@ -29,6 +25,7 @@ class ElfAbiTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix='elf-abi-test-')
         self.addCleanup(self.temp.cleanup)
         self.work = Path(self.temp.name)
+        self.keys = test_keys(self)
 
     def library(self, root, soname='libprobe.so.1', directory='usr/lib'):
         source = self.work / 'lib.c'
@@ -625,7 +622,7 @@ class ElfAbiTests(unittest.TestCase):
         args = [str(APK), 'mkpkg', '--info', 'name:' + name, '--info', 'version:' + version,
                 '--info', 'arch:x86_64', '--info', 'description:ELF ABI fixture',
                 '--info', 'license:MIT', '--files', str(root), '--output', str(output),
-                '--sign-key', str(KEYS / 'private-key.pem')]
+                '--sign-key', str(self.keys / 'private-key.pem')]
         for key, value in [('depends', depends), ('provides', provides)]:
             if value:
                 args += ['--info', key + ':' + value]
@@ -639,7 +636,7 @@ class ElfAbiTests(unittest.TestCase):
         fixed = self.package('probe-app', '1-r2', depends='so:libprobe.so.2')
         root = self.work / 'db'
         root.mkdir()
-        common = [str(APK), '--root', str(root), '--keys-dir', str(KEYS),
+        common = [str(APK), '--root', str(root), '--keys-dir', str(self.keys),
                   '--repositories-file', '/dev/null', '--no-network', '--no-scripts',
                   '--no-logfile', '--no-interactive', '--force-non-repository']
         run = lambda args: subprocess.run(common + args, capture_output=True, text=True)
@@ -683,7 +680,7 @@ class ElfAbiTests(unittest.TestCase):
                 output.write_text('{bad json' if metadata == 'malformed' else json.dumps(inventory))
             package = repository / (name + '-' + version + '.apk')
             args = [str(APK), 'mkpkg', '--files', str(root), '--output', str(package),
-                    '--sign-key', str(KEYS / 'private-key.pem')]
+                    '--sign-key', str(self.keys / 'private-key.pem')]
             info = {'name': name, 'version': version, 'arch': 'x86_64', 'license': 'MIT',
                     'description': 'ELF publication fixture', 'depends': dependencies, 'provides': provides}
             for key, value in info.items():
@@ -698,7 +695,7 @@ class ElfAbiTests(unittest.TestCase):
             nonlocal counter
             counter += 1
             work = self.work / ('check-' + str(counter))
-            return publisher.validate_elf_abi(APK, KEYS, payload, {'base': {'packages': infos}}, work)
+            return publisher.validate_elf_abi(APK, self.keys, payload, {'base': {'packages': infos}}, work)
 
         old = build('library', '1-r1', 'libprobe.so.1')
         build('application', '1-r1', 'unused', old)

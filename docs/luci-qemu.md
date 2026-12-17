@@ -85,7 +85,7 @@ Local regression checks:
 node scripts/tests/test-luci-qemu-view.js
 ```
 
-The separate `test-luci-qemu.py` backend check needs [ucode in the legacy hostpkg directory](../scripts/tests/README.md#legacy-build-fixtures). The Node test covers the view only.
+The separate `test-luci-qemu.py` backend check needs [native ucode](../scripts/tests/README.md#native-fixtures). The Node test covers the view only.
 
 The ucode tests use a fake virsh executable to exercise real parsing,
 unusual names, missing/zero counters, empty lists, daemon errors, bounded

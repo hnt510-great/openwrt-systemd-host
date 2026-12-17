@@ -240,7 +240,7 @@ On the build host:
 make -j4 package/system/ubox/compile package/system/systemd/compile package/system/systemd-openwrt/compile V=s
 ```
 
-The separate `test-logd-journal.py` suite skips its C harnesses when [legacy fixtures](../scripts/tests/README.md#legacy-build-fixtures) are unavailable.
+`test-logd-journal.py` uses the downloaded ubox archive and [native development headers](../scripts/tests/README.md#native-fixtures).
 
 The host tests exercise the actual C record converter, directory identity
 changes, forwarder request failures/timeouts and pipe cleanup, plus boot-mode

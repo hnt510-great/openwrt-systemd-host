@@ -7,8 +7,9 @@ import subprocess
 import tempfile
 import unittest
 
+from native_test import APK, test_keys
+
 TREE = Path(__file__).resolve().parents[2]
-APK = TREE / 'staging_dir/host/bin/apk'
 spec = importlib.util.spec_from_file_location('ucode_abi', TREE / 'scripts/ucode-abi.py')
 ABI = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ABI)
@@ -45,7 +46,7 @@ class UcodeAbiTests(unittest.TestCase):
         args = [str(APK), 'mkpkg', '--info', 'name:' + name, '--info', 'version:' + version,
                 '--info', 'arch:x86_64', '--info', 'description:ABI solver fixture',
                 '--info', 'license:MIT', '--files', str(payload), '--output', str(package),
-                '--sign-key', str(TREE / 'private-key.pem')]
+                '--sign-key', str(self.keys / 'private-key.pem')]
         for key, value in [('depends', depends), ('provides', provides)]:
             if value:
                 args += ['--info', key + ':' + value]
@@ -85,13 +86,14 @@ class UcodeAbiTests(unittest.TestCase):
         self.assertEqual(ABI.requirements(self.root, 'unrelated', ''), [])
 
     def test_solver_rejects_partial_abi_upgrade_and_accepts_coordinated_upgrade(self):
+        self.keys = test_keys(self)
         old = self.package('ucode', '1-r1', provides='ucode-abi=111')
         consumer = self.package('netifd', '1-r1', depends='ucode-abi=111')
         new = self.package('ucode', '2-r1', provides='ucode-abi=222')
         fixed = self.package('netifd', '1-r2', depends='ucode-abi=222')
         root = self.work / 'apk-root'
         root.mkdir()
-        common = [str(APK), '--root', str(root), '--keys-dir', str(TREE),
+        common = [str(APK), '--root', str(root), '--keys-dir', str(self.keys),
                   '--repositories-file', '/dev/null', '--no-network', '--no-scripts',
                   '--no-logfile', '--no-interactive', '--force-non-repository']
         installed = subprocess.run(common + ['add', '--initdb', '--usermode', str(old), str(consumer)],

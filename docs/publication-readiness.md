@@ -15,25 +15,24 @@ batch gets a private schema 2 receipt. Rollback also accepts the historical
 schema 1 receipts after verifying their original local evidence.
 See the [LAN feed guide](lan-apk-feeds.md) and [device checks](apk-upgrade-preflight.md).
 
-## VM validation policy (updated 2026-11-14)
+## VM validation policy
 
-VM validation is not a blanket prerequisite for publication. When a change
-introduces no major behavior change and no new functionality, do not require
-or run a VM solely to publish it. Examples include documentation changes,
-routine compatible package updates, release/ELF metadata corrections and
-small fixes within an already validated behavior. Classify the actual diff
-and dependency impact: a version bump alone does not prove a change is small.
+Every [Jenkins release](lan-apk-feeds.md#jenkins) runs VM checks on the frozen
+candidate. Source CI and ordinary local builds do not start this job.
+Before submission the local AI [selects cases](vm-test-selection.md) based
+on behavior, dependencies and cumulative changes since the active release,
+including feeds and actual package contents. Explain coverage and exclusions.
+Use all applicable cases when impact is uncertain or a full run is requested.
+Jenkins validates the plan and always runs `network-smoke`. It runs all
+applicable cases if the plan is absent or stale and rejects invalid input.
 
-Major behavior changes or new functionality need relevant runtime validation
-before publication. Kernel changes require VM validation for a kernel series
-upgrade (for example, 7.3 to 7.4) or broad kernel configuration changes. Routine
-point releases, small patches and narrow configuration changes use the package,
-module, ABI and coordinated publication checks. Use a disposable VM for relevant
-boot/init, installer/storage, APK transaction/recovery and routing/firewall changes.
-For hardware or desktop/client behavior a VM cannot cover,
-record the appropriate device/client checks and any remaining gaps instead
-of treating a generic boot/network VM pass as acceptance. Follow explicit
-user-requested checks and applicable feature validation procedures.
+Major behavior changes and new functionality need relevant runtime validation.
+For example, assess boot, upgrade and rollback behavior for a kernel series
+upgrade or broad configuration change. Include applicable feature checks
+for installer, storage, APK recovery, routing and firewall changes. Record gaps
+and separate client or hardware checks for behavior a VM cannot exercise.
+A generic boot and network pass covers only those functions. Follow explicit
+user-requested checks and feature validation procedures.
 
 For routine publication, run the relevant source and package checks. M16
 keeps verification of signed payloads and indexes, immutable historical
@@ -42,10 +41,9 @@ The host uses the two signed views and an empty APK root with networking disable
 for dependency resolution. This cannot establish that an installed system's
 world, third-party repositories, kernel pins or local files permit an upgrade.
 
-Record the change scope, checks performed and why VM validation was unnecessary
-(for example, “VM not run: routine compatible package update; no major behavior
-change or new functionality”). Keep source/build results, VM results, feed
-publication, physical installation, reboot and client acceptance separate.
+Record the plan, actual cases, skips and reasons for uncovered behavior.
+Keep source/build results, VM results, feed publication, physical installation,
+reboot and client acceptance separate.
 Historical VM results describe their dated artifacts, not a newly built image.
 
 The build and publish wrappers do not start a VM. Use the frozen media
@@ -62,10 +60,9 @@ python3 scripts/build-and-publish.py build-only --rolling -j16
 
 This builds from the effective native configuration, including selected
 `=y` and `=m` APKs, and checks the Make inventory against the signed repository.
-This command stops before publication.
-The full build also assembles media. When runtime checks are required, use
-`build-only --vm-artifacts` and publish the resulting frozen bundle after
-testing the exact image or ISO. [Frozen artifact workflow](incremental-build-acceleration-validation.md#vm-validation)
+This command stops before publication and lacks the media for a Jenkins
+release. Use `build-only --vm-artifacts` to [freeze the complete candidate](incremental-build-acceleration-validation.md#vm-validation),
+prepare the [test plan](vm-test-selection.md) and submit it for [Jenkins validation](lan-apk-feeds.md#jenkins).
 
 Inspect an existing signed repository with
 `./scripts/publish-changed-feeds.sh --explain-publish`. The JSON exit codes
@@ -73,9 +70,9 @@ are 0 for a clear selection, 1 for a blocker and 2 for missing or unstable
 evidence. Package filters leave all global blockers visible. An explanation
 does not run the full ABI or installability checks.
 
-`./scripts/publish-changed-feeds.sh --dry-run` prepares both views locally
-and removes them after the checks. A same-version conflict may stop the
-run before these checks. An `allocation-preview` only describes potential
+On a separate writable destination, `./scripts/publish-changed-feeds.sh --dry-run`
+prepares both views locally and removes them after the checks. A same-version
+conflict may stop the run before these checks. An `allocation-preview` only describes potential
 release numbers. A separately authorized publication rechecks the actual
 candidate, policy, history and aliases and persists a private receipt
 before switching both views atomically. See [M16 validation](native-build-m16-validation.md).

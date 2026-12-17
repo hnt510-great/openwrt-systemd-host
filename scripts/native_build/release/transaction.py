@@ -169,7 +169,7 @@ def validate_views(paths, staged, projected, userspace, previous):
 
 
 def coordinate(tree, data, paths, bundle, *, dry_run, progress, frozen=False, approval=None,
-               approval_sha256=None, verify=None, prepare=None, check_identities=None, link=None):
+               approval_sha256=None, expected_active=None, verify=None, prepare=None, check_identities=None, link=None):
     """One attempt. The build and allocation coordinator never runs under this lock."""
     verify = verify or candidate.verify_bundle
     prepare = prepare or candidate.prepare_generation
@@ -181,6 +181,8 @@ def coordinate(tree, data, paths, bundle, *, dry_run, progress, frozen=False, ap
         fcntl.flock(lock, fcntl.LOCK_EX)
         state = history.publication_state(public)
         previous = state['active']
+        if expected_active is not None and previous != expected_active:
+            raise ValueError('Active release changed after VM selection. Run the VM gate again.')
         inputs = validation_inputs(tree, data, paths, frozen=frozen, approval=approval)
         if approval_sha256 is not None and inputs.get('approval_sha256') != approval_sha256:
             raise ValueError('Approval changed during publication')

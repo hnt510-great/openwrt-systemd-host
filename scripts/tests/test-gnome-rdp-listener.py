@@ -83,9 +83,6 @@ int main(void) {
             for name in ['PKG_CONFIG_PATH', 'PKG_CONFIG_LIBDIR', 'PKG_CONFIG_SYSROOT_DIR']:
                 env.pop(name, None)
             pkgconfig = ['pkg-config', '--cflags', '--libs', 'gio-2.0']
-            if subprocess.run(['pkg-config', '--exists', 'gio-2.0'], env=env).returncode:
-                env['PKG_CONFIG_PATH'] = str(ROOT / 'staging_dir/hostpkg/lib/pkgconfig')
-                pkgconfig.insert(1, '--static')
             flags = subprocess.check_output(pkgconfig, env=env, text=True).split()
             subprocess.run(['cc', '-Wall', '-Wextra', '-Werror', str(work / 'listener.c'),
                             '-o', str(work / 'listener'), *flags], check=True)

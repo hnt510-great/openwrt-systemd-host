@@ -98,7 +98,7 @@ git diff --check
 ```
 
 Record skipped tests and missing inputs. The separate ucode ABI test
-requires a [legacy host fixture](../scripts/tests/README.md#legacy-build-fixtures).
+requires [native-host apk](../scripts/tests/README.md#native-fixtures), cc and readelf.
 Keep device transaction tests separate from the [M16 checks](native-build-m16-validation.md).
 Symbol checks cannot establish C/C++ layout compatibility, arbitrary
 symbol interposition or every `dlopen()` contract. See [release allocation](apk-rebuild-release.md)

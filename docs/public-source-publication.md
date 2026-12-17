@@ -29,7 +29,7 @@ organization as the main project:
 
 - `package/custom/luci-theme-argon` → `../openwrt-luci-theme-argon.git`
   (`branch = master`, public GitHub `hnt510-great/openwrt-luci-theme-argon`,
-  updated to Argon 3.2.2 at `626a0a0`).
+  updated to Argon 3.2.2 release 2 at `57af7e27c9`).
 - `package/custom/daed/src` → `../daed.git` (`branch = main`, public GitHub
   `hnt510-great/daed` at `530bab4`).
 

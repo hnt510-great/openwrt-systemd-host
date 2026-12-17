@@ -92,9 +92,11 @@ make package/custom/firefox-esr-bin/compile V=s
 ```
 
 The updater verifies the official archive's SHA-256, updates version/hash
-metadata, and resets `PKG_RELEASE`. Publish updated APKs through the gated LAN
-feed workflow (`scripts/build-and-publish.sh` or `scripts/publish-changed-feeds.sh`)
-and install on the router with `apk upgrade`.
+metadata, and resets `PKG_RELEASE`.
+
+For an authorized [Jenkins release](lan-apk-feeds.md#jenkins), freeze
+the candidate and [select VM cases locally](vm-test-selection.md) before
+submission. Install on the router separately with `apk upgrade`.
 
 Close Firefox before backing up its profile. As the desktop user:
 

@@ -8,14 +8,14 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gettext-full
-PKG_VERSION:=0.24.2
+PKG_VERSION:=1.0
 PKG_RELEASE:=1
 PKG_BUILD_DEPENDS:=libunistring libxml2 attr acl ncurses
 PATCH_DIR:=$(CURDIR)/patches-native
 
 PKG_SOURCE:=gettext-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=@GNU/gettext
-PKG_HASH:=fcc0187f597aef6bc5bc95c629db1126315beb196b20570eaec6a4941850f7c5
+PKG_HASH:=71132a3fb71e68245b8f2ac4e9e97137d3e5c02f415636eb508ae607bc01add7
 PKG_BUILD_DIR:=$(BUILD_DIR)/gettext-$(PKG_VERSION)
 
 PKG_MAINTAINER:=
@@ -41,7 +41,7 @@ define Package/gettext-tools
   SECTION:=devel
   CATEGORY:=Development
   TITLE:=GNU gettext native translation tools
-DEPENDS:=+libunistring +libxml2 +libattr +libacl +libncurses +libstdcpp +tar +xz +gzip
+  DEPENDS:=+libunistring +libxml2 +libattr +libacl +libncurses +libstdcpp +tar +xz +gzip
   URL:=https://www.gnu.org/software/gettext/
 endef
 
@@ -50,19 +50,21 @@ NATIVE_CONFIGURE_ARGS:= \
 	--prefix=/usr \
 	--libdir=/usr/lib \
 	--sysconfdir=/etc \
-	--without-included-gettext \
+	--libexecdir=/usr/lib \
+	--without-included-libintl \
 	--enable-shared \
 	--disable-static \
 	--disable-rpath \
 	--disable-java \
 	--disable-csharp \
+	--disable-d \
+	--disable-modula2 \
 	--disable-openmp \
 	--disable-libasprintf \
 	--without-emacs \
 	--without-selinux \
 	--with-libunistring-prefix=/usr \
-	--with-libxml2-prefix=/usr \
-	--without-libexpat-prefix
+	--with-libxml2-prefix=/usr
 
 define Package/gettext-tools/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/lib $(1)/usr/share/aclocal

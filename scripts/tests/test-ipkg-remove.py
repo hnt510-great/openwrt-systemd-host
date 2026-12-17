@@ -2,13 +2,13 @@
 """ipkg-remove must match the APK package name, not just a digit after the dash."""
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 import unittest
 
+from native_test import APK
+
 TREE = Path(__file__).resolve().parents[2]
-APK = TREE / 'staging_dir/host/bin/apk'
 SCRIPT = TREE / 'scripts/ipkg-remove'
 
 

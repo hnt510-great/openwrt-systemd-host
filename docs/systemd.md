@@ -250,7 +250,7 @@ make package/system/systemd-openwrt/compile V=s
 make V=s
 ```
 
-`test-network-wait-online.py` needs [legacy jsonfilter and library paths](../scripts/tests/README.md#legacy-build-fixtures). Without the staged executable the affected class is skipped.
+`test-network-wait-online.py` runs with [native jsonfilter](../scripts/tests/README.md#native-fixtures).
 
 Validate a fresh firmware boot, PID 1, cgroup controllers, native units/timers/
 sockets, journald and logread, ubus, router services, LuCI, APK transactions,

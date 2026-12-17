@@ -8,11 +8,15 @@ import argparse
 import json
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import time
 
 import pexpect
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from vm_helpers import ovmf_files
 
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -50,10 +54,11 @@ if args.share:
     options += ['-virtfs', 'local,path=' + str(args.share.resolve()) +
                 ',mount_tag=kerneltest,security_model=none,readonly=on']
 if not args.bios:
+    code, template = ovmf_files()
     variables = args.out / 'OVMF_VARS.fd'
     if not variables.exists():
-        shutil.copyfile('/usr/share/OVMF/OVMF_VARS_4M.fd', variables)
-    options += ['-drive', 'if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd',
+        shutil.copyfile(template, variables)
+    options += ['-drive', f'if=pflash,format=raw,readonly=on,file={code}',
                 '-drive', 'if=pflash,format=raw,file=' + str(variables)]
 log = (args.out / 'serial.log').open('a')
 child = pexpect.spawn('qemu-system-x86_64', options, encoding='utf-8', codec_errors='replace',
@@ -104,6 +109,14 @@ def shutdown():
         pass
 
 
+# pexpect owns a separate PTY and process group. Stop its guest on CI cancellation.
+def cancel(signum, frame):
+    if child.isalive():
+        child.terminate(force=True)
+    raise SystemExit(128 + signum)
+
+
+signal.signal(signal.SIGTERM, cancel)
 try:
     connect()
     print(json.dumps({'ready': True, 'pid': child.pid}), flush=True)

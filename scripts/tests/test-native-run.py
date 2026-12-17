@@ -149,25 +149,18 @@ class TestNativeRun(unittest.TestCase):
             fake_tree.mkdir()
             clean_env = {
                 k: v for k, v in os.environ.items()
-                if k not in (checkout_lock.ENV_FD, checkout_lock.ENV_ID, 'NATIVE_ROOT')
+                if k not in (checkout_lock.ENV_FD, checkout_lock.ENV_ID, 'NATIVE_ROOT', 'NATIVE_REBUILD')
             }
             with checkout_lock.acquire_checkout_lock(fake_tree, nonblocking=True):
-                res = subprocess.run(
-                    [
-                        'python3', str(SCRIPTS_DIR / 'native-run.py'),
-                        '--repo', str(fake_tree),
-                        '--seed-dir', str(fake_tree / 'seed'),
-                        '--nonblocking',
-                        '--', '/usr/bin/true',
-                    ],
-                    env=clean_env,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    check=False,
-                )
-                self.assertNotEqual(res.returncode, 0)
-                self.assertIn('lock', res.stderr.lower())
+                for script, args in [('native-run.py', ['--', '/usr/bin/true']),
+                                     ('native-m2.py', ['--output-dir', fake_tree / 'm2'])]:
+                    with self.subTest(script=script):
+                        res = subprocess.run(
+                            [sys.executable, SCRIPTS_DIR / script, '--repo', fake_tree,
+                             '--seed-dir', fake_tree / 'seed', '--nonblocking', *args],
+                            env=clean_env, capture_output=True, text=True, timeout=10)
+                        self.assertNotEqual(res.returncode, 0)
+                        self.assertIn('lock', res.stderr.lower())
 
 
 if __name__ == '__main__':

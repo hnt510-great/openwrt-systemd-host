@@ -32,6 +32,8 @@ cd openwrt-systemd-host
 ./scripts/feeds install -a
 ```
 
+如需复现本次同步的五个 feed，请按[同步记录](docs/gitea-source-sync-20261217-validation.md#matching-source-revisions)从指定基线重放快照。GitHub feed 镜像仍保留之前的版本。
+
 新 checkout 可使用顶层 `Makefile` 与 `NATIVE_CONFIG` 选择以下三种原生构建基线之一（也可将配置复制为 `.config` 后执行 `make defconfig && make -j16 V=s`）：
 
 ```sh
@@ -55,6 +57,7 @@ make rebuild-targets NATIVE_REBUILD_PACKAGES='openwrt-desktop'
 已配置的工作区可运行 `python3 scripts/build-and-publish.py build-only -j16 V=s`。
 若要只读查看已有签名产物的选包结果，运行 `./scripts/publish-changed-feeds.sh --explain-publish`。
 **发布脚本默认会更新线上仓库**，使用前请先核对[发布条件](docs/publication-readiness.md)。
+采用 [Gitea 源码检查](scripts/tests/README.md#daily-pushes)的环境可通过 [Jenkins](docs/lan-apk-feeds.md#jenkins) 发布。提交冻结的候选产物前，先[选择 VM 用例](docs/vm-test-selection.md)。
 
 如需叠加 `configs/daed.config`、`configs/desktop-setup.config` 等可选片段，请按[叠加功能片段](docs/local-build.md#叠加功能片段)中的步骤，用 `scripts/kconfig.pl` 合并到独立可写的配置文件。
 

@@ -1,49 +1,21 @@
 #!/usr/bin/env python3
-"""Boot the native M8 image and exercise Plasma and the installed Qt SDK."""
+"""Boot a native desktop image and exercise Plasma and the installed Qt SDK."""
 
 import argparse
 import base64
-import gzip
 import json
 from pathlib import Path
 import runpy
 import secrets
 import shlex
-import shutil
-import socket
 import subprocess
 import tempfile
 import time
 
+from vm_helpers import extract_base, send_keys, step
+
 HERE = Path(__file__).resolve().parent
 PLASMA = runpy.run_path(str(HERE / 'test-kde-plasma-vm.py'))
-
-
-def send_keys(qmp, characters):
-    with socket.socket(socket.AF_UNIX) as connection:
-        connection.settimeout(10)
-        connection.connect(str(qmp))
-        with connection.makefile('rwb') as stream:
-            json.loads(stream.readline())
-            commands = [{'execute': 'qmp_capabilities'}]
-            commands.extend({
-                'execute': 'send-key',
-                'arguments': {
-                    'keys': [{'type': 'qcode', 'data': code}
-                             for code in (key if isinstance(key, tuple) else (key,))],
-                    'hold-time': 50,
-                },
-            } for key in characters)
-            for command in commands:
-                stream.write(json.dumps(command).encode() + b'\n')
-                stream.flush()
-                while True:
-                    reply = json.loads(stream.readline())
-                    if 'error' in reply:
-                        raise RuntimeError(reply['error'])
-                    if 'return' in reply:
-                        break
-                time.sleep(0.08)
 
 
 def test_desktop(guest, work):
@@ -62,7 +34,11 @@ def test_desktop(guest, work):
         'konsole', 'dolphin', 'qt6base-dev', 'qt6quick-dev', 'qt6waylandclient-dev',
         'qt6charts-dev', 'qt6multimedia-dev', 'qt6speech-dev', 'qt6svg-dev',
     }
-    forbidden = {'cmake-bin', 'gnome-shell', 'mutter', 'sddm', 'gdm', 'openwrt-desktop-core'}
+    forbidden = {'cmake-bin', 'sddm', 'gdm'}
+    if 'openwrt-desktop' in installed:
+        required.update({'gnome-shell', 'mutter', 'openwrt-desktop-core'})
+    else:
+        forbidden.update({'gnome-shell', 'mutter', 'openwrt-desktop-core'})
     if required - installed or forbidden & installed:
         raise RuntimeError(
             f'Missing {sorted(required - installed)}, unexpected {sorted(forbidden & installed)}'
@@ -263,8 +239,7 @@ def main():
         runtime = Path(path)
         backing = runtime / 'openwrt.img'
         disk = runtime / 'overlay.qcow2'
-        with gzip.open(image, 'rb') as source, backing.open('wb') as target:
-            shutil.copyfileobj(source, target)
+        extract_base(image, backing)
         subprocess.run([
             'qemu-img', 'create', '-q', '-f', 'qcow2', '-F', 'raw',
             '-b', str(backing), str(disk),
@@ -293,8 +268,9 @@ def main():
             guest.run('useradd -U -u 1000 -m alice && '
                       f'printf "%s\\n" {shlex.quote("alice:" + password)} | chpasswd && '
                       f'printf "%s\\n" {shlex.quote("root:" + password)} | chpasswd && '
-                      'virt-manager-setup alice && desktop-setup alice', timeout=90)
+                      'virt-manager-setup alice && uci set desktop.main.session=plasma && desktop-setup alice', timeout=90)
             results = {'desktop': test_desktop(guest, work)}
+            failed = []
             if fixture_tests:
                 guest.run('install -d -m 0755 /mnt/m8-fixtures && mount -t ext4 -o ro /dev/vdb /mnt/m8-fixtures')
             for name, check, arguments in (
@@ -308,8 +284,10 @@ def main():
                 ('luci_restart', test_luci_restart, (https_port, password)),
             ):
                 try:
+                    step('Plasma ' + name)
                     results[name] = check(guest, *arguments)
                 except Exception as error:
+                    failed.append(name)
                     results[name] = {'error': str(error)}
                 (work / 'results.json').write_text(json.dumps(results, indent=2, ensure_ascii=False) + '\n')
         except (RuntimeError, TimeoutError):
@@ -324,7 +302,8 @@ def main():
         finally:
             guest.close()
     (work / 'results.json').write_text(json.dumps(results, indent=2, ensure_ascii=False) + '\n')
-    if any(isinstance(value, dict) and 'error' in value for value in results.values()):
+    if failed:
+        step('Plasma failed: ' + ', '.join(failed))
         raise RuntimeError(f'Some desktop checks failed, see {work / "results.json"}')
     print('Passed native Plasma desktop, Konsole input, Qt SDK and KRdp client checks')
 

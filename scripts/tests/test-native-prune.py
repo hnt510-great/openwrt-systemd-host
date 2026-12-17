@@ -20,15 +20,15 @@ class TestOverlay(unittest.TestCase):
         self.work = Path(temp.name).resolve()
         self.repo = self.work / 'repo'
         self.repo.mkdir()
-        self.source = 'package/feeds/packages/acl'
-        self.state = self.work / 'pkg-state/acl'
+        self.source = 'package/utils/jsonfilter'
+        self.state = self.work / 'pkg-state/jsonfilter'
         self.overlay = self.state / 'overlay'
         self.upper = self.overlay / 'upper'
         self.upper.mkdir(parents=True)
         self.ticket = self.work / 'tmp/.overlay-test'
         self.ticket.mkdir(parents=True)
         (self.repo / 'one.apk').write_bytes(b'package')
-        layer.write(self.repo / '.repo-producers.json', {'packages': {'acl': {
+        layer.write(self.repo / '.repo-producers.json', {'packages': {'jsonfilter': {
             'track': 'userspace', 'source': self.source, 'filename': 'one.apk',
             'sha256': hashlib.sha256(b'package').hexdigest()}}})
         layer.write(self.overlay / 'tool-sources.json', dict(mode='ro-overlay', root_generation_id='A'))
@@ -82,20 +82,20 @@ class TestOverlay(unittest.TestCase):
         self.assertTrue(self.upper.exists())
 
     def test_deep_requires_owned_objects_and_preserves_ledger(self):
-        install = self.work / 'staging_dir/pkginfo/acl.default.install'
+        install = self.work / 'staging_dir/pkginfo/jsonfilter.default.install'
         install.parent.mkdir(parents=True)
         install.touch()
         for version in ('1', '2'):
-            pkg = self.work / 'build_dir' / ('acl-' + version)
+            pkg = self.work / 'build_dir' / ('jsonfilter-' + version)
             pkg.mkdir(parents=True)
             (pkg / '.built').touch()
             (self.ticket / 'objects').write_text(
-                f'acl\n{version}\n{self.state}\n{pkg}\n{pkg}\n{install}\n\nacl\n')
+                f'jsonfilter\n{version}\n{self.state}\n{pkg}\n{pkg}\n{install}\n\njsonfilter\n')
             layer.register(self.ticket, self.source, True)
-        unknown = self.work / 'build_dir/acl-0'
+        unknown = self.work / 'build_dir/jsonfilter-0'
         unknown.mkdir()
         self.prune()
-        self.assertFalse((self.work / 'build_dir/acl-1').exists())
+        self.assertFalse((self.work / 'build_dir/jsonfilter-1').exists())
         self.assertTrue(pkg.is_dir())
         cmd = ['make', 'native-prune-deep', f'NATIVE_WORK_DIR={self.work}', f'NATIVE_REPO_DIR={self.repo}']
         preview = subprocess.check_output(cmd + ['NATIVE_DRY_RUN=1'], cwd=ROOT)

@@ -6,41 +6,24 @@ runner only attaches newly created guest disks; it never accepts a host device.
 """
 import argparse
 import base64
-import hashlib
-import gzip
 import importlib.util
 import json
-import os
 from pathlib import Path
 import re
 import secrets
 import shlex
 import shutil
 import socket
-import struct
 import subprocess
 import tempfile
 import time
 
+from installer_media import check_iso as static_checks
+from vm_helpers import extract_base, free_port, ovmf_files, step
+
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('network_vm', ROOT / 'scripts/test-image-network.py')
 network = importlib.util.module_from_spec(spec); spec.loader.exec_module(network)
-
-
-ovmf_files = network.ovmf_files
-
-
-def unsquashfs_tool():
-    host = ROOT / os.environ.get('NATIVE_HOST_ROOT', 'build_dir/native-host')
-    staging = ROOT / os.environ.get('NATIVE_HOST_DIR', host / 'staging_dir/host')
-    for name in ('unsquashfs4', 'unsquashfs'):
-        path = staging / 'bin' / name
-        if path.is_file() and os.access(path, os.X_OK):
-            return path
-    tool = shutil.which('unsquashfs')
-    if tool:
-        return tool
-    raise FileNotFoundError('unsquashfs is required to inspect the installer payload')
 
 
 class Guest(network.Guest):
@@ -137,15 +120,7 @@ def answers(disk, fs, proto, ipv6, user, fullcone, password_hash):
 def combined_regression(image, work):
     work.mkdir()
     raw = work / 'combined.img'
-    opener = gzip.open if image.suffix == '.gz' else open
-    with opener(image, 'rb') as source, raw.open('wb') as dest:
-        # Preserve holes in the large combined root partition.
-        while True:
-            chunk = source.read(4*1024**2)
-            if not chunk: break
-            if chunk.count(0) == len(chunk): dest.seek(len(chunk), 1)
-            else: dest.write(chunk)
-        dest.truncate()
+    extract_base(image, raw)
     disk = work / 'system.qcow2'
     subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', '-F', 'raw', '-b', str(raw), str(disk)], check=True)
     net = ['-netdev', 'user,id=lan,restrict=on', '-device', 'e1000,netdev=lan']
@@ -178,55 +153,25 @@ def extroot_regression(work, installed_disk, netargs, password):
     return 'pass'
 
 
-def static_checks(iso, work):
-    report = subprocess.run(['xorriso', '-indev', str(iso), '-report_el_torito', 'plain'], capture_output=True, text=True, check=True)
-    (work / 'el-torito.txt').write_text(report.stdout + report.stderr)
-    if 'BIOS' not in report.stdout + report.stderr or 'UEFI' not in report.stdout + report.stderr:
-        raise ValueError('Missing hybrid BIOS/UEFI boot entries')
-    with iso.open('rb') as f:
-        mbr = f.read(512)
-        entries = [mbr[446 + n*16:462 + n*16] for n in range(4)]
-        if entries[1][4] != 0xef or entries[2][4] != 0x83:
-            raise ValueError('Expected MBR p2 ESP and p3 Linux payload')
-        offset = struct.unpack_from('<I', entries[2], 8)[0] * 512
-    manifest_path = work / 'manifest.json'
-    subprocess.run(['xorriso', '-osirrox', 'on', '-indev', str(iso), '-extract', '/install/manifest.json', str(manifest_path)], capture_output=True, check=True)
-    manifest = json.loads(manifest_path.read_text())
-    config_path = work / 'grub.cfg'
-    subprocess.run(['xorriso', '-osirrox', 'on', '-indev', str(iso), '-extract', '/boot/grub/grub.cfg', str(config_path)], capture_output=True, check=True)
-    grub = config_path.read_text()
-    if grub.count('initrd /boot/installer-initramfs.gz') != 2 or 'noinitrd' in grub:
-        raise ValueError('Both installer entries must load the optical bootstrap')
-    signature = f'{struct.unpack_from("<I", mbr, 440)[0]:08x}'
-    if grub.count('openwrt.installer.signature=' + signature) != 2:
-        raise ValueError('GRUB media identity does not match the hybrid MBR')
-    bootstrap = work / 'installer-initramfs.gz'
-    subprocess.run(['xorriso', '-osirrox', 'on', '-indev', str(iso), '-extract', '/boot/installer-initramfs.gz', str(bootstrap)], capture_output=True, check=True)
-    initrd = gzip.decompress(bootstrap.read_bytes())
-    if b'installer bootstrap:' not in initrd:
-        raise ValueError('Installer bootstrap missing init')
-    digest = hashlib.sha256(); remaining = manifest['squashfs_size']
-    with iso.open('rb') as f:
-        f.seek(offset)
-        while remaining:
-            chunk = f.read(min(4*1024**2, remaining))
-            if not chunk: raise ValueError('Truncated payload')
-            digest.update(chunk); remaining -= len(chunk)
-    if digest.hexdigest() != manifest['squashfs_sha256']:
-        raise ValueError('Appended payload does not match manifest')
-    unsquash = unsquashfs_tool()
-    listing = subprocess.check_output([str(unsquash), '-o', str(offset), '-l', str(iso)], text=True)
-    (work / 'squashfs-list.txt').write_text(listing)
-    if manifest['kernel_release'].endswith('-amd64'):
-        if 'kmodloader' in listing or b'kmodloader' in initrd or 'kmodloader-compat' in json.dumps(manifest):
-            raise ValueError('Legacy loader on amd64 installer media')
-    if 'squashfs-root/etc/uci-defaults/99-multiuser' not in listing:
-        raise ValueError('Missing tracked multiuser defaults')
-    for path in ('etc/uci-defaults/99-zz-example-user', 'etc/uci-defaults/99-zzz-local-settings', 'etc/config/passwall', 'etc/config/network'):
-        if 'squashfs-root/' + path in set(listing.splitlines()): raise ValueError('Personal overlay entered ISO: ' + path)
-    passwd = subprocess.check_output([str(unsquash), '-o', str(offset), '-cat', str(iso), 'etc/passwd'], text=True)
-    if any(line.startswith('example-user:') for line in passwd.splitlines()): raise ValueError('Personal account entered ISO')
-    return {'hybrid_boot': 'pass', 'kernel_release': manifest['kernel_release'], 'payload_sha256': digest.hexdigest(), 'clean_rootfs': 'pass', 'mbr_signature': f'{struct.unpack_from("<I", mbr, 440)[0]:08x}'}
+def check_lan_client(client, password):
+    script = '#!/bin/sh\nif [ "$1" = bound ] || [ "$1" = renew ]; then ip addr flush dev eth0; ip addr add "$ip/24" dev eth0; echo "$ip" > /tmp/lease; fi\n'
+    encoded = base64.b64encode(script.encode()).decode()
+    client.run('echo ' + encoded + ' | base64 -d > /tmp/dhcp-script; chmod 700 /tmp/dhcp-script; ip link set eth0 up; udhcpc -i eth0 -n -q -t 10 -T 3 -s /tmp/dhcp-script', timeout=60)
+    lease = client.run('cat /tmp/lease')
+    if not re.fullmatch(r'192\.168\.71\.(?:1[0-4][0-9])', lease):
+        raise RuntimeError('Lease outside requested pool: ' + lease)
+    login = ('code=$(curl --noproxy "*" -k -L -sS --max-time 20 -o /tmp/luci.html -w "%{http_code}" '
+             '-c /tmp/luci.cookies --data-urlencode luci_username=root --data-urlencode '
+             + shlex.quote('luci_password=' + password)
+             + ' https://192.168.71.1/cgi-bin/luci/); echo HTTPS_STATUS="$code"; test "$code" = 200; grep -qi luci /tmp/luci.html')
+    client.run(login)
+    askpass = '#!/bin/sh\nprintf "%s\\n" ' + shlex.quote(password) + '\n'
+    encoded = base64.b64encode(askpass.encode()).decode()
+    client.run('echo ' + encoded + ' | base64 -d > /tmp/askpass; chmod 700 /tmp/askpass; '
+               'SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=/tmp/askpass DISPLAY=:0 '
+               'ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null '
+               '-o PreferredAuthentications=password -n root@192.168.71.1 true')
+    return {'dhcp': lease, 'luci_https': 200, 'ssh_password': 'pass'}
 
 
 def main():
@@ -257,9 +202,9 @@ def main():
             if disk.exists(): raise ValueError('Evidence target already exists: ' + str(disk))
             subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', str(disk), '16G'], check=True)
             with tempfile.TemporaryDirectory(prefix='owrt-iso-') as runtime:
-                with socket.socket() as sock:
-                    sock.bind(('127.0.0.1', 0)); lan_port = sock.getsockname()[1]
-                net = ['-netdev', f'socket,id=lan,listen=127.0.0.1:{lan_port}', '-device', 'e1000,netdev=lan,mac=52:54:00:10:00:01', '-netdev', 'user,id=wan', '-device', 'e1000,netdev=wan,mac=52:54:00:10:00:02']
+                step(f'installer case {name} boot')
+                lan_port = free_port()
+                net = ['-netdev', f'socket,id=lan,listen=127.0.0.1:{lan_port}', '-device', 'e1000,netdev=lan,mac=52:54:00:10:00:01', '-netdev', 'user,id=wan,restrict=on', '-device', 'e1000,netdev=wan,mac=52:54:00:10:00:02']
                 live = Guest('live', work, Path(runtime), disk, a.iso, firmware, bus, netargs=net, media=a.media)
                 try:
                     live.run('for i in $(seq 1 30); do test -e /sys/class/net/eth1/device && break; sleep 1; done; grep -qw openwrt.installer=1 /proc/cmdline; findmnt -rn -t tmpfs | grep /tmp/root; systemctl is-active openwrt-installer.target; ls /sys/class/net/eth0/device /sys/class/net/eth1/device')
@@ -332,17 +277,7 @@ p.unlink()
                     if not fullcone and 'masquerade fullcone' in rules: raise RuntimeError('Unexpected full-cone NAT')
                     if 'Accept lan to wan forwarding' not in rules: raise RuntimeError('Missing LAN to WAN forwarding')
                     receipt['cases'][name]['installed_boot'] = 'pass'
-                    script = '#!/bin/sh\nif [ "$1" = bound ] || [ "$1" = renew ]; then ip addr flush dev eth0; ip addr add "$ip/24" dev eth0; echo "$ip" > /tmp/lease; fi\n'
-                    encoded = base64.b64encode(script.encode()).decode()
-                    client.run('echo ' + encoded + ' | base64 -d > /tmp/dhcp-script; chmod 700 /tmp/dhcp-script; ip link set eth0 up; udhcpc -i eth0 -n -q -t 10 -T 3 -s /tmp/dhcp-script', timeout=60)
-                    lease = client.run('cat /tmp/lease')
-                    if not re.fullmatch(r'192\.168\.71\.(?:1[0-4][0-9])', lease): raise RuntimeError('Lease outside requested pool: ' + lease)
-                    login = 'code=$(curl --noproxy "*" -k -L -sS --max-time 20 -o /tmp/luci.html -w "%{http_code}" -c /tmp/luci.cookies --data-urlencode luci_username=root --data-urlencode ' + shlex.quote('luci_password=' + password) + ' https://192.168.71.1/cgi-bin/luci/); echo HTTPS_STATUS="$code"; test "$code" = 200; grep -qi luci /tmp/luci.html'
-                    client.run(login)
-                    askpass = '#!/bin/sh\nprintf "%s\\n" ' + shlex.quote(password) + '\n'
-                    encoded = base64.b64encode(askpass.encode()).decode()
-                    client.run('echo ' + encoded + ' | base64 -d > /tmp/askpass; chmod 700 /tmp/askpass; SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=/tmp/askpass DISPLAY=:0 ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PreferredAuthentications=password -n root@192.168.71.1 true')
-                    receipt['cases'][name]['lan_client'] = {'dhcp': lease, 'luci_https': 200, 'ssh_password': 'pass'}
+                    receipt['cases'][name]['lan_client'] = check_lan_client(client, password)
                 finally:
                     if client is not None:
                         client.close()

@@ -4,6 +4,66 @@ Use the [native build](local-build.md) and the M16 coordinator in this checkout.
 Publication, dry runs, allocation retries and rollback run entirely on the host.
 Device checks and installation require separate authorization.
 
+## Jenkins
+
+In the optional Gitea deployment, Jenkins owns `/srv/openwrt-feeds`. The direct publication, dry-run
+and rollback commands below apply only to a separate writable destination.
+Use `--explain-publish` for local inspection of the production repository.
+
+Before submitting a release candidate, confirm that its exact source commit
+has landed on the protected Gitea branch `openwrt_native_build`. For an
+authorized source push on this host, run [`git push-and-wait`](../scripts/tests/README.md#daily-pushes).
+Only `openwrt-ci` advances the protected branch after checks pass. Plain
+`git push` returns before those checks finish. Source CI writes reports under
+`/var/lib/openwrt-ci/checks/<full-commit-sha>/` and never requests publication.
+
+Use a new directory name for each build. Freeze the APKs and media together.
+
+```sh
+candidate=/srv/openwrt-ci/incoming/$(git rev-parse --short HEAD)-$(date +%s)
+python3 scripts/build-and-publish.py build-only --vm-artifacts "$candidate" -j16
+sha256sum "$candidate/manifest.json"
+readlink /srv/openwrt-feeds/public/active
+```
+
+Before submission, the local AI follows the [VM selection guide](vm-test-selection.md).
+Review changes since the active release against the actual frozen packages and
+media. Save the plan outside the bundle, using the manifest digest and the
+active symlink target shown above. Preview the cases without starting a VM.
+
+```sh
+plan=/path/to/vm-test-plan.json
+python3 -B scripts/tests/run-host-tests.py --gate vm --frozen "$candidate" --plan "$plan" --list
+./scripts/submit-candidate.sh "$candidate" --plan "$plan"
+```
+
+For a requested full run or uncertain coverage, submit with
+`./scripts/submit-candidate.sh "$candidate" --all` instead. Omitting both
+options also requests all applicable cases. The script refreshes the local
+Gitea mirror using your Git credentials and stages a supplied plan separately
+at `/srv/openwrt-ci/incoming/<name>.vm-test-plan.json`.
+
+In [openwrt-release](http://127.0.0.1:8080/job/openwrt-release/), use **Build with
+Parameters** and enter the printed directory name as `CANDIDATE`. **Starting this
+job requests automatic publication after the VM gate passes.** The job runs the
+installed launcher under `/opt/jenkins/openwrt`. Update that deployment when
+changing plan support. The launcher copies the frozen files into a private
+workspace and checks out the candidate commit for the test runner.
+
+Jenkins rejects invalid plans. A missing plan, stale candidate digest or
+changed baseline at selection time triggers all applicable cases. Every run
+includes `network-smoke`. The gate blocks publication if a required result is
+missing, skipped or failed. For a selected run the coordinator also verifies
+that the active release still matches the tested baseline before publication.
+The active release supplies the kernel upgrade fixture. Router builds do not
+need an ISO. M16 verifies the same frozen batch and checks
+repository dependencies and ABI before switching the active release.
+
+Read `/var/lib/openwrt-ci/logs/<number>/summary.json` for the commit, digest,
+selection decision, stages and commands. Compare the submitted
+`vm-test-plan.json` when present with `vm/vm-tests/summary.json` for actual
+coverage. See `environment.json`, the stage logs and JUnit XML for failures.
+
 ## Choose an operation
 
 | Goal | Entry point | Effect |
@@ -98,9 +158,10 @@ and [device checks](apk-upgrade-preflight.md).
 
 ### Publish an authorized batch
 
-After a successful preview, publish those existing outputs with
-`./scripts/publish-changed-feeds.sh` only when authorized. For an explicitly
-requested combined build and publication, `./scripts/build-and-publish.sh -j16`
+For production in the Gitea deployment, follow the [Jenkins workflow](#jenkins).
+For a separate writable destination, after a successful preview publish
+existing outputs with `./scripts/publish-changed-feeds.sh` only when authorized.
+For a combined build and publication, `./scripts/build-and-publish.sh -j16`
 also builds media. The [rolling option](incremental-build-acceleration-validation.md)
 skips media generation.
 

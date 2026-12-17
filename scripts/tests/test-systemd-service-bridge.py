@@ -16,6 +16,8 @@ import threading
 import time
 import unittest
 
+from native_test import SERVICE_DEPS, in_native
+
 
 TREE = Path(__file__).resolve().parents[2]
 SOURCE = TREE / 'package/system/systemd-openwrt-services'
@@ -25,27 +27,11 @@ class BridgeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.build = tempfile.TemporaryDirectory(prefix='owb-build-')
-        toolchains = sorted((TREE / 'staging_dir').glob('toolchain-x86_64_gcc-*_glibc'))
-        if not toolchains:
-            raise unittest.SkipTest('Build the x86_64/glibc toolchain first')
-        cls.toolchain = toolchains[-1]
-        cls.staging = TREE / 'staging_dir/target-x86_64_glibc'
         cls.binary = Path(cls.build.name) / 'bridge'
-        compiler = cls.toolchain / 'bin/x86_64-openwrt-linux-gcc'
-        subprocess.run([
-            str(compiler), '-O2', '-g', '-Wall', '-Wextra', '-Werror',
-            '-DBRIDGE_TEST', '-I', str(cls.staging / 'usr/include'),
-            str(SOURCE / 'src/service-bridge.c'), '-L', str(cls.staging / 'usr/lib'),
-            '-Wl,-rpath-link,' + str(cls.staging / 'usr/lib'),
-            '-lubus', '-lubox', '-lblobmsg_json', '-ljson-c', '-lsystemd',
-            '-o', str(cls.binary),
-        ], check=True, env={**os.environ, 'STAGING_DIR': str(cls.staging)})
-        cls.runner = [
-            str(cls.toolchain / 'lib/ld-linux-x86-64.so.2'),
-            '--library-path', ':'.join(map(str, [
-                cls.staging / 'usr/lib', cls.toolchain / 'lib',
-            ])), str(cls.binary),
-        ]
+        args = ['cc', '-O2', '-g', '-Wall', '-Wextra', '-Werror', str(SOURCE / 'src/service-bridge.c'),
+                '-lubus', '-lubox', '-lblobmsg_json', '-ljson-c', '-lsystemd']
+        subprocess.run([*args, '-DBRIDGE_TEST', '-o', cls.binary], check=True)
+        cls.runner = [str(cls.binary)]
 
     @classmethod
     def tearDownClass(cls):
@@ -361,25 +347,6 @@ with open(root / 'fixture.lock', 'a') as lock:
         self.assertEqual(self.actions(), [])
         self.assertFalse((self.root / 'native-actions').exists())
 
-    def test_installed_image_has_adapter_coverage(self):
-        root = TREE / 'build_dir/target-x86_64_glibc/root-x86-systemd'
-        if not (root / 'etc/init.d').is_dir():
-            self.skipTest('No staged image available')
-        identity = root / 'usr/lib/os-release'
-        if (not identity.is_file()
-                or 'VARIANT_ID="native-systemd"' not in identity.read_text()
-                or (root / 'etc/init.d/umount').exists()):
-            self.skipTest('Staged rootfs predates the systemd-only image')
-        kinds = dict(line.split() for line in (SOURCE / 'files/service-kinds').read_text().splitlines()
-                     if line.strip() and not line.startswith('#'))
-        missing = [p.name for p in (root / 'etc/init.d').iterdir()
-                   if p.is_file() and p.name not in (
-                       'dbus', 'sshd', 'samba4', 'wsdd2', 'avahi-daemon',
-                       'cron', 'nlbwmon', 'ddns-go', 'umount', 'apk-resume', 'podman')
-                   and 'USE_PROCD=' not in p.read_text()
-                   and p.name not in kinds]
-        self.assertEqual(missing, [])
-
     def test_missing_stop_link_matches_original_enablement(self):
         self.call('enable', 'openwrt@sample')
         (self.root / 'etc/rc.d/K90sample').unlink()
@@ -488,4 +455,5 @@ with open(root / 'fixture.lock', 'a') as lock:
 
 
 if __name__ == '__main__':
+    in_native(*SERVICE_DEPS, inputs=('package/system/systemd-openwrt-services', 'package/base-files'))
     unittest.main()

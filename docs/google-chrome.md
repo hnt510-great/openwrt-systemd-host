@@ -94,9 +94,9 @@ version, stops the update for manual review. Google removes superseded
 archives from its pool soon after a release. Build a version while its archive
 is still listed, or keep the cached copy in `dl/`.
 
-Publish through the normal gated path (`scripts/build-and-publish.sh` or
-`scripts/publish-changed-feeds.sh`); the router then receives the new
-version with `apk upgrade`.
+For an authorized [Jenkins release](lan-apk-feeds.md#jenkins), freeze
+the candidate and [select VM cases locally](vm-test-selection.md) before
+submission. Install on the router separately with `apk upgrade`.
 
 ## Licensing
 

@@ -225,6 +225,8 @@ def main(argv=None):
             parser.error('--explain-kernel runs independently')
         print(json.dumps(explain(tree, data, paths), indent=2))
         return
+    if mode != 'build-only' and data['destination'] == Path('/srv/openwrt-feeds'):
+        parser.error('Production Feeds are managed by Jenkins. Use build-only --vm-artifacts and submit-candidate.sh')
     if args.rollback:
         if (mode == 'build-only' or args.dry_run or args.artifacts or args.allocate_rebuilds or args.approval
                 or make_args or getattr(args, 'rolling', False) or getattr(args, 'vm_artifacts', None)):

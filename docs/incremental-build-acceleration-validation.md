@@ -6,14 +6,14 @@ For a package-only build, use the rolling target from the repository root.
 python3 scripts/build-and-publish.py build-only --rolling -j16
 ```
 
-To build and preview the two publication views in one operation, use
+For production on this host, use `./scripts/publish-changed-feeds.sh --explain-publish`
+to inspect existing outputs. Jenkins requires a [frozen candidate with media](#vm-validation).
+
+For a separate writable destination, preview with
 `./scripts/build-and-publish.sh --rolling --dry-run -j16`. This can reserve
 a kernel generation. For existing signed outputs, use
-`./scripts/publish-changed-feeds.sh --dry-run` to avoid a build.
-
-Only an authorized combined build and publication should use
-`./scripts/build-and-publish.sh --rolling -j16`. This performs a fresh build.
-Use the frozen workflow below when approval must cover exact validated bytes.
+`./scripts/publish-changed-feeds.sh --dry-run` to avoid a build. Removing
+`--dry-run` requests publication and requires authorization.
 
 The rolling target builds the package dependency graph and assembles the
 kernel channel from the same compiled kernel and modules as a full build.
@@ -33,9 +33,10 @@ inspection. Preview and allocation are separate operations.
 
 ## VM validation
 
-Kernel changes require VM validation for a kernel series upgrade or broad
-kernel configuration changes. Routine kernel point releases, ordinary patches
-and narrow config changes use the package, module, ABI and publication checks.
+The [Jenkins release job](lan-apk-feeds.md#jenkins) always includes a VM gate.
+Freeze the candidate in a new directory, then have the local AI [select cases](vm-test-selection.md)
+before submission. Account for boot and upgrade risks, including changes to
+the kernel series or configuration. Keep all package, module and ABI checks.
 Use the combined EFI image for relevant boot and runtime behavior and the
 installer ISO for actual installation and offline component checks. For a
 rolling upgrade regression, upgrade a VM from the previous release against an
@@ -43,15 +44,14 @@ isolated feed containing the candidate APKs.
 
 ```sh
 python3 scripts/build-and-publish.py build-only --vm-artifacts /path/to/new/candidate -j16
-./scripts/publish-changed-feeds.sh --artifacts /path/to/new/candidate --dry-run
 ```
 
-Use the frozen `openwrt-x86-64-generic-squashfs-combined-efi.img.gz` and
-`openwrt-x86-64-generic-installer.iso` for the VM checks. Record
-their SHA-256 and that of `manifest.json` with the VM results. On authorization,
-rerun the frozen APK publication without `--dry-run`. It verifies the complete
-bundle, checks the captured inventory and tests both signed views locally
-on the host. The [M16 coordinator](lan-apk-feeds.md#native-publication) never
+Record the SHA-256 of `manifest.json`, the frozen
+`openwrt-x86-64-generic-squashfs-combined-efi.img.gz` and, when present,
+`openwrt-x86-64-generic-installer.iso` with the VM results. Submit that same
+bundle and the plan for an authorized release. Jenkins runs the VM checks
+and verifies the captured inventory and both signed views locally on the host.
+The [M16 coordinator](lan-apk-feeds.md#native-publication) never
 contacts a router. Device upgrades require independent authorization.
 
 ## Measuring the change

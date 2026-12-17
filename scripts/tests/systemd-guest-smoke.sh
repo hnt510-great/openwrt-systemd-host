@@ -54,7 +54,15 @@ systemctl daemon-reload
 systemctl start openwrt-smoke.timer openwrt-smoke.socket
 sleep 3
 grep -q tick /tmp/openwrt-smoke-tick
-printf 'socket-activation-check\n' | socat -t 1 - UNIX-CONNECT:/run/openwrt-smoke.sock | grep -q socket-activation-check
+python3 - <<'PYTHON'
+import socket
+with socket.socket(socket.AF_UNIX) as client:
+    client.settimeout(5)
+    client.connect('/run/openwrt-smoke.sock')
+    client.sendall(b'socket-activation-check\n')
+    client.shutdown(socket.SHUT_WR)
+    assert client.makefile('rb').readline() == b'socket-activation-check\n'
+PYTHON
 instance=$(systemctl list-units --type=service --plain --no-legend 'openwrt-smoke@*.service' | awk 'NR == 1 {print $1}')
 test -n "$instance"
 cgroup=$(systemctl show "$instance" -p ControlGroup --value)

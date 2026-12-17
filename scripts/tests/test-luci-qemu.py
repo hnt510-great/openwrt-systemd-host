@@ -7,9 +7,12 @@ import subprocess
 import tempfile
 import unittest
 
+from native_test import in_native
+
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 'package/custom/luci-app-qemu/root/usr/share/rpcd/ucode/luci.qemu'
-UCODE = ROOT / 'staging_dir/hostpkg/bin/ucode'
+
+UCODE = Path('/usr/bin/ucode')
 UUID = '11111111-2222-3333-4444-555555555555'
 NAME = "guest 'quoted' $(touch /tmp/luci-qemu-injected) <script>"
 
@@ -117,4 +120,5 @@ else:
 
 
 if __name__ == '__main__':
+    in_native('ucode', 'ucode-mod-fs', inputs=('package/custom/luci-app-qemu',))
     unittest.main()

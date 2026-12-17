@@ -152,10 +152,10 @@ in a disposable VM before considering physical deployment.
 
 ## Tests
 
-The host test `scripts/tests/test-systemd-service-bridge.py` uses the legacy
-x86_64/glibc toolchain and ubus staging fixtures to build its test binary.
-It skips when those inputs are missing. On the native branch, run the guest
-smoke test against the exact combined EFI image to verify installed services.
+The host test `scripts/tests/test-systemd-service-bridge.py` builds its test
+binary in the [native sandbox](../scripts/tests/README.md#native-fixtures).
+Run `test-native-rootfs.py` with `INSTALLER_TEST_ROOT` for installed adapter coverage.
+Use the guest smoke test against the exact combined EFI image for live services.
 
 The guest smoke test requires an explicit disposable-VM flag. Package and
 host-test success do not establish complete-image or physical-router success.

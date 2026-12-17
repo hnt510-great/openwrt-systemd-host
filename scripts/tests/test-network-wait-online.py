@@ -8,22 +8,13 @@ import subprocess
 import tempfile
 import unittest
 
+from native_test import in_native
+
 
 TREE = Path(__file__).resolve().parents[2]
 PACKAGE = TREE / 'package/system/systemd-openwrt'
 HELPER = PACKAGE / 'files/openwrt-network-wait-online'
-STAGING_LIB = TREE / 'staging_dir/target-x86_64_glibc/usr/lib'
-
-
-def find_jsonfilter():
-    # The helper's filter expressions are only meaningful with the real tool.
-    for path in sorted(TREE.glob('build_dir/target-*/jsonfilter-*/.pkgdir/jsonfilter/usr/bin/jsonfilter')):
-        if os.access(path, os.X_OK):
-            return path
-    return None
-
-
-JSONFILTER = find_jsonfilter()
+JSONFILTER = Path('/usr/bin/jsonfilter')
 
 
 def interface(name, up, available=True, autostart=True, dynamic=False, proto='static'):
@@ -31,7 +22,6 @@ def interface(name, up, available=True, autostart=True, dynamic=False, proto='st
             'autostart': autostart, 'dynamic': dynamic, 'proto': proto}
 
 
-@unittest.skipIf(JSONFILTER is None, 'build package/utils/jsonfilter first')
 class WaitOnlineTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix='wait-online-test-')
@@ -53,8 +43,7 @@ cat "$state"
 ''')
         self.write_executable('bin/jsonfilter', '#!/bin/sh\nexec "$JSONFILTER_BIN" "$@"\n')
         self.env = {**os.environ, 'PATH': str(self.root / 'bin') + ':' + os.environ['PATH'],
-                    'TEST_ROOT': str(self.root), 'JSONFILTER_BIN': str(JSONFILTER),
-                    'LD_LIBRARY_PATH': str(STAGING_LIB)}
+                    'TEST_ROOT': str(self.root), 'JSONFILTER_BIN': str(JSONFILTER)}
 
     def write_executable(self, name, text):
         path = self.root / name
@@ -212,4 +201,5 @@ class UnitTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
+    in_native('jsonfilter', inputs=('package/system/systemd-openwrt',))
     unittest.main()

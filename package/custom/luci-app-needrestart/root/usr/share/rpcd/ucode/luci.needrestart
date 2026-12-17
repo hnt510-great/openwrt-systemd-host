@@ -13,7 +13,7 @@ function status() {
 		try {
 			let active = json(readfile(ROOT + 'running'));
 			if (type(active.pid) == 'int' && active.pid > 0) {
-				let fields = match(readfile('/proc/' + active.pid + '/stat') || '', /^.*\) (.*)$/);
+				let fields = match(trim(readfile('/proc/' + active.pid + '/stat') || ''), /^.*\) (.*)$/);
 				running = fields && +(split(fields[1], ' ')[19]) == active.start_time;
 			}
 			if (!running) error = 'Previous scan exited before completing. Select Scan now to retry.';

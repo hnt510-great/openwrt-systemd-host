@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Classify same-version APK rebuild differences."""
+from functools import partial
 import gzip
 import importlib.util
 import io
-import json
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -13,13 +14,17 @@ import unittest
 import zipfile
 import zlib
 
+from native_test import APK, test_keys
+
 TREE = Path(__file__).resolve().parents[2]
-APK = TREE / 'staging_dir/host/bin/apk'
 
 spec = importlib.util.spec_from_file_location('diagnose_apk_rebuild',
                                               TREE / 'scripts/diagnose-apk-rebuild.py')
 diagnose = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(diagnose)
+# This legacy CLI checks the module global and also binds it as a default argument.
+diagnose.APK = APK
+diagnose.diagnose = partial(diagnose.diagnose, apk=APK)
 
 
 def make_elf(sections):
@@ -246,7 +251,7 @@ class PackageTests(unittest.TestCase):
         common = {'usr/share/probe/readme': b'same\n'}
         old = self.package('old', {**common, 'usr/bin/probe': make_elf([('.data', old_bpf)])})
         new = self.package('new', {**common, 'usr/bin/probe': make_elf([('.data', new_bpf)])})
-        report = diagnose.diagnose(old, new, APK)
+        report = diagnose.diagnose(old, new, apk=APK)
         self.assertEqual(report.verdict, diagnose.BENIGN)
         self.assertTrue(diagnose.format_report(report, label='base/probe-1-r1.apk')
                         .startswith('base/probe-1-r1.apk: benign: build nondeterminism'))
@@ -255,21 +260,20 @@ class PackageTests(unittest.TestCase):
     def test_dependency_change(self):
         old = self.package('old', {'usr/share/probe/x': b'a\n'})
         new = self.package('new', {'usr/share/probe/x': b'a\n'}, depends='libc libextra')
-        report = diagnose.diagnose(old, new, APK)
+        report = diagnose.diagnose(old, new, apk=APK)
         self.assertEqual(report.verdict, diagnose.CHANGE)
         self.assertEqual(diagnose.main([str(old), str(new), '--brief']), 2)
 
     def test_identical(self):
         old = self.package('old', {'usr/share/probe/x': b'a\n'})
-        report = diagnose.diagnose(old, old, APK)
+        report = diagnose.diagnose(old, old, apk=APK)
         self.assertTrue(report.identical)
         self.assertEqual(report.effective_decision()['action'], diagnose.ACTION_KEEP_EXISTING)
 
     def test_outer_deflate_reencoding_reuses_published_when_trusted_and_rejects_negatives(self):
-        pub_key = TREE / 'public-key.pem'
-        priv_key = TREE / 'private-key.pem'
-        if not (pub_key.is_file() and priv_key.is_file()):
-            self.skipTest('signing keys not present')
+        keys = test_keys(self)
+        pub_key = keys / 'public-key.pem'
+        priv_key = keys / 'private-key.pem'
         payload = self.root / 'payload-signed'
         (payload / 'usr/share/probe').mkdir(parents=True)
         (payload / 'usr/share/probe/data.txt').write_bytes(b'hello world\n' * 500)
@@ -292,7 +296,7 @@ class PackageTests(unittest.TestCase):
         keys_dir.mkdir()
         shutil.copyfile(pub_key, keys_dir / 'public-key.pem')
 
-        report = diagnose.diagnose(old, new, APK, keys_dir=keys_dir)
+        report = diagnose.diagnose(old, new, apk=APK, keys_dir=keys_dir)
         self.assertTrue(report.adb_stream_identical)
         self.assertTrue(report.trust['verified'])
         self.assertEqual(report.effective_decision()['action'], diagnose.ACTION_REUSE_PUBLISHED)
@@ -313,14 +317,15 @@ class PackageTests(unittest.TestCase):
         # Negative 3: untrusted (wrong/empty keys_dir) rejects reuse.
         empty_keys = self.root / 'empty-keys'
         empty_keys.mkdir()
-        untrusted_report = diagnose.diagnose(old, new, APK, keys_dir=empty_keys)
+        untrusted_report = diagnose.diagnose(old, new, apk=APK, keys_dir=empty_keys)
         self.assertEqual(untrusted_report.effective_decision()['action'], diagnose.ACTION_REJECT)
 
 
-LIBRSVG_OLD = Path('/srv/openwrt-feeds/public/snapshots/20261122T052658.620916Z/base/librsvg-2.62.4-r5.apk')
-LIBRSVG_NEW = TREE / 'bin/systemd/packages/x86_64/base/librsvg-2.62.4-r6.apk'
-RESOURCES_OLD = Path('/srv/openwrt-feeds/public/snapshots/20261122T052658.620916Z/base/resources-1.10.2-r2.apk')
-RESOURCES_NEW = TREE / 'bin/systemd/packages/x86_64/base/resources-1.10.2-r3.apk'
+REPLAY = Path(os.environ.get('APK_REPLAY_DIR', TREE / 'tmp/apk-replay'))
+LIBRSVG_OLD = REPLAY / 'librsvg-2.62.4-r5.apk'
+LIBRSVG_NEW = REPLAY / 'librsvg-2.62.4-r6.apk'
+RESOURCES_OLD = REPLAY / 'resources-1.10.2-r2.apk'
+RESOURCES_NEW = REPLAY / 'resources-1.10.2-r3.apk'
 
 
 @unittest.skipUnless(APK.exists() and LIBRSVG_OLD.is_file() and LIBRSVG_NEW.is_file()
@@ -328,7 +333,7 @@ RESOURCES_NEW = TREE / 'bin/systemd/packages/x86_64/base/resources-1.10.2-r3.apk
                      'real replay APK samples not present')
 class RealCaseReplayTests(unittest.TestCase):
     def test_librsvg_reports_dt_needed_reordering_and_stops_for_review(self):
-        report = diagnose.diagnose(LIBRSVG_OLD, LIBRSVG_NEW, APK)
+        report = diagnose.diagnose(LIBRSVG_OLD, LIBRSVG_NEW, apk=APK)
         decision = report.effective_decision()
         self.assertEqual(decision['action'], diagnose.ACTION_REVIEW)
         self.assertIn('dt_needed_order_changed', decision['reasons'])
@@ -344,7 +349,7 @@ class RealCaseReplayTests(unittest.TestCase):
         self.assertEqual(elf['exported_symbol_count'], 55)
 
     def test_resources_reports_two_executables_and_phase1_conservative_review(self):
-        report = diagnose.diagnose(RESOURCES_OLD, RESOURCES_NEW, APK)
+        report = diagnose.diagnose(RESOURCES_OLD, RESOURCES_NEW, apk=APK)
         decision = report.effective_decision()
         self.assertEqual(decision['action'], diagnose.ACTION_REVIEW)
         self.assertIn('executable_impl_changed_phase1_review', decision['reasons'])

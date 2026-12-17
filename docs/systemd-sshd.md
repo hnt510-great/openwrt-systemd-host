@@ -95,7 +95,7 @@ python3 -B scripts/tests/test-sshd-systemd.py
 node scripts/tests/test-sshd-startup-view.js
 ```
 
-The separate `test-systemd-service-bridge.py` suite needs [legacy build fixtures](systemd-service-bridge.md#tests). Record any skipped cases.
+The separate `test-systemd-service-bridge.py` suite needs [native build fixtures](systemd-service-bridge.md#tests). Record any skipped cases.
 
 Build OpenSSH, `systemd-openwrt`, `systemd-openwrt-services`, LuCI system
 settings, and the full native image. Boot the exact image in disposable QEMU

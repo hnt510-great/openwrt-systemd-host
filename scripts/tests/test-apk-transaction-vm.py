@@ -14,16 +14,16 @@ Scenarios, in one boot sequence:
            openwrt-services.service starts.
 """
 import argparse
-import gzip
 import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import socket
 import subprocess
 import sys
 import time
+
+from vm_helpers import extract_base, free_port, repository_disk, step
 
 TREE = Path(__file__).resolve().parents[2]
 CONSOLE = TREE / 'scripts/tests/kernel-upgrade/vm-console.py'
@@ -42,15 +42,12 @@ class VM:
         # (this kernel has no virtio 9p transport).
         out.mkdir(parents=True, exist_ok=True)
         disk = out / 'feeds.raw'
-        payload_size = sum(path.stat().st_size for path in repo.rglob('*') if path.is_file())
-        disk_size = max(2 << 30, payload_size + max(256 << 20, payload_size // 5))
-        subprocess.run(['truncate', '-s', str(disk_size), str(disk)], check=True)
-        subprocess.run(['mkfs.ext4', '-q', '-L', 'apkfeeds', '-d', str(repo), str(disk)], check=True)
+        repository_disk(repo, disk)
         subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'qcow2', str(disk), str(out / 'extroot.qcow2')],
                        check=True)
         disk.unlink()
         self.process = subprocess.Popen(
-            [sys.executable, str(CONSOLE), '--raw', str(raw), '--out', str(out)],
+            [sys.executable, str(CONSOLE), '--raw', str(raw), '--out', str(out), '--ssh-port', str(free_port())],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.reply()
 
@@ -104,7 +101,12 @@ def packages(installed, repo, count):
         if size:
             chosen.append((size, name))
     chosen.sort(reverse=True)
-    names = [name for _, name in chosen[:count]]
+    # Spread the transaction across package sizes. Replaying the 80 largest
+    # desktop packages plus their cached payloads exhausts the writable overlay.
+    if count < 1:
+        raise ValueError('--count must be positive')
+    count = min(count, len(chosen))
+    names = [chosen[i * len(chosen) // count][1] for i in range(count)]
     if 'rpcd' not in names:
         names.append('rpcd')
     return names
@@ -139,18 +141,22 @@ def main():
         installed = [(name, version) for name, _, version in
                      (line.partition(' - ') for line in legacy.read_text().splitlines())]
     names = packages(installed, args.repo, args.count)
+    if len(names) < 3:
+        parser.error('At least three installed packages must be available for the interruption test')
+    # Reinstall large packages present in this profile, including rpcd.
+    caller_packages = ' '.join(dict.fromkeys([*names[:3], 'rpcd']))
     args.work_dir.mkdir(parents=True, exist_ok=True)
     raw = args.work_dir / 'image.raw'
-    with gzip.open(args.image, 'rb') as source, raw.open('wb') as target:
-        shutil.copyfileobj(source, target)
-    raw.chmod(0o444)
+    extract_base(args.image, raw)
     results = {'image': str(args.image), 'image_sha256': image_sha256, 'repo': str(args.repo),
                'packages': names, 'checks': {}}
 
     def check(name, passed, detail=''):
+        step('APK check: ' + name)
         results['checks'][name] = {'pass': bool(passed), 'detail': detail}
         print(('PASS ' if passed else 'FAIL ') + name + (': ' + detail if detail else ''), flush=True)
 
+    step('prepare offline APK disk and boot')
     vm = VM(raw, args.work_dir / 'vm', args.repo)
     try:
         vm.run('mkdir -p /mnt/feeds && mount -o ro /dev/nvme0n1 /mnt/feeds')
@@ -163,7 +169,7 @@ def main():
 
         # --- caller: a KillMode=mixed service stops while its apk commits ------
         vm.run(f"systemd-run --unit=fake-rpcd -p KillMode=mixed -p TimeoutStopSec=5s /bin/sh -c "
-               f"'{apk} add --force-reinstall firefox-esr-bin rpcd >/root/caller.log 2>&1; "
+               f"'{apk} add --force-reinstall {caller_packages} >/root/caller.log 2>&1; "
                f"echo exit=$? >>/root/caller.log'")
         apk_pid = ''
         for _ in range(300):
@@ -172,6 +178,8 @@ def main():
                 apk_pid = out.split()[-1]
                 break
             time.sleep(0.2)
+        if not apk_pid.isdigit():
+            raise RuntimeError('APK did not reach the commit phase')
         _, cgroup = vm.run(f'cat /proc/{apk_pid}/cgroup; COLUMNS=400 systemd-inhibit --list --no-pager --no-legend', check=False)
         check('apk moved into its own scope', f'apk-transaction-{apk_pid}.scope' in cgroup, cgroup.strip())
         check('shutdown block inhibitor held', 'Package transaction in progress' in cgroup)
@@ -238,6 +246,8 @@ def main():
         vm.close()
         (args.work_dir / 'validation.json').write_text(json.dumps(results, indent=2) + '\n')
     failed = [name for name, check_result in results['checks'].items() if not check_result['pass']]
+    if failed:
+        step('APK failed: ' + ', '.join(failed))
     print('FAILED: ' + ', '.join(failed) if failed else 'All checks passed', flush=True)
     return 1 if failed else 0
 

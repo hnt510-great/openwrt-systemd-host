@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Phase 2 tests: out-of-APK type ABI evidence (2a) and isolated cold rebuild (2b)."""
 import importlib.util
-import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,8 +8,9 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
+from native_test import APK, HOST, test_keys
+
 TREE = Path(__file__).resolve().parents[2]
-APK = TREE / 'staging_dir/host/bin/apk'
 GCC = shutil.which('gcc')
 STRIP = shutil.which('strip')
 
@@ -28,6 +27,9 @@ COLD = load('phase2_rebuild_cold_verify', 'rebuild-cold-verify.py')
 DIAGNOSE = load('phase2_diagnose', 'diagnose-apk-rebuild.py')
 ALLOCATE = load('phase2_allocate', 'allocate-rebuild-releases.py')
 B = load('phase2_build_publish', 'build-and-publish.py')
+# The pre-native cold verifier resolves staging_dir/host relative to TREE.
+B.TREE = HOST
+B.ALLOCATE.APK = APK
 
 
 def build_signed_apk(root, label, name, version, files, signed=True):
@@ -54,15 +56,12 @@ def build_signed_apk(root, label, name, version, files, signed=True):
         '--output', str(out),
     ]
     if signed:
-        cmd += ['--sign-key', str(TREE / 'private-key.pem')]
+        cmd += ['--sign-key', str(root / 'keys/private-key.pem')]
     subprocess.run(cmd, check=True, capture_output=True)
     return out
 
 
-@unittest.skipUnless(GCC and STRIP and APK.exists()
-                     and (TREE / 'public-key.pem').is_file()
-                     and (TREE / 'private-key.pem').is_file(),
-                     'gcc, strip, host apk, or signing keys not present')
+@unittest.skipUnless(GCC and STRIP and APK.exists(), 'gcc, strip or native host apk missing')
 class Phase2aTypeAbiTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='phase2a-abi-')
@@ -70,8 +69,7 @@ class Phase2aTypeAbiTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.store = self.root / 'abi-store'
         self.keys = self.root / 'keys'
-        self.keys.mkdir()
-        shutil.copyfile(TREE / 'public-key.pem', self.keys / 'public-key.pem')
+        shutil.copytree(test_keys(self), self.keys)
 
     def compile_lib(self, label, c_source, debug=True):
         src = self.root / f'{label}.c'
@@ -180,10 +178,7 @@ int compute(struct Item *p) { return p->a + p->b; }
             TYPE_ABI.capture_evidence(u1, self.compile_lib('other', 'int other_fn(void) { return 0; }\n')[1], self.store)
 
 
-@unittest.skipUnless(GCC and STRIP and APK.exists()
-                     and (TREE / 'public-key.pem').is_file()
-                     and (TREE / 'private-key.pem').is_file(),
-                     'gcc, strip, host apk, or signing keys not present')
+@unittest.skipUnless(GCC and STRIP and APK.exists(), 'gcc, strip or native host apk missing')
 class Phase2bColdRebuildTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='phase2b-cold-')
@@ -193,8 +188,7 @@ class Phase2bColdRebuildTests(unittest.TestCase):
         self.dest = self.root / 'feeds'
         self.evidence = self.root / 'evidence'
         self.keys = self.root / 'keys'
-        self.keys.mkdir()
-        shutil.copyfile(TREE / 'public-key.pem', self.keys / 'public-key.pem')
+        shutil.copytree(test_keys(self), self.keys)
 
         # Build a minimal OpenWrt-like checkout for input tracking and ledger writes.
         (self.tree / 'include').mkdir(parents=True)
@@ -214,7 +208,7 @@ class Phase2bColdRebuildTests(unittest.TestCase):
             'Source-Makefile: package/custom/demo-app/Makefile\n'
             'Package: demo-app\n'
             'Version: 1.0-r1\n')
-        shutil.copyfile(TREE / 'public-key.pem', self.tree / 'public-key.pem')
+        shutil.copyfile(self.keys / 'public-key.pem', self.tree / 'public-key.pem')
 
     def compile_exe(self, label, c_source):
         src = self.root / f'{label}.c'

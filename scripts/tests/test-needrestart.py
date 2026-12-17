@@ -11,6 +11,8 @@ import tempfile
 import time
 import unittest
 
+from native_test import SERVICE_DEPS, in_native
+
 
 TREE = Path(__file__).resolve().parents[2]
 SOURCE = TREE / 'package/custom/openwrt-needrestart/src/needrestart.c'
@@ -20,24 +22,13 @@ class NeedrestartTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.build = tempfile.TemporaryDirectory(prefix='needrestart-tests-')
-        toolchains = sorted((TREE / 'staging_dir').glob('toolchain-x86_64_gcc-*_glibc'))
-        if not toolchains:
-            raise unittest.SkipTest('x86_64/glibc toolchain required')
-        toolchain = toolchains[-1]
-        staging = TREE / 'staging_dir/target-x86_64_glibc'
         cls.binary = Path(cls.build.name) / 'needrestart'
-        args = [str(toolchain / 'bin/x86_64-openwrt-linux-gcc'), '-O2', '-g',
-                '-Wall', '-Wextra', '-Werror', '-DNEEDRESTART_TEST',
-                '-I' + str(staging / 'usr/include'), str(SOURCE),
-                '-L' + str(staging / 'usr/lib'), '-Wl,-rpath-link,' + str(staging / 'usr/lib'),
-                '-lubus', '-lubox', '-lblobmsg_json', '-ljson-c', '-lsystemd', '-o', str(cls.binary)]
-        subprocess.run(args, check=True, env={**os.environ, 'STAGING_DIR': str(staging)})
+        args = ['cc', '-O2', '-g', '-Wall', '-Wextra', '-Werror', str(SOURCE),
+                '-lubus', '-lubox', '-lblobmsg_json', '-ljson-c', '-lsystemd']
+        subprocess.run([*args, '-DNEEDRESTART_TEST', '-o', cls.binary], check=True)
+        cls.runner = [str(cls.binary)]
         cls.production = Path(cls.build.name) / 'needrestart-production'
-        production_args = [a for a in args if a != '-DNEEDRESTART_TEST']
-        production_args[-1] = str(cls.production)
-        subprocess.run(production_args, check=True, env={**os.environ, 'STAGING_DIR': str(staging)})
-        cls.runner = [str(toolchain / 'lib/ld-linux-x86-64.so.2'), '--library-path',
-                      ':'.join(map(str, [staging / 'usr/lib', toolchain / 'lib'])), str(cls.binary)]
+        subprocess.run([*args, '-o', cls.production], check=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -1111,4 +1102,5 @@ class NeedrestartTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
+    in_native(*SERVICE_DEPS, inputs=('package/custom/openwrt-needrestart',))
     unittest.main()

@@ -41,7 +41,7 @@ entry. See the [migration checks](native-kernel-m12.md#upgrade-contract-and-vali
 ```sh
 ./scripts/build-and-publish.sh --explain-kernel
 python3 scripts/build-and-publish.py build-only -j12 V=s
-./scripts/publish-changed-feeds.sh --dry-run
+./scripts/publish-changed-feeds.sh --explain-publish
 ```
 
 The [generation planner](kernel-generation-reuse-plan.md) compares verified
@@ -57,9 +57,11 @@ signed tools and separate staging. Check the selected manifest under
 The image builder verifies the signed package set and boot assets.
 See the [build guide](local-build.md) for overrides and cache locations.
 
-With authorization, run `./scripts/publish-changed-feeds.sh` for those
-outputs, or `./scripts/build-and-publish.sh --rolling -j16` to build and publish
-packages in one operation. The publisher prepares two signed indexes.
+For an authorized [Jenkins release](lan-apk-feeds.md#jenkins), add
+`--vm-artifacts "$candidate"` to the build-only command to freeze the media
+and packages. Have the [local AI select VM cases](vm-test-selection.md)
+against the active release, accounting for boot, upgrade and rollback risks.
+The publisher prepares two signed indexes.
 
 - `/current/native/packages.adb` supplies userspace packages, including
   the `kmod` utilities, and selected firmware.

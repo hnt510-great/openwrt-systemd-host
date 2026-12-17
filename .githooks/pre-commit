@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+git diff --cached --check
+snapshot=$(mktemp -d)
+trap 'rm -rf "$snapshot"' EXIT
+git checkout-index --all --prefix="$snapshot/"
+git rev-parse --absolute-git-dir | sed 's/^/gitdir: /' > "$snapshot/.git"
+ln -s "$PWD/feeds" "$snapshot/feeds"
+python3 -B "$snapshot/scripts/tests/static_checks.py" --root "$snapshot"
+unset $(git rev-parse --local-env-vars)
+cd "$snapshot"
+python3 -B scripts/tests/run-host-tests.py --gate commit -j4

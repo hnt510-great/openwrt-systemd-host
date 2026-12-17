@@ -3,7 +3,6 @@
 import argparse
 import base64
 import gzip
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -15,6 +14,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+from vm_helpers import extract_base, free_port
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from native_build.compat import load_script
@@ -31,31 +32,7 @@ UNWANTED_PACKAGES = (
 )
 
 
-def sha256(path):
-    digest = hashlib.sha256()
-    with path.open('rb') as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def free_port():
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        return sock.getsockname()[1]
-
-
-def command_output(data, token):
-    label = token.encode()
-    chunks = re.findall(rb'^DATA_' + label + rb':([A-Za-z0-9+/=]*)$', data, re.M)
-    digest = re.search(rb'^HASH_' + label + rb':([a-f0-9]{64})$', data, re.M)
-    output = base64.b64decode(b''.join(chunks), validate=True)
-    if not digest or hashlib.sha256(output).hexdigest().encode() != digest[1]:
-        raise RuntimeError('Guest command output corrupted on serial console')
-    return output.decode(errors='replace').replace('\r', '')
-
-
-class VmGuest:
+class VmGuest(network.Guest):
     def __init__(self, name, work, runtime, base, netargs, *, desktop=False):
         self.name = name
         self.work = work
@@ -95,7 +72,7 @@ class VmGuest:
         ]
         try:
             self.process = subprocess.Popen(
-                args, stdout=self.output, stderr=subprocess.STDOUT, start_new_session=True
+                args, stdout=self.output, stderr=subprocess.STDOUT
             )
             deadline = time.monotonic() + 240
             while not serial.exists():
@@ -110,10 +87,6 @@ class VmGuest:
         except BaseException:
             self.close()
             raise
-
-    def alive(self):
-        if self.process and self.process.poll() is not None:
-            raise RuntimeError(f'{self.name} exited: ' + (self.work / f'{self.name}.qemu.log').read_text())
 
     def _wait_prompt(self, deadline, wait_ubus=True):
         data = b''
@@ -143,12 +116,6 @@ class VmGuest:
         if wait_ubus:
             self.run('for n in $(seq 1 60); do ubus call system board >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1', timeout=150)
 
-    def send_wire(self, text):
-        raw = text.encode()
-        for offset in range(0, len(raw), 64):
-            self.socket.sendall(raw[offset:offset + 64])
-            time.sleep(0.01)
-
     def reconnect_after_reboot(self, wait_ubus=True, timeout=240):
         deadline = time.monotonic() + timeout
         time.sleep(4)
@@ -172,45 +139,6 @@ class VmGuest:
                     if 'return' in reply:
                         break
 
-    def run(self, command, timeout=60, check=True):
-        token = secrets.token_hex(12)
-        begin, end = 'BEGIN_' + token, 'END_' + token
-        cmd_b64 = base64.b64encode(command.encode()).decode()
-        lines = [
-            f"printf '\\n{begin}\\n'",
-            "umask 077",
-            f": > /tmp/vc-{token}.b64",
-        ]
-        for i in range(0, len(cmd_b64), 120):
-            lines.append(f"printf %s {shlex.quote(cmd_b64[i:i + 120])} >> /tmp/vc-{token}.b64")
-        lines.extend([
-            f"python3 -c \"import base64,pathlib;pathlib.Path('/tmp/vc-{token}.sh').write_bytes(base64.b64decode(pathlib.Path('/tmp/vc-{token}.b64').read_text()))\"",
-            f"/bin/sh -e /tmp/vc-{token}.sh > /tmp/vc-{token}.out 2>&1; rc=$?",
-            f"python3 -c \"import base64,hashlib,pathlib;d=pathlib.Path('/tmp/vc-{token}.out').read_bytes();b=base64.b64encode(d).decode();print();[print('DATA_{token}:'+b[i:i+76]) for i in range(0,len(b),76)];print('HASH_{token}:'+hashlib.sha256(d).hexdigest())\"",
-            f"rm -f /tmp/vc-{token}.b64 /tmp/vc-{token}.sh /tmp/vc-{token}.out",
-            f"printf '\\n{end}:%s\\n' \"$rc\"",
-        ])
-        self.send_wire('\n'.join(lines) + '\n')
-        data = b''
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            self.alive()
-            try:
-                data += self.socket.recv(65536).replace(b'\r', b'')
-            except socket.timeout:
-                continue
-            match = re.search(rb'\r?\n' + end.encode() + rb':(\d+)\r?\n', data)
-            if match:
-                output = command_output(data[:match.start()], token)
-                rc = int(match[1])
-                with (self.work / f'{self.name}.commands.log').open('a') as log:
-                    log.write(f'{command}\n{output}\nstatus={rc}\n')
-                if check and rc != 0:
-                    raise RuntimeError(f'{self.name} command failed ({rc}): {command}\n{output}')
-                return (rc, output.strip()) if not check else output.strip()
-        raise TimeoutError(f'{self.name} command timed out: {command}\n'
-                           + data[-2000:].decode(errors='replace'))
-
     def upload_file(self, src_path, dest_path):
         b64 = base64.b64encode(Path(src_path).read_bytes()).decode()
         tmp = dest_path + '.b64'
@@ -221,7 +149,7 @@ class VmGuest:
         self.run(
             f"python3 -c \"import base64,pathlib;pathlib.Path({dest_path!r}).write_bytes(base64.b64decode(pathlib.Path({tmp!r}).read_text()))\" && rm -f {shlex.quote(tmp)}"
         )
-        assert self.run(f'sha256sum {shlex.quote(dest_path)}').split()[0] == sha256(Path(src_path))
+        assert self.run(f'sha256sum {shlex.quote(dest_path)}').split()[0] == network.sha256(Path(src_path))
 
     def close(self):
         if self.process and self.process.poll() is None:
@@ -239,18 +167,6 @@ class VmGuest:
         if self.socket:
             self.socket.close()
         self.output.close()
-
-
-def extract_base(image, base):
-    with gzip.open(image, 'rb') as source, base.open('wb') as target:
-        zero = bytes(1024 * 1024)
-        while chunk := source.read(1024 * 1024):
-            if chunk == zero[:len(chunk)]:
-                target.seek(len(chunk), 1)
-            else:
-                target.write(chunk)
-        target.truncate()
-    base.chmod(0o400)
 
 
 def write_guest_text(guest, path, content):
@@ -517,7 +433,7 @@ def main():
     work.mkdir(parents=True, exist_ok=False)
     work.chmod(0o700)
     image = args.image.resolve()
-    digest = sha256(image)
+    digest = network.sha256(image)
     receipt = {
         'schema': 1,
         'image': str(image),
@@ -540,7 +456,7 @@ def main():
             receipt['checks']['pppoe_ac_and_lan_nat'] = test_pppoe_and_lan_nat(
                 base, work, runtime, [p.resolve() for p in args.ac_apk], desktop=args.desktop
             )
-        assert sha256(image) == digest, 'Image changed during validation'
+        assert network.sha256(image) == digest, 'Image changed during validation'
         receipt['status'] = 'passed'
     except BaseException as exc:
         receipt['status'] = 'failed'

@@ -10,8 +10,9 @@ import shutil
 import tempfile
 import unittest
 
+from native_test import APK as BUILDER
+
 TREE = Path(__file__).resolve().parents[2]
-BUILDER = TREE / 'build_dir/native-host/staging_dir/host/bin/apk'
 APK = os.environ.get('KERNEL_POLICY_APK')
 
 

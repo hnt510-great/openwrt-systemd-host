@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Host acceptance for installer planning, actual GPT and UCI serialization."""
-import copy
-import importlib.machinery
-import importlib.util
-import itertools
+"""Host acceptance for installer planning, actual GPT and TUI."""
 import json
 import os
 import pty
@@ -15,25 +11,11 @@ import termios
 import time
 from pathlib import Path
 import shutil
-import shlex
 import subprocess
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader('installer_core', str(ROOT / 'package/custom/openwrt-installer/files/core.py'))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-core = importlib.util.module_from_spec(spec); loader.exec_module(core)
-HASH = '$6$salt$' + 'a' * 86
-
-
-def answers():
-    return {'disk': '/dev/nvme0n1', 'partitions': core.guided(730 * core.MIB),
-            'network': {'wan_port': 'eth1', 'lan_ports': ['eth0', 'eth2'],
-                        'lan': {'ipaddr': '192.168.1.1', 'netmask': '255.255.255.0', 'dhcp': True, 'start': 100, 'limit': 150},
-                        'wan': {'proto': 'dhcp'}, 'ipv6': True},
-            'firewall': {'masq': True, 'fullcone': False, 'lan_to_wan': True},
-            'accounts': {'root_password_hash': HASH, 'user': {'name': 'alice', 'password_hash': HASH, 'gnome_autostart': True}}}
+from installer_fixture import HASH, ROOT, answers, core
 
 
 class Installer(unittest.TestCase):
@@ -152,63 +134,6 @@ class Installer(unittest.TestCase):
             tui.wan(a)
         self.assertEqual(a['network']['wan']['password'], 'retained')
         self.assertTrue(all(call.args[0] != 'passwordbox' for call in dialog.call_args_list))
-
-    def test_uci_matrix(self):
-        uci = Path(os.environ.get('INSTALLER_TEST_UCI', str(ROOT / 'staging_dir/host/bin/uci')))
-        dhcp = ROOT / 'package/network/services/dnsmasq/files/dhcp.conf'
-        for proto, ipv6, masq, fullcone, forward in itertools.product(('dhcp', 'pppoe', 'static', 'none'), (True, False), (True, False), (True, False), (True, False)):
-            a = answers(); a['network']['wan'] = {'proto': proto}; a['network']['ipv6'] = ipv6
-            a['firewall'] = dict(masq=masq, fullcone=fullcone, lan_to_wan=forward)
-            if proto == 'pppoe': a['network']['wan'].update(username="user'name", password="p'a ss")
-            if proto == 'static': a['network']['wan'].update(ipaddr='10.0.2.20', netmask='255.255.255.0', gateway='10.0.2.2', dns=['1.1.1.1'])
-            core.validate_answers(a)
-            batch = core.network_batch(a, 'fd00:1234:5678::/48')
-            self.assertEqual('network.wan6=' in batch, ipv6 and proto in ('dhcp', 'static'))
-            if not uci.exists(): continue
-            with tempfile.TemporaryDirectory() as tmp:
-                config = Path(tmp); (config / 'network').touch()
-                (config / 'firewall').write_text("config defaults\n option input 'REJECT'\nconfig zone\n option name 'lan'\nconfig zone\n option name 'wan'\nconfig forwarding\n option src 'lan'\n option dest 'wan'\n"); shutil.copyfile(dhcp, config / 'dhcp')
-                def run(*args, input=None):
-                    return subprocess.run([str(uci), '-c', tmp, *args], input=input, text=True, capture_output=True, check=True).stdout
-                run('batch', input=batch)
-                policy = core.policy_batch(a, run('-X', 'show', 'firewall'))
-                run('batch', input=policy)
-                network = run('show', 'network'); firewall = run('show', 'firewall')
-                self.assertIn("network.lan.ipaddr='192.168.1.1'", network)
-                self.assertIn(".masq='" + str(int(masq)) + "'", firewall)
-                self.assertIn(".fullcone='" + str(2 if masq and fullcone else 0) + "'", firewall)
-                self.assertEqual(".src='lan'" in firewall, forward)
-                if proto == 'pppoe': self.assertEqual(run('get', 'network.wan.password').strip(), "p'a ss")
-
-    def test_ipv6_policy_survives_odhcpd_firstboot(self):
-        uci = Path(os.environ.get('INSTALLER_TEST_UCI', str(ROOT / 'staging_dir/host/bin/uci')))
-        if not uci.exists(): self.skipTest('host UCI absent')
-        defaults = (ROOT / 'package/network/services/odhcpd/files/odhcpd.defaults').read_text()
-        for ipv6, dhcp in itertools.product((False, True), repeat=2):
-            with tempfile.TemporaryDirectory() as tmp:
-                config = Path(tmp)
-                shutil.copyfile(ROOT / 'package/network/services/dnsmasq/files/dhcp.conf', config / 'dhcp')
-                (config / 'network').touch()
-                (config / 'firewall').write_text("config defaults\nconfig zone\n option name 'wan'\n")
-                def run(*args, input=None):
-                    return subprocess.run([str(uci), '-c', tmp, *args], input=input, text=True, capture_output=True, check=True).stdout
-                a = answers(); a['network']['ipv6'] = ipv6; a['network']['lan']['dhcp'] = dhcp
-                run('batch', input=core.network_batch(a))
-                run('batch', input=core.policy_batch(a, run('-X', 'show', 'firewall')))
-                # Execute the real firstboot script with a static board and an isolated UCI directory.
-                body = defaults.replace('. /usr/share/libubox/jshn.sh', '').replace('/etc/config/dhcp', str(config / 'dhcp'))
-                prefix = 'uci() { ' + shlex.quote(str(uci)) + ' -c ' + shlex.quote(tmp) + ' "$@"; }\n'
-                prefix += 'json_load() { :; }; json_select() { :; }; json_get_vars() { protocol=static; };\n'
-                subprocess.run(['/bin/sh', '-c', prefix + 'firstboot() {\n' + body + '\n}\nfirstboot'], check=True, capture_output=True)
-                expected = 'server' if ipv6 else 'disabled'
-                self.assertEqual(run('get', 'dhcp.lan.ra').strip(), expected)
-                self.assertEqual(run('get', 'dhcp.lan.dhcpv6').strip(), expected)
-                self.assertEqual(run('get', 'dhcp.lan.ignore').strip(), str(int(not dhcp)))
-                self.assertEqual(run('get', 'dhcp.odhcpd.leasedir').strip(), '/tmp/odhcpd/leases')
-                dhcp_show = run('show', 'dhcp')
-                self.assertNotIn('dhcp.odhcpd.leasefile=', dhcp_show)
-                self.assertNotIn('dhcp.odhcpd.leasetrigger=', dhcp_show)
-                self.assertEqual(run('get', 'dhcp.odhcpd.maindhcp').strip(), '0')
 
     @unittest.skipUnless(shutil.which('whiptail'), 'host whiptail absent')
     def test_escape_and_cursor_keys(self):

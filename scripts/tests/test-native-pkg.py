@@ -6,10 +6,13 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+
+from native_test import HOST_BIN
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -28,7 +31,7 @@ native_compile_cache = load_script('native-compile-cache')
 
 class TestNativeCompileReuse(unittest.TestCase):
     def recipe_inputs(self, work, recipe, *args):
-        mkhash = REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/mkhash'
+        mkhash = HOST_BIN / 'mkhash'
         if not mkhash.is_file():
             self.skipTest('requires the native-host mkhash')
         config = work / 'config'
@@ -101,7 +104,7 @@ class TestNativeCompileReuse(unittest.TestCase):
             self.assertEqual(bootstrap.strip(), 'SOURCE_DATE_EPOCH=1600000000')
 
     def test_perl_input_hash_skips_independent_module_recipes(self):
-        mkhash = REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/mkhash'
+        mkhash = HOST_BIN / 'mkhash'
         if not mkhash.is_file():
             self.skipTest('requires the native-host mkhash')
         with tempfile.TemporaryDirectory() as tmp:
@@ -123,7 +126,7 @@ class TestNativeCompileReuse(unittest.TestCase):
             self.assertNotEqual(initial, digest())
 
     def test_content_prepare_hash_ignores_touch_and_detects_preserved_mtime_edit(self):
-        mkhash = REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/mkhash'
+        mkhash = HOST_BIN / 'mkhash'
         if not mkhash.is_file():
             self.skipTest('requires the native-host mkhash')
         with tempfile.TemporaryDirectory() as tmp:
@@ -150,6 +153,57 @@ class TestNativeCompileReuse(unittest.TestCase):
             edited = digest()
             source.rename(recipe / 'renamed.patch')
             self.assertNotEqual(digest(), edited)
+
+    def test_merge_timestamps_and_kernelctl_bytecode_are_not_recipe_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            for path, source in (('package/feeds/packages/cargo-c', 'Makefile'),
+                                 ('package/custom/openwrt-kernel-upgrade', 'files/kernelctl')):
+                with self.subTest(recipe=path):
+                    if not (REPO_ROOT / path).is_dir():
+                        self.skipTest(f'requires {path}')
+                    recipe = work / Path(path).name
+                    shutil.copytree(REPO_ROOT / path, recipe, ignore=shutil.ignore_patterns('__pycache__'))
+
+                    def stamp():
+                        return self.recipe_inputs(work, recipe)['REUSE_PREPARED_STAMP']
+
+                    before = stamp()
+                    target = recipe / source
+                    stat = target.stat()
+                    os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000_000))
+                    if source == 'files/kernelctl':
+                        cache = target.parent / '__pycache__'
+                        cache.mkdir()
+                        (cache / 'kernelctl.pyc').write_bytes(b'generated')
+                    self.assertEqual(before, stamp())
+                    target.write_bytes(target.read_bytes() + b'\n# source edit\n')
+                    os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                    self.assertNotEqual(before, stamp())
+
+    @unittest.skipUnless((REPO_ROOT / 'package/feeds/video/mesa').is_dir(), 'requires the video feed')
+    def test_mesa_standalone_vulkan_metadata_and_shared_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            recipe = work / 'mesa'
+            shutil.copytree(REPO_ROOT / 'package/feeds/video/mesa', recipe)
+
+            def stamps():
+                return {v: self.recipe_inputs(work, recipe, 'BUILD_VARIANT=' + v)['REUSE_PREPARED_STAMP']
+                        for v in ('virtualization', 'vulkan')}
+
+            before = stamps()
+            declarations = recipe / 'vulkan-packages.mk'
+            original = declarations.read_text()
+            self.assertIn('@USE_RUST_TOOLCHAIN', original)
+            declarations.write_text(original.replace('@USE_RUST_TOOLCHAIN', ''))
+            after = stamps()
+            self.assertEqual(before['virtualization'], after['virtualization'])
+            self.assertNotEqual(before['vulkan'], after['vulkan'])
+            (recipe / 'patches/999-test.patch').write_text('changed input\n')
+            patched = stamps()
+            for variant in after:
+                self.assertNotEqual(after[variant], patched[variant])
 
     def test_signed_outputs_and_overlay_must_match_recorded_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:

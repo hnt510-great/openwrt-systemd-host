@@ -2,7 +2,6 @@
 """Boot an exact image and a LAN client on private QEMU networks; emit a receipt."""
 import argparse
 import base64
-import gzip
 import hashlib
 import json
 import os
@@ -16,6 +15,10 @@ import subprocess
 import sys
 import tempfile
 import time
+
+TESTS = Path(__file__).resolve().parent / 'tests'
+sys.path.insert(0, str(TESTS))
+from vm_helpers import GUEST_CHECKS, extract_base, free_port, ovmf_files, step
 
 REQUIRED = {'native-init', 'router-services', 'wan-dhcp', 'lan-dhcp', 'dns',
             'routing-nat', 'luci-http', 'luci-auth', 'ubus-board'}
@@ -57,15 +60,6 @@ def wan_response(token):
     sys.stdout.buffer.flush()
 
 
-def ovmf_files():
-    for directory in (Path('/usr/share/OVMF'), Path('/usr/share/edk2/ovmf')):
-        for suffix in ('_4M', ''):
-            code, variables = (directory / f'OVMF_{name}{suffix}.fd' for name in ('CODE', 'VARS'))
-            if code.is_file() and variables.is_file():
-                return code, variables
-    raise FileNotFoundError('OVMF CODE and VARS raw firmware files are required')
-
-
 class Guest:
     def __init__(self, name, work, runtime, base, netargs, memory):
         self.name, self.work = name, work
@@ -89,8 +83,7 @@ class Guest:
             '-chardev', f'socket,id=serial,path={serial},server=on,wait=off,logfile={work / (name + ".serial.log")},logappend=on',
             '-serial', 'chardev:serial', *netargs]
         try:
-            self.process = subprocess.Popen(args, stdout=self.output, stderr=subprocess.STDOUT,
-                                            start_new_session=True)
+            self.process = subprocess.Popen(args, stdout=self.output, stderr=subprocess.STDOUT)
             deadline = time.monotonic() + 240
             while not serial.exists():
                 self.alive()
@@ -136,7 +129,9 @@ class Guest:
             self.socket.sendall(raw[offset:offset + 64])
             time.sleep(0.01)
 
-    def run(self, command, timeout=60):
+    def run(self, command, timeout=60, check=True):
+        caller = sys._getframe(1)
+        step(f'{self.name} {Path(caller.f_code.co_filename).name}:{caller.f_lineno} {caller.f_code.co_name}')
         token = secrets.token_hex(12)
         begin, end = 'BEGIN_' + token, 'END_' + token
         cmd_b64 = base64.b64encode(command.encode()).decode()
@@ -168,7 +163,10 @@ class Guest:
                 output = command_output(data[:match.start()], token)
                 with (self.work / (self.name + '.commands.log')).open('a') as log:
                     log.write(command + '\n' + output + '\nstatus=' + match[1].decode() + '\n')
+                if not check:
+                    return int(match[1]), output.strip()
                 if int(match[1]):
+                    step('guest exit ' + match[1].decode())
                     raise RuntimeError(self.name + ' command failed: ' + command + '\n' + output)
                 return output.strip()
         raise TimeoutError(self.name + ' command timed out: ' + command + '\n' + data[-2000:].decode(errors='replace'))
@@ -245,7 +243,7 @@ def disable_external_integrations(guest):
               "systemctl cat $unit >/dev/null 2>&1 && systemctl start --no-block $unit; done; true")
 
 
-def test_image(image, work, kernel_manifest=None):
+def test_image(image, work, kernel_manifest=None, guest_checks=()):
     work.mkdir(parents=True, exist_ok=False)
     work.chmod(0o700)
     image = image.resolve()
@@ -259,22 +257,10 @@ def test_image(image, work, kernel_manifest=None):
     base = work / 'base.img'
     guests = []
     try:
-        # Sparse extraction retains the exact raw image while avoiding zero-filled allocations.
-        with gzip.open(image, 'rb') as source, base.open('wb') as target:
-            zero = bytes(1024 * 1024)
-            while chunk := source.read(1024 * 1024):
-                if chunk == zero[:len(chunk)]:
-                    target.seek(len(chunk), 1)
-                else:
-                    target.write(chunk)
-            target.truncate()
-        base.chmod(0o400)
+        extract_base(image, base)
         with tempfile.TemporaryDirectory(prefix='owrt-smoke-') as temporary:
             runtime = Path(temporary)
-            listener = socket.socket()
-            listener.bind(('127.0.0.1', 0))
-            lan_port = listener.getsockname()[1]
-            listener.close()
+            lan_port = free_port()
             responder = shlex.join([sys.executable, str(Path(__file__).resolve()), '--wan-response', token])
             wan = ('user,id=wan,net=10.203.0.0/24,host=10.203.0.2,dns=10.203.0.3,'
                    'ipv6=off,restrict=on,guestfwd=tcp:10.203.0.100:8080-cmd:' + responder)
@@ -282,10 +268,12 @@ def test_image(image, work, kernel_manifest=None):
                  '-netdev', f'socket,id=lan,listen=127.0.0.1:{lan_port}',
                  '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:ed:01:01',
                  '-netdev', wan, '-device', 'virtio-net-pci,netdev=wan,mac=52:54:00:ed:01:02']
+            step('boot router')
             router = Guest('router', work, runtime, base, router_net, 2048)
             guests.append(router)
             receipt['checks']['native-init'] = router.run('test "$(cat /proc/1/comm)" = systemd; cat /proc/1/comm') == 'systemd'
-            # Disable external integrations only inside this disposable VM.
+            # Disable external integrations only inside these disposable VMs.
+            step('systemd and router services')
             disable_external_integrations(router)
             receipt['checks']['router-services'] = True
             if kernel_manifest is not None:
@@ -293,25 +281,30 @@ def test_image(image, work, kernel_manifest=None):
                 probe = Path(__file__).with_name('tests') / 'test-native-kernel-guest.sh'
                 router.run('set -- ' + shlex.quote(release) + '\n' + probe.read_text(), timeout=180)
                 receipt['kernel_module_probe'] = {'release': release, 'status': 'passed'}
+            step('WAN DHCP')
             router.run(network_config())
             router.run("for n in $(seq 1 40); do ubus call network.interface.wan status | grep -q '\"up\": true' && ip -4 addr show dev br-lan | grep -q '192.0.2.1/24' && exit 0; sleep 2; done; exit 1", timeout=100)
             router.run("uci set dhcp.lan.interface=lan; uci set dhcp.lan.ignore=0; uci set dhcp.lan.start=100; uci set dhcp.lan.limit=20; uci add_list dhcp.@dnsmasq[0].address='/scheduler.test/10.203.0.100'; uci commit dhcp; /etc/init.d/dnsmasq restart; /etc/init.d/firewall restart")
             router.run("for n in $(seq 1 30); do nslookup -type=A scheduler.test 127.0.0.1 > /tmp/scheduler-dns-ready.log 2>&1 && exit 0; sleep 1; done; cat /tmp/scheduler-dns-ready.log; exit 1", timeout=90)
             receipt['checks']['wan-dhcp'] = True
-            # Prove the isolated WAN endpoint is usable before involving the LAN client.
+            # Verify the private WAN endpoint before requesting a LAN lease.
             assert router.run('curl --noproxy "*" -fsS --max-time 15 http://10.203.0.100:8080/' + token) == token
+            # Boot the peer only after dnsmasq has checked for competing DHCP servers.
+            step('boot LAN client')
             client = Guest('client', work, runtime, base,
                 ['-netdev', f'socket,id=lan,connect=127.0.0.1:{lan_port}',
                  '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:ed:02:01'], 1536)
             guests.append(client)
             disable_external_integrations(client)
             client.run('for s in passwall passwall_server dnsmasq odhcpd firewall; do [ ! -x /etc/init.d/$s ] || /etc/init.d/$s stop; done; true')
+            step('LAN DHCP')
             client.run(network_config(client=True))
             lease = client.run("for n in $(seq 1 40); do ip -4 addr show dev eth0 | grep -q '192.0.2.1[0-9][0-9]/24' && ip -4 route | grep -q 'default via 192.0.2.1' && { ip -4 addr show dev eth0; ip -4 route; exit 0; }; sleep 2; done; exit 1", timeout=100)
             receipt['checks']['lan-dhcp'] = '192.0.2.' in lease
             # The client image normally points resolv.conf at its own dnsmasq,
             # which was stopped to turn this second router image into a client.
             # Use the DNS server actually advertised by the router's DHCP lease.
+            step('DNS')
             client_status = json.loads(client.run('ubus call network.interface.probe status'))
             assert client_status['dns-server'] == ['192.0.2.1']
             client.run("printf 'nameserver 192.0.2.1\\n' > /tmp/scheduler-resolv.conf; "
@@ -319,6 +312,7 @@ def test_image(image, work, kernel_manifest=None):
             dns = client.run('nslookup -type=A scheduler.test 192.0.2.1')
             assert '10.203.0.100' in dns
             receipt['checks']['dns'] = True
+            step('NAT and forwarding')
             router.run("nft list chain inet fw4 srcnat_wan; cat /proc/sys/net/ipv4/ip_forward; "
                        "test \"$(cat /proc/sys/net/ipv4/ip_forward)\" = 1")
             router.run("tcpdump -nli any 'tcp port 8080' > /tmp/scheduler-flow.log 2>&1 < /dev/null & "
@@ -326,6 +320,7 @@ def test_image(image, work, kernel_manifest=None):
             assert client.run('curl -4 --noproxy "*" -fsS --max-time 20 http://scheduler.test:8080/' + token) == token
             router.run("nft list chain inet fw4 srcnat_wan | grep -q masquerade; test \"$(cat /proc/sys/net/ipv4/ip_forward)\" = 1")
             receipt['checks']['routing-nat'] = True
+            step('LuCI login and ubus')
             password = secrets.token_urlsafe(24)
             router.run('printf %s ' + shlex.quote('root:' + password + '\n') + ' | chpasswd')
 
@@ -357,9 +352,38 @@ def test_image(image, work, kernel_manifest=None):
             receipt['guest_kernel'] = board['kernel']
             receipt['guest_release'] = board['release']
             assert set(receipt['checks']) == REQUIRED and all(receipt['checks'].values())
+            receipt['guest_checks'] = {}
+            for name in guest_checks:
+                if name not in GUEST_CHECKS:
+                    raise ValueError('Unknown guest check')
+                probe = (TESTS / name).read_text()
+                step(name)
+                print('Guest check:', name, flush=True)
+                if name.endswith('.py'):
+                    probe = "python3 - <<'PYPROBE'\n" + probe + "\nPYPROBE"
+                else:
+                    probe = "PS4='PROBE_LINE:${LINENO:-0} '; set -x\n" + probe
+                started = time.monotonic()
+                try:
+                    router.run(probe, timeout=240)
+                except RuntimeError as exc:
+                    # Only export line numbers, never the command, output or shell trace.
+                    lines = re.findall(r'^(?:PROBE_LINE:|  File "<stdin>", line )(\d+)', str(exc), re.M)
+                    line = int(lines[-1]) if lines else 0
+                    if name.endswith('.sh') and line:
+                        line -= 1
+                    receipt['guest_checks'][name] = {'status': 'FAIL', 'line': line}
+                    step(f'{name}:{line} failed')
+                else:
+                    receipt['guest_checks'][name] = {'status': 'PASS'}
+                receipt['guest_checks'][name]['duration'] = time.monotonic() - started
             assert sha256(image) == digest, 'Image changed during validation'
+            receipt['network_passed'] = True
+            if any(check['status'] == 'FAIL' for check in receipt['guest_checks'].values()):
+                raise RuntimeError('Guest check failed: ' + json.dumps(receipt['guest_checks']))
             receipt['status'] = 'passed'
     except BaseException as error:
+        os.environ.pop('OPENWRT_VM_STEPS', None)
         receipt.update(status='failed', error=str(error))
         for guest in guests:
             try:
@@ -390,6 +414,7 @@ if __name__ == '__main__':
     parser.add_argument('--work-dir', type=Path)
     parser.add_argument('--kernel-manifest', type=Path,
                         help='Check this kernel release and build, load and unload a module in the guest')
+    parser.add_argument('--guest-check', choices=GUEST_CHECKS, action='append', default=[])
     parser.add_argument('--wan-response', help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.wan_response:
@@ -397,4 +422,4 @@ if __name__ == '__main__':
     elif not args.image or not args.work_dir:
         parser.error('--image and --work-dir are required')
     else:
-        print(json.dumps(test_image(args.image, args.work_dir.resolve(), args.kernel_manifest), indent=2))
+        print(json.dumps(test_image(args.image, args.work_dir.resolve(), args.kernel_manifest, args.guest_check), indent=2))

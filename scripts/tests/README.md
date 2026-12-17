@@ -2,73 +2,246 @@
 
 This directory holds host unit tests, LuCI frontend assertions, KVM/VM drivers, disposable guest smoke scripts, and C probes/fixtures. All scripts keep flat top-level paths (except `kernel-upgrade/vm-console.py`) so documentation and validation commands remain stable.
 
+## Daily pushes
+
+This workflow applies to a configured Gitea and Jenkins installation.
+A GitHub checkout of `main` uses ordinary Git pushes. It has no preconfigured
+`ci` remote, push alias or Jenkins report directory.
+
+For Gitea status updates, set `GITEA_REPOSITORY` to `owner/repository` in
+the Jenkins job environment and configure the `gt` client. Jenkins supplies
+`BUILD_URL` for console links. Without a repository setting the job records
+a reporting error and continues checking the candidate.
+
+In that installation, commit locally on the main repository's `openwrt_native_build`
+branch. The [pre-commit hook](#running-host-tests) checks the staged snapshot.
+Once authorized to push, run the repository-local alias for
+[`scripts/push-and-wait.py`](../push-and-wait.py).
+
+```sh
+git push-and-wait
+```
+
+The command sends the current commit to `ci/openwrt_native_build` on Gitea
+and waits for that exact SHA. Jenkins
+[polls](../jenkins-push.groovy) every 30 seconds for the latest candidate.
+[Source CI](../../Jenkinsfile.ci) reports `jenkins/openwrt-ci` on the Gitea
+commit, starting with `pending`. After static checks and the full commit suite
+pass, Jenkins fast-forwards the protected `openwrt_native_build` branch and
+reports `success`. This job never builds or publishes APKs. See the separate
+[release workflow](../../docs/lan-apk-feeds.md#jenkins).
+
+| Exit | Meaning | Next step |
+| --- | --- | --- |
+| 0 | Jenkins confirmed the merge | Check the reported SHA. Run `git fetch origin` to refresh the local tracking branch if needed. |
+| 1 | A check failed | Read the failed stage and any test names printed in the terminal. Inspect the logs, fix the cause, commit and repeat `git push-and-wait`. |
+| 2 | Push, CI, report or timeout error | Check the candidate SHA, Jenkins run and protected branch before retrying. A newer push may have superseded the candidate. |
+
+The default wait is 600 seconds. Use `git push-and-wait --timeout 900` to
+allow 15 minutes. A timeout leaves Jenkins running. The poller skips the
+last scheduled SHA, so pushing the same commit again may reuse its report.
+
+### Inspect a source check
+
+Use the full SHA printed at push time, even if local HEAD has moved.
+Run the following from the submitted revision.
+
+```sh
+sha=$(git rev-parse HEAD)
+report=/var/lib/openwrt-ci/checks/$sha
+cat "$report/summary.json"
+```
+
+Agents should match `commit` to the submitted SHA and require both
+`status == "success"` and `merged == true` before reporting a merge.
+For `failure` or `error`, inspect `failed_stage`, `error`, `failed_tests`
+and `console_url`. Check `static.log` for source errors and `host-tests.log`
+and `junit.xml` for test failures in the same directory. Early failures can
+leave later reports absent. If Gitea feedback is missing, check
+`status_update_error` and the Jenkins console.
+
+### Asynchronous pushes
+
+With a push refspec targeting the candidate branch, `git push` returns immediately.
+From another checkout with Gitea as `origin`, the equivalent command is
+`git push origin HEAD:refs/heads/ci/openwrt_native_build`. Check the submitted
+SHA on Gitea or Jenkins to confirm the merge. The synchronous alias depends
+on this host's `ci` remote and local report directory.
+
 ## Running Host Tests
 
-For native release changes, run the focused host checks from the repository root.
+The project hook runs `git diff --cached --check`, [changed-file checks](static_checks.py)
+and the full commit suite on the staged snapshot. The checks use Python AST,
+Ruff undefined-name rules, shell syntax, ShellCheck errors, Node syntax, JSON parsing,
+LuaJIT loadfile and Ucode parsing. The host provides Ruff, ShellCheck and Ucode in
+`/opt/jenkins/checks`. Enable it once per checkout with `git config core.hooksPath .githooks`.
+The hook needs the local feed checkouts, Python, Node, Git, Make and OpenSSL.
+Compiler-dependent fixtures stay available by running `test-luci-podman-runtime.py`
+and `test-parallel-build-staging.py` directly.
 
 ```sh
-python3 -B scripts/tests/test-native-publish-plan.py
-python3 -B scripts/tests/test-native-release.py
+python3 -B scripts/tests/run-host-tests.py --gate commit -j4 --junit logs/host-tests.xml
+python3 -B scripts/tests/run-host-tests.py --gate artifact -j4 --junit logs/host-tests.xml
 ```
 
-To check the suite registry, use `python3 -B scripts/tests/run-host-tests.py --list --verify-inventory`.
-The runner exits with code 2 before running suites if any `test-*` files
-are unclassified. Register new scripts with the appropriate host or non-host suite.
-`--list` alone shows registered tests even when inventory errors are present.
-In that case, select the relevant host scripts individually. Keep VM and
-target-only tests in their documented environments.
+The second command runs the local build-workspace tests. For the Jenkins release
+job see [candidate submission](../../docs/lan-apk-feeds.md#jenkins).
+[Jenkinsfile](../../Jenkinsfile) takes only `CANDIDATE`. The local AI prepares a
+[case plan](../../docs/vm-test-selection.md) before submission. The installed
+launcher validates the plan and calls the candidate commit's runner with
+`--gate vm --frozen /bundle`. Missing or stale plans fall back to all applicable
+cases. Invalid plans block the job.
+The artifact gate remains available locally. Register artifact checks that can
+run on a frozen bundle in both `ARTIFACT` and `FROZEN`.
 
-Once inventory verification passes, the suite commands include
+The two router profiles check the disk image. Desktop also checks the installer
+ISO, its offline repository and preflight behavior. Media tests compare the
+effective config and output digests to the image manifest. Choosing a profile
+does not rebuild the workspace. The VM stage reads the installed packages in the image manifest and checks an
+explicit profile against them. APK_ONLY applies to artifact jobs.
 
 ```sh
-python3 -B scripts/tests/run-host-tests.py --suite publish
-python3 -B scripts/tests/run-host-tests.py --suite systemd --suite luci -j4
-python3 -B scripts/tests/run-host-tests.py --suite all -j4
+python3 -B scripts/tests/run-host-tests.py --gate artifact --profile router --list
+python3 -B scripts/tests/run-host-tests.py --gate artifact --profile router-dev --apk-only -j4
+python3 -B scripts/tests/run-host-tests.py --gate commit --suite systemd,luci -j4
+python3 -B scripts/tests/run-host-tests.py --verify-inventory
+python3 -B scripts/tests/run-host-tests.py --gate vm --list
 ```
 
-Suites:
+Use `--suite` to narrow the commit or artifact gate to `native`, `publish`, `systemd`, `desktop`,
+`luci`, `installer` or `uci-history`. Without a gate, `--suite all` selects both
+sets of active tests without profile filtering. The `publish` tests exercise
+local fixtures. For focused [M16 checks](../../docs/native-build-m16-validation.md)
+run `test-native-publish-plan.py` and `test-native-release.py`.
 
-- `publish` covers the native release and selection tests alongside packaging, ABI, kernel, device preflight, update tools and legacy publisher and scheduler tests. For M16 changes start with `test-native-publish-plan.py` and `test-native-release.py`. See [M16 validation](../../docs/native-build-m16-validation.md).
-- `systemd` covers native systemd/procd/udev boundaries, dnsmasq reloads, hotplug migration, the service bridge, SSH/Samba/NAS/auxiliary units, journald/logd, needrestart, irqbalance, merged `/usr` and the backup CLI.
-- `desktop`: GNOME/Plasma session switcher, RDP config/listener/audio latency, keyring bootstrap, PipeWire audio, Fcitx5 IME, Sunshine, GPU coldplug, icon theme hook, rtkit, Flatpak/Podman/libvirt host checks.
-- `luci`: ucode RPC backend tests (`test-luci-*.py`), C runtime guard (`test-luci-podman-runtime.py`), and Node.js view tests (`test-luci-*.js`, `test-sshd-startup-view.js`).
-- `installer`: whole-disk installer core, optical bootstrap, and 10-component offline catalog.
-- `audit`: `router-audit` and `uci-history` host unit tests.
-- `staged` (opt-in): `test-custom-branch-upgrade.py` runs Node/npm and GJS with the staged x86_64 desktop libraries and verifies the weather database and calendar server linkage. This suite needs the older staged desktop tree described below.
-- `legacy` (opt-in via `--suite legacy` or `--include-legacy`): tests for disabled optional/legacy recipes kept in tree (`test-desktop-launcher.py`).
+Register each new `test-*.py`, `test-*.js` or `test-*.sh` once in
+[the runner](run-host-tests.py). Inventory errors exit with code 2. Failures,
+timeouts (default 300 seconds per script) and unexpected skips in a gate exit
+with code 1. Known optional checks such as BusyBox ash, whiptail, an old Git
+commit or replay APKs remain visible as `SKIP` or `PARTIAL`. Run with `-v` to see
+individual cases. JUnit records a separate skipped entry for partial scripts.
 
-The summary counts scripts. `PARTIAL` means the script succeeded with a mix of completed and skipped tests. Use `-v` to see the underlying unittest report.
+### Native fixtures
 
-The D-Bus boot-readiness test follows the adapter selected by the package recipe. On systemd, `start`, `restart` and `reload` request a start of `dbus.service`. The `boot` action returns immediately. During offline installation, enablement queries and changes use the installation root.
+- Use the [native workspace](../../docs/local-build.md) with native-host tools,
+  signed M2 and unified repositories, a native root, package metadata and the
+  relevant source archives. Sandbox tests use `scripts/native-run.py` and require
+  bubblewrap and user namespaces. Test signatures use temporary keys.
+- [native_test.py](native_test.py) resolves the usual `NATIVE_HOST_ROOT`,
+  `NATIVE_WORK_DIR`, `NATIVE_REPO_DIR` and `NATIVE_IMAGES_DIR` paths. The sandbox
+  accepts `NATIVE_ROOT_DIR` and `NATIVE_ROOT_MANIFEST` overrides.
+- Service bridge, needrestart and logd use native C harnesses. Logd also needs
+  the ubox archive in `dl/`. Network wait uses native jsonfilter. LuCI RPC tests
+  use native ucode. The installer UCI matrix uses native UCI.
+- IRQ balance uses the patched native source and built daemon. Its harness and
+  the RDP listener use host GLib development files and pkg-config. The optional
+  hardware probe (`--native`) is manual. ISO checks use xorriso and unsquashfs.
+- `test-installer-components.py` tests planning on source inputs.
+  `test-installer-artifacts.py` reuses the VM driver's static media checks.
+  For installed service adapters, run `test-native-rootfs.py` separately with
+  `INSTALLER_TEST_ROOT` pointing to an extracted rootfs.
 
 ### Legacy build fixtures
 
-Some tests still assume a cross-build workspace. A native package build
-alone will not populate those paths. Report skipped checks, missing inputs
-and executed cases separately. Do not bootstrap a cross toolchain or link
-unrelated directories into the native workspace to satisfy a test.
+The following are opt-in local checks. Use these suite flags without `--gate`.
+Do not populate the native workspace with cross-toolchain links.
 
-| Test or helper | Required input and missing-input behavior |
+| Selection | Scope |
 | --- | --- |
-| `test-network-wait-online.py` | Searches `build_dir/target-*/jsonfilter-*/.pkgdir/` and uses target libraries. Missing jsonfilter skips the dependent class. |
-| `test-systemd-service-bridge.py` and `test-needrestart.py` | Look for a cross compiler and target staging files. Missing toolchains skip tests. See [bridge checks](../../docs/systemd-service-bridge.md#tests). |
-| `build-needrestart-fixtures.py` | Requires the old compiler and target staging tree to generate guest probes. It fails if the compiler tree is absent. |
-| `test-logd-journal.py` | C harnesses need the ubox source archive, a host compiler and staged target headers. Missing inputs skip those cases. |
-| `test-luci-{desktop,journal,needrestart,podman,qemu,uci-history}.py` | Backend tests call `staging_dir/hostpkg/bin/ucode`. The associated Node view tests are independent. |
-| `test-irqbalance-netdev-cpus.py` | Both modes search `build_dir/target-*` and hostpkg GLib headers before any optional integration check. |
-| `test-ucode-abi.py` | Looks for `staging_dir/host/bin/apk`, `cc` and `readelf`. Missing tools skip the tests. |
-| `test-apk-transaction-journal.py` | Supply a patched executable via `APK_TRANSACTION_APK`. See [journal verification](../../docs/apk-transaction-recovery.md#verification). |
-| `test-custom-branch-upgrade.py` | The optional `--suite staged` reads `staging_dir/target-x86_64_glibc/root-x86-systemd`. |
+| `--suite audit` | Disabled router-audit feature only. UCI history stays active. |
+| `--suite legacy` | Old build/publish wrapper, split feed layouts, legacy scheduler and desktop launcher fixtures. |
+| `--suite staged` | Custom branch upgrade check for an older staged desktop. |
+| Manual | Privileged checks, patched APK journal, nginx, optical tests and upgrade drivers with explicit inputs. See `NON_HOST_TESTS` in the runner. |
 
-The suite named `legacy` only selects disabled optional recipes. Some tests
-with older input requirements remain in other suites. The native packaging
-tools under `build_dir/native-host/staging_dir/host/` are still current.
+### Coverage notes
+
+The commit tests include the desktop setup backend, its LuCI view and dnsmasq reloads.
+They cover host-tool relocation and integrity, kernel package
+metadata, installer overlay isolation, APK hooks, and polkit and Flatpak
+administrator rules. The service and RPC checks use native dependencies.
+Remaining focused LuCI view gaps include ttyd `term.js`, status `10_system.js`,
+system `flash.js` and `openssh.js`. Add small Node fixtures when those views change.
+
+Run the Sunshine GPU matrix only in `test-sunshine-gnome.py`. Both checkout lock
+entry points are exercised by `test-native-run.py`. The component ISO driver
+includes the base ISO checks. Pass `--combined` to only one installer driver.
+The Plasma driver runs the Qt guest probe, and `scripts/test-image-network.py`
+with `--kernel-manifest` includes the kernel probe.
 
 ### Legacy Weston IME acceptance
 
 With a staged Weston RDP backend and desktop IME packages, run `python3 scripts/tests/desktop-ime-smoke.py` explicitly. It builds `desktop-ime-entry.c` and `desktop-ime-rdp.c`, drives the Pinyin and English toggles over RDP, checks the committed text `你好abc` and saves a candidate screenshot. The default desktop profile uses GNOME or Plasma. See the [GNOME desktop validation](../../docs/gnome-desktop-validation.md) for the current GNOME input checks.
 
 ## Non-Host Test Categories
+
+### Run VM tests
+
+Jenkins runs the VM gate before publication. Locally, use the same
+entry point from the repository root. The commit and APK-only gates never boot
+guests. No extra router image is needed for desktop or router-dev builds.
+
+```sh
+python3 -B scripts/tests/run-host-tests.py --gate vm --list
+python3 -B scripts/tests/run-host-tests.py --gate vm
+python3 -B scripts/tests/run-host-tests.py --gate vm --suite smoke
+python3 -B scripts/tests/run-host-tests.py --gate vm --suite virtualization,systemd
+python3 -B scripts/tests/run-host-tests.py --gate vm --suite all --profile router --list
+```
+
+Without a selection the VM gate runs all applicable suites. Use `--suite`
+for a focused local run. For a frozen candidate use `--plan` to select exact
+case names instead. Preview without KVM from the repository root.
+
+```sh
+python3 -B scripts/tests/run-host-tests.py --gate vm --frozen "$candidate" --plan "$plan" --list
+```
+
+Plans always include `network-smoke` in the effective selection. Jenkins
+blocks publication if a required case is skipped or missing. For full runs,
+the image's installed packages and ISO support determine applicability.
+See the [selection guide](../../docs/vm-test-selection.md) for case IDs and
+the [submission guide](../../docs/lan-apk-feeds.md#jenkins) for archived
+plans and effective decisions.
+
+| Suite | Coverage |
+| --- | --- |
+| smoke | Two guests check systemd, WAN/LAN DHCP, DNS, NAT, LuCI and ubus. |
+| network | PPPoE redial, failsafe and daed core/client cases. |
+| systemd, virtualization | Share the smoke guests. Check services, boot readiness, libvirt, virt-manager, SPICE and nested KVM as applicable. |
+| desktop | Native Plasma apps, KDE ISO install, GNOME and session switching. |
+| upgrade | Interrupted APK transactions, kernel upgrade and rollback, UCI history. |
+| installer | Optical ISO, offline components and combined image. The components run already includes the full GNOME case. |
+
+Use Linux with writable `/dev/kvm`, QEMU x86_64, qemu-img, OVMF, Python 3.11+
+and scratch space in `/var/tmp`. The runner verifies the media against the native
+manifest in `NATIVE_IMAGES_DIR`. It runs drivers serially with private disposable
+disks and a per-driver timeout of 3600 seconds (override with `--timeout`).
+Full runs report absent profile features as SKIP. Missing required inputs
+fail the selected driver. Only provision the inputs for the cases you run.
+
+- PPPoE needs rp-pppoe-common and rp-pppoe-server APKs in `NATIVE_REPO_DIR`.
+- Virtualization needs nested KVM. Plasma RDP uses FreeRDP 3, xvfb-run,
+  xclip, xdotool and ffmpeg. Set `VM_DESKTOP_FIXTURES` to a read-only ext4
+  fixture disk for AppImage and Flatpak or these two checks are skipped.
+- APK recovery uses pexpect and the matching signed `NATIVE_REPO_DIR`.
+  Kernel rollback needs a second same-family release in
+  `$VM_FEED_ROOT/kernel-upgrades/packages.adb` with its signed packages.
+  These tests and the KDE ISO case use mkfs.ext4 to attach read-only data.
+- Live VLESS, hotplug against an existing SSH/QMP guest and the GPU reset
+  harness with a separate kernel/initrd remain manual.
+
+Keep the image's frozen `packages.adb` and its APKs together until the VM
+stage finishes. A later rebuild of the development index can change its
+digest. Use the frozen repository as `NATIVE_REPO_DIR` for the VM stage only.
+For kernel tests, point `VM_FEED_ROOT` at a fixed local snapshot containing
+the signed `kernel-upgrades` directory. No publication is needed. A second
+older kernel tests switching and rollback, not a forward upgrade.
+
+Agents read `logs/vm-tests/summary.json` locally or `/var/lib/openwrt-ci/logs/<number>/vm/vm-tests/summary.json` on the Jenkins host for status, image digest, failed step,
+source location, exit code and log path. Jenkins archives that file,
+`logs/vm-tests/junit.xml` and the filtered failure logs even on failure.
+Raw serial output, commands and disks stay in the disposable directory.
+A driver failure exits 1 and setup errors exit 2.
 
 ### KVM / VM Drivers (Host-driven QEMU, disposable disks only)
 
@@ -78,9 +251,13 @@ With a staged Weston RDP backend and desktop IME packages, run `python3 scripts/
 - `test-daed-vm.py`: core 28-check router + LAN client KVM validation for `daed`.
 - `test-daed-client-features-vm.py`: extended KVM validation (V01–V11) for `daed` client policy center, subscriptions, and real VLESS acceptance.
 - `test-installer-iso-vm.py`: hybrid USB/CD-ROM installer ISO KVM harness (imported by `test-installer-components-vm.py` and `test-kde-plasma-vm.py`).
-- `test-installer-components-vm.py`: disposable KVM acceptance for selectable installer components.
+- `test-installer-components-vm.py` tests selectable installer components offline by default.
+  For an upgrade test pass `--feed-root` pointing to a prepared public fixture
+  containing `current/native/packages.adb` and `kernel-upgrades/packages.adb`.
+  The base case needs a second kernel of the same family. The fixture is served
+  on loopback. Use `--static-only` to inspect an ISO without starting a VM.
+- `test-native-plasma-vm.py` exercises Plasma and the installed Qt SDK.
 - `test-kde-plasma-vm.py`: disposable KVM validation for KDE Plasma 6.8.4.
-- `test-native-plasma-vm.py`: disposable KVM validation for the native M8 Plasma and on-device Qt 6 SDK image.
 - `test-systemd-router-pppoe-vm.py` checks UEFI boot, failsafe, PPPoE redial and LAN NAT.
   The default profile enforces pure-router package isolation. Use `--desktop` for a
   desktop image and supply its signed `rp-pppoe-common` and `rp-pppoe-server` APKs.

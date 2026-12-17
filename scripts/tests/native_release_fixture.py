@@ -12,14 +12,12 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
+from native_test import APK as apk
 from native_build.compat import load_script
 from native_build.kernel.verification import asset_id
 from native_build.root.repository.producers import read_producers_ledger, write_producers_ledger
 
 release = load_script('native-release')
-apk = ROOT / 'build_dir/native-host/staging_dir/host/bin/apk'
-if not apk.is_file():
-    apk = ROOT / 'staging_dir/host/bin/apk'
 
 
 class SignedRepo(unittest.TestCase):

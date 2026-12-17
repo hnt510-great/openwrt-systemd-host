@@ -1,0 +1,13 @@
+node {
+    deleteDir()
+    try {
+        stage('静态检查、主机测试与快进合入') {
+            sh 'python3 -B /opt/jenkins/openwrt/scripts/jenkins-push.py'
+        }
+    } finally {
+        archiveArtifacts artifacts: 'logs/**', allowEmptyArchive: true
+        if (fileExists('logs/host.xml')) {
+            junit 'logs/host.xml'
+        }
+    }
+}

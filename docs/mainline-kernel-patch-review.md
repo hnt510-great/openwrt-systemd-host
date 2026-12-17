@@ -267,6 +267,22 @@ profiles selects the driver, so no 7.3 backport is needed.
 All 359 patches applied with zero fuzz to the SHA-256-verified 7.3.9
 archive with the x86 overlays. This sync covered static checks only.
 
+## OpenWrt upstream sync through `9670200177`, 2026-12-17
+
+[OpenWrt main](https://github.com/openwrt/openwrt/compare/5e5b4b3dbe...9670200177)
+advanced to Linux 6.18.68 and left `target/linux/x86` unchanged.
+The nine new generic backports apply to the ARM-only Orion watchdog.
+Of the 20 refreshed generic patches, 19 changed only hunk headers.
+The PHY detach patch now moves the protected access to `dev->hwprov`
+that Linux 7.3.9 already has in `drivers/net/phy/phy_device.c`.
+No additional x86/64 backport is needed.
+
+[Kernel.org](https://www.kernel.org/releases.json) lists 7.3.9 as stable
+and 7.4-rc7 as mainline. The 7.3.y and 6.18.y branch tips match their
+respective v7.3.9 and v6.18.68 tags. All 359 patches applied with zero
+fuzz to the SHA-256-verified 7.3.9 archive with the generic and x86
+overlays. This sync covered static checks only.
+
 ## Known Optional-Config Issue
 
 - **MAP-E `ip6_tunnel.c` compilation error (`CONFIG_IPV6_TUNNEL=y`, unset in current configs)**: `target/linux/generic/pending-7.3/666-Add-support-for-MAP-E-FMRs-mesh-mode.patch` changes `HASH()` in `net/ipv6/ip6_tunnel.c` to take one argument (line 77), while two wildcard lookup calls at lines 155 and 168 still pass two arguments (`HASH(&any, local)` and `HASH(remote, &any)`). Zero-fuzz patch application does not catch this because `CONFIG_IPV6_TUNNEL` is unset.
