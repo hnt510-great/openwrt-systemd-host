@@ -76,13 +76,13 @@ function cursor() { return { get: () => [ 'alice' ], unload: () => null }; }
         return self.call('action', user='alice', resource=resource, action=action,
                          id=id, options=json.dumps(options))
 
-    def complete(self, result):
+    def complete(self, result, expected_code=0):
         self.assertTrue(result['success'], result)
         for _ in range(30):
             status = self.call('job', user='alice', job=result['job'])
             self.assertTrue(status['success'], status)
             if status['done']:
-                self.assertEqual(status['code'], 0, status)
+                self.assertEqual(status['code'], expected_code, status['output'][-256:])
                 return status
             time.sleep(0.05)
         self.fail('operation did not complete')
@@ -137,6 +137,40 @@ function cursor() { return { get: () => [ 'alice' ], unload: () => null }; }
         self.complete(self.action('image', 'pull', image='docker.io/library/alpine:3.23'))
         self.assertEqual(self.calls()[-1], ['alice', 'pull', 'docker.io/library/alpine:3.23'])
         self.assertFalse(self.action('image', 'pull', image='alpine')['success'])
+
+    def test_job_limits_logs_only_and_preserves_exit_code(self):
+        self.executor.write_text('''#!/usr/bin/env python3
+from pathlib import Path
+import sys, time
+root = Path(__file__).parent
+print('pulling', flush=True)
+for _ in range(100):
+    if (root / 'resume').exists():
+        break
+    time.sleep(0.05)
+else:
+    sys.exit(1)
+(root / 'layer').write_bytes(b'L' * (3 * 1024 * 1024))
+sys.stdout.buffer.write(b'x' * (3 * 1024 * 1024))
+sys.stdout.flush()
+print('last diagnostic', file=sys.stderr)
+sys.exit(42)
+''')
+        result = self.action('image', 'pull', image='docker.io/library/alpine:3.23')
+        self.assertTrue(result['success'], result)
+        for _ in range(60):
+            status = self.call('job', user='alice', job=result['job'])
+            if status['output']:
+                break
+            time.sleep(0.05)
+        self.assertFalse(status['done'])
+        self.assertEqual(status['output'], 'pulling\n')
+        (self.work / 'resume').touch()
+        status = self.complete(result, expected_code=42)
+        self.assertEqual((self.work / 'layer').stat().st_size, 3 * 1024 * 1024)
+        self.assertTrue(status['output'].endswith('last diagnostic\n'))
+        output = self.work / ('job-' + result['job']) / 'output'
+        self.assertLessEqual(output.stat().st_size, 1024 * 1024)
 
     def test_invalid_create_options(self):
         for overrides in [{'name': '--all'}, {'image': '--privileged'}, {'env': ['BAD']},
