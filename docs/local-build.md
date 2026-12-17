@@ -101,7 +101,9 @@ work=$(mktemp -d) &&
 全新环境可由顶层构建引导所需资产。恢复已有签名身份时，通过
 `make native-host NATIVE_KEY_DIR=/path/to/private-key-directory` 引用已有密钥对。
 生产私钥留在宿主侧。已有签名产物可用 `./scripts/publish-changed-feeds.sh --explain-publish`
-只读核对选包和历史冲突。用 `--dry-run` 在发布主机准备并校验两个视图。
+只读核对选包和历史冲突。独立可写目标可用 `--dry-run` 准备并校验两个视图。
+本机正式发布前，用 `build-only --vm-artifacts` 冻结产物，由[本地 AI 选测](vm-test-selection.md)，
+再提交给 [Jenkins](lan-apk-feeds.md#jenkins) 校验计划并执行 VM 测试。
 发布流程不连接路由器，设备检查和安装需分别授权。[原生 APK 发布](lan-apk-feeds.md) ·
 [在 OpenWrt 上构建 OpenWrt](openwrt-self-host.md) · [可复用的设备配置](openwrt-runtime-settings.md)
 

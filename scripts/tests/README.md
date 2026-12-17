@@ -79,8 +79,11 @@ python3 -B scripts/tests/run-host-tests.py --gate artifact -j4 --junit logs/host
 
 The second command runs the local build-workspace tests. For the Jenkins release
 job see [candidate submission](../../docs/lan-apk-feeds.md#jenkins).
-[Jenkinsfile](../../Jenkinsfile) takes only `CANDIDATE`. Its installed launcher
-calls the candidate commit's runner with `--gate vm --suite all --frozen /bundle`.
+[Jenkinsfile](../../Jenkinsfile) takes only `CANDIDATE`. The local AI prepares a
+[case plan](../../docs/vm-test-selection.md) before submission. The installed
+launcher validates the plan and calls the candidate commit's runner with
+`--gate vm --frozen /bundle`. Missing or stale plans fall back to all applicable
+cases. Invalid plans block the job.
 The artifact gate remains available locally. Register artifact checks that can
 run on a frozen bundle in both `ARTIFACT` and `FROZEN`.
 
@@ -177,9 +180,20 @@ python3 -B scripts/tests/run-host-tests.py --gate vm --suite virtualization,syst
 python3 -B scripts/tests/run-host-tests.py --gate vm --suite all --profile router --list
 ```
 
-The VM gate runs all applicable suites by default. It uses the image's
-installed packages and ISO support to skip unavailable features. Use
-`--suite` for a focused local run or `--list` to preview cases without KVM.
+Without a selection the VM gate runs all applicable suites. Use `--suite`
+for a focused local run. For a frozen candidate use `--plan` to select exact
+case names instead. Preview without KVM from the repository root.
+
+```sh
+python3 -B scripts/tests/run-host-tests.py --gate vm --frozen "$candidate" --plan "$plan" --list
+```
+
+Plans always include `network-smoke` in the effective selection. Jenkins
+blocks publication if a required case is skipped or missing. For full runs,
+the image's installed packages and ISO support determine applicability.
+See the [selection guide](../../docs/vm-test-selection.md) for case IDs and
+the [submission guide](../../docs/lan-apk-feeds.md#jenkins) for archived
+plans and effective decisions.
 
 | Suite | Coverage |
 | --- | --- |
@@ -194,8 +208,8 @@ Use Linux with writable `/dev/kvm`, QEMU x86_64, qemu-img, OVMF, Python 3.11+
 and scratch space in `/var/tmp`. The runner verifies the media against the native
 manifest in `NATIVE_IMAGES_DIR`. It runs drivers serially with private disposable
 disks and a per-driver timeout of 3600 seconds (override with `--timeout`).
-Absent profile features show as SKIP. Missing required inputs fail the selected
-driver. Only provision the inputs for the cases you run.
+Full runs report absent profile features as SKIP. Missing required inputs
+fail the selected driver. Only provision the inputs for the cases you run.
 
 - PPPoE needs rp-pppoe-common and rp-pppoe-server APKs in `NATIVE_REPO_DIR`.
 - Virtualization needs nested KVM. Plasma RDP uses FreeRDP 3, xvfb-run,

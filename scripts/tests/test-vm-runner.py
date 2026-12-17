@@ -5,6 +5,8 @@ from contextlib import redirect_stdout
 import hashlib
 import io
 import json
+import os
+import subprocess
 from pathlib import Path
 import runpy
 import sys
@@ -42,6 +44,94 @@ class Selection(unittest.TestCase):
         self.assertFalse(vm.guest_checks(plan, set()))
 
 
+class PlanTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.bundle = self.root / 'candidate'
+        self.bundle.mkdir()
+        self.plan = self.root / 'plan.json'
+        manifest = b'{"git_commit":"demo"}'
+        (self.bundle / 'manifest.json').write_bytes(manifest)
+        (self.bundle / 'image-manifest.json').write_text(json.dumps(dict(
+            installed_packages=[dict(name='daed'), dict(name='ppp-mod-pppoe')])))
+        self.request = dict(schema=1, mode='selected', manifest_sha256=hashlib.sha256(manifest).hexdigest(),
+                            baseline='releases/native-test', risk='medium', summary='Client policy',
+                            cases=['daed-client'], reasons={'daed-client': 'Client policy changed'},
+                            excluded={'pppoe': 'Dialer unchanged'})
+        self.env = dict(os.environ, VM_ACTIVE_TARGET=self.request['baseline'])
+
+    def preview(self, *args, **changes):
+        self.plan.write_text(json.dumps(dict(self.request, **changes)))
+        return subprocess.run([sys.executable, '-B', str(vm.TESTS / 'run-host-tests.py'), '--gate', 'vm',
+                               '--frozen', self.bundle, '--list', '--plan', self.plan, *args],
+                              env=self.env, text=True, capture_output=True)
+
+    def test_exact_preview_and_stale_fallback(self):
+        preview = self.preview()
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertEqual(preview.stdout.splitlines(), ['[vm] plan: selected', '[vm] network-smoke',
+                                                      '[vm] daed-client'])
+        for changed in (dict(manifest_sha256='0' * 64), dict(baseline='releases/native-other')):
+            preview = self.preview(**changed)
+            self.assertEqual(preview.returncode, 0, preview.stderr)
+            self.assertIn('-> all', preview.stdout)
+            self.assertIn('[vm] pppoe', preview.stdout)
+        self.assertIn('cannot be combined', self.preview('--suite', 'smoke').stderr)
+        self.assertIn('unavailable', self.preview(cases=['iso'], reasons={'iso': 'install'}).stderr)
+
+    def test_guide_example(self):
+        guide = (vm.ROOT / 'docs/vm-test-selection.md').read_text()
+        example = json.loads(guide.split('```json\n', 1)[1].split('```', 1)[0])
+        vm.vm_plan.validate(example)
+        for case in vm.vm_plan.CASES:
+            self.assertIn(f'| `{case}` |', guide)
+
+    def test_invalid_plans(self):
+        for change in (dict(schema=True), dict(cases=[]), dict(cases=['daed-client'] * 2),
+                       dict(cases=['network']), dict(cases=['--help']), dict(reasons={}),
+                       dict(excluded={'network': 'Not needed'}),
+                       dict(command='false'), dict(baseline='../other'), dict(risk='')):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                vm.vm_plan.validate(dict(self.request, **change))
+        self.plan.write_text('{"mode":"selected","mode":"all"}')
+        with self.assertRaisesRegex(ValueError, 'Duplicate'):
+            vm.vm_plan.read_plan(self.plan)
+        self.plan.write_bytes(b' ' * 65537)
+        with self.assertRaisesRegex(ValueError, '64 KiB'):
+            vm.vm_plan.read_plan(self.plan)
+        self.plan.unlink()
+        self.plan.symlink_to(self.bundle / 'manifest.json')
+        with self.assertRaises(OSError):
+            vm.vm_plan.read_plan(self.plan)
+
+    def test_submit_sidecar_and_force_all(self):
+        # Run the real submission script against a private incoming tree and a stub mirror.
+        scripts = self.root / 'scripts'
+        scripts.mkdir()
+        (scripts / 'tests').symlink_to(vm.TESTS)
+        script = scripts / 'submit-candidate.sh'
+        script.write_text((vm.TESTS.parent / script.name).read_text().replace(
+            'root=/srv/openwrt-ci', 'root="$TEST_CI"'))
+        git = scripts / 'git'
+        git.write_text('#!/bin/sh\nexit 0\n')
+        git.chmod(0o755)
+        self.env.update(TEST_CI=str(self.root), PATH=str(scripts) + ':' + self.env['PATH'])
+        incoming = self.root / 'incoming'
+        incoming.mkdir()
+        self.plan.write_text(json.dumps(self.request))
+        dest = incoming / 'candidate'
+        sidecar = incoming / 'candidate.vm-test-plan.json'
+        for option in ([], ['--all']):
+            source = dest if dest.exists() else self.bundle
+            subprocess.run(['sh', script, source, '--plan', self.plan], check=True, env=self.env, capture_output=True)
+            self.assertEqual(sidecar.read_bytes(), self.plan.read_bytes())
+            self.assertEqual(sorted(p.name for p in dest.iterdir()), ['image-manifest.json', 'manifest.json'])
+            subprocess.run(['sh', script, dest, *option], check=True, env=self.env, capture_output=True)
+            self.assertFalse(sidecar.exists())
+
+
 class Reports(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -56,7 +146,7 @@ class Reports(unittest.TestCase):
         self.media = dict(image_path='disk.img.gz', image_sha256=hashlib.sha256(b'test').hexdigest(),
                           installed_packages=[], repo_index_sha256='old')
         (root / vm.MANIFEST).write_text(json.dumps(self.media))
-        self.args = argparse.Namespace(suite=['smoke'], junit=None, timeout=5, list=False, profile=None)
+        self.args = argparse.Namespace(suite=['smoke'], plan=None, junit=None, timeout=5, list=False, profile=None)
 
     def run_vm(self, script, status):
         with patch.object(vm, 'command', return_value=[sys.executable, '-c', script]), redirect_stdout(io.StringIO()):

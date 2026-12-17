@@ -9,7 +9,9 @@ import subprocess
 import sys
 import traceback
 
+from native_build import vm_plan
 from native_build.compat import load_script
+from native_build.release.history import active_target
 from native_build.release.common import TREE, LAN, check_tree, configuration, read_json, write_json
 
 release = load_script('native-release')
@@ -39,7 +41,8 @@ def prepare(name, report):
     check_tree(BUNDLE)
     manifest = read_json(BUNDLE / 'manifest.json')
     media = read_json(BUNDLE / 'image-manifest.json')
-    if (media['repo_index_sha256'] != manifest['index_sha256']
+    if (LAN.sha256(BUNDLE / 'image-manifest.json') != manifest['files']['image-manifest.json']
+            or media['repo_index_sha256'] != manifest['index_sha256']
             or media['kernel_manifest_sha256'] != manifest['files']['kernel-manifest.json']
             or media['public_key_sha256'] != manifest['public_key_sha256']):
         raise ValueError('VM image and frozen packages are from different builds')
@@ -53,8 +56,46 @@ def prepare(name, report):
     subprocess.run(['git', '-C', SOURCE, 'checkout', '-q', '--detach', revision], check=True)
 
 
+def vm_selection(report, baseline):
+    sidecar = CI / 'incoming' / (report['candidate'] + '.vm-test-plan.json')
+    try:
+        plan = vm_plan.read_plan(sidecar, archive=LOGS / 'vm-test-plan.json')
+    except FileNotFoundError:
+        plan = None
+    cases, reason = vm_plan.decide(plan, report['manifest_sha256'], baseline)
+    report.update(baseline=baseline, plan_decision=reason, vm_mode='selected' if cases else 'all')
+    print(f"VM selection: {reason}" + (" -> all" if cases is None else ""), flush=True)
+    media = read_json(BUNDLE / 'image-manifest.json')
+    packages = {item['name'] for item in media['installed_packages']}
+    has_iso = bool(media.get('installer_iso'))
+    if cases is None:
+        selection = vm_plan.select(['all'], packages, has_iso)
+    else:
+        selection = vm_plan.required_cases(cases, packages, has_iso)
+    report['required_results'] = sorted(vm_plan.required_results(selection, packages))
+    return cases
+
+
+def check_vm_results(vm, required):
+    if vm['status'] != 'PASS':
+        raise RuntimeError('VM checks did not pass')
+    seen = set()
+    for row in vm['results']:
+        name = row['name']
+        if name in seen or row['status'] not in ('PASS', 'SKIP') or (
+                name in required and row['status'] != 'PASS'):
+            raise RuntimeError('Unexpected or failed VM result')
+        seen.add(name)
+    if not set(required) <= seen:
+        raise RuntimeError('Missing required VM results: ' + ', '.join(sorted(set(required) - seen)))
+
+
 def run_vm(report):
     # Test code sees read-only media, the public key, and a writable report directory.
+    baseline = active_target(ACTIVE.parent)
+    if not baseline:
+        raise ValueError('Missing active release for the VM fixture')
+    cases = vm_selection(report, baseline)
     output = LOGS / 'vm'
     output.mkdir()
     (SOURCE / 'logs').mkdir(exist_ok=True)
@@ -73,10 +114,14 @@ def run_vm(report):
            '--ro-bind', HOST / 'keys/public-key.pem', '/host/keys/public-key.pem',
            '--setenv', 'NATIVE_HOST_ROOT', '/host',
            '--ro-bind', '/opt/jenkins/vm-tools', '/tools', '--setenv', 'LD_LIBRARY_PATH', '/tools/lib64',
-           '--dev-bind', '/dev/kvm', '/dev/kvm', '--ro-bind', ACTIVE.resolve(), '/feed',
-           '--setenv', 'VM_FEED_ROOT', '/feed']
-    args = ['python3', '-B', 'scripts/tests/run-host-tests.py', '--gate', 'vm', '--suite', 'all',
-            '--frozen', '/bundle']
+           '--dev-bind', '/dev/kvm', '/dev/kvm', '--ro-bind', ACTIVE.parent / baseline, '/feed',
+           '--setenv', 'VM_FEED_ROOT', '/feed', '--setenv', 'VM_ACTIVE_TARGET', baseline]
+    args = ['python3', '-B', 'scripts/tests/run-host-tests.py', '--gate', 'vm', '--frozen', '/bundle']
+    if cases is None:
+        args += ['--suite', 'all']
+    else:
+        cmd += ['--ro-bind', LOGS / 'vm-test-plan.json', '/plan/vm-test-plan.json']
+        args += ['--plan', '/plan/vm-test-plan.json']
     report['vm_argv'] = args
     with (output / 'runner.log').open('w') as log, subprocess.Popen(
             cmd + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace') as proc:
@@ -87,8 +132,7 @@ def run_vm(report):
         if proc.wait():
             raise RuntimeError(f'VM exited {proc.returncode}, see vm/runner.log')
     vm = read_json(output / 'vm-tests/summary.json')
-    if vm['status'] != 'PASS':
-        raise RuntimeError('VM checks did not pass')
+    check_vm_results(vm, report['required_results'])
 
 
 def publish(report):
@@ -98,7 +142,8 @@ def publish(report):
         raise ValueError('Tested candidate changed')
     paths = release.layout(SOURCE, [f'NATIVE_HOST_ROOT={HOST}'])
     report['publication'] = release.coordinate(
-        SOURCE, FEEDS, paths, BUNDLE, frozen=True, dry_run=False, progress=lambda _, message: print(message))
+        SOURCE, FEEDS, paths, BUNDLE, frozen=True, dry_run=False, progress=lambda _, message: print(message),
+        expected_active=report['baseline'] if report.get('vm_mode') == 'selected' else None)
 
 
 def main(stage):

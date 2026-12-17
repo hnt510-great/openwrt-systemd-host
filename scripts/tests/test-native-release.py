@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Native release coordination and immutable production history."""
 import argparse
+from contextlib import chdir
 from pathlib import Path
 import sys
 import tempfile
@@ -19,6 +20,78 @@ from native_build.root.metadata import seed_kernel_baseline
 from native_build.root.repository.producers import read_producers_ledger, write_producers_ledger
 
 RELEASE = load_script('native-release')
+
+
+class JenkinsSelectionTests(unittest.TestCase):
+    def test_vm_command_uses_pinned_fixture_and_read_only_plan(self):
+        ci = load_script('jenkins-release')
+        with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
+            root = Path(tmp)
+            baseline = 'releases/native-test'
+            (root / baseline).mkdir(parents=True)
+            (root / 'active').symlink_to(baseline)
+            (root / 'incoming').mkdir()
+            (root / 'logs').mkdir()
+            (root / 'source').mkdir()
+            ci.write_json(root / 'image-manifest.json', dict(installed_packages=[]))
+            plan = dict(schema=1, mode='selected', manifest_sha256='1' * 64, baseline=baseline, risk='low',
+                        summary='Router boot', cases=['network-smoke'], reasons={'network-smoke': 'Boot'}, excluded={})
+            ci.write_json(root / 'incoming/test.vm-test-plan.json', plan)
+            report = dict(candidate='test', manifest_sha256=plan['manifest_sha256'])
+            with patch.multiple(ci, CI=root, BUNDLE=root, SOURCE=root / 'source', ACTIVE=root / 'active',
+                                LOGS=root / 'logs'), patch.object(ci.subprocess, 'Popen') as popen:
+                proc = popen.return_value.__enter__.return_value
+
+                def finish():
+                    results = root / 'logs/vm/vm-tests'
+                    results.mkdir()
+                    ci.write_json(results / 'summary.json', dict(status='PASS', results=[
+                        dict(name='network-smoke', status='PASS')]))
+                    return 0
+
+                proc.wait.side_effect = finish
+                ci.run_vm(report)
+            command = popen.call_args.args[0]
+            for source, target in ((root / baseline, '/feed'), (root / 'logs/vm-test-plan.json', '/plan/vm-test-plan.json')):
+                i = command.index(source)
+                self.assertEqual(command[i-1:i+2], ['--ro-bind', source, target])
+            self.assertEqual(report['vm_argv'][-2:], ['--plan', '/plan/vm-test-plan.json'])
+            self.assertNotIn('--suite', report['vm_argv'])
+
+    def test_plan_archive_and_required_results(self):
+        ci = load_script('jenkins-release')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'incoming').mkdir()
+            sidecar = root / 'incoming/test.vm-test-plan.json'
+            report = dict(candidate='test', manifest_sha256='1' * 64)
+            baseline = 'releases/native-first'
+            ci.write_json(root / 'image-manifest.json', dict(installed_packages=[
+                dict(name='daed'), dict(name='systemd-hostnamed')]))
+            plan = dict(schema=1, mode='selected', manifest_sha256=report['manifest_sha256'],
+                        baseline=baseline, risk='low', summary='Boot readiness', cases=['services'],
+                        reasons={'services': 'Service ordering'}, excluded={'daed': 'Unchanged'})
+            with patch.multiple(ci, CI=root, LOGS=root, BUNDLE=root):
+                self.assertIsNone(ci.vm_selection(report, baseline))
+                self.assertIn('daed', report['required_results'])
+                ci.write_json(sidecar, plan)
+                self.assertEqual(ci.vm_selection(report, baseline), {'services', 'network-smoke'})
+                self.assertEqual(ci.read_json(root / 'vm-test-plan.json'), plan)
+                required = report['required_results']
+                self.assertEqual(set(required), {'network-smoke', 'systemd-guest-smoke.sh', 'boot-readiness-guest.py'})
+                results = [dict(name=n, status='PASS') for n in required]
+                ci.check_vm_results(dict(status='PASS', results=results), required)
+                for rows in ([], results[1:], results * 2, [*results[1:], dict(results[0], status='SKIP')]):
+                    with self.assertRaises(RuntimeError):
+                        ci.check_vm_results(dict(status='PASS', results=rows), required)
+                self.assertIsNone(ci.vm_selection(report, 'releases/native-new'))
+                self.assertEqual(report['vm_mode'], 'all')
+                self.assertIn('daed', report['required_results'])
+                for key in ('cases', 'reasons', 'excluded'):
+                    del plan[key]
+                ci.write_json(sidecar, dict(plan, mode='all'))
+                self.assertIsNone(ci.vm_selection(report, baseline))
+                self.assertEqual(report['plan_decision'], 'explicit all')
 
 
 class RetainedAPKTests(unittest.TestCase):
@@ -357,6 +430,10 @@ class SignedBaselineTests(SignedRepo):
             report['vm'] = 'PASS'
             with patch.dict(report, manifest_sha256='0' * 64):
                 with self.assertRaisesRegex(ValueError, 'candidate changed'):
+                    ci.publish(report)
+            self.assertFalse(self.active.exists())
+            with patch.dict(report, vm_mode='selected', baseline='releases/native-old'):
+                with self.assertRaisesRegex(ValueError, 'Active release changed'):
                     ci.publish(report)
             self.assertFalse(self.active.exists())
             ci.publish(report)

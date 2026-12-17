@@ -1,0 +1,107 @@
+# 发布前由本地 AI 选择 VM 测试
+
+在[冻结候选批次](lan-apk-feeds.md#jenkins)之后、运行 `submit-candidate.sh` 之前，
+由了解这次开发过程的本地 AI 评估风险，写出用例和理由。Jenkins 校验并执行计划，
+通过后进入正式发布。源码推送和普通本地构建不触发这个流程。提交候选、启动发布任务和
+升级设备各自遵循已有授权范围。
+
+## 判断范围
+
+1. 确认当前正式批次和候选摘要。读取正式批次的 `manifest.json`、`current/manifest.json`
+   和 `kernel-manifest.json`，对照候选的 `manifest.json`、`image-manifest.json`、
+   `effective.config` 和冻结仓库。检查新增、替换、保留和移除的 APK，以及镜像中实际安装的版本。
+2. 从正式批次开始，梳理所有累计行为变化，包括 feeds、配置和间接依赖。结合开发目的、
+   测试记录、实际代码及历史回归，追踪启动顺序、升级路径、共享库或服务消费者受到的影响。
+   Git 历史可用作证据。不要按文件名、路径正则、提交标题或最后一次提交自动分配用例。
+   旧批次可能没有 `git_commit`，此时以正式产物和可核实的构建记录为依据。
+3. 逐项说明要验证的行为、能观察该行为的用例和舍弃其他相关用例的理由。
+   同一个包的文案调整与启动时策略加载变更可能需要不同的检查。判断不清、影响广泛或
+   用户要求全量时，选择所有适用用例。缺少硬件、客户端或专用数据时单列覆盖缺口，
+   继续遵守[专项验收要求](publication-readiness.md)。
+4. 用冻结清单预览计划。核对实际用例和共享的访客检查，再向用户说明选择、理由和剩余风险。
+   不要在计划中写入凭据、原始终端日志、私人配置或命令。
+
+## 用例目录
+
+| 用例名 | 覆盖行为及适用条件 |
+| --- | --- |
+| `network-smoke` | 必跑。启动、WAN/LAN DHCP、DNS、NAT、LuCI 和 ubus |
+| `services` | 共用基础 VM，检查 systemd 服务，有 hostnamed 时检查启动就绪 |
+| `virtualization` | 共用基础 VM，检查 libvirt，并按安装情况检查驱动、virt-manager、SPICE 和嵌套虚拟化 |
+| `pppoe` | PPPoE 拨号、重连和救援路径，需要 PPPoE 模块及测试端 APK |
+| `daed` | daed 核心、路由及 LAN 客户端行为 |
+| `daed-client` | daed 客户端策略及订阅功能，真实 VLESS 另行验收 |
+| `apk` | 中断 APK 事务后恢复，需要 apk-transaction-guard |
+| `kernel` | 内核升级及回滚，需要 openwrt-kernel-upgrade 和另一套签名内核 |
+| `uci-history` | UCI 回滚和重启恢复 |
+| `plasma` | 原生 Plasma 桌面应用和远程会话，AppImage 与 Flatpak 另需测试盘 |
+| `kde-iso` | 从 ISO 安装并验证 KDE |
+| `gnome` | 从 ISO 安装完整桌面并切换会话 |
+| `iso` | 光驱启动和安装介质 |
+| `components` | ISO 离线组件组合、完整桌面和组合镜像 |
+
+全量模式下 `components` 包含 `gnome`，只执行前者。精确选测会逐项执行显式请求，
+通常无需同时指定这两项。详见[运行环境及数据要求](../scripts/tests/README.md#run-vm-tests)
+和[用例注册表](../scripts/native_build/vm_plan.py)。
+
+## 写出计划
+
+将 `candidate` 指向本次冻结目录，先取得两个绑定值并预览全量用例。以下命令不会启动 VM。
+
+```sh
+sha256sum "$candidate/manifest.json"
+readlink /srv/openwrt-feeds/public/active
+python3 -B scripts/tests/run-host-tests.py --gate vm --frozen "$candidate" --suite all --list
+```
+
+将 JSON 保存到冻结目录之外，例如 `plan=$(mktemp)` 创建的文件。使用 UTF-8，最大 64 KiB。
+下面假设只有客户端策略解析发生变化，提交前应替换摘要、批次名和判断内容。
+
+```json
+{
+  "schema": 1,
+  "mode": "selected",
+  "manifest_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "baseline": "releases/native-example",
+  "risk": "medium",
+  "summary": "只改变 daed 客户端策略解析，核心转发和拨号配置保持原样",
+  "cases": ["network-smoke", "daed-client"],
+  "reasons": {
+    "network-smoke": "确认路由器启动和基础转发正常",
+    "daed-client": "验证客户端策略解析后能正确应用"
+  },
+  "excluded": {
+    "daed": "核心转发逻辑及其依赖没有变化",
+    "pppoe": "拨号组件与服务依赖没有变化",
+    "desktop": "本批次为路由镜像，没有桌面组件"
+  }
+}
+```
+
+- `baseline` 使用链接原始目标，保留 `releases/` 前缀。`manifest_sha256` 为小写十六进制。
+  `risk` 可取 `low`、`medium` 或 `high`，仅供审阅。
+- `selected` 需要非空、不重复的用例名列表，`reasons` 为每项给出解释。
+  `excluded` 记录未选的用例或整组的理由，无需排除时写 `{}`。省略基础用例时门禁自动补入。
+- 需要归档全量理由时用 `"mode": "all"`，只保留示例中的前六个字段。
+  也可直接使用 `submit-candidate.sh "$candidate" --all`。省略选项同样清除该候选之前的计划。
+
+## 预览、提交与核对
+
+```sh
+python3 -B scripts/tests/run-host-tests.py --gate vm --frozen "$candidate" --plan "$plan" --list
+./scripts/submit-candidate.sh "$candidate" --plan "$plan"
+```
+
+`--plan` 与 `--suite` 互斥。提交脚本会再次预览，将计划单独保存为
+`/srv/openwrt-ci/incoming/<name>.vm-test-plan.json`，打印 Jenkins 候选名称。
+启动 [openwrt-release](lan-apk-feeds.md#jenkins) 才请求正式发布。
+
+- Jenkins 使用已部署的校验代码，固定本轮所用的正式批次，将有效选测计划只读挂载给候选提交的执行器。
+  缺少计划、摘要不匹配或基线已改变时运行全量。格式非法、空选、未知用例和显式要求却不适用的用例会报错。
+- 在 `/var/lib/openwrt-ci/logs/<number>/` 对照 `vm-test-plan.json`（如有）、
+  `summary.json` 的 `plan_decision`、`vm_mode`、`required_results` 和
+  `vm/vm-tests/summary.json` 的实际结果。区分未选、镜像不适用与测试失败。
+  必跑结果缺失、重复、跳过或失败都会阻止发布。选测后正式批次改变时，发布锁内的检查会拒绝切换，
+  应重新评估并运行门禁。
+- 改动计划协议或用例目录时，同步更新候选源码和 `/opt/jenkins/openwrt` 下的受信任部署。
+  老版本执行器使用全量入口，支持 `--plan` 的候选才能执行精确选测。

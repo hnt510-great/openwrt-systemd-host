@@ -14,18 +14,13 @@ import time
 from native_test import ROOT, IMAGES, REPO
 from vm_helpers import GUEST_CHECKS, ovmf_files
 
+sys.path.insert(0, str(ROOT / 'scripts'))
+from native_build import vm_plan
+from native_build.vm_plan import ISO_CASES, REQUIRES, guest_checks, select
+
 TESTS = ROOT / 'scripts/tests'
 REPORTS = ROOT / 'logs/vm-tests'
 MANIFEST = 'openwrt-x86-64-generic-squashfs-combined-efi.manifest.json'
-GROUPS = {
-    'smoke': ('network-smoke',),
-    'network': ('pppoe', 'daed', 'daed-client'),
-    'systemd': ('services',),
-    'virtualization': ('virtualization',),
-    'desktop': ('plasma', 'kde-iso', 'gnome'),
-    'upgrade': ('apk', 'kernel', 'uci-history'),
-    'installer': ('iso', 'components'),
-}
 DRIVERS = {
     'network-smoke': '../test-image-network.py',
     'pppoe': 'test-systemd-router-pppoe-vm.py',
@@ -40,50 +35,6 @@ DRIVERS = {
     'iso': 'test-installer-iso-vm.py',
     'components': 'test-installer-components-vm.py',
 }
-REQUIRES = {
-    'pppoe': 'ppp-mod-pppoe', 'daed': 'daed', 'daed-client': 'daed',
-    'virtualization': 'qemu-x86_64-softmmu', 'plasma': 'plasma-workspace',
-    'kde-iso': 'plasma-workspace', 'gnome': 'gnome-shell', 'apk': 'apk-transaction-guard',
-    'kernel': 'openwrt-kernel-upgrade', 'uci-history': 'uci-history',
-}
-ISO_CASES = {'gnome', 'kde-iso', 'iso', 'components'}
-
-
-def select(suites, packages, has_iso):
-    names = {s.strip() for item in suites for s in item.split(',')} or {'all'}
-    unknown = names - GROUPS.keys() - {'all'}
-    if unknown:
-        raise ValueError('Unknown VM suite. Choose all, ' + ', '.join(GROUPS))
-    chosen = {case for group, cases in GROUPS.items() if group in names or 'all' in names for case in cases}
-    if 'components' in chosen:
-        chosen.discard('gnome')  # full_desktop already boots GNOME
-    plan = {}
-    for cases in GROUPS.values():
-        for name in cases:
-            if name not in chosen:
-                continue
-            reason = ''
-            if name in ISO_CASES and not has_iso:
-                reason = 'Profile does not produce an installer ISO'
-            elif name in REQUIRES and REQUIRES[name] not in packages:
-                reason = f'{REQUIRES[name]} not installed in this image'
-            plan[name] = reason
-    return plan
-
-
-def guest_checks(plan, packages):
-    checks = []
-    if plan.get('services') == '':
-        checks.append('systemd-guest-smoke.sh')
-        if 'systemd-hostnamed' in packages:
-            checks.append('boot-readiness-guest.py')
-    if plan.get('virtualization') == '':
-        checks.append('libvirt-guest-smoke.sh')
-        if 'python3-libvirt' in packages:
-            checks.append('test-libvirt-secondary-drivers.py')
-        if 'virt-manager' in packages:
-            checks += ['virt-manager-smoke.sh', 'virtio-spice-smoke.py', 'desktop-kernel-smoke.py']
-    return checks
 
 
 def command(name, work, media, probes):
@@ -205,7 +156,7 @@ def execute(cmd, directory, timeout):
 
 def metadata(profile, listing):
     path = IMAGES / ('image-manifest.json' if os.getenv('OPENWRT_FROZEN') else MANIFEST)
-    if listing and (profile or not path.is_file()):
+    if listing and not os.getenv('OPENWRT_FROZEN') and (profile or not path.is_file()):
         if not profile:
             return {}, set(REQUIRES.values()), True
         config = (ROOT / f'configs/x86-64-native-{profile}.config').read_text().splitlines()
@@ -216,7 +167,25 @@ def metadata(profile, listing):
     actual = 'desktop' if 'openwrt-desktop' in packages else 'router-dev' if 'gcc' in packages else 'router'
     if profile and profile != actual:
         raise ValueError(f'Requested {profile}, found {actual} image')
-    return media, packages, actual == 'desktop'
+    return media, packages, bool(media.get('installer_iso'))
+
+
+def planned_cases(args, packages, has_iso, summary):
+    if not args.plan:
+        return select(args.suite, packages, has_iso)
+    request = vm_plan.read_plan(args.plan)
+    digest = hashlib.sha256((args.frozen / 'manifest.json').read_bytes()).hexdigest()
+    baseline = os.getenv('VM_ACTIVE_TARGET')
+    if not baseline:
+        destination = json.loads((ROOT / 'configs/lan-apk-feeds.json').read_text())['destination']
+        active = Path(destination) / 'public/active'
+        baseline = os.readlink(active) if active.is_symlink() else None
+    cases, reason = vm_plan.decide(request, digest, baseline)
+    summary.update(plan_decision=reason, manifest_sha256=digest, baseline=baseline)
+    print(f'[vm] plan: {reason}' + (' -> all' if cases is None else ''))
+    if cases is None:
+        return select(['all'], packages, has_iso)
+    return vm_plan.required_cases(cases, packages, has_iso)
 
 
 def run(args, write_junit, inventory_errors=()):
@@ -250,7 +219,7 @@ def run(args, write_junit, inventory_errors=()):
         if inventory_errors:
             raise ValueError('Test inventory: ' + ', '.join(inventory_errors))
         media, packages, has_iso = metadata(args.profile, args.list)
-        plan = select(args.suite, packages, has_iso)
+        plan = planned_cases(args, packages, has_iso, summary)
         probes = guest_checks(plan, packages)
         if probes:
             plan = {'network-smoke': '', **plan}

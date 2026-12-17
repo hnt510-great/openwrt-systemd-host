@@ -17,7 +17,8 @@
 | 构建内核、模块、固件和 GRUB | `make native-kernel` · [通用 amd64 内核](native-kernel-m12.md) |
 | 制作安装介质并验证同一批产物 | [安装 ISO](installer-iso.md) · [冻结包与 VM 验证](incremental-build-acceleration-validation.md#vm-validation) |
 | 核对已有产物的选包结果 | `./scripts/publish-changed-feeds.sh --explain-publish` |
-| 在主机预演已有产物的发布 | `./scripts/publish-changed-feeds.sh --dry-run` |
+| 提交冻结候选并选定 VM 用例 | [本地 AI 选测](vm-test-selection.md) · [Jenkins 校验、测试与发布](lan-apk-feeds.md#jenkins) |
+| 在独立可写目标上预演发布 | `./scripts/publish-changed-feeds.sh --dry-run` |
 | 处理同版本冲突及 ABI 变化 | [版本分配与审批](apk-rebuild-release.md) · [ELF 和 ucode 检查](elf-abi-upgrades.md) |
 | 正式发布或回滚仓库 | [发布条件](publication-readiness.md) · [主机操作与回滚](lan-apk-feeds.md) |
 | 单独检查已安装设备 | [APK 升级预检](apk-upgrade-preflight.md) · [内核与救援](kernel-upgrade.md) · [中断恢复](apk-transaction-recovery.md) |

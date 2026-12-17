@@ -399,6 +399,7 @@ def main() -> int:
     parser.add_argument('--gate', choices=('commit', 'artifact', 'vm'), help='Run one test stage')
     parser.add_argument('--profile', choices=('router', 'router-dev', 'desktop'))
     parser.add_argument('--frozen', type=Path, help='Run artifact or VM checks on a frozen candidate')
+    parser.add_argument('--plan', type=Path, help='VM case plan for a frozen candidate (instead of --suite)')
     parser.add_argument('--apk-only', action='store_true', help='Exclude media checks')
     parser.add_argument('--junit', type=Path, help='Write a Jenkins JUnit XML report')
     parser.add_argument(
@@ -423,6 +424,8 @@ def main() -> int:
     parser.add_argument('--timeout', type=int, help='Per-driver seconds (host 300, VM 3600)')
     parser.add_argument('-v', '--verbose', action='store_true', help='Print test output even on pass/skip')
     args = parser.parse_args()
+    if args.plan and (args.gate != 'vm' or not args.frozen or args.suite):
+        parser.error('--plan requires --gate vm --frozen and cannot be combined with --suite')
     if args.frozen:
         if args.gate not in ('artifact', 'vm'):
             parser.error('--frozen requires artifact or vm')
