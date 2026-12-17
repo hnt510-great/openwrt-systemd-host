@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=xwayland
-PKG_VERSION:=24.1.15
+PKG_VERSION:=26.1.0
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://xorg.freedesktop.org/archive/individual/xserver/
-PKG_HASH:=7311b4bcda22cfc19cb99680eb1c35cfc1ea885981310639f0429fe2948c122e
+PKG_HASH:=3ae08c201dd7fcdb6bb4f34a9dda502431b3b4159fa5f7ddc5dd78af43445850
 NATIVE_TOOL_DEPENDS:=wayland-scanner xkbcomp
 NATIVE_DEV_DEPENDS:=wayland-protocols-dev xorgproto xtrans libX11-dev libXfont2-dev libxkbfile-dev \
 	libxcvt-dev libxshmfence-dev libwayland-dev pixman-dev libdrm-dev libepoxy-dev \
@@ -31,7 +31,7 @@ MESON_ARGS += \
 	--wrap-mode=nofallback \
 	-Dglamor=true -Dglx=true -Ddri3=true -Ddrm=true \
 	-Dxvfb=false -Dxwayland_ei=false -Dlibdecor=false \
-	-Dxdmcp=false -Dxdm-auth-1=false -Dsecure-rpc=false \
+	-Dxdmcp=false -Dxdm-auth-1=false \
 	-Dlisten_tcp=false -Dsystemd_notify=false -Dxselinux=false \
 	-Dsha1=libcrypto -Ddocs=false -Ddevel-docs=false -Ddocs-pdf=false \
 	-Dxkb_dir=/usr/share/X11/xkb -Dxkb_bin_dir=/usr/bin \
