@@ -3,7 +3,6 @@
 import os
 from pathlib import Path
 import secrets
-import shlex
 import shutil
 import subprocess
 import sys
@@ -12,14 +11,11 @@ import time
 import unittest
 from urllib.parse import unquote
 
-from package_recipe import recipe_version
+from native_test import in_native
 
 ROOT = Path(__file__).resolve().parents[2]
-DAEMON = (ROOT / 'build_dir/target-x86_64_glibc'
-          / f"gnome-keyring-{recipe_version(ROOT / 'package/custom/gnome-keyring/Makefile')}"
-          / 'ipkg-install/usr/bin/gnome-keyring-daemon')
+DAEMON = Path('/usr/bin/gnome-keyring-daemon')
 HELPER = ROOT / 'package/custom/openwrt-desktop/files/desktop-keyring-unlock'
-RUNNER = ROOT / 'scripts/gi-target-runner'
 
 
 def isolated(directory):
@@ -50,7 +46,7 @@ def isolated(directory):
         tool.chmod(0o755)
     env['PATH'] = str(binary) + ':' + env['PATH']
     with (work / 'daemon.log').open('w') as log:
-        daemon = subprocess.Popen([str(RUNNER), str(DAEMON), '--foreground',
+        daemon = subprocess.Popen([str(DAEMON), '--foreground',
                                    '--components=pkcs11,secrets',
                                    '--control-directory=' + env['GNOME_KEYRING_CONTROL']],
                                   env=env, stdout=log, stderr=subprocess.STDOUT)
@@ -128,6 +124,7 @@ class KeyringBootstrap(unittest.TestCase):
 
 
 if __name__ == '__main__':
+    in_native('gnome-keyring', 'dbus', 'gdbus', inputs=('package/custom/openwrt-desktop',))
     if len(sys.argv) == 3 and sys.argv[1] == '--isolated':
         isolated(sys.argv[2])
     else:

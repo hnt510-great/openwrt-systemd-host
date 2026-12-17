@@ -14,16 +14,16 @@ Scenarios, in one boot sequence:
            openwrt-services.service starts.
 """
 import argparse
-import gzip
 import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import socket
 import subprocess
 import sys
 import time
+
+from vm_helpers import extract_base
 
 TREE = Path(__file__).resolve().parents[2]
 CONSOLE = TREE / 'scripts/tests/kernel-upgrade/vm-console.py'
@@ -141,9 +141,7 @@ def main():
     names = packages(installed, args.repo, args.count)
     args.work_dir.mkdir(parents=True, exist_ok=True)
     raw = args.work_dir / 'image.raw'
-    with gzip.open(args.image, 'rb') as source, raw.open('wb') as target:
-        shutil.copyfileobj(source, target)
-    raw.chmod(0o444)
+    extract_base(args.image, raw)
     results = {'image': str(args.image), 'image_sha256': image_sha256, 'repo': str(args.repo),
                'packages': names, 'checks': {}}
 

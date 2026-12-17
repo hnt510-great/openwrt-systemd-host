@@ -15,6 +15,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+from native_test import test_keys
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SCRIPTS_DIR = REPO_ROOT / 'scripts'
@@ -44,11 +46,9 @@ from native_build.bootstrap import pipeline as native_bootstrap
 
 class TestNativeM3Helpers(unittest.TestCase):
     def test_overlay_tool_inputs_track_signed_same_version_changes(self):
-        keys = REPO_ROOT / 'build_dir/native-host/keys'
+        keys = test_keys(self)
         sign_key = keys / 'private-key.pem'
         pub_key = keys / 'public-key.pem'
-        if not sign_key.is_file():
-            self.skipTest('Requires native-host test signing material')
         apk = find_host_apk(REPO_ROOT)
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
@@ -115,10 +115,8 @@ class TestNativeM3Helpers(unittest.TestCase):
 
     def test_signed_candidate_solver_blocks_missing_abi_and_conflicts(self):
         host_apk = find_host_apk(REPO_ROOT)
-        keys = REPO_ROOT / 'build_dir/native-host/keys'
+        keys = test_keys(self)
         sign_key = keys / 'private-key.pem'
-        if not sign_key.is_file():
-            self.skipTest('Requires native-host test signing material')
         publisher = load_script('publish-lan-apk-feeds')
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)
@@ -278,22 +276,9 @@ class TestNativeM3Helpers(unittest.TestCase):
 
     def test_publish_apks_atomic_batch_incremental_sha_and_mkndx_x(self):
         host_apk = find_host_apk(REPO_ROOT)
-        sign_key = next(
-            (p for p in (
-                REPO_ROOT / 'build_dir/native-host/keys/private-key.pem',
-                REPO_ROOT / 'build_dir/native-seed/topdir/private-key.pem',
-            ) if p.is_file()),
-            REPO_ROOT / 'build_dir/native-host/keys/private-key.pem',
-        )
-        pub_key = next(
-            (p for p in (
-                REPO_ROOT / 'build_dir/native-host/keys/public-key.pem',
-                REPO_ROOT / 'build_dir/native-seed/topdir/public-key.pem',
-            ) if p.is_file()),
-            REPO_ROOT / 'build_dir/native-host/keys/public-key.pem',
-        )
-        if not (sign_key.is_file() and pub_key.is_file()):
-            self.skipTest('Missing signing keys in build_dir/native-host/keys or native-seed/topdir')
+        keys = test_keys(self)
+        sign_key = keys / 'private-key.pem'
+        pub_key = keys / 'public-key.pem'
 
         def make_dummy_apk(root_dir: Path, out_apk: Path, name: str, ver: str, payload: str):
             (root_dir / 'usr/share').mkdir(parents=True, exist_ok=True)

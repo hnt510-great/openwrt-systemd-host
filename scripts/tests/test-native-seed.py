@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from native_test import APK
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SCRIPTS_DIR = REPO_ROOT / 'scripts'
@@ -209,36 +211,30 @@ class TestNativeSeed(unittest.TestCase):
             self.assertTrue(any('Missing host apk binary' in e for e in errs), errs)
 
             # Even if real host apk is present, unsigned fake packages must fail both verify and native-run.
-            real_host_apk = next(
-                (p for p in (
-                    REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/apk',
-                    REPO_ROOT / 'build_dir/native-seed/topdir/staging_dir/host/bin/apk',
-                ) if p.is_file()),
-                REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/apk',
-            )
-            if real_host_apk.is_file():
-                ha_dst = base / 'topdir/staging_dir/host/bin/apk'
-                ha_dst.parent.mkdir(parents=True, exist_ok=True)
-                os.symlink(real_host_apk, ha_dst)
-                errs = native_seed.verify_seed_root(base, check_apk_verify=True)
-                self.assertTrue(any('host apk verify failed' in e for e in errs), errs)
+            real_host_apk = APK
+            self.assertTrue(real_host_apk.is_file(), real_host_apk)
+            ha_dst = base / 'topdir/staging_dir/host/bin/apk'
+            ha_dst.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(real_host_apk, ha_dst)
+            errs = native_seed.verify_seed_root(base, check_apk_verify=True)
+            self.assertTrue(any('host apk verify failed' in e for e in errs), errs)
 
-                res = subprocess.run(
-                    [
-                        'python3', str(SCRIPTS_DIR / 'native-run.py'),
-                        '--repo', str(REPO_ROOT),
-                        '--stage', 'm1',
-                        '--seed-dir', str(base),
-                        '--nonblocking',
-                        '--', '/usr/bin/bash', '-c', 'echo SHOULD_NOT_RUN',
-                    ],
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    check=False,
-                )
-                self.assertNotEqual(res.returncode, 0)
-                self.assertNotIn('SHOULD_NOT_RUN', res.stdout)
+            res = subprocess.run(
+                [
+                    'python3', str(SCRIPTS_DIR / 'native-run.py'),
+                    '--repo', str(REPO_ROOT),
+                    '--stage', 'm1',
+                    '--seed-dir', str(base),
+                    '--nonblocking',
+                    '--', '/usr/bin/bash', '-c', 'echo SHOULD_NOT_RUN',
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertNotIn('SHOULD_NOT_RUN', res.stdout)
 
     def test_kernel_uapi_version_matches_kernel_7_3(self):
         ver = native_seed.read_kernel_uapi_version(REPO_ROOT)

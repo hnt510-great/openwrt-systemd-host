@@ -102,7 +102,7 @@ make package/custom/luci-app-podman/compile V=s \
 node scripts/tests/test-luci-podman-view.js
 ```
 
-后端测试 `test-luci-podman.py` 依赖[旧版 hostpkg 目录中的 ucode](../scripts/tests/README.md#legacy-build-fixtures)。缺少该工具时，单独记录未覆盖的后端检查。
+后端测试 `test-luci-podman.py` 使用[原生沙箱中的 ucode](../scripts/tests/README.md#native-fixtures)。
 
 当前 x86_64/glibc native-systemd 产物位于 `bin/systemd/packages/x86_64/`
 （`luci-app-podman` 与 `luci-i18n-podman-zh-cn`）；已包含在

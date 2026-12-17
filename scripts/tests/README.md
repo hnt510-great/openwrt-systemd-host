@@ -4,65 +4,97 @@ This directory holds host unit tests, LuCI frontend assertions, KVM/VM drivers, 
 
 ## Running Host Tests
 
-For native release changes, run the focused host checks from the repository root.
+Run from the repository root. [Jenkinsfile](../../Jenkinsfile) uses the same commands.
+The pipeline tests the checkout or its existing outputs. It never builds images,
+publishes feeds, requests approval, starts a VM or connects to a device.
 
 ```sh
-python3 -B scripts/tests/test-native-publish-plan.py
-python3 -B scripts/tests/test-native-release.py
+python3 -B scripts/tests/run-host-tests.py --gate commit -j4 --junit logs/host-tests.xml
+python3 -B scripts/tests/run-host-tests.py --gate artifact -j4 --junit logs/host-tests.xml
 ```
 
-To check the suite registry, use `python3 -B scripts/tests/run-host-tests.py --list --verify-inventory`.
-The runner exits with code 2 before running suites if any `test-*` files
-are unclassified. Register new scripts with the appropriate host or non-host suite.
-`--list` alone shows registered tests even when inventory errors are present.
-In that case, select the relevant host scripts individually. Keep VM and
-target-only tests in their documented environments.
+Use a Linux Jenkins agent with Pipeline and JUnit. Configure the job from SCM.
+Prepare the feeds in the workspace at the [recorded revisions](../../configs/feed-mirrors-snapshot.json).
+The runner leaves those checkouts alone. Select one test run per job.
 
-Once inventory verification passes, the suite commands include
+| Jenkins parameter | What runs |
+| --- | --- |
+| `GATE=commit` (default) | Source checks, host fixtures and Node views. Requires Python 3, Node.js, Git, GNU Make, a host C compiler, OpenSSL and standard Linux utilities. No generated config, package links, native root, keys or images are needed. |
+| `GATE=artifact` | Native packaging, service and RPC checks against a prepared native build workspace. Includes a signed index check. Run after the build in that workspace. |
+| `PROFILE=auto` | Select tests using `NATIVE_CONFIG` or the build's `build_dir/native/tmp/.effective.config`. Explicit `router`, `router-dev` and `desktop` use the corresponding config snapshot for selection. |
+| `APK_ONLY=true` | Omit disk and ISO checks. The native tool, repository and sandbox tests still run. |
+
+The two router profiles check the disk image. Desktop also checks the installer
+ISO, its offline repository and preflight behavior. Media tests compare the
+effective config and output digests to the image manifest. Choosing a profile
+does not rebuild the workspace. Profile and APK settings apply only to artifacts.
 
 ```sh
-python3 -B scripts/tests/run-host-tests.py --suite publish
-python3 -B scripts/tests/run-host-tests.py --suite systemd --suite luci -j4
-python3 -B scripts/tests/run-host-tests.py --suite all -j4
+python3 -B scripts/tests/run-host-tests.py --gate artifact --profile router --list
+python3 -B scripts/tests/run-host-tests.py --gate artifact --profile router-dev --apk-only -j4
+python3 -B scripts/tests/run-host-tests.py --gate commit --suite systemd,luci -j4
+python3 -B scripts/tests/run-host-tests.py --verify-inventory
+python3 -B scripts/tests/run-host-tests.py --gate vm --list
 ```
 
-Suites:
+Use `--suite` to narrow either gate to `native`, `publish`, `systemd`, `desktop`,
+`luci`, `installer` or `uci-history`. Without a gate, `--suite all` selects both
+sets of active tests without profile filtering. The `publish` tests exercise
+local fixtures. For focused [M16 checks](../../docs/native-build-m16-validation.md)
+run `test-native-publish-plan.py` and `test-native-release.py`.
 
-- `publish` covers the native release and selection tests alongside packaging, ABI, kernel, device preflight, update tools and legacy publisher and scheduler tests. For M16 changes start with `test-native-publish-plan.py` and `test-native-release.py`. See [M16 validation](../../docs/native-build-m16-validation.md).
-- `systemd` covers native systemd/procd/udev boundaries, dnsmasq reloads, hotplug migration, the service bridge, SSH/Samba/NAS/auxiliary units, journald/logd, needrestart, irqbalance, merged `/usr` and the backup CLI.
-- `desktop`: GNOME/Plasma session switcher, RDP config/listener/audio latency, keyring bootstrap, PipeWire audio, Fcitx5 IME, Sunshine, GPU coldplug, icon theme hook, rtkit, Flatpak/Podman/libvirt host checks.
-- `luci`: ucode RPC backend tests (`test-luci-*.py`), C runtime guard (`test-luci-podman-runtime.py`), and Node.js view tests (`test-luci-*.js`, `test-sshd-startup-view.js`).
-- `installer`: whole-disk installer core, optical bootstrap, and 10-component offline catalog.
-- `audit`: `router-audit` and `uci-history` host unit tests.
-- `staged` (opt-in): `test-custom-branch-upgrade.py` runs Node/npm and GJS with the staged x86_64 desktop libraries and verifies the weather database and calendar server linkage. This suite needs the older staged desktop tree described below.
-- `legacy` (opt-in via `--suite legacy` or `--include-legacy`): tests for disabled optional/legacy recipes kept in tree (`test-desktop-launcher.py`).
+Register each new `test-*.py`, `test-*.js` or `test-*.sh` once in
+[the runner](run-host-tests.py). Inventory errors exit with code 2. Failures,
+timeouts (default 300 seconds per script) and unexpected skips in a gate exit
+with code 1. Known optional checks such as BusyBox ash, whiptail, an old Git
+commit or replay APKs remain visible as `SKIP` or `PARTIAL`. Run with `-v` to see
+individual cases. JUnit records a separate skipped entry for partial scripts.
 
-The summary counts scripts. `PARTIAL` means the script succeeded with a mix of completed and skipped tests. Use `-v` to see the underlying unittest report.
+### Native fixtures
 
-The D-Bus boot-readiness test follows the adapter selected by the package recipe. On systemd, `start`, `restart` and `reload` request a start of `dbus.service`. The `boot` action returns immediately. During offline installation, enablement queries and changes use the installation root.
+- Use the [native workspace](../../docs/local-build.md) with native-host tools,
+  signed M2 and unified repositories, a native root, package metadata and the
+  relevant source archives. Sandbox tests use `scripts/native-run.py` and require
+  bubblewrap and user namespaces. Test signatures use temporary keys.
+- [native_test.py](native_test.py) resolves the usual `NATIVE_HOST_ROOT`,
+  `NATIVE_WORK_DIR`, `NATIVE_REPO_DIR` and `NATIVE_IMAGES_DIR` paths. The sandbox
+  accepts `NATIVE_ROOT_DIR` and `NATIVE_ROOT_MANIFEST` overrides.
+- Service bridge, needrestart and logd use native C harnesses. Logd also needs
+  the ubox archive in `dl/`. Network wait uses native jsonfilter. LuCI RPC tests
+  use native ucode. The installer UCI matrix uses native UCI.
+- IRQ balance uses the patched native source and built daemon. Its harness and
+  the RDP listener use host GLib development files and pkg-config. The optional
+  hardware probe (`--native`) is manual. ISO checks use xorriso and unsquashfs.
+- `test-installer-components.py` tests planning on source inputs.
+  `test-installer-artifacts.py` reuses the VM driver's static media checks.
+  For installed service adapters, run `test-native-rootfs.py` separately with
+  `INSTALLER_TEST_ROOT` pointing to an extracted rootfs.
 
 ### Legacy build fixtures
 
-Some tests still assume a cross-build workspace. A native package build
-alone will not populate those paths. Report skipped checks, missing inputs
-and executed cases separately. Do not bootstrap a cross toolchain or link
-unrelated directories into the native workspace to satisfy a test.
+The following are opt-in local checks. Use these suite flags without `--gate`.
+Do not populate the native workspace with cross-toolchain links.
 
-| Test or helper | Required input and missing-input behavior |
+| Selection | Scope |
 | --- | --- |
-| `test-network-wait-online.py` | Searches `build_dir/target-*/jsonfilter-*/.pkgdir/` and uses target libraries. Missing jsonfilter skips the dependent class. |
-| `test-systemd-service-bridge.py` and `test-needrestart.py` | Look for a cross compiler and target staging files. Missing toolchains skip tests. See [bridge checks](../../docs/systemd-service-bridge.md#tests). |
-| `build-needrestart-fixtures.py` | Requires the old compiler and target staging tree to generate guest probes. It fails if the compiler tree is absent. |
-| `test-logd-journal.py` | C harnesses need the ubox source archive, a host compiler and staged target headers. Missing inputs skip those cases. |
-| `test-luci-{desktop,journal,needrestart,podman,qemu,uci-history}.py` | Backend tests call `staging_dir/hostpkg/bin/ucode`. The associated Node view tests are independent. |
-| `test-irqbalance-netdev-cpus.py` | Both modes search `build_dir/target-*` and hostpkg GLib headers before any optional integration check. |
-| `test-ucode-abi.py` | Looks for `staging_dir/host/bin/apk`, `cc` and `readelf`. Missing tools skip the tests. |
-| `test-apk-transaction-journal.py` | Supply a patched executable via `APK_TRANSACTION_APK`. See [journal verification](../../docs/apk-transaction-recovery.md#verification). |
-| `test-custom-branch-upgrade.py` | The optional `--suite staged` reads `staging_dir/target-x86_64_glibc/root-x86-systemd`. |
+| `--suite audit` | Disabled router-audit feature only. UCI history stays active. |
+| `--suite legacy` | Old build/publish wrapper, split feed layouts, legacy scheduler and desktop launcher fixtures. |
+| `--suite staged` | Custom branch upgrade check for an older staged desktop. |
+| Manual | Privileged checks, patched APK journal, nginx, optical tests and upgrade drivers with explicit inputs. See `NON_HOST_TESTS` in the runner. |
 
-The suite named `legacy` only selects disabled optional recipes. Some tests
-with older input requirements remain in other suites. The native packaging
-tools under `build_dir/native-host/staging_dir/host/` are still current.
+### Coverage notes
+
+The commit tests cover host-tool relocation and integrity, kernel package
+metadata, installer overlay isolation, APK hooks, and polkit and Flatpak
+administrator rules. The service and RPC checks use native dependencies.
+Remaining focused LuCI view gaps include ttyd `term.js`, status `10_system.js`,
+system `flash.js` and `openssh.js`. Add small Node fixtures when those views change.
+
+Run the Sunshine GPU matrix only in `test-sunshine-gnome.py`. Both checkout lock
+entry points are exercised by `test-native-run.py`. The component ISO driver
+includes the base ISO checks. Pass `--combined` to only one installer driver.
+The Plasma driver runs the Qt guest probe, and `scripts/test-image-network.py`
+with `--kernel-manifest` includes the kernel probe.
 
 ### Legacy Weston IME acceptance
 
@@ -78,9 +110,13 @@ With a staged Weston RDP backend and desktop IME packages, run `python3 scripts/
 - `test-daed-vm.py`: core 28-check router + LAN client KVM validation for `daed`.
 - `test-daed-client-features-vm.py`: extended KVM validation (V01–V11) for `daed` client policy center, subscriptions, and real VLESS acceptance.
 - `test-installer-iso-vm.py`: hybrid USB/CD-ROM installer ISO KVM harness (imported by `test-installer-components-vm.py` and `test-kde-plasma-vm.py`).
-- `test-installer-components-vm.py`: disposable KVM acceptance for selectable installer components.
+- `test-installer-components-vm.py` tests selectable installer components offline by default.
+  For an upgrade test pass `--feed-root` pointing to a prepared public fixture
+  containing `current/native/packages.adb` and `kernel-upgrades/packages.adb`.
+  The base case needs a second kernel of the same family. The fixture is served
+  on loopback. Use `--static-only` to inspect an ISO without starting a VM.
+- `test-native-plasma-vm.py` exercises Plasma and the installed Qt SDK.
 - `test-kde-plasma-vm.py`: disposable KVM validation for KDE Plasma 6.8.4.
-- `test-native-plasma-vm.py`: disposable KVM validation for the native M8 Plasma and on-device Qt 6 SDK image.
 - `test-systemd-router-pppoe-vm.py` checks UEFI boot, failsafe, PPPoE redial and LAN NAT.
   The default profile enforces pure-router package isolation. Use `--desktop` for a
   desktop image and supply its signed `rp-pppoe-common` and `rp-pppoe-server` APKs.

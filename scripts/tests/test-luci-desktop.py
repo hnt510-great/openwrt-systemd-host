@@ -7,15 +7,16 @@ import subprocess
 import tempfile
 import unittest
 
+from native_test import in_native
+
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 'package/custom/luci-app-desktop/root/usr/share/rpcd/ucode/luci.desktop'
-UCODE = ROOT / 'staging_dir/hostpkg/bin/ucode'
+
+UCODE = Path('/usr/bin/ucode')
 
 
 class LuciDesktopBackendTest(unittest.TestCase):
     def setUp(self):
-        if not UCODE.exists():
-            self.skipTest('host ucode binary is not built')
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.work = Path(self.temp.name)
@@ -94,4 +95,5 @@ else:
 
 
 if __name__ == '__main__':
+    in_native('ucode', 'ucode-mod-fs', inputs=('package/custom/luci-app-desktop',))
     unittest.main()

@@ -61,9 +61,31 @@ class Capture(unittest.TestCase):
                     args = json.loads(result.stdout)
                     self.assertIn('capture=' + (mode or 'portal'), args)
                     self.assertIn('bind_address=192.0.2.1', args)
+                    self.assertIn('upnp=disabled', args)
         calls = (self.path / 'portal-calls').read_text().splitlines()
         self.assertEqual(len(calls), 2)
         self.assertTrue(all(call.endswith('org.freedesktop.portal.ScreenCast version') for call in calls))
+
+    def test_sunshine_gpu_probe_workaround_is_device_specific(self):
+        drm = self.path / 'drm'
+        drm.mkdir()
+        cases = [([], False), ([('0x8086', '0x4e61')], True),
+                 ([('0x8086', '0x1234')], False), ([('0x1002', '0x4e61')], False),
+                 ([('0x8086', '0x4e61'), ('0x1002', '0x73ff')], False)]
+        for devices, expected in cases:
+            with self.subTest(devices=devices):
+                for old in drm.glob('renderD*/device/*'):
+                    old.unlink()
+                for index, (vendor, device) in enumerate(devices):
+                    path = drm / f'renderD{128 + index}' / 'device'
+                    path.mkdir(parents=True, exist_ok=True)
+                    (path / 'vendor').write_text(vendor + '\n')
+                    (path / 'device').write_text(device + '\n')
+                result = self.run_session('kms')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = json.loads(result.stdout)
+                self.assertEqual('hevc_mode=1' in args, expected)
+                self.assertEqual('av1_mode=1' in args, expected)
 
     def test_waits_for_live_plasma_socket_and_portal(self):
         (self.path / 'pending').touch()

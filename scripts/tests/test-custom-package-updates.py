@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from native_test import APK
+
 
 TREE = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('custom_updates', TREE / 'scripts/update-custom-packages.py')
@@ -200,9 +202,7 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse((self.root / 'record').exists())
 
     def test_fastfetch_stable_updates_upgrade_legacy_snapshot_versions(self):
-        apk = Path(os.environ.get('NATIVE_HOST_ROOT', TREE / 'build_dir/native-host')) / 'staging_dir/host/bin/apk'
-        if not apk.is_file() and 'NATIVE_HOST_ROOT' not in os.environ:
-            apk = TREE / 'staging_dir/host/bin/apk'
+        apk = APK
         if not apk.exists():
             self.skipTest('Build host apk first')
         source = (TREE / 'package/custom/fastfetch/Makefile').read_text()

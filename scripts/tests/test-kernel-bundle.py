@@ -7,10 +7,9 @@ import subprocess
 import tempfile
 import unittest
 
+from native_test import HOST_BIN
+
 TREE = Path(__file__).resolve().parents[2]
-HOST_BIN = TREE / 'staging_dir/host/bin'
-if not all((HOST_BIN / tool).is_file() for tool in ('apk', 'fakeroot')):
-    HOST_BIN = TREE / 'build_dir/native-host/staging_dir/host/bin'
 APK = HOST_BIN / 'apk'
 FAKEROOT = HOST_BIN / 'fakeroot'
 RELEASE = '7.3.1-46-openwrt'

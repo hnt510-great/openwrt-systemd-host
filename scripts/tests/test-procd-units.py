@@ -82,10 +82,10 @@ class ProcdUnitsTest(unittest.TestCase):
 
     def test_systemd_instance_guard_packaged(self):
         systemd = ROOT / 'package/system/systemd'
-        self.assertTrue((systemd / 'patches/002-openwrt-procd-instance-jobs.patch').is_file())
-        release = re.search(r'^PKG_RELEASE:=(\d+)$',
-                            (systemd / 'Makefile').read_text(), re.M)
-        self.assertGreaterEqual(int(release[1]), 12)
+        guard = (systemd / 'patches/002-openwrt-procd-instance-jobs.patch').read_text()
+        self.assertIn('int unit_check_openwrt_procd_job(', guard)
+        self.assertIn('unit_check_openwrt_procd_job(u, type, message, NULL,', guard)
+        self.assertIn('unit_check_openwrt_procd_job(u, type, NULL, link,', guard)
 
     def test_units_rules_leave_device_nodes_to_udev(self):
         rules = json.loads((PROCD / 'files/hotplug-systemd.json').read_text())

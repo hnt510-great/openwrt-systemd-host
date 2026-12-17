@@ -5,59 +5,43 @@ Invokes existing test scripts as unmodified subprocesses from the repository
 root. Never executes KVM/VM drivers or target-only router checks.
 """
 import argparse
+from contextlib import suppress
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+import os
 import re
+import signal
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 
 TESTS_DIR = Path(__file__).resolve().parent
 ROOT = TESTS_DIR.parents[1]
 
-HOST_SUITES = {
-    'publish': [
-        'test-allocate-rebuild-releases.py',
-        'test-apk-rebuild-phase2.py',
-        'test-apk-release-repack.py',
-        'test-apk-source-versions.py',
-        'test-apk-transaction-journal.py',
-        'test-apk-upgrade-preflight.py',
-        'test-build-and-publish.py',
-        'test-custom-package-updates.py',
-        'test-diagnose-apk-rebuild.py',
-        'test-elf-abi.py',
-        'test-firefox-updater.py',
-        'test-ipkg-remove.py',
-        'test-kernel-apk-policy.py',
-        'test-kernel-build-inputs.py',
-        'test-kernel-bundle.py',
-        'test-kernel-upgrade.py',
-        'test-lan-apk-client.py',
-        'test-lan-apk-nginx.py',
-        'test-lan-apk-publisher.py',
-        'test-mainline-kernel-updates.py',
-        'test-native-amd64.py',
+COMMIT = {
+    'native': [
         'test-native-autoload.py',
-        'test-native-host-gcc.py',
+        'test-native-host.py',
         'test-native-image.py',
         'test-native-kernel-layout.py',
-        'test-native-m2.py',
-        'test-native-m3-pipeline.py',
         'test-native-m14.py',
         'test-native-m15.py',
-        'test-native-pkg.py',
         'test-native-prune.py',
-        'test-native-publish-plan.py',
-        'test-native-release.py',
-        'test-native-root.py',
         'test-native-run.py',
-        'test-native-seed.py',
         'test-native-state-migration.py',
-        'test-package-metadata-kconfig.py',
+        'test-run-host-tests.py',
+        'test-vm-helpers.py',
+    ],
+    'publish': [
+        'test-apk-hooks.py',
+        'test-apk-upgrade-preflight.py',
+        'test-firefox-updater.py',
+        'test-kernel-build-inputs.py',
+        'test-lan-apk-client.py',
+        'test-lan-apk-publisher.py',
+        'test-mainline-kernel-updates.py',
         'test-parallel-build-staging.py',
-        'test-scheduled-maintenance.py',
-        'test-ucode-abi.py',
     ],
     'systemd': [
         'test-alternatives.sh',
@@ -65,19 +49,13 @@ HOST_SUITES = {
         'test-boot-readiness.py',
         'test-dnsmasq-reload.py',
         'test-home-backup-metadata.py',
-        'test-irqbalance-netdev-cpus.py',
-        'test-logd-journal.py',
         'test-merge-usr.py',
         'test-nas-systemd.py',
-        'test-needrestart.py',
-        'test-network-wait-online.py',
         'test-preinit-handoff.py',
         'test-procd-units.py',
         'test-samba4-systemd.py',
         'test-sshd-systemd.py',
         'test-systemd-backup-cli.py',
-        'test-systemd-router-decoupling.py',
-        'test-systemd-service-bridge.py',
         'test-systemd-udev-boundary.py',
         'test-udev-hotplug-migration.py',
     ],
@@ -90,11 +68,9 @@ HOST_SUITES = {
         'test-desktop-sessions.py',
         'test-desktop-setup.py',
         'test-flatpak-user-link.py',
-        'test-gnome-keyring.py',
-        'test-gnome-rdp-audio-latency.py',
-        'test-gnome-rdp-listener.py',
         'test-libvirt-audio.py',
         'test-podman-native-storage.py',
+        'test-polkit-rules.js',
         'test-rtkit-desktop.py',
         'test-sunshine-gnome.py',
     ],
@@ -102,51 +78,115 @@ HOST_SUITES = {
         'test-luci-daed-view.js',
         'test-luci-desktop-setup.js',
         'test-luci-desktop-view.js',
-        'test-luci-desktop.py',
         'test-luci-firewall-fullcone.js',
         'test-luci-journal-view.js',
-        'test-luci-journal.py',
         'test-luci-needrestart.js',
-        'test-luci-needrestart.py',
         'test-luci-podman-runtime.py',
         'test-luci-podman-view.js',
-        'test-luci-podman.py',
         'test-luci-qemu-view.js',
-        'test-luci-qemu.py',
         'test-luci-status-redraw.js',
         'test-luci-uci-history-view.js',
-        'test-luci-uci-history.py',
         'test-sshd-startup-view.js',
     ],
     'installer': [
         'test-installer-components.py',
-        'test-installer-optical.py',
         'test-openwrt-installer.py',
     ],
-    'audit': [
-        'test-router-audit-config.py',
-        'test-router-audit-connections.py',
-        'test-router-audit.py',
+    'uci-history': [
         'test-uci-history-units.py',
         'test-uci-history-vm-console.py',
         'test-uci-history.py',
     ],
-    'staged': [
-        'test-custom-branch-upgrade.py',
+}
+
+ARTIFACT = {
+    'native': [
+        'test-native-amd64.py',
+        'test-native-host-gcc.py',
+        'test-native-m2.py',
+        'test-native-m3-pipeline.py',
+        'test-native-media.py',
+        'test-native-repository.py',
+        'test-native-pkg.py',
+        'test-native-root.py',
+        'test-native-seed.py',
     ],
-    'legacy': [
-        'test-desktop-launcher.py',
+    'publish': [
+        'test-allocate-rebuild-releases.py',
+        'test-apk-rebuild-phase2.py',
+        'test-apk-release-repack.py',
+        'test-apk-source-versions.py',
+        'test-custom-package-updates.py',
+        'test-diagnose-apk-rebuild.py',
+        'test-elf-abi.py',
+        'test-ipkg-remove.py',
+        'test-kernel-bundle.py',
+        'test-kernel-upgrade.py',
+        'test-native-publish-plan.py',
+        'test-native-release.py',
+        'test-package-metadata-kconfig.py',
+        'test-ucode-abi.py',
+    ],
+    'systemd': [
+        'test-irqbalance-netdev-cpus.py',
+        'test-logd-journal.py',
+        'test-needrestart.py',
+        'test-network-wait-online.py',
+        'test-systemd-router-decoupling.py',
+        'test-systemd-service-bridge.py',
+    ],
+    'desktop': [
+        'test-gnome-keyring.py',
+        'test-gnome-rdp-audio-latency.py',
+        'test-gnome-rdp-listener.py',
+    ],
+    'luci': [
+        'test-luci-desktop.py',
+        'test-luci-journal.py',
+        'test-luci-needrestart.py',
+        'test-luci-podman.py',
+        'test-luci-qemu.py',
+        'test-luci-uci-history.py',
+    ],
+    'installer': [
+        'test-installer-artifacts.py',
+        'test-installer-uci.py',
     ],
 }
 
-ACTIVE_SUITES = ('publish', 'systemd', 'desktop', 'luci', 'installer', 'audit')
+OPTIONAL = {
+    'audit': [
+        'test-router-audit-config.py',
+        'test-router-audit-connections.py',
+        'test-router-audit.py',
+    ],
+    'legacy': [
+        'test-build-and-publish.py',
+        'test-desktop-launcher.py',
+        'test-legacy-lan-publisher.py',
+        'test-scheduled-maintenance.py',
+    ],
+    'staged': [
+        'test-custom-branch-upgrade.py',
+    ],
+}
+
+ACTIVE_SUITES = tuple(dict.fromkeys([*COMMIT, *ARTIFACT]))
+HOST_SUITES = {suite: COMMIT.get(suite, []) + ARTIFACT.get(suite, []) for suite in ACTIVE_SUITES}
+HOST_SUITES.update(OPTIONAL)
 
 NON_HOST_TESTS = {
-    'artifacts': [
+    'manual': [
         'test-amd64-group.py',
         'test-amd64-upgrade.py',
+        'test-apk-transaction-journal.py',
+        'test-installer-optical.py',
+        'test-kernel-apk-policy.py',
+        'test-lan-apk-nginx.py',
+        'test-native-rootfs.py',
     ],
     'vm': [
+        'test-native-plasma-vm.py',
         'test-apk-transaction-vm.py',
         'test-daed-client-features-vm.py',
         'test-daed-vm.py',
@@ -154,16 +194,17 @@ NON_HOST_TESTS = {
         'test-installer-components-vm.py',
         'test-installer-iso-vm.py',
         'test-kde-plasma-vm.py',
-        'test-native-plasma-vm.py',
         'test-systemd-router-pppoe-vm.py',
         'test-uci-history-vm.py',
     ],
-    'target': [
-        'test-libvirt-secondary-drivers.py',
+    'guest': [
         'test-native-kernel-guest.sh',
         'test-native-rust-guest.sh',
         'test-qt6-native-guest.sh',
         'test-xdg-utils-guest.sh',
+    ],
+    'target': [
+        'test-libvirt-secondary-drivers.py',
     ],
 }
 
@@ -192,7 +233,7 @@ def verify_inventory() -> list[str]:
 def command_for(name: str) -> list[str]:
     path = str(TESTS_DIR / name)
     if name.endswith('.py'):
-        return [sys.executable, '-B', path]
+        return [sys.executable, '-B', path] + ([] if name == 'test-irqbalance-netdev-cpus.py' else ['-v'])
     if name.endswith('.js'):
         return ['node', path]
     if name.endswith('.sh'):
@@ -204,17 +245,20 @@ def run_one(suite: str, name: str, timeout: int) -> dict:
     cmd = command_for(name)
     start = time.monotonic()
     try:
-        proc = subprocess.run(
-            cmd,
-            cwd=ROOT,
-            capture_output=True,
-            timeout=timeout,
-        )
+        with subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              start_new_session=True) as proc:
+            try:
+                stdout, stderr = proc.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                with suppress(ProcessLookupError):
+                    os.killpg(proc.pid, signal.SIGKILL)
+                proc.communicate()
+                raise
         returncode = proc.returncode
-        output = (proc.stdout + proc.stderr).decode(errors='replace').strip()
+        output = (stdout + stderr).decode(errors='replace').strip()
         status = 'FAIL' if returncode else 'PASS'
         if not returncode and name.endswith('.py'):
-            report = proc.stderr.decode(errors='replace')
+            report = stderr.decode(errors='replace')
             summary = re.search(r'^Ran (\d+) tests? in [^\n]+\n\s*OK \(skipped=(\d+)\)\s*\Z',
                                 report, re.MULTILINE)
             if summary:
@@ -223,6 +267,8 @@ def run_one(suite: str, name: str, timeout: int) -> dict:
                 passed_case = re.search(r'^[.sx]*[.x][.sx]*$| \.\.\. (?:ok|expected failure)$',
                                         report, re.MULTILINE)
                 status = 'PARTIAL' if ran > skipped or passed_case else 'SKIP'
+            elif re.search(r'^Ran 0 tests? in ', report, re.MULTILINE):
+                status = 'SKIP'
     except subprocess.TimeoutExpired as exc:
         returncode = 124
         status = 'FAIL'
@@ -234,6 +280,56 @@ def run_one(suite: str, name: str, timeout: int) -> dict:
         output = str(exc)
     return dict(suite=suite, name=name, status=status, returncode=returncode,
                 duration=time.monotonic() - start, output=output)
+
+
+# A missing optional tool must not hide an unrelated skip in the same script.
+OPTIONAL_SKIPS = {
+    'test-preinit-handoff.py': {'requires BusyBox ash'},
+    'test-uci-history-units.py': {'systemd-analyze is required'},
+    'test-native-kernel-layout.py': {'set M11_TEST_V1 to trusted legacy TOPDIR'},
+    'test-udev-hotplug-migration.py': {'e06e3a621b not in local git history'},
+    'test-systemd-udev-boundary.py': {'udevadm unavailable'},
+    'test-procd-units.py': {'udevadm not available', 'udevadm verify not supported'},
+    'test-desktop-sessions.py': {'systemd-analyze not available'},
+    'test-sshd-systemd.py': {'ssh-keygen is required'},
+    'test-openwrt-installer.py': {'host whiptail absent', 'host sfdisk absent'},
+    'test-elf-abi.py': {'Host linker lacks 32-bit ELF output'},
+    'test-diagnose-apk-rebuild.py': {'real replay APK samples not present'},
+}
+
+
+def enforce_required(result):
+    status, name = result['status'], result['name']
+    if status not in ('SKIP', 'PARTIAL'):
+        return
+    reasons = set(re.findall(r" \.\.\. skipped '([^'\n]+)'$", result['output'], re.MULTILINE))
+    if reasons and reasons <= OPTIONAL_SKIPS.get(name, set()):
+        if status == 'PARTIAL' or name in ('test-preinit-handoff.py', 'test-uci-history-units.py'):
+            return
+    result.update(status='FAIL', returncode=1,
+                  output=f'Required test {status}: {name}\n' + result['output'])
+
+
+def write_junit(path, results, elapsed):
+    suite = ET.Element('testsuite', name='openwrt', time=f'{elapsed:.3f}')
+    for result in sorted(results, key=lambda item: item['name']):
+        case = ET.SubElement(suite, 'testcase', classname=result['suite'], name=result['name'],
+                             time=f"{result['duration']:.3f}")
+        status = result['status']
+        output = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]', '', result['output'])
+        if status == 'FAIL':
+            ET.SubElement(case, 'failure', message=f"exit {result['returncode']}").text = output
+        elif status in ('PARTIAL', 'SKIP'):
+            if status == 'PARTIAL':
+                case = ET.SubElement(suite, 'testcase', classname=result['suite'],
+                                     name=result['name'] + ' (skipped checks)', time='0')
+            ET.SubElement(case, 'skipped', message=status).text = output
+    suite.set('tests', str(len(suite)))
+    suite.set('failures', str(len(suite.findall('testcase/failure'))))
+    suite.set('skipped', str(len(suite.findall('testcase/skipped'))))
+    suite.set('errors', '0')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ET.ElementTree(suite).write(path, encoding='utf-8', xml_declaration=True)
 
 
 def resolve_suites(selected: list[str], include_legacy: bool) -> list[str]:
@@ -270,8 +366,35 @@ def run_plan(plan, jobs, timeout):
             yield future.result()
 
 
+def selected_tests(suites, gate, config=None, apk_only=False):
+    if gate == 'vm':
+        return [('vm', name) for name in NON_HOST_TESTS['vm']]
+    registry = {'commit': COMMIT, 'artifact': ARTIFACT, None: HOST_SUITES}[gate]
+    packages = {'test-irqbalance-netdev-cpus.py': 'irqbalance',
+                'test-gnome-keyring.py': 'gnome-keyring',
+                'test-gnome-rdp-audio-latency.py': 'gnome-remote-desktop',
+                'test-gnome-rdp-listener.py': 'gnome-remote-desktop',
+                'test-needrestart.py': 'openwrt-needrestart'}
+    plan = []
+    for suite in suites:
+        for name in registry.get(suite, []):
+            if gate == 'artifact' and apk_only and name in ('test-native-media.py', 'test-installer-artifacts.py'):
+                continue
+            if gate == 'artifact' and config is not None:
+                if name == 'test-installer-artifacts.py' and 'CONFIG_INSTALLER_ISO_IMAGES=y' not in config:
+                    continue
+                if name in packages and not any(f'CONFIG_PACKAGE_{packages[name]}={mode}' in config for mode in 'ym'):
+                    continue
+            plan.append((suite, name))
+    return plan
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--gate', choices=('commit', 'artifact', 'vm'), help='VM drivers are list-only')
+    parser.add_argument('--profile', choices=('router', 'router-dev', 'desktop'))
+    parser.add_argument('--apk-only', action='store_true', help='Exclude media checks')
+    parser.add_argument('--junit', type=Path, help='Write a Jenkins JUnit XML report')
     parser.add_argument(
         '--suite',
         action='append',
@@ -293,44 +416,76 @@ def main() -> int:
     parser.add_argument('--timeout', type=int, default=300, help='Per-test timeout in seconds (default: 300)')
     parser.add_argument('-v', '--verbose', action='store_true', help='Print test output even on pass/skip')
     args = parser.parse_args()
+    if args.gate == 'vm' and (not args.list or args.suite):
+        parser.error('use --gate vm --list and run the selected VM driver separately')
+    if args.gate and args.include_legacy:
+        parser.error('--include-legacy is for local runs without --gate')
+    if (args.profile or args.apk_only) and args.gate != 'artifact':
+        parser.error('--profile and --apk-only require --gate artifact')
+
+    if args.jobs < 1 or args.timeout < 1:
+        parser.error('--jobs and --timeout must be positive')
+
+    def setup_failure(name, message):
+        if args.junit and not args.list:
+            write_junit(args.junit, [dict(name=name, suite='runner', status='FAIL', duration=0,
+                                          returncode=2, output=message)], 0)
+        return 2
 
     errors = verify_inventory()
     if errors:
         for err in errors:
             print(f'INVENTORY ERROR: {err}', file=sys.stderr)
         if args.verify_inventory or not args.list:
-            return 2
+            return setup_failure('inventory', '\n'.join(errors))
 
     suites = resolve_suites(args.suite, args.include_legacy)
+    config = None
+    if args.gate == 'commit':
+        os.environ.pop('M11_TEST_V1', None)
+    if args.gate == 'artifact':
+        from native_test import WORK
+        path = (ROOT / f'configs/x86-64-native-{args.profile}.config' if args.profile else
+                ROOT / os.environ.get('NATIVE_CONFIG', WORK / 'tmp/.effective.config'))
+        if path.is_file():
+            config = set(path.read_text().splitlines())
+            os.environ['OPENWRT_TEST_CONFIG'] = str(path)
+        elif not args.list:
+            message = f'Missing {path}. Select --profile or supply NATIVE_CONFIG'
+            print(message, file=sys.stderr)
+            return setup_failure('config', message)
+    plan = selected_tests(suites, args.gate, config, args.apk_only)
     if args.list:
-        total = 0
-        for suite in suites:
-            names = HOST_SUITES[suite]
-            total += len(names)
+        for suite in dict.fromkeys(s for s, _ in plan):
+            names = [name for group, name in plan if group == suite]
             print(f'[{suite}] ({len(names)})')
             for name in names:
                 print(f'  {name}')
-        print(f'\nTotal selected host tests: {total}')
+        print(f'\nTotal selected scripts: {len(plan)}')
         if args.verify_inventory:
             print('Inventory verification: OK')
         return 0
 
-    if args.verify_inventory and not args.suite and not args.include_legacy:
+    if args.verify_inventory and not args.gate and not args.suite and not args.include_legacy:
         print('Inventory verification: OK')
         return 0
 
-    plan = [(suite, name) for suite in suites for name in HOST_SUITES[suite]]
-    jobs = max(1, args.jobs)
+    if not plan:
+        parser.error('no tests selected')
     results = []
     start_all = time.monotonic()
 
-    for res in run_plan(plan, jobs, args.timeout):
+    for res in run_plan(plan, args.jobs, args.timeout):
+        if args.gate:
+            enforce_required(res)
         results.append(res)
         print(f"[{res['status']}] {res['suite']:9s} {res['name']} ({res['duration']:.2f}s)", flush=True)
         if res['output'] and (args.verbose or res['status'] == 'FAIL'):
             print(res['output'], flush=True)
 
     elapsed = time.monotonic() - start_all
+    if args.junit:
+        write_junit(args.junit, results, elapsed)
     passed = sum(1 for r in results if r['status'] == 'PASS')
     partial = sum(1 for r in results if r['status'] == 'PARTIAL')
     skipped = sum(1 for r in results if r['status'] == 'SKIP')

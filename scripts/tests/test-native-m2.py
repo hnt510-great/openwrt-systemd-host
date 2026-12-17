@@ -13,6 +13,8 @@ import sys
 import tempfile
 import unittest
 
+from native_test import APK, HOST
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / 'scripts'
@@ -33,7 +35,6 @@ def _load_module(name: str, filename: str):
     return mod
 
 
-checkout_lock = _load_module('checkout_lock', 'checkout-lock.py')
 native_seed = _load_module('native_seed', 'native-seed.py')
 native_m2 = _load_module('native_m2', 'native-m2.py')
 native_m2_audit = _load_module('native_m2_audit', 'native-m2-audit.py')
@@ -315,32 +316,6 @@ class NativeM2GatesTests(unittest.TestCase):
             self.assertFalse(out_dir.exists(), 'make -n world must not create output dir')
             self.assertIn('native-prep-world', res.stdout)
             self.assertNotIn('checkout-lock.py', res.stdout)
-
-    def test_concurrent_checkout_lock_conflict(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            fake_tree = Path(tmp) / 'tree'
-            fake_tree.mkdir()
-            clean_env = {
-                k: v for k, v in os.environ.items()
-                if k not in (checkout_lock.ENV_FD, checkout_lock.ENV_ID, 'NATIVE_ROOT', 'NATIVE_REBUILD')
-            }
-            with checkout_lock.acquire_checkout_lock(fake_tree, nonblocking=True):
-                res = subprocess.run(
-                    [
-                        sys.executable, str(SCRIPTS_DIR / 'native-m2.py'),
-                        '--repo', str(fake_tree),
-                        '--seed-dir', str(fake_tree / 'seed'),
-                        '--output-dir', str(fake_tree / 'm2'),
-                        '--nonblocking',
-                    ],
-                    env=clean_env,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    check=False,
-                )
-                self.assertNotEqual(res.returncode, 0)
-                self.assertIn('lock', res.stderr.lower())
 
     def test_build_make_cmd_m2_1_gcc_bootstrap(self):
         gcc_spec = native_m2.m2_1_spec()
@@ -801,99 +776,86 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
         full_errs = native_m2.parse_apk_audit_full_output(dirty_full)
         self.assertEqual(len(full_errs), 3, msg=full_errs)
 
-        # Real host apk audit --system & --full test on an actual offline-installed root when assets exist.
-        host_apk = next(
-            (p for p in (
-                REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/apk',
-                REPO_ROOT / 'build_dir/native-seed/topdir/staging_dir/host/bin/apk',
-            ) if p.is_file()),
-            REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/apk',
-        )
-        pub_key = next(
-            (p for p in (
-                REPO_ROOT / 'build_dir/native-host/keys/public-key.pem',
-                REPO_ROOT / 'build_dir/native-seed/topdir/public-key.pem',
-            ) if p.is_file()),
-            REPO_ROOT / 'build_dir/native-host/keys/public-key.pem',
-        )
-        p2_repo = REPO_ROOT / 'build_dir/native-m2/layers/m2-pass2-layer-repo'
-        if host_apk.is_file() and pub_key.is_file() and (p2_repo / 'packages.adb').is_file():
-            with tempfile.TemporaryDirectory(prefix='test-apk-audit-real.') as td:
-                root = Path(td)
-                for rel in ('usr/bin', 'usr/sbin', 'usr/lib', 'etc/apk/keys', 'dev', 'proc', 'tmp', 'work'):
-                    (root / rel).mkdir(parents=True, exist_ok=True)
-                os.symlink('usr/bin', root / 'bin')
-                os.symlink('usr/sbin', root / 'sbin')
-                os.symlink('usr/lib', root / 'lib')
-                os.symlink('usr/lib', root / 'lib64')
-                os.symlink('lib', root / 'usr/lib64')
-                (root / 'etc/apk/keys/public-key.pem').write_bytes(pub_key.read_bytes())
+    def test_apk_audit_tamper_detection(self):
+        host_apk = APK
+        pub_key = HOST / 'keys/public-key.pem'
+        m2_repo = Path(os.environ.get('NATIVE_M2_DIR', REPO_ROOT / 'build_dir/native-m2')) / 'repo'
+        with tempfile.TemporaryDirectory(prefix='test-apk-audit-real.') as td:
+            root = Path(td)
+            for rel in ('usr/bin', 'usr/sbin', 'usr/lib', 'etc/apk/keys', 'dev', 'proc', 'tmp', 'work'):
+                (root / rel).mkdir(parents=True, exist_ok=True)
+            os.symlink('usr/bin', root / 'bin')
+            os.symlink('usr/sbin', root / 'sbin')
+            os.symlink('usr/lib', root / 'lib')
+            os.symlink('usr/lib', root / 'lib64')
+            os.symlink('lib', root / 'usr/lib64')
+            (root / 'etc/apk/keys/public-key.pem').write_bytes(pub_key.read_bytes())
 
-                inst = subprocess.run(
+            inst = subprocess.run(
+                [
+                    'unshare', '--user', '--map-root-user', '--net', '--',
+                    str(host_apk.resolve()),
+                    '--root', str(root.resolve()),
+                    '--initdb', '--arch', 'x86_64',
+                    '--keys-dir', str((root / 'etc/apk/keys').resolve()),
+                    '--no-network', '--no-cache', '--no-logfile',
+                    '--repositories-file', '/dev/null',
+                    '--repository', f'file://{(m2_repo / "packages.adb").resolve()}',
+                    'add', '--no-scripts', 'linux-uapi-headers', 'ldconfig', 'binutils',
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(inst.returncode, 0, msg=inst.stderr)
+            for item in list((root / 'etc/apk').iterdir()):
+                if item.name not in ('arch', 'world', 'keys'):
+                    item.unlink()
+            native_m2.apply_m2_alternatives(root)
+
+            def _run_audit(mode: str) -> subprocess.CompletedProcess:
+                return subprocess.run(
                     [
                         'unshare', '--user', '--map-root-user', '--net', '--',
                         str(host_apk.resolve()),
                         '--root', str(root.resolve()),
-                        '--initdb', '--arch', 'x86_64',
-                        '--keys-dir', str((root / 'etc/apk/keys').resolve()),
+                        '--arch', 'x86_64',
                         '--no-network', '--no-cache', '--no-logfile',
-                        '--repositories-file', '/dev/null',
-                        '--repository', f'file://{(p2_repo / "packages.adb").resolve()}',
-                        'add', '--no-scripts', 'linux-uapi-headers', 'ldconfig', 'binutils',
+                        'audit', mode,
                     ],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     text=True,
                     check=False,
                 )
-                self.assertEqual(inst.returncode, 0, msg=inst.stderr)
-                for item in list((root / 'etc/apk').iterdir()):
-                    if item.name not in ('arch', 'world', 'keys'):
-                        item.unlink()
-                native_m2.apply_m2_alternatives(root)
 
-                def _run_audit(mode: str) -> subprocess.CompletedProcess:
-                    return subprocess.run(
-                        [
-                            'unshare', '--user', '--map-root-user', '--net', '--',
-                            str(host_apk.resolve()),
-                            '--root', str(root.resolve()),
-                            '--arch', 'x86_64',
-                            '--no-network', '--no-cache', '--no-logfile',
-                            'audit', mode,
-                        ],
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.PIPE,
-                        text=True,
-                        check=False,
-                    )
+            r_sys = _run_audit('--system')
+            self.assertEqual(r_sys.returncode, 0, msg=r_sys.stderr)
+            self.assertEqual(native_m2.parse_apk_audit_system_output(r_sys.stdout), [])
 
-                r_sys = _run_audit('--system')
-                self.assertEqual(r_sys.returncode, 0, msg=r_sys.stderr)
-                self.assertEqual(native_m2.parse_apk_audit_system_output(r_sys.stdout), [])
+            r_full = _run_audit('--full')
+            self.assertEqual(r_full.returncode, 0, msg=r_full.stderr)
+            self.assertEqual(native_m2.parse_apk_audit_full_output(r_full.stdout), [])
 
-                r_full = _run_audit('--full')
-                self.assertEqual(r_full.returncode, 0, msg=r_full.stderr)
-                self.assertEqual(native_m2.parse_apk_audit_full_output(r_full.stdout), [])
+            # Tamper tracked file, delete tracked file, and drop untracked rogue file.
+            vh = root / 'usr/include/linux/version.h'
+            vh.write_text(vh.read_text() + '\n/* tampered */\n')
+            (root / 'usr/include/linux/types.h').unlink()
+            (root / 'usr/bin/rogue').write_text('evil\n')
 
-                # Tamper tracked file, delete tracked file, and drop untracked rogue file.
-                vh = root / 'usr/include/linux/version.h'
-                vh.write_text(vh.read_text() + '\n/* tampered */\n')
-                (root / 'usr/include/linux/types.h').unlink()
-                (root / 'usr/bin/rogue').write_text('evil\n')
+            r_sys_bad = _run_audit('--system')
+            self.assertEqual(r_sys_bad.returncode, 0)
+            bad_sys_errs = native_m2.parse_apk_audit_system_output(r_sys_bad.stdout)
+            self.assertTrue(any('version.h' in e for e in bad_sys_errs), msg=bad_sys_errs)
+            self.assertTrue(any('types.h' in e for e in bad_sys_errs), msg=bad_sys_errs)
 
-                r_sys_bad = _run_audit('--system')
-                self.assertEqual(r_sys_bad.returncode, 0)
-                bad_sys_errs = native_m2.parse_apk_audit_system_output(r_sys_bad.stdout)
-                self.assertTrue(any('version.h' in e for e in bad_sys_errs), msg=bad_sys_errs)
-                self.assertTrue(any('types.h' in e for e in bad_sys_errs), msg=bad_sys_errs)
-
-                r_full_bad = _run_audit('--full')
-                self.assertEqual(r_full_bad.returncode, 0)
-                bad_full_errs = native_m2.parse_apk_audit_full_output(r_full_bad.stdout)
-                self.assertTrue(any('version.h' in e for e in bad_full_errs), msg=bad_full_errs)
-                self.assertTrue(any('types.h' in e for e in bad_full_errs), msg=bad_full_errs)
-                self.assertTrue(any('usr/bin/rogue' in e for e in bad_full_errs), msg=bad_full_errs)
+            r_full_bad = _run_audit('--full')
+            self.assertEqual(r_full_bad.returncode, 0)
+            bad_full_errs = native_m2.parse_apk_audit_full_output(r_full_bad.stdout)
+            self.assertTrue(any('version.h' in e for e in bad_full_errs), msg=bad_full_errs)
+            self.assertTrue(any('types.h' in e for e in bad_full_errs), msg=bad_full_errs)
+            self.assertTrue(any('usr/bin/rogue' in e for e in bad_full_errs), msg=bad_full_errs)
 
     def test_atomic_bundle_publish_and_rollback_on_failure(self):
         with tempfile.TemporaryDirectory(prefix='test-atomic-pub.') as td:

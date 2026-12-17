@@ -3,7 +3,6 @@
 import json
 import os
 from pathlib import Path
-import socket
 import subprocess
 import tempfile
 import unittest
@@ -81,49 +80,6 @@ class DesktopAudio(unittest.TestCase):
                                     env=dict(self.env, **changes), capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(result.stdout, b'')
-
-    def test_sunshine_gpu_probe_workaround_is_device_specific(self):
-        self.tool('id', '#!/bin/sh\ncase \"$1\" in -u) echo 1000;; -un) echo alice;; esac\n')
-        self.tool('uci', '#!/bin/sh\ncase \"$*\" in *sunshine_capture*) echo kms;; *) echo alice;; esac\n')
-        sunshine = self.tool('sunshine', '#!/usr/bin/env python3\nimport json,sys\n'
-                             'print(json.dumps(sys.argv[1:]))\n')
-        common = self.tmp / 'common.sh'
-        common.write_text('')
-        drm = self.tmp / 'drm'
-        drm.mkdir()
-        text = (ROOT / 'package/custom/sunshine/files/sunshine-session').read_text()
-        text = text.replace('/usr/libexec/desktop-common.sh', str(common))
-        text = text.replace('/sys/class/drm', str(drm))
-        text = text.replace('/usr/bin/sunshine', str(sunshine))
-        session = self.tmp / 'sunshine-session'
-        session.write_text(text)
-        wayland = socket.socket(socket.AF_UNIX)
-        self.addCleanup(wayland.close)
-        wayland.bind(str(self.tmp / 'wayland-1'))
-        self.tool('systemctl', '#!/bin/sh\nprintf "WAYLAND_DISPLAY=wayland-1\\nXDG_CURRENT_DESKTOP=GNOME\\n"\n')
-        env = dict(self.env, XDG_RUNTIME_DIR=str(self.tmp),
-                   OPENWRT_DESKTOP_LAN_ADDRESS='192.0.2.1')
-        cases = [([], False), ([('0x8086', '0x4e61')], True),
-                 ([('0x8086', '0x1234')], False), ([('0x1002', '0x4e61')], False),
-                 ([('0x8086', '0x4e61'), ('0x1002', '0x73ff')], False)]
-        for devices, expected in cases:
-            with self.subTest(devices=devices):
-                for old in drm.glob('renderD*/device/*'):
-                    old.unlink()
-                for index, (vendor, device) in enumerate(devices):
-                    path = drm / f'renderD{128 + index}' / 'device'
-                    path.mkdir(parents=True, exist_ok=True)
-                    (path / 'vendor').write_text(vendor + '\n')
-                    (path / 'device').write_text(device + '\n')
-                result = subprocess.run(['sh', str(session)], env=env,
-                                        capture_output=True, text=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                args = json.loads(result.stdout)
-                self.assertEqual('hevc_mode=1' in args, expected)
-                self.assertEqual('av1_mode=1' in args, expected)
-                self.assertIn('capture=kms', args)
-                self.assertIn('bind_address=192.0.2.1', args)
-                self.assertIn('upnp=disabled', args)
 
 
 if __name__ == '__main__':

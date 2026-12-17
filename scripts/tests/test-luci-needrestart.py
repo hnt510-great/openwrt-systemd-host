@@ -7,15 +7,16 @@ import subprocess
 import tempfile
 import unittest
 
+from native_test import in_native
+
 TREE = Path(__file__).resolve().parents[2]
 SOURCE = TREE / 'package/custom/luci-app-needrestart/root/usr/share/rpcd/ucode/luci.needrestart'
-UCODE = TREE / 'staging_dir/hostpkg/bin/ucode'
+
+UCODE = Path('/usr/bin/ucode')
 
 
 class BackendTests(unittest.TestCase):
     def setUp(self):
-        if not UCODE.exists():
-            self.skipTest('Host ucode interpreter required')
         self.directory = tempfile.TemporaryDirectory(prefix='needrestart-rpc-')
         self.root = Path(self.directory.name)
         self.boot = self.root / 'boot'
@@ -86,4 +87,5 @@ class BackendTests(unittest.TestCase):
 
 
 if __name__ == '__main__':
+    in_native('ucode', 'ucode-mod-fs', inputs=('package/custom/luci-app-needrestart',))
     unittest.main()

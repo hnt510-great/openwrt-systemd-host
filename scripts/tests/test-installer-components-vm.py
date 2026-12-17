@@ -11,21 +11,16 @@ Covers:
       4. headless_virt_containers (bios, cdrom, virtio, ext4, virtualization+containers, virsh + rootless podman, no GNOME/virt-manager)
   - LAN client DHCP, LuCI HTTPS 200, SSH password login on each case.
   - Rolling feed refresh + apk update + apk upgrade against a local HTTP mirror of
-    the current build (plus kernelctl multi-generation boot/bless/fallback when gen-70
-    kernel APK is available), verifying unselected components are never pulled back.
+    an explicit signed test feed (--feed-root), including a second kernel for
+    the base_only case. By default, installation is tested offline.
   - Same-build combined EFI image internal F2FS regression.
 
 All evidence stays in --work outside the repository. Never touches the router.
 """
 import argparse
 import base64
-import functools
-import gzip
-import hashlib
-import http.server
 import importlib.util
 import json
-import os
 from pathlib import Path
 import re
 import runpy
@@ -33,152 +28,18 @@ import secrets
 import shlex
 import shutil
 import socket
-import struct
 import subprocess
 import tempfile
-import threading
 import time
+
+from installer_media import check_components
+from vm_helpers import alternate_kernel, free_port, start_http_server
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('installer_iso_vm', ROOT / 'scripts/tests/test-installer-iso-vm.py')
 iso_vm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(iso_vm)
 network = iso_vm.network
-
-
-def start_feed_server(docroot, port):
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(docroot))
-    # Suppress noisy per-request stderr logs.
-    handler.log_message = lambda *args, **kwargs: None
-    server = http.server.ThreadingHTTPServer(('127.0.0.1', port), handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    return server
-
-
-def free_port():
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        return sock.getsockname()[1]
-
-
-def build_local_feed(work_feed, port):
-    """Stage a temporary signed feed tree from bin/systemd without touching /srv."""
-    spec = importlib.util.spec_from_file_location('build_and_publish', ROOT / 'scripts/build-and-publish.py')
-    bap = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(bap)
-    if work_feed.exists():
-        shutil.rmtree(work_feed)
-    work_feed.mkdir(parents=True, exist_ok=True)
-    apk = ROOT / os.environ.get('NATIVE_HOST_ROOT', 'build_dir/native-host') / 'staging_dir/host/bin/apk'
-    stage = work_feed / 'stage'
-    stage.mkdir()
-    userspace, channel, abi, _ = bap.project(ROOT, stage, apk)
-    base_url = f'http://10.0.2.2:{port}'
-    subprocess.run([
-        'python3', str(ROOT / 'scripts/publish-lan-apk-feeds.py'),
-        '--destination', str(work_feed),
-        '--base-url', base_url,
-        '--source-root', str(userspace),
-        '--kernel', abi,
-        '--kernel-upgrade-view',
-    ], check=True)
-    # Publish generation 70 first (if present in /srv/openwrt-feeds) so the local
-    # kernel channel holds two real generations for kernelctl upgrade/rollback tests.
-    srv_ku = Path('/srv/openwrt-feeds/public/kernel-upgrades')
-    srv_manifest = srv_ku / 'manifest.json'
-    if srv_manifest.is_file():
-        m = json.loads(srv_manifest.read_text())
-        if 'linux-image-7.3.5-70-openwrt' in m.get('images', {}):
-            gen70 = work_feed / 'gen70'
-            gen70.mkdir()
-            for fname, entry in m['packages'].items():
-                name = entry['info']['name']
-                if name in ('linux-image-7.3.5-70-openwrt', 'linux-headers-7.3.5-70-openwrt') or (
-                    name in ('linux-image-openwrt', 'kernel-dev-headers') and entry['info']['version'].endswith('-r70')
-                ) or (
-                    not name.startswith(('linux-', 'kernel-dev-headers'))
-                ):
-                    src = srv_ku / fname
-                    if src.is_file():
-                        shutil.copy2(src, gen70 / fname)
-            subprocess.run([
-                'python3', str(ROOT / 'scripts/publish-kernel-upgrade-feed.py'),
-                '--source', str(gen70),
-                '--destination', str(work_feed),
-            ], check=True)
-    subprocess.run([
-        'python3', str(ROOT / 'scripts/publish-kernel-upgrade-feed.py'),
-        '--source', str(channel),
-        '--destination', str(work_feed),
-    ], check=True)
-    return work_feed / 'public'
-
-
-def static_checks(iso, work):
-    base = iso_vm.static_checks(iso, work)
-    manifest = json.loads((work / 'manifest.json').read_text())
-    if manifest.get('format_version') != 2:
-        raise ValueError(f"Expected manifest format_version=2, got {manifest.get('format_version')}")
-    comp_dir = work / 'extracted-components'
-    if comp_dir.exists():
-        shutil.rmtree(comp_dir)
-    comp_dir.mkdir(parents=True)
-    subprocess.run(
-        ['xorriso', '-osirrox', 'on', '-indev', str(iso), '-extract', '/install/components', str(comp_dir)],
-        capture_output=True, check=True,
-    )
-    for p in comp_dir.rglob('*'):
-        if p.is_file() and 'private' in p.name.lower():
-            raise ValueError(f'Private key material leaked into ISO: {p}')
-    comp_json = comp_dir / 'components.json'
-    repo_index = comp_dir / 'repo/packages.adb'
-    pub_keys = list((comp_dir / 'keys').glob('*.pem'))
-    if not comp_json.is_file() or not repo_index.is_file() or not pub_keys:
-        raise ValueError('Missing components.json, repo/packages.adb, or public key in ISO')
-    if network.sha256(comp_json) != manifest['components_sha256']:
-        raise ValueError('components_sha256 mismatch in manifest')
-    if network.sha256(repo_index) != manifest['repo_index_sha256']:
-        raise ValueError('repo_index_sha256 mismatch in manifest')
-    catalog = json.loads(comp_json.read_text())
-    apk = ROOT / os.environ.get('NATIVE_HOST_ROOT', 'build_dir/native-host') / 'staging_dir/host/bin/apk'
-    subprocess.run([str(apk), 'verify', '--keys-dir', str(comp_dir / 'keys'), str(repo_index)],
-                   capture_output=True, check=True)
-
-    with iso.open('rb') as f:
-        f.seek(446 + 2 * 16 + 8)
-        offset = struct.unpack('<I', f.read(4))[0] * 512
-    unsquash = iso_vm.unsquashfs_tool()
-    db_text = subprocess.check_output(
-        [str(unsquash), '-o', str(offset), '-cat', str(iso), 'usr/lib/apk/db/installed'],
-        text=True,
-    )
-    base_pkgs = {line[2:] for line in db_text.splitlines() if line.startswith('P:')}
-    cfg = json.loads((ROOT / 'configs/installer-components.json').read_text())
-    base_cfg = cfg['base']
-    release = manifest['kernel_release']
-    if release.endswith('-amd64'):
-        builder = runpy.run_path(str(ROOT / 'scripts/build-installer-components.py'))
-        base_cfg = builder['amd64_catalog'](base_cfg)
-        required = {f'linux-{kind}-{release}' for kind in ('base', 'binary', 'modules', 'image')}
-        if not required <= base_pkgs:
-            raise ValueError(f'Incomplete amd64 base kernel: {sorted(required - base_pkgs)}')
-        if {'kernel', 'linux-image-openwrt', 'kernel-dev-headers'} & base_pkgs or any(
-                name.startswith('kmod-') for name in base_pkgs):
-            raise ValueError('Legacy kernel packages in amd64 base squashfs')
-    missing = [p for p in base_cfg['required_packages'] if p not in base_pkgs]
-    if missing:
-        raise ValueError(f'Base squashfs missing required packages: {missing}')
-    leaked = [p for p in base_cfg['forbidden_packages'] if p in base_pkgs]
-    if leaked:
-        raise ValueError(f'Component packages leaked into base squashfs: {leaked}')
-
-    base['format_version'] = 2
-    base['base_package_count'] = len(base_pkgs)
-    base['offline_repo_apk_count'] = len(catalog['repo_files'])
-    base['repo_index_sha256'] = manifest['repo_index_sha256']
-    base['components'] = [component['id'] for component in catalog['components']]
-    return base
 
 
 def make_answers(disk, fs, proto, ipv6, user, fullcone, password_hash, components, gnome_autostart):
@@ -325,15 +186,9 @@ def test_kernel_upgrade_and_rollback(disk, work, firmware, bus, password, netarg
     with tempfile.TemporaryDirectory(prefix='owrt-kctl-1-') as runtime:
         g = iso_vm.Guest('kctl-install', work, Path(runtime), disk, firmware=firmware, bus=bus, password=password, netargs=netargs)
         try:
-            running = g.run('uname -r')
+            running = g.run('uname -r').strip()
             g.run('apk update', timeout=60)
-            avail = g.run(
-                "apk list 'linux-image-*-openwrt*' | python3 -c \"import re,sys; print('\\n'.join(sorted(set(re.findall(r'linux-image-([0-9]+\\.[0-9]+\\.[0-9]+-[0-9]+-openwrt)', sys.stdin.read())))))\""
-            ).splitlines()
-            other = [k for k in avail if k and k != running and 'openwrt' in k]
-            if not other:
-                return 'skipped (single kernel in local feed)'
-            target_k = other[0]
+            target_k = alternate_kernel(running, g.run("apk search -q 'linux-image-*'"))
             g.run(f'mkdir -p /tmp/apk-cache && apk --cache-dir /tmp/apk-cache add linux-image-{shlex.quote(target_k)} && kernelctl list && kernelctl set-default {shlex.quote(target_k)} && sync')
         finally:
             g.close()
@@ -360,7 +215,9 @@ def main():
     p.add_argument('--work', required=True, type=Path)
     p.add_argument('--case', choices=['base_only', 'gnome_core', 'full_desktop', 'headless_virt_containers', 'all'], default='all')
     p.add_argument('--static-only', action='store_true')
-    p.add_argument('--offline-only', action='store_true', help='Test installation and first boot with no external WAN or upgrade feed')
+    feed = p.add_mutually_exclusive_group()
+    feed.add_argument('--feed-root', type=Path, help='Public fixture directory for optional upgrade tests')
+    feed.add_argument('--offline-only', action='store_true', help='Test installation and first boot with no external WAN or upgrade feed')
     p.add_argument('--combined', type=Path)
     p.add_argument('--check-session-switch', action='store_true',
                    help='In full_desktop, switch the same user to Plasma and back to GNOME')
@@ -372,16 +229,19 @@ def main():
     a.work.mkdir(parents=True, exist_ok=True)
 
     receipt = {'iso': str(a.iso), 'sha256': network.sha256(a.iso), 'cases': {}}
-    receipt['static'] = static_checks(a.iso, a.work)
+    receipt['static'], _, _ = check_components(a.iso, a.work)
     if a.static_only:
         (a.work / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
         return
 
     server = None
-    if not a.offline_only:
-        feed_port = free_port()
-        feed_root = build_local_feed(a.work / 'local-feed', feed_port)
-        server = start_feed_server(feed_root, feed_port)
+    receipt['upgrade_tests'] = 'offline, disabled' if not a.feed_root else 'local feed'
+    if a.feed_root:
+        for index in ('current/native/packages.adb', 'kernel-upgrades/packages.adb'):
+            if not (a.feed_root / index).is_file():
+                p.error(f'Missing test index: {a.feed_root / index}')
+        server = start_http_server(a.feed_root, 0)
+        feed_port = server.server_port
 
     password = 'Vm-' + secrets.token_hex(8)
     password_hash = subprocess.check_output(['openssl', 'passwd', '-6', '-stdin'], input=password + '\n', text=True).strip()
@@ -404,13 +264,11 @@ def main():
             if disk.exists():
                 raise ValueError(f'Evidence target already exists: {disk}')
             subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', str(disk), '16G'], check=True)
-            with socket.socket() as sock:
-                sock.bind(('127.0.0.1', 0))
-                lan_port = sock.getsockname()[1]
+            lan_port = free_port()
             net = [
                 '-netdev', f'socket,id=lan,listen=127.0.0.1:{lan_port}',
                 '-device', 'e1000,netdev=lan,mac=52:54:00:10:00:01',
-                '-netdev', 'user,id=wan,restrict=on' if a.offline_only else 'user,id=wan',
+                '-netdev', 'user,id=wan,restrict=on' if server is None else 'user,id=wan',
                 '-device', 'e1000,netdev=wan,mac=52:54:00:10:00:02',
             ]
             # 1. Live installer boot & unattended component install
@@ -458,7 +316,7 @@ def main():
                     installed.run('! id example-user; id alice | grep -qw sudo; test "$(uci -q get passwall.@global[0].enabled)" = 0')
                     installed.run('for i in $(seq 1 30); do test "$(ubus call network.interface.wan status | jsonfilter -e @.up)" = true && exit 0; sleep 1; done; exit 1')
 
-                    base_req = ['systemd-openwrt', 'procd', 'netifd', 'firewall4', 'dnsmasq-full', 'luci', 'luci-app-passwall', 'smartdns', 'samba4-server', 'router-audit', 'uci-history', 'openwrt-kernel-upgrade', 'lan-apk-feeds', 'apk-transaction-guard']
+                    base_req = ['systemd-openwrt', 'procd', 'netifd', 'firewall4', 'dnsmasq-full', 'luci', 'luci-app-passwall', 'smartdns', 'samba4-server', 'uci-history', 'openwrt-kernel-upgrade', 'lan-apk-feeds', 'apk-transaction-guard']
                     if name == 'base_only':
                         req = base_req + ['ppp-mod-pppoe']
                         forb = ['openwrt-desktop-core', 'gnome-shell', 'gnome-remote-desktop', 'flatpak', 'openwrt-desktop-audio', 'openwrt-desktop-ime', 'sunshine', 'openwrt-appimage', 'libvirt-daemon', 'qemu-x86_64-softmmu', 'virt-manager', 'podman', 'distrobox']
@@ -547,6 +405,7 @@ def main():
     finally:
         if server is not None:
             server.shutdown()
+            server.server_close()
         (a.work / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
 
 

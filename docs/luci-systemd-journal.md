@@ -26,7 +26,7 @@ make -j4 package/custom/luci-app-systemd-journal/compile V=s
 node scripts/tests/test-luci-journal-view.js
 ```
 
-The separate `test-luci-journal.py` backend check needs [ucode in the legacy hostpkg directory](../scripts/tests/README.md#legacy-build-fixtures). The Node test covers the view only.
+The separate `test-luci-journal.py` backend check needs [native ucode](../scripts/tests/README.md#native-fixtures). The Node test covers the view only.
 
 ## Historical validation note (2026-10-15)
 

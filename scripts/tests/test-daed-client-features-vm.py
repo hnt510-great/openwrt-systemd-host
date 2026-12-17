@@ -21,10 +21,8 @@ Topologies:
 """
 import argparse
 import base64
-import gzip
 import importlib.util
 import json
-import os
 from pathlib import Path
 import secrets
 import shlex
@@ -34,6 +32,8 @@ import sys
 import tempfile
 import threading
 import time
+
+from vm_helpers import extract_base, gql
 
 HERE = Path(__file__).resolve()
 SPEC = importlib.util.spec_from_file_location('image_network', HERE.parents[1] / 'test-image-network.py')
@@ -57,19 +57,6 @@ def wait(guest, command, timeout=90, interval=2):
     script = (f'for n in $(seq 1 {max(1, timeout // interval)}); do '
               f'if {command}; then exit 0; fi; sleep {interval}; done; exit 1')
     return guest.run(script, timeout=timeout + 30)
-
-
-def gql(router, query, variables=None, token=None):
-    body = json.dumps({'query': query, 'variables': variables or {}})
-    headers = '-H "Content-Type: application/json"'
-    if token:
-        headers += ' -H ' + shlex.quote('Authorization: Bearer ' + token)
-    output = router.run('curl --noproxy "*" -fsS --max-time 30 ' + headers + ' --data ' +
-                        shlex.quote(body) + ' http://127.0.0.1:2023/graphql', timeout=60)
-    value = json.loads(output)
-    if value.get('errors'):
-        raise RuntimeError('GraphQL error: ' + output)
-    return value['data']
 
 
 def socks_forwarder(label, forward_to=None):
@@ -191,18 +178,6 @@ def mock_http_cmd(state_file: Path):
             'Connection: close\r\n\r\n').encode() + body
     sys.stdout.buffer.write(resp)
     sys.stdout.buffer.flush()
-
-
-def extract_base(image: Path, base: Path):
-    with gzip.open(image, 'rb') as source, base.open('wb') as target:
-        zero = bytes(1024 * 1024)
-        while chunk := source.read(1024 * 1024):
-            if chunk == zero[:len(chunk)]:
-                target.seek(len(chunk), 1)
-            else:
-                target.write(chunk)
-        target.truncate()
-    base.chmod(0o400)
 
 
 def run_v10_real_vless(base: Path, work: Path, vless_file: Path, receipt: dict):

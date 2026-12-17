@@ -5,20 +5,17 @@ import hashlib
 import importlib.machinery
 import importlib.util
 import json
-import os
 from pathlib import Path
 import shutil
-import stat
-import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
-INSTALLER_DIR = ROOT / 'package/custom/openwrt-installer/files'
-sys.path.insert(0, str(INSTALLER_DIR))
+from installer_fixture import HASH, INSTALLER_DIR, ROOT, core
+import apply
+import tui
 
 
 def load_module(name, path):
@@ -29,12 +26,8 @@ def load_module(name, path):
     return mod
 
 
-core = load_module('core', INSTALLER_DIR / 'core.py')
-apply = load_module('apply', INSTALLER_DIR / 'apply.py')
-tui = load_module('tui', INSTALLER_DIR / 'tui.py')
 builder = load_module('build_installer_components', ROOT / 'scripts/build-installer-components.py')
 
-HASH = '$6$salt$' + 'a' * 86
 CATALOG_CFG = json.loads((ROOT / 'configs/installer-components.json').read_text())
 
 
@@ -358,69 +351,6 @@ class InstallerComponentsTests(unittest.TestCase):
         plan = core.layout(parts, int(4.5 * 1024 * core.MIB), 369 * core.MIB, min_overlay=core.min_overlay_mib(delta))
         self.assertEqual(plan['partitions'][2]['size_mib'], 3070)
 
-    def test_real_apk_iso_preflight_size_and_trusted_keys(self):
-        apk = ROOT / 'staging_dir/host/bin/apk'
-        unsquash = ROOT / 'staging_dir/host/bin/unsquashfs4'
-        iso = ROOT / 'bin/systemd/targets/x86/64-glibc/openwrt-x86-64-generic-installer.iso'
-        if not (apk.is_file() and unsquash.is_file() and iso.is_file() and shutil.which('xorriso') and shutil.which('openssl')):
-            self.skipTest('Built installer ISO or host apk/unsquashfs4/xorriso/openssl not available')
-        with tempfile.TemporaryDirectory(prefix='test-real-apk-iso-') as tmp:
-            t = Path(tmp)
-            subprocess.run(
-                ['xorriso', '-osirrox', 'on', '-indev', str(iso), '-extract', '/install', str(t / 'install')],
-                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-            manifest = json.loads((t / 'install/manifest.json').read_text())
-            catalog = apply.load_components_catalog(manifest, t / 'install')
-            with iso.open('rb') as f:
-                mbr = f.read(512)
-            part3_lba = struct.unpack_from('<I', mbr, 446 + 2 * 16 + 8)[0]
-            sq_path = t / 'root.squashfs'
-            with iso.open('rb') as f:
-                f.seek(part3_lba * 512)
-                sq_path.write_bytes(f.read(manifest['squashfs_size']))
-            subprocess.run(
-                [str(unsquash), '-d', str(t / 'rom'), str(sq_path), 'usr/lib/apk/db/installed', 'etc/apk'],
-                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-
-            # Real APK preflight for all 9 components must use exact installed-size (not compressed*3).
-            plan = apply.preflight_components(None, catalog, t / 'install', base_root=t / 'rom', apk_bin=apk)
-            compressed_total = sum(int(v['size']) for v in catalog['repo_files'].values())
-            self.assertGreater(plan['install_count'], 0)
-            self.assertLess(plan['installed_bytes'], compressed_total * 3)
-            # 4.5 GiB disk (3070 MiB overlay) must pass with actual unpacked delta.
-            parts = core.guided(manifest['squashfs_size'])
-            disk_plan = core.layout(
-                parts, int(4.5 * 1024 * core.MIB), manifest['squashfs_size'],
-                min_overlay=plan['min_overlay_mib'],
-            )
-            self.assertEqual(disk_plan['partitions'][2]['size_mib'], 3070)
-
-            # Self-signed tampered offline repo (re-signed with rogue key placed in /install/components/keys)
-            # MUST be rejected because verification trusts /rom/etc/apk/keys, not /install/components/keys.
-            rogue_sec = t / 'rogue-sec.pem'
-            rogue_pub = t / 'rogue-pub.pem'
-            subprocess.run(['openssl', 'ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', str(rogue_sec)],
-                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            subprocess.run(['openssl', 'ec', '-in', str(rogue_sec), '-pubout', '-out', str(rogue_pub)],
-                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            comp_keys = t / 'install/components/keys'
-            for p in comp_keys.glob('*.pem'):
-                p.unlink()
-            shutil.copyfile(rogue_pub, comp_keys / 'public-key.pem')
-            repo_dir = t / 'install/components/repo'
-            apks = sorted(p.name for p in repo_dir.glob('*.apk'))
-            subprocess.run(
-                [str(apk), 'mkndx', '--root', str(comp_keys), '--keys-dir', str(comp_keys),
-                 '--allow-untrusted', '--sign', str(rogue_sec), '--output', str(repo_dir / 'packages.adb'), *apks],
-                cwd=repo_dir, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-            with self.assertRaises(RuntimeError):
-                apply.preflight_components(['rdp', 'gnome'], catalog, t / 'install', base_root=t / 'rom', apk_bin=apk)
-            with self.assertRaises(RuntimeError):
-                apply.install_components(t / 'target', plan, t / 'install', base_root=t / 'rom', apk_bin=apk)
-
     def test_build_entry_signing_and_catalog_guards(self):
         # Kconfig and Makefile must require CONFIG_SIGNED_PACKAGES for INSTALLER_ISO_IMAGES.
         cfg_images = (ROOT / 'config/Config-images.in').read_text()
@@ -460,7 +390,7 @@ class InstallerComponentsTests(unittest.TestCase):
         self.assertIn('unrecognized arguments: --allow-untrusted', res_untrusted.stderr)
 
         # Pure-router package subset must fail catalog availability check clearly.
-        router_cfg = (ROOT / 'configs/x86-64-systemd-router.config').read_text()
+        router_cfg = (ROOT / 'configs/x86-64-native-router.config').read_text()
         router_pkgs = {
             line[len('CONFIG_PACKAGE_'):-2]
             for line in router_cfg.splitlines()
@@ -472,7 +402,6 @@ class InstallerComponentsTests(unittest.TestCase):
         self.assertIn('configs/x86-64-native-desktop.config', msg)
         self.assertIn('samba4-server', msg)
         self.assertIn('luci-app-passwall', msg)
-        self.assertIn('router-audit', msg)
         self.assertIn("component 'gnome'", msg)
 
         # Complete package set passes catalog availability check.
@@ -590,43 +519,6 @@ class InstallerComponentsTests(unittest.TestCase):
         self.assertIn('+openwrt-desktop-core', fp_gnome)
         self.assertIn('+xdg-desktop-portal-gtk', fp_gnome)
         self.assertIn('+xdg-desktop-portal-gnome', fp_gnome)
-
-    def test_native_desktop_config_selects_installer_and_all_ten_components(self):
-        conf = ROOT / 'scripts/config/conf'
-        metadata = ROOT / 'build_dir/native/tmp'
-        if not conf.is_file() or not (metadata / '.config-package.in').is_file():
-            self.skipTest('native Kconfig metadata and conf binary have not been generated')
-        base = ROOT / 'configs/x86-64-native-desktop.config'
-        with tempfile.TemporaryDirectory(prefix='test-kconfig-iso-') as td:
-            config = Path(td) / 'desktop.config'
-            env = dict(os.environ, KCONFIG_CONFIG=str(config), TOPDIR=str(ROOT),
-                       OPENWRT_KCONFIG_TMP_DIR=str(metadata))
-            result = subprocess.run(
-                [str(conf), f'--defconfig={base}', 'Config.in'],
-                cwd=ROOT, env=env, capture_output=True, text=True,
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            resolved = set(config.read_text().splitlines())
-            for sym in (
-                'CONFIG_INSTALLER_ISO_IMAGES=y',
-                'CONFIG_SIGNED_PACKAGES=y',
-                'CONFIG_PACKAGE_openwrt-installer=y',
-                'CONFIG_BUILD_qt6base-gui_OPENGL_OPENGLES2=y',
-                'CONFIG_BUILD_qt6base_SQL=y',
-                'CONFIG_PACKAGE_kwin=y',
-                'CONFIG_PACKAGE_krdp=y',
-            ):
-                self.assertIn(sym, resolved)
-            missing = []
-            for comp in CATALOG_CFG['components']:
-                pkgs = list(comp.get('packages', []))
-                for cond in comp.get('conditional_packages', []):
-                    pkgs.extend(cond.get('packages', []))
-                for pkg in pkgs:
-                    if not {f'CONFIG_PACKAGE_{pkg}=y', f'CONFIG_PACKAGE_{pkg}=m'} & resolved:
-                        missing.append((comp['id'], pkg))
-            self.assertEqual(missing, [], f'Missing installer component packages after Kconfig: {missing}')
-
 
 if __name__ == '__main__':
     unittest.main()

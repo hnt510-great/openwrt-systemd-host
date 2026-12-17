@@ -17,8 +17,6 @@ All evidence is written to --work outside the repository. Never touches the rout
 """
 import argparse
 import base64
-import functools
-import http.server
 import importlib.util
 import json
 import math
@@ -32,31 +30,17 @@ import socket
 import struct
 import subprocess
 import tempfile
-import threading
 import time
 import urllib.request
 import ssl
+
+from vm_helpers import free_port, start_http_server
 
 ROOT = Path(__file__).resolve().parents[2]
 iso_spec = importlib.util.spec_from_file_location('installer_iso_vm', ROOT / 'scripts/tests/test-installer-iso-vm.py')
 iso_vm = importlib.util.module_from_spec(iso_spec)
 iso_spec.loader.exec_module(iso_vm)
 network = iso_vm.network
-
-
-def free_port():
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        return sock.getsockname()[1]
-
-
-def start_http_server(docroot, port):
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(docroot))
-    handler.log_message = lambda *args, **kwargs: None
-    server = http.server.ThreadingHTTPServer(('127.0.0.1', port), handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    return server
 
 
 def hash_password(password):

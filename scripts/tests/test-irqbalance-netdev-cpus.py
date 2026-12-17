@@ -2,6 +2,9 @@
 """Compile/run real irqbalance code with synthetic topology and captured procfs writes."""
 from pathlib import Path
 import argparse, os, subprocess, tempfile
+from native_test import WORK
+from package_recipe import recipe_version
+
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = r'''
 #include <assert.h>
@@ -161,14 +164,15 @@ start_service
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--native',action='store_true');args=parser.parse_args()
-    sources=list(ROOT.glob('build_dir/target-*/irqbalance-*/netdev.c'))
-    if len(sources)!=1: raise SystemExit('Prepare the patched irqbalance package first')
-    src=sources[0].parent
-    host=ROOT/'staging_dir/hostpkg'
+    version = recipe_version(ROOT / 'feeds/packages/utils/irqbalance/Makefile')
+    src = WORK / 'build_dir' / f'irqbalance-{version}'
+    if not (src / 'netdev.c').is_file():
+        raise SystemExit(f'Missing patched irqbalance source: {src}')
+    glib = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'glib-2.0'], text=True).split()
     with tempfile.TemporaryDirectory(prefix='irqbalance-netdev-test-') as d:
         p=Path(d);(p/'config.h').write_text('/* Host unit harness; optional daemon integrations disabled. */\n')
         (p/'test.c').write_text(SOURCE)
-        cmd=['gcc','-D_GNU_SOURCE','-std=gnu99','-Wall','-Wextra','-Wno-unused-parameter','-Wno-sign-compare','-I'+str(src),'-I'+d,'-I'+str(host/'include/glib-2.0'),'-I'+str(host/'lib/glib-2.0/include'),str(p/'test.c'),str(src/'netdev.c'),str(src/'bitmap.c'),'-l:libglib-2.0.so.0','-lm','-o',str(p/'test')]
+        cmd=['gcc','-D_GNU_SOURCE','-std=gnu99','-Wall','-Wextra','-Wno-unused-parameter','-Wno-sign-compare','-I'+str(src),'-I'+d,str(p/'test.c'),str(src/'netdev.c'),str(src/'bitmap.c'),*glib,'-lm','-o',str(p/'test')]
         subprocess.run(cmd,check=True)
         subprocess.run([str(p/'test')],check=True)
     integration_checks(src,args.native)

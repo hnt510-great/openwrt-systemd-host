@@ -7,9 +7,12 @@ import subprocess
 import tempfile
 import unittest
 
+from native_test import in_native
+
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 'package/custom/luci-app-uci-history/root/usr/share/rpcd/ucode/luci.uci-history'
-UCODE = ROOT / 'staging_dir/hostpkg/bin/ucode'
+
+UCODE = Path('/usr/bin/ucode')
 
 
 class BackendTest(unittest.TestCase):
@@ -83,4 +86,5 @@ else:
 
 
 if __name__ == '__main__':
+    in_native('ucode', 'ucode-mod-fs', inputs=('package/custom/luci-app-uci-history',))
     unittest.main()

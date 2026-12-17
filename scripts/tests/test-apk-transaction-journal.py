@@ -2,7 +2,7 @@
 """Interrupt the patched APK in disposable chroots and finish its transactions.
 
 Run with sudo access. APK_TRANSACTION_APK selects the patched APK under test
-(default: staging_dir/host/bin/apk); the host APK database is never used.
+(default: native-host apk); the host APK database is never used.
 """
 import os
 from pathlib import Path
@@ -10,8 +10,10 @@ import subprocess
 import tempfile
 import unittest
 
+from native_test import APK as HOST_APK
+
 TREE = Path(__file__).resolve().parents[2]
-APK = os.environ.get('APK_TRANSACTION_APK', str(TREE / 'staging_dir/host/bin/apk'))
+APK = os.environ.get('APK_TRANSACTION_APK', str(HOST_APK))
 BUILDER = os.environ.get('APK_TRANSACTION_BUILDER', APK)
 RESUME = TREE / 'package/custom/apk-transaction-guard/files/apk-resume'
 # The router runs apk-resume with BusyBox ash; APK_RESUME_SHELL='busybox ash' checks that.

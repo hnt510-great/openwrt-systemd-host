@@ -3,17 +3,17 @@
 
 import argparse
 import base64
-import gzip
 import json
 from pathlib import Path
 import runpy
 import secrets
 import shlex
-import shutil
 import socket
 import subprocess
 import tempfile
 import time
+
+from vm_helpers import extract_base
 
 HERE = Path(__file__).resolve().parent
 PLASMA = runpy.run_path(str(HERE / 'test-kde-plasma-vm.py'))
@@ -263,8 +263,7 @@ def main():
         runtime = Path(path)
         backing = runtime / 'openwrt.img'
         disk = runtime / 'overlay.qcow2'
-        with gzip.open(image, 'rb') as source, backing.open('wb') as target:
-            shutil.copyfileobj(source, target)
+        extract_base(image, backing)
         subprocess.run([
             'qemu-img', 'create', '-q', '-f', 'qcow2', '-F', 'raw',
             '-b', str(backing), str(disk),

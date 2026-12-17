@@ -54,6 +54,6 @@ python3 -B scripts/tests/test-nas-systemd.py
 python3 -B scripts/tests/test-samba4-systemd.py
 ```
 
-The separate `test-systemd-service-bridge.py` suite needs [legacy build fixtures](systemd-service-bridge.md#tests). Record any skipped cases.
+The separate `test-systemd-service-bridge.py` suite needs [native build fixtures](systemd-service-bridge.md#tests). Record any skipped cases.
 
 The disposable guest suite is `scripts/tests/nas-systemd-guest.py --disposable-vm`.

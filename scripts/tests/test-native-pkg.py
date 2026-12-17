@@ -12,6 +12,8 @@ import sys
 import tempfile
 import unittest
 
+from native_test import HOST_BIN
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 SCRIPTS_DIR = REPO_ROOT / 'scripts'
@@ -29,7 +31,7 @@ native_compile_cache = load_script('native-compile-cache')
 
 class TestNativeCompileReuse(unittest.TestCase):
     def recipe_inputs(self, work, recipe, *args):
-        mkhash = REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/mkhash'
+        mkhash = HOST_BIN / 'mkhash'
         if not mkhash.is_file():
             self.skipTest('requires the native-host mkhash')
         config = work / 'config'
@@ -102,7 +104,7 @@ class TestNativeCompileReuse(unittest.TestCase):
             self.assertEqual(bootstrap.strip(), 'SOURCE_DATE_EPOCH=1600000000')
 
     def test_perl_input_hash_skips_independent_module_recipes(self):
-        mkhash = REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/mkhash'
+        mkhash = HOST_BIN / 'mkhash'
         if not mkhash.is_file():
             self.skipTest('requires the native-host mkhash')
         with tempfile.TemporaryDirectory() as tmp:
@@ -124,7 +126,7 @@ class TestNativeCompileReuse(unittest.TestCase):
             self.assertNotEqual(initial, digest())
 
     def test_content_prepare_hash_ignores_touch_and_detects_preserved_mtime_edit(self):
-        mkhash = REPO_ROOT / 'build_dir/native-host/staging_dir/host/bin/mkhash'
+        mkhash = HOST_BIN / 'mkhash'
         if not mkhash.is_file():
             self.skipTest('requires the native-host mkhash')
         with tempfile.TemporaryDirectory() as tmp:

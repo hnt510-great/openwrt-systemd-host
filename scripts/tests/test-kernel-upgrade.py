@@ -19,6 +19,8 @@ import threading
 import unittest
 from unittest.mock import patch
 
+from native_test import APK
+
 TREE = Path(__file__).resolve().parents[2]
 
 
@@ -35,13 +37,9 @@ KERNELCTL = TREE / 'package/custom/openwrt-kernel-upgrade/files/kernelctl'
 K = load('kernelctl', KERNELCTL)
 B = load('kernel_bundle', TREE / 'scripts/kernel-bundle.py')
 F = load('kernel_feed', TREE / 'scripts/publish-kernel-upgrade-feed.py')
-APK = TREE / 'staging_dir/host/bin/apk'
 ABI = '6.18.55~' + 'a' * 32 + '-r1'
 GEN = '6.18.55-owrt-' + 'a' * 32 + '-r1-g45'
-FAKEROOT = TREE / 'staging_dir/host/bin/fakeroot'
-if not APK.is_file() or not FAKEROOT.is_file():
-    APK = TREE / 'build_dir/native-host/staging_dir/host/bin/apk'
-    FAKEROOT = APK.with_name('fakeroot')
+FAKEROOT = APK.with_name('fakeroot')
 
 
 def release(number):

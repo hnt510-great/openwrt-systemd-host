@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test the actual logd journal converter and init-script boot-mode selection.
 
-Requires the downloaded ubox source and staged development headers, but does
+Requires the downloaded ubox source and native development headers, but does
 not run a daemon, open a journal, or modify the checkout's build directory.
 """
 from pathlib import Path
@@ -13,6 +13,8 @@ import subprocess
 import tempfile
 import unittest
 
+from native_test import SERVICE_DEPS, in_native
+
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -23,11 +25,6 @@ class LogdJournalTests(unittest.TestCase):
         date = re.search(r'^PKG_SOURCE_DATE:=(.+)$', recipe, re.M).group(1)
         revision = re.search(r'^PKG_SOURCE_VERSION:=(.+)$', recipe, re.M).group(1)
         archive = ROOT / 'dl' / f'ubox-{date.replace("-", ".")}~{revision[:8]}.tar.zst'
-        headers = ROOT / 'staging_dir/target-x86_64_glibc/usr/include'
-        if not archive.is_file() or not headers.joinpath('systemd/sd-journal.h').is_file():
-            self.skipTest('requires downloaded ubox source and staged native headers')
-        if not shutil.which('cc'):
-            self.skipTest('requires a host C compiler')
         with tempfile.TemporaryDirectory(prefix='logd-journal-test-') as directory:
             work = Path(directory)
             subprocess.run(['tar', '-xf', str(archive), '-C', str(work)], check=True)
@@ -41,7 +38,7 @@ class LogdJournalTests(unittest.TestCase):
                 'cc', '-std=gnu99', '-DOPENWRT_SYSTEMD', '-Wall', '-Wextra', '-Werror',
                 '-Wno-unused-parameter', '-ffunction-sections', '-fdata-sections',
                 '-Wno-sign-compare',
-                '-Wl,--gc-sections', '-idirafter', str(headers),
+                '-Wl,--gc-sections',
                 str(source / 'log/test-record.c'), '-o', str(program),
             ], check=True)
             subprocess.run([str(program)], check=True)
@@ -77,4 +74,5 @@ start_service_daemon
 
 
 if __name__ == '__main__':
+    in_native(*SERVICE_DEPS, 'libudebug-dev', inputs=('package/system/ubox', 'dl'))
     unittest.main()

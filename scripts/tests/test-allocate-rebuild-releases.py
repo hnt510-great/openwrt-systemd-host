@@ -2,11 +2,12 @@
 """Automatic ELF rebuild ledger allocation for same-version rebuilds."""
 import importlib.util
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+
+from native_test import APK, test_keys
 
 TREE = Path(__file__).resolve().parents[2]
 
@@ -462,24 +463,19 @@ class PublishAllocatingTests(unittest.TestCase):
         make.assert_not_called()
 
 
-@unittest.skipUnless(A.APK.exists() and (TREE / 'public-key.pem').is_file()
-                     and (TREE / 'private-key.pem').is_file(),
-                     'host apk or signing keys not present')
 class PostAllocationVerificationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='verify-rebuilt-')
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.keys = self.root / 'keys'
-        self.keys.mkdir()
-        shutil.copyfile(TREE / 'public-key.pem', self.keys / 'public-key.pem')
+        self.keys = test_keys(self)
 
     def build_apk(self, label, version, payload_bytes):
         payload = self.root / ('payload-' + label)
         (payload / 'usr/share/demo').mkdir(parents=True)
         (payload / 'usr/share/demo/file.txt').write_bytes(payload_bytes)
         out = self.root / f'demo-{version}-{label}.apk'
-        subprocess.run([str(A.APK), 'mkpkg', '--sign-key', str(TREE / 'private-key.pem'),
+        subprocess.run([str(APK), 'mkpkg', '--sign-key', str(self.keys / 'private-key.pem'),
                         '--info', 'name:demo', '--info', f'version:{version}',
                         '--info', 'arch:x86_64', '--info', 'license:MIT',
                         '--info', 'description:test', '--files', str(payload),
@@ -490,9 +486,9 @@ class PostAllocationVerificationTests(unittest.TestCase):
         cand = self.build_apk('cand', '1.0-r1', b'same content\n')
         good = self.build_apk('good', '1.0-r2', b'same content\n')
         drift = self.build_apk('drift', '1.0-r2', b'drifted content\n')
-        A.verify_rebuilt_package(cand, good, 'demo', apk=A.APK, keys_dir=self.keys)
+        A.verify_rebuilt_package(cand, good, 'demo', apk=APK, keys_dir=self.keys)
         with self.assertRaisesRegex(ValueError, 'drifted beyond release-bump metadata'):
-            A.verify_rebuilt_package(cand, drift, 'demo', apk=A.APK, keys_dir=self.keys)
+            A.verify_rebuilt_package(cand, drift, 'demo', apk=APK, keys_dir=self.keys)
 
 
 if __name__ == '__main__':

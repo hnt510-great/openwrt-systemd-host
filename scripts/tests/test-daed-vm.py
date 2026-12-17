@@ -8,7 +8,6 @@ endpoint at all, so a client can only reach it through dae's proxy route.
 Guest disks are disposable; the physical router is never touched.
 """
 import argparse
-import gzip
 import importlib.util
 import json
 from pathlib import Path
@@ -18,6 +17,8 @@ import socket
 import sys
 import tempfile
 import time
+
+from vm_helpers import extract_base, gql
 
 HERE = Path(__file__).resolve()
 SPEC = importlib.util.spec_from_file_location('image_network', HERE.parents[1] / 'test-image-network.py')
@@ -93,19 +94,6 @@ def socks_response(token):
     stream_out.flush()
 
 
-def gql(router, query, variables=None, token=None):
-    body = json.dumps({'query': query, 'variables': variables or {}})
-    headers = '-H "Content-Type: application/json"'
-    if token:
-        headers += ' -H ' + shlex.quote('Authorization: Bearer ' + token)
-    output = router.run('curl --noproxy "*" -fsS --max-time 30 ' + headers + ' --data ' +
-                        shlex.quote(body) + ' http://127.0.0.1:2023/graphql', timeout=60)
-    value = json.loads(output)
-    if value.get('errors'):
-        raise RuntimeError('GraphQL error: ' + output)
-    return value['data']
-
-
 def configure_daed(router, token):
     password = secrets.token_urlsafe(18) + 'a1'  # daed requires letters and digits
     gql(router, 'mutation($u:String!,$p:String!){createUser(username:$u,password:$p)}',
@@ -174,16 +162,7 @@ def test_daed(image, work):
     guests = []
     checks = receipt['checks']
     try:
-        # Sparse extraction, as in test-image-network.py.
-        with gzip.open(image, 'rb') as source, base.open('wb') as target:
-            zero = bytes(1024 * 1024)
-            while chunk := source.read(1024 * 1024):
-                if chunk == zero[:len(chunk)]:
-                    target.seek(len(chunk), 1)
-                else:
-                    target.write(chunk)
-            target.truncate()
-        base.chmod(0o400)
+        extract_base(image, base)
         with tempfile.TemporaryDirectory(prefix='owrt-daed-') as temporary:
             runtime = Path(temporary)
             listener = socket.socket()

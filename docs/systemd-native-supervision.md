@@ -202,7 +202,7 @@ python3 -B scripts/tests/test-procd-units.py
 scripts/checkpatch.pl --no-tree --no-signoff package/system/procd/patches/130-systemd-transient-units.patch
 ```
 
-The separate `test-systemd-service-bridge.py` suite needs [legacy build fixtures](systemd-service-bridge.md#tests). Record any skipped cases.
+The separate `test-systemd-service-bridge.py` suite needs [native build fixtures](systemd-service-bridge.md#tests). Record any skipped cases.
 
 `scripts/tests/procd-units-guest.sh` runs inside a disposable VM booted from the
 image; see the validation record.

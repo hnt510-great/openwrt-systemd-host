@@ -3,7 +3,6 @@
 import argparse
 import base64
 import gzip
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -15,6 +14,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+from vm_helpers import extract_base, free_port
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from native_build.compat import load_script
@@ -29,30 +30,6 @@ UNWANTED_PACKAGES = (
     'wsdd2', 'avahi-dbus-daemon', 'libvirt-daemon', 'qemu-x86_64-softmmu',
     'virt-manager', 'luci-app-qemu', 'video-support', 'openwrt-installer',
 )
-
-
-def sha256(path):
-    digest = hashlib.sha256()
-    with path.open('rb') as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def free_port():
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        return sock.getsockname()[1]
-
-
-def command_output(data, token):
-    label = token.encode()
-    chunks = re.findall(rb'^DATA_' + label + rb':([A-Za-z0-9+/=]*)$', data, re.M)
-    digest = re.search(rb'^HASH_' + label + rb':([a-f0-9]{64})$', data, re.M)
-    output = base64.b64decode(b''.join(chunks), validate=True)
-    if not digest or hashlib.sha256(output).hexdigest().encode() != digest[1]:
-        raise RuntimeError('Guest command output corrupted on serial console')
-    return output.decode(errors='replace').replace('\r', '')
 
 
 class VmGuest:
@@ -201,7 +178,7 @@ class VmGuest:
                 continue
             match = re.search(rb'\r?\n' + end.encode() + rb':(\d+)\r?\n', data)
             if match:
-                output = command_output(data[:match.start()], token)
+                output = network.command_output(data[:match.start()], token)
                 rc = int(match[1])
                 with (self.work / f'{self.name}.commands.log').open('a') as log:
                     log.write(f'{command}\n{output}\nstatus={rc}\n')
@@ -221,7 +198,7 @@ class VmGuest:
         self.run(
             f"python3 -c \"import base64,pathlib;pathlib.Path({dest_path!r}).write_bytes(base64.b64decode(pathlib.Path({tmp!r}).read_text()))\" && rm -f {shlex.quote(tmp)}"
         )
-        assert self.run(f'sha256sum {shlex.quote(dest_path)}').split()[0] == sha256(Path(src_path))
+        assert self.run(f'sha256sum {shlex.quote(dest_path)}').split()[0] == network.sha256(Path(src_path))
 
     def close(self):
         if self.process and self.process.poll() is None:
@@ -239,18 +216,6 @@ class VmGuest:
         if self.socket:
             self.socket.close()
         self.output.close()
-
-
-def extract_base(image, base):
-    with gzip.open(image, 'rb') as source, base.open('wb') as target:
-        zero = bytes(1024 * 1024)
-        while chunk := source.read(1024 * 1024):
-            if chunk == zero[:len(chunk)]:
-                target.seek(len(chunk), 1)
-            else:
-                target.write(chunk)
-        target.truncate()
-    base.chmod(0o400)
 
 
 def write_guest_text(guest, path, content):
@@ -517,7 +482,7 @@ def main():
     work.mkdir(parents=True, exist_ok=False)
     work.chmod(0o700)
     image = args.image.resolve()
-    digest = sha256(image)
+    digest = network.sha256(image)
     receipt = {
         'schema': 1,
         'image': str(image),
@@ -540,7 +505,7 @@ def main():
             receipt['checks']['pppoe_ac_and_lan_nat'] = test_pppoe_and_lan_nat(
                 base, work, runtime, [p.resolve() for p in args.ac_apk], desktop=args.desktop
             )
-        assert sha256(image) == digest, 'Image changed during validation'
+        assert network.sha256(image) == digest, 'Image changed during validation'
         receipt['status'] = 'passed'
     except BaseException as exc:
         receipt['status'] = 'failed'

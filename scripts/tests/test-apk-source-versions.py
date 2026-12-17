@@ -6,10 +6,9 @@ import subprocess
 import tempfile
 import unittest
 
+from native_test import APK
+
 TREE = Path(__file__).resolve().parents[2]
-APK = Path(os.environ.get('NATIVE_HOST_ROOT', TREE / 'build_dir/native-host')) / 'staging_dir/host/bin/apk'
-if not APK.is_file() and 'NATIVE_HOST_ROOT' not in os.environ:
-    APK = TREE / 'staging_dir/host/bin/apk'
 
 
 class SourceVersionTests(unittest.TestCase):

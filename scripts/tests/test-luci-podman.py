@@ -8,9 +8,12 @@ import tempfile
 import time
 import unittest
 
+from native_test import in_native
+
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / 'package/custom/luci-app-podman'
-UCODE = ROOT / 'staging_dir/hostpkg/bin/ucode'
+
+UCODE = Path('/usr/bin/ucode')
 
 
 class BackendTest(unittest.TestCase):
@@ -153,4 +156,5 @@ function cursor() { return { get: () => [ 'alice' ], unload: () => null }; }
 
 
 if __name__ == '__main__':
+    in_native('ucode', 'ucode-mod-fs', inputs=('package/custom/luci-app-podman',))
     unittest.main()

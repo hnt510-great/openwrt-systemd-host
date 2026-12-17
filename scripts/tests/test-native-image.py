@@ -3,9 +3,11 @@
 
 import gzip
 import io
+import json
 from pathlib import Path
 import shutil
 import struct
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -18,12 +20,57 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / 'scripts'))
 from apk_world import finalize_world
 from native_build.hashing import sha256_file
-from native_build.image import audit, common, disk, selection
-from native_build.image.rootfs import check_amd64_modules, prepare_rootfs
+from native_build.image import audit, common, disk, repository, selection
+from native_build.image.rootfs import check_amd64_modules, copy_installer_overlay, prepare_rootfs
 from native_build.kernel import verification
 
 
 class NativeImageTest(unittest.TestCase):
+    def test_installer_overlay_excludes_untracked_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'scripts').mkdir()
+            shutil.copyfile(REPO_ROOT / 'scripts/merge-usr.py', root / 'scripts/merge-usr.py')
+            files = root / 'files/etc'
+            files.mkdir(parents=True)
+            (files / 'public').write_text('tracked')
+            (files / 'private').write_text('local only')
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            subprocess.run(['git', 'add', '-f', 'files/etc/public'], cwd=root, check=True)
+            dest = root / 'rootfs'
+            dest.mkdir()
+            copy_installer_overlay(root, dest, root, Path('/usr/bin'))
+            self.assertEqual((dest / 'etc/public').read_text(), 'tracked')
+            self.assertFalse((dest / 'etc/private').exists())
+
+    def test_kernel_apk_must_match_both_ledger_and_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'packages.adb').touch()
+            name = 'linux-image-7.3.5-1-amd64'
+            apk = root / f'{name}-1-r1.apk'
+            apk.write_bytes(b'kernel')
+            record = dict(name=name, version='1-r1', arch='x86_64')
+            entry = dict(record, filename=apk.name, sha256=sha256_file(apk), source_path='kernel/linux')
+            ledger = dict(entry, track='kernel', source='kernel:kernel/linux')
+            (root / repository.PRODUCERS_LEDGER_NAME).write_text(json.dumps({'packages': {name: ledger}}))
+            manifest = dict(kernel_release='7.3.5-1-amd64', packages={name: entry})
+
+            def verify():
+                return repository.load_and_verify_unified_repo(
+                    host_apk=Path('apk'), pub_keys_dir=root, repo_dir=root, kernel_manifest=manifest)
+
+            with mock.patch.object(repository, 'verify_apks'), mock.patch.object(
+                repository, 'adbdump_json', return_value={'packages': [record]}
+            ), mock.patch.object(repository, 'audit_track1_payloads'):
+                self.assertEqual(verify()['package_count'], 1)
+                entry['sha256'] = '0' * 64
+                with self.assertRaisesRegex(RuntimeError, 'does not match kernel manifest'):
+                    verify()
+                apk.write_bytes(b'changed')
+                with self.assertRaisesRegex(RuntimeError, 'mismatch against producer ledger'):
+                    verify()
+
     def test_amd64_module_tools_after_overlays(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
