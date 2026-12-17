@@ -2,10 +2,25 @@
 
 This directory holds host unit tests, LuCI frontend assertions, KVM/VM drivers, disposable guest smoke scripts, and C probes/fixtures. All scripts keep flat top-level paths (except `kernel-upgrade/vm-console.py`) so documentation and validation commands remain stable.
 
+## Daily pushes
+
+On this checkout, `git push` from `openwrt_native_build` sends HEAD to
+`ci/openwrt_native_build`. From another checkout use
+`git push origin HEAD:refs/heads/ci/openwrt_native_build`.
+Gitea triggers [openwrt-ci](http://jenkins.example.invalid:8080/job/openwrt-ci/).
+The push acknowledges receipt. Check Jenkins for completion. After changed-file
+checks and the full commit suite pass, Jenkins fast-forwards the protected
+`openwrt_native_build` branch to that exact commit. On failure, commit a fix
+and push again. Use `git fetch origin` to refresh the formal branch locally.
+This job never builds or publishes APKs. The release workflow is separate.
+
 ## Running Host Tests
 
-The project hook runs `git diff --cached --check` and the commit suite on the
-staged snapshot. Enable it once per checkout with `git config core.hooksPath .githooks`.
+The project hook runs `git diff --cached --check`, [changed-file checks](static_checks.py)
+and the full commit suite on the staged snapshot. The checks use Python AST,
+Ruff undefined-name rules, shell syntax, ShellCheck errors, Node syntax, JSON parsing,
+LuaJIT loadfile and Ucode parsing. The host provides Ruff, ShellCheck and Ucode in
+`/opt/jenkins/checks`. Enable it once per checkout with `git config core.hooksPath .githooks`.
 The hook needs the local feed checkouts, Python, Node, Git, Make and OpenSSL.
 Compiler-dependent fixtures stay available by running `test-luci-podman-runtime.py`
 and `test-parallel-build-staging.py` directly.
