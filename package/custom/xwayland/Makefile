@@ -46,8 +46,8 @@ define Package/xwayland-dev
 endef
 
 define Package/xwayland-dev/install
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/xwayland.pc $(1)/usr/lib/pkgconfig/
+	$(INSTALL_DIR) $(1)/usr/share/pkgconfig
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/pkgconfig/xwayland.pc $(1)/usr/share/pkgconfig/
 endef
 
 define Package/xwayland/install
