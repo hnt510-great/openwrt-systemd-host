@@ -4,6 +4,17 @@ This directory holds host unit tests, LuCI frontend assertions, KVM/VM drivers, 
 
 ## Daily pushes
 
+Use `git push-and-wait` for synchronous feedback on this host. It runs
+`python3 -B scripts/push-and-wait.py` through a repository-local Git alias.
+Exit 0 confirms a merge, 1 indicates a failed check, and 2 indicates a push
+or infrastructure error or timeout. The default wait is 600 seconds, adjustable
+with `--timeout SECONDS`. A timeout does not cancel Jenkins.
+
+Jenkins posts `jenkins/openwrt-ci` to the exact Gitea commit and writes
+`/var/lib/openwrt-ci/checks/<full-commit-sha>/summary.json`. The same directory
+contains `static.log`, `host-tests.log` and `junit.xml` for the checks that ran.
+Use the reported console URL to inspect the corresponding Jenkins run.
+
 On this checkout, `git push` from `openwrt_native_build` sends HEAD to
 `ci/openwrt_native_build`. From another checkout use
 `git push origin HEAD:refs/heads/ci/openwrt_native_build`.

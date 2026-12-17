@@ -8,10 +8,59 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import xml.etree.ElementTree as ET
 
 CACHE = Path.home() / 'gated.git'
 TARGET = 'openwrt_native_build'
 LOGS = Path.cwd() / 'logs'
+CHECKS = Path('/var/lib/openwrt-ci/checks')
+
+
+class CheckFailed(Exception):
+    pass
+
+
+def redact(line):
+    return re.sub(r'(?im)^.*(?:password|passwd|secret|token|authorization|cookie|private.key|://[^/ ]+@).*$',
+                  '[redacted]', line)
+
+
+def save(report):
+    for directory in (LOGS, CHECKS / report['commit']):
+        directory.mkdir(parents=True, exist_ok=True)
+        tmp = directory / 'summary.tmp'
+        tmp.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
+        tmp.replace(directory / 'summary.json')
+
+
+def notify(report):
+    # Reporting does not decide whether a tested commit may fast-forward.
+    repository = os.environ.get('GITEA_REPOSITORY')
+    if not repository:
+        report['status_update_error'] = 'Set GITEA_REPOSITORY to owner/repository'
+        return
+    sha = report['commit']
+    try:
+        subprocess.run(['/opt/jenkins/gt', 'api', f'repos/{repository}/statuses/{sha}', '--silent',
+                        '-f', 'context=jenkins/openwrt-ci', '-f', 'state=' + report['status'],
+                        '-f', 'target_url=' + report['console_url'],
+                        '-f', 'description=Jenkins #' + str(report['build_number']) + ' ' + report['stage']],
+                       check=True, timeout=10)
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f'Gitea status update failed: {exc}', file=sys.stderr)
+        report['status_update_error'] = str(exc)
+
+
+def run_check(command, cwd, log):
+    with subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, errors='replace') as proc:
+        for line in proc.stdout:
+            line = redact(line)
+            print(line, end='', flush=True)
+            log.write(line)
+        return proc.wait()
+
 
 
 def git(*args):
@@ -32,13 +81,19 @@ def dependency(name, revision, destination):
     subprocess.run(['tar', '-xf', archive, '-C', destination], check=True)
 
 
-def check(sha, base, directory):
+def check(sha, base, directory, report):
     source = directory / 'tree'
     subprocess.run(['git', 'clone', '-qn', CACHE, source], check=True)
     subprocess.run(['git', '-C', source, 'checkout', '-q', '--detach', sha], check=True)
-    subprocess.run(['git', '-C', source, 'diff', '--check', base, 'HEAD'], check=True)
-    subprocess.run(['python3', '-B', Path(__file__).parent / 'tests/static_checks.py',
-                    '--base', base], cwd=source, check=True)
+    report['stage'] = 'static'
+    save(report)
+    with (LOGS / 'static.log').open('w') as log:
+        for cmd in (['git', 'diff', '--check', base, 'HEAD'],
+                    ['python3', '-B', Path(__file__).parent / 'tests/static_checks.py', '--base', base]):
+            if run_check(cmd, source, log):
+                raise CheckFailed('Static checks failed')
+    report.update(static='success', stage='dependencies')
+    save(report)
     for name, spec in json.loads((source / 'configs/feed-mirrors-snapshot.json').read_text()).items():
         dependency(name, spec['commit'], source / 'feeds' / name)
     theme = 'package/custom/luci-theme-argon'
@@ -54,32 +109,64 @@ def check(sha, base, directory):
     directory.chmod(0o755)
     command = ['sudo', '-n', '-u', 'owrt-check', '/usr/bin/python3', '-B', 'scripts/tests/run-host-tests.py',
                '--gate', 'commit', '-j4', '--junit', 'logs/host.xml']
-    with (LOGS / 'checks.log').open('w') as log, subprocess.Popen(
-            command, cwd=source, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace') as proc:
-        for line in proc.stdout:
-            print(line, end='', flush=True)
-            log.write(line)
-        if (output / 'host.xml').is_file():
-            shutil.copyfile(output / 'host.xml', LOGS / 'host.xml')
-        if proc.wait():
-            sys.exit('Host checks failed')
+    report['stage'] = 'host-tests'
+    save(report)
+    with (LOGS / 'host-tests.log').open('w') as log:
+        code = run_check(command, source, log)
+    xml = output / 'host.xml'
+    if xml.is_file():
+        suite = ET.parse(xml)
+        for case in suite.iter('testcase'):
+            if case.find('failure') is not None or case.find('error') is not None:
+                report['failed_tests'].append(case.get('name'))
+        for node in suite.iter():
+            if node.text:
+                node.text = redact(node.text)
+        suite.write(LOGS / 'host.xml', encoding='utf-8', xml_declaration=True)
+    if code == 1 or report['failed_tests']:
+        raise CheckFailed('Host checks failed')
+    if code:
+        raise RuntimeError(f'Host runner exited {code}')
+    report.update(host_tests='success', stage='merge')
+    save(report)
 
 
 def main():
-    if os.environ['CI_REF'] != 'refs/heads/ci/' + TARGET:
+    sha = os.environ['CI_SHA']
+    if os.environ['CI_REF'] != 'refs/heads/ci/' + TARGET or not re.fullmatch('[0-9a-f]{40}', sha):
         sys.exit('Unknown CI target')
-    git('fetch', '-q', '--no-tags', 'origin', f'+refs/heads/{TARGET}:refs/heads/{TARGET}',
-        f'+refs/heads/ci/{TARGET}:refs/heads/ci/{TARGET}')
-    sha, base = git('rev-parse', 'refs/heads/ci/' + TARGET), git('rev-parse', 'refs/heads/' + TARGET)
-    if sha != os.environ['CI_SHA']:
-        sys.exit('Push superseded')
-    git('merge-base', '--is-ancestor', base, sha)
-    print(f'{TARGET}: {base} -> {sha}', flush=True)
-    LOGS.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir='/var/lib/openwrt-check') as tmp:
-        check(sha, base, Path(tmp))
-    git('push', 'origin', f'{sha}:refs/heads/{TARGET}')
+    number = int(os.environ['BUILD_NUMBER'])
+    start = time.monotonic()
+    build_url = os.environ.get('BUILD_URL') or f'http://127.0.0.1:8080/job/openwrt-ci/{number}/'
+    report = dict(commit=sha, build_number=number, status='pending', merged=False,
+                  stage='checkout', failed_stage=None, failed_tests=[],
+                  console_url=build_url.rstrip('/') + '/console')
+    save(report)
+    notify(report)
+    try:
+        git('fetch', '-q', '--no-tags', 'origin', f'+refs/heads/{TARGET}:refs/heads/{TARGET}',
+            f'+refs/heads/ci/{TARGET}:refs/heads/ci/{TARGET}')
+        if sha != git('rev-parse', 'refs/heads/ci/' + TARGET):
+            raise RuntimeError('Push superseded')
+        base = git('rev-parse', 'refs/heads/' + TARGET)
+        git('merge-base', '--is-ancestor', base, sha)
+        print(f'{TARGET}: {base} -> {sha}', flush=True)
+        with tempfile.TemporaryDirectory(dir='/var/lib/openwrt-check') as tmp:
+            check(sha, base, Path(tmp), report)
+        git('push', 'origin', f'{sha}:refs/heads/{TARGET}')
+        report.update(status='success', merged=True, stage='merged')
+    except Exception as exc:
+        report.update(status='failure' if isinstance(exc, CheckFailed) else 'error',
+                      failed_stage=report['stage'], error=redact(str(exc)))
+        print(report['error'], file=sys.stderr)
+    report['duration'] = round(time.monotonic() - start, 2)
+    for path in LOGS.iterdir():
+        if path.suffix in ('.xml', '.log'):
+            shutil.copyfile(path, CHECKS / sha / ('junit.xml' if path.name == 'host.xml' else path.name))
+    notify(report)
+    save(report)
+    return 0 if report['merged'] else 1
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
