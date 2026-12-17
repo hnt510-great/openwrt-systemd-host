@@ -160,6 +160,7 @@ class ParallelBuildStagingTests(unittest.TestCase):
         self.assertEqual((root / 'usr/lib/good.txt').read_text(), 'BEFORE')
 
     # --- P0 #4: Deterministic RPATH across PYTHONHASHSEED & record order ---
+    @unittest.skipIf(os.getenv('OPENWRT_COMMIT_TESTS'), 'requires host compilation')
     def test_elf_abi_deterministic_rpath_and_private_stamp(self):
         cc = shutil.which('cc')
         if not cc:
@@ -324,6 +325,7 @@ class ParallelBuildStagingTests(unittest.TestCase):
                 self.assertEqual(rc, 0, err)
 
     # --- P0 #9: rstrip.sh, gen-dependencies.sh, clean-package.sh fail-fast ---
+    @unittest.skipIf(os.getenv('OPENWRT_COMMIT_TESTS'), 'requires host compilation')
     def test_fail_fast_strip_gendep_clean(self):
         cc = shutil.which('cc')
         if not cc:

@@ -88,9 +88,13 @@ class Reports(unittest.TestCase):
         summary = self.run_vm("""import os
 open(os.environ['OPENWRT_VM_STEPS'], 'w').write('WAN DHCP\\nrouter driver.py:50 run\\nguest exit 1')
 print('Authorization: Bearer private-data')
+print('systemd[1]: Failed to start dnsmasq.service')
+print('systemd[1]: token=private-data')
 raise ValueError('private-data')""", 1)
         failure = self.xml.find('testcase/failure')
         self.assertIn('ValueError', failure.text)
+        self.assertIn('Failed to start dnsmasq.service', failure.text)
+        self.assertEqual(summary['reproduce']['network-smoke']['timeout'], 5)
         self.assertEqual(summary['results'][0]['step'], 'WAN DHCP')
         self.assertTrue((vm.ROOT / summary['results'][0]['log']).exists())
         for file in vm.REPORTS.iterdir():

@@ -71,7 +71,7 @@ def changed_paths(base):
     """Include feed-local source changes when the recorded commit moves."""
     warnings = []
     if base and base == git(ROOT, 'rev-parse', 'HEAD').strip():
-        base = None
+        return [], []
     try:
         rev = git(ROOT, 'rev-parse', '--verify', '--end-of-options', (base or 'HEAD^') + '^{commit}').strip()
     except subprocess.CalledProcessError:
@@ -252,11 +252,22 @@ def execute(cmd, directory, timeout):
     details = diagnostic(log, '\n'.join(steps[-8:])) if code else ''
     if code == 124:
         details = f'TIMEOUT after {timeout}s\n' + details
+    if code:
+        # Serial logs include shell input and credentials. Export only diagnostic events.
+        events = []
+        for path in sorted(directory.rglob('*.log')):
+            for line in path.read_text(errors='replace').splitlines():
+                if re.search(r'(?i)password|passwd|token|secret|key[=:]|authorization|cookie|://|[#$>] ', line):
+                    continue
+                if re.match(r'^(?:\[ *[0-9.]+\] |systemd\[1\]: |qemu-system-x86_64: |[A-Z][a-z]{2} +\d+ .*?\[\d+\]: )', line):
+                    events.append(f'{path.name}: {line[:400]}')
+        if events:
+            details += '\n' + '\n'.join(events[-150:])
     return code, step, details
 
 
 def metadata(profile, listing):
-    path = IMAGES / MANIFEST
+    path = IMAGES / ('image-manifest.json' if os.getenv('OPENWRT_FROZEN') else MANIFEST)
     if listing and (profile or not path.is_file()):
         if not profile:
             return {}, set(REQUIRES.values()), True
@@ -358,21 +369,28 @@ def run(args, write_junit, inventory_errors=()):
             with tempfile.TemporaryDirectory(prefix='owrt-vm-', dir='/var/tmp') as tmp:
                 directory = Path(tmp)
                 cmd = command(name, directory / 'work', media, probes)
+                summary.setdefault('reproduce', {})[name] = dict(
+                    driver=DRIVERS[name], image=summary['image'], guest_checks=probes if name == 'network-smoke' else [],
+                    timeout=args.timeout)
                 code, step, detail = execute(cmd, directory, args.timeout)
                 receipt = directory / 'work/validation.json'
+                if name == 'network-smoke' and probes and not code and not receipt.exists():
+                    raise ValueError('Missing guest test results')
                 if name == 'network-smoke' and probes and receipt.exists():
                     data = json.loads(receipt.read_text())
                     checks = data.get('guest_checks', {})
+                    if not code and not data.get('network_passed'):
+                        raise ValueError('Missing network test result')
                     if data.get('network_passed') and (not code or (
                             code == 1 and any(c['status'] == 'FAIL' for c in checks.values()))):
                         probe_time = sum(c.get('duration', 0) for c in checks.values())
                         record(name, 'PASS', 0, 'network complete', '', time.monotonic() - start - probe_time)
                         for probe in probes:
                             check = checks[probe]
-                            failed = check['status'] == 'FAIL'
+                            failed = check['status'] != 'PASS'
                             location = probe + (f":{check['line']}" if check.get('line') else '')
-                            record(probe, check['status'], int(failed), location,
-                                   f'Guest assertion failed at {location}' if failed else '', check.get('duration', 0))
+                            record(probe, 'FAIL' if failed else 'PASS', int(failed), location,
+                                   f'Guest assertion failed at {location}\n{detail}' if failed else '', check.get('duration', 0))
                         continue
         except (OSError, ValueError, KeyError) as exc:
             code, step, detail = 2, 'driver inputs', str(exc)

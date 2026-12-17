@@ -4,27 +4,23 @@ This directory holds host unit tests, LuCI frontend assertions, KVM/VM drivers, 
 
 ## Running Host Tests
 
-Run from the repository root. [Jenkinsfile](../../Jenkinsfile) uses the same commands.
-The pipeline tests the checkout or its existing outputs. It never builds images,
-publishes feeds, requests approval or connects to a physical device.
+The project hook runs `git diff --cached --check` and the commit suite on the
+staged snapshot. Enable it once per checkout with `git config core.hooksPath .githooks`.
+The hook needs the local feed checkouts, Python, Node, Git, Make and OpenSSL.
+Compiler-dependent fixtures stay available by running `test-luci-podman-runtime.py`
+and `test-parallel-build-staging.py` directly.
 
 ```sh
 python3 -B scripts/tests/run-host-tests.py --gate commit -j4 --junit logs/host-tests.xml
 python3 -B scripts/tests/run-host-tests.py --gate artifact -j4 --junit logs/host-tests.xml
 ```
 
-Use a Linux Jenkins agent with Pipeline and JUnit. Configure the job from SCM.
-Prepare the feeds in the workspace at the [recorded revisions](../../configs/feed-mirrors-snapshot.json).
-The runner leaves those checkouts alone. Select one test run per job.
-
-| Jenkins parameter | What runs |
-| --- | --- |
-| `GATE=commit` (default) | Source checks, host fixtures and Node views. Requires Python 3, Node.js, Git, GNU Make, a host C compiler, OpenSSL and standard Linux utilities. No generated config, package links, native root, keys or images are needed. |
-| `GATE=artifact` | Native packaging, service and RPC checks against a prepared native build workspace. Includes a signed index check. After these checks pass, run VM tests on the same image unless APK_ONLY is set. |
-| `GATE=vm` | Run just the VM stage on existing image outputs. |
-| `VM_SUITE=auto` | Always check router networking on image jobs. Add cases based on the changed files. |
-| `PROFILE=auto` | Select tests using `NATIVE_CONFIG` or the build's `build_dir/native/tmp/.effective.config`. Explicit `router`, `router-dev` and `desktop` use the corresponding config snapshot for selection. |
-| `APK_ONLY=true` | Omit disk and ISO checks. The native tool, repository and sandbox tests still run. |
+The second command runs the local build-workspace tests. For the Jenkins release
+job see [candidate submission](../../docs/lan-apk-feeds.md#jenkins).
+[Jenkinsfile](../../Jenkinsfile) takes only `CANDIDATE`. Its installed launcher
+calls the candidate commit's runner with `--frozen /bundle`. Register checks that
+need only the signed repository, media and effective configuration in both
+`ARTIFACT` and `FROZEN`. Build-tree fixtures remain local.
 
 The two router profiles check the disk image. Desktop also checks the installer
 ISO, its offline repository and preflight behavior. Media tests compare the
@@ -119,8 +115,8 @@ python3 -B scripts/tests/run-host-tests.py --gate vm --suite virtualization,syst
 python3 -B scripts/tests/run-host-tests.py --gate vm --suite all --profile router --list
 ```
 
-Auto selection compares the workspace to the previous successful Jenkins
-commit or `HEAD^` locally. Feed snapshot changes use the feed commit diff,
+Auto selection compares the workspace to the active release commit, or
+`HEAD^` when no release revision is recorded. Feed snapshot changes use the feed commit diff,
 falling back to paths in its recorded patch with a warning. Use `--base REF`
 to override the comparison. Explicit suites replace automatic selection.
 Use `--list` to preview [the rules](vm_tests.py) without KVM.
@@ -159,7 +155,7 @@ For kernel tests, point `VM_FEED_ROOT` at a fixed local snapshot containing
 the signed `kernel-upgrades` directory. No publication is needed. A second
 older kernel tests switching and rollback, not a forward upgrade.
 
-Agents read `logs/vm-tests/summary.json` for status, image digest, failed step,
+Agents read `logs/vm-tests/summary.json` locally or `/var/lib/openwrt-ci/logs/<number>/vm/vm-tests/summary.json` on the Jenkins host for status, image digest, failed step,
 source location, exit code and log path. Jenkins archives that file,
 `logs/vm-tests/junit.xml` and the filtered failure logs even on failure.
 Raw serial output, commands and disks stay in the disposable directory.

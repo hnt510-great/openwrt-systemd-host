@@ -82,7 +82,6 @@ COMMIT = {
         'test-luci-firewall-fullcone.js',
         'test-luci-journal-view.js',
         'test-luci-needrestart.js',
-        'test-luci-podman-runtime.py',
         'test-luci-podman-view.js',
         'test-luci-qemu-view.js',
         'test-luci-status-redraw.js',
@@ -99,6 +98,9 @@ COMMIT = {
         'test-uci-history.py',
     ],
 }
+
+# Only these artifact tests consume the frozen bundle without a build tree.
+FROZEN = {'test-native-media.py', 'test-native-repository.py', 'test-installer-artifacts.py'}
 
 ARTIFACT = {
     'native': [
@@ -156,6 +158,7 @@ ARTIFACT = {
 }
 
 OPTIONAL = {
+    'compiler': ['test-luci-podman-runtime.py'],
     'audit': [
         'test-router-audit-config.py',
         'test-router-audit-connections.py',
@@ -234,6 +237,8 @@ def verify_inventory() -> list[str]:
 def command_for(name: str) -> list[str]:
     path = str(TESTS_DIR / name)
     if name.endswith('.py'):
+        if name == 'test-installer-artifacts.py' and os.getenv('OPENWRT_FROZEN'):
+            return [sys.executable, '-B', path, '-v', 'InstallerArtifacts.test_real_apk_iso_preflight_size_and_trusted_keys']
         return [sys.executable, '-B', path] + ([] if name == 'test-irqbalance-netdev-cpus.py' else ['-v'])
     if name.endswith('.js'):
         return ['node', path]
@@ -285,6 +290,7 @@ def run_one(suite: str, name: str, timeout: int) -> dict:
 
 # A missing optional tool must not hide an unrelated skip in the same script.
 OPTIONAL_SKIPS = {
+    'test-parallel-build-staging.py': {'requires host compilation'},
     'test-preinit-handoff.py': {'requires BusyBox ash'},
     'test-uci-history-units.py': {'systemd-analyze is required'},
     'test-native-kernel-layout.py': {'set M11_TEST_V1 to trusted legacy TOPDIR'},
@@ -393,6 +399,7 @@ def main() -> int:
     parser.add_argument('--gate', choices=('commit', 'artifact', 'vm'), help='Run one test stage')
     parser.add_argument('--base', help='Git baseline for automatic VM selection')
     parser.add_argument('--profile', choices=('router', 'router-dev', 'desktop'))
+    parser.add_argument('--frozen', type=Path, help='Run artifact or VM checks on a frozen candidate')
     parser.add_argument('--apk-only', action='store_true', help='Exclude media checks')
     parser.add_argument('--junit', type=Path, help='Write a Jenkins JUnit XML report')
     parser.add_argument(
@@ -417,6 +424,12 @@ def main() -> int:
     parser.add_argument('--timeout', type=int, help='Per-driver seconds (host 300, VM 3600)')
     parser.add_argument('-v', '--verbose', action='store_true', help='Print test output even on pass/skip')
     args = parser.parse_args()
+    if args.frozen:
+        if args.gate not in ('artifact', 'vm'):
+            parser.error('--frozen requires artifact or vm')
+        bundle = args.frozen.resolve()
+        os.environ.update(NATIVE_CONFIG=str(bundle / 'effective.config'), NATIVE_IMAGES_DIR=str(bundle),
+                          NATIVE_REPO_DIR=str(bundle / 'packages'), OPENWRT_FROZEN=str(bundle))
     if args.timeout is None:
         args.timeout = 3600 if args.gate == 'vm' else 300
     if args.base and args.gate != 'vm':
@@ -453,6 +466,9 @@ def main() -> int:
     config = None
     if args.gate == 'commit':
         os.environ.pop('M11_TEST_V1', None)
+        os.environ['OPENWRT_COMMIT_TESTS'] = '1'
+        # config.guess otherwise compiles dummy.c while parsing Make fixtures.
+        os.environ['CC_FOR_BUILD'] = 'false'
     if args.gate == 'artifact':
         from native_test import WORK
         path = (ROOT / f'configs/x86-64-native-{args.profile}.config' if args.profile else
@@ -465,6 +481,8 @@ def main() -> int:
             print(message, file=sys.stderr)
             return setup_failure('config', message)
     plan = selected_tests(suites, args.gate, config, args.apk_only)
+    if args.frozen:
+        plan = [(suite, name) for suite, name in plan if name in FROZEN]
     if args.list:
         for suite in dict.fromkeys(s for s, _ in plan):
             names = [name for group, name in plan if group == suite]

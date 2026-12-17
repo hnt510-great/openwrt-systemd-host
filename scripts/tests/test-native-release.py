@@ -345,6 +345,23 @@ class SignedBaselineTests(SignedRepo):
         self.assertFalse((self.server / 'upgrade-receipts').exists())
         self.assertEqual(list((self.public / 'staging').iterdir()), [])
 
+    def test_jenkins_promotes_only_the_tested_bundle(self):
+        ci = load_script('jenkins-release')
+        bundle = self.freeze()
+        report = dict(artifact='PASS', manifest_sha256=RELEASE.LAN.sha256(bundle / 'manifest.json'))
+        with patch.multiple(ci, BUNDLE=bundle, FEEDS=self.data, SOURCE=self.tree,
+                            HOST=self.paths.keys.parent):
+            with self.assertRaisesRegex(ValueError, 'Missing test results'):
+                ci.publish(report)
+            report['vm'] = 'PASS'
+            with patch.dict(report, manifest_sha256='0' * 64):
+                with self.assertRaisesRegex(ValueError, 'candidate changed'):
+                    ci.publish(report)
+            self.assertFalse(self.active.exists())
+            ci.publish(report)
+            self.assertEqual(report['publication']['status'], 'published')
+            self.assertEqual(RELEASE.LAN.sha256(self.active / 'manifest.json'), report['manifest_sha256'])
+
     def test_joint_promotion_and_failed_followup(self):
         result = self.coordinate(self.freeze())
         self.assertEqual(result['status'], 'published')

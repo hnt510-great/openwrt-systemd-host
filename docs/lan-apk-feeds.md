@@ -4,6 +4,34 @@ Use the [native build](local-build.md) and the M16 coordinator in this checkout.
 Publication, dry runs, allocation retries and rollback run entirely on the host.
 Device checks and installation require separate authorization.
 
+## Jenkins
+
+On this host, Jenkins owns `/srv/openwrt-feeds`. The direct publication, dry-run
+and rollback commands below apply only to a separate writable destination.
+Use `--explain-publish` for local inspection of the production repository.
+
+Push the project commit to the Gitea `openwrt_native_build` branch before
+submitting its candidate. Use a new directory name for each local build.
+
+```sh
+candidate=/srv/openwrt-ci/incoming/$(git rev-parse --short HEAD)-$(date +%s)
+python3 scripts/build-and-publish.py build-only --vm-artifacts "$candidate" -j16
+./scripts/submit-candidate.sh "$candidate"
+```
+
+The submission script refreshes the local Gitea mirror using your Git credentials.
+In [openwrt-release](http://127.0.0.1:8080/job/openwrt-release/), use **Build with
+Parameters** and enter the printed directory name as `CANDIDATE`. Starting this job
+requests automatic publication after artifact and VM checks. The job copies
+the frozen files into a private workspace, checks out the recorded commit,
+runs the project tests with read-only inputs and passes that same batch to M16.
+The active release supplies the Git comparison base and kernel upgrade fixture.
+Router builds do not need an ISO.
+
+Read `/var/lib/openwrt-ci/logs/<number>/summary.json` for the commit, digest,
+stage results and commands. See `environment.json`, the stage runner logs,
+JUnit XML and `vm/vm-tests/` for reproduction and filtered failure details.
+
 ## Choose an operation
 
 | Goal | Entry point | Effect |

@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import fcntl
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -146,13 +147,13 @@ def freeze(paths, output, *, include_media=False, inventory=None, active=None, r
                 config = Path(media['config_path'])
                 copy_checked(config, bundle / 'effective.config', media['config_sha256'])
                 iso = media.get('installer_iso') or {}
-                if not iso:
+                if 'CONFIG_INSTALLER_ISO_IMAGES=y' in config.read_text().splitlines() and not iso:
                     raise ValueError('The native build did not produce an installer ISO')
-                for source, digest in (
-                    (Path(media['image_path']), media['image_sha256']),
-                    (Path(iso['path']), iso['sha256']),
-                ):
-                    copy_checked(source, bundle / source.name, digest)
+                image = Path(media['image_path'])
+                copy_checked(image, bundle / image.name, media['image_sha256'])
+                if iso:
+                    source = Path(iso['path'])
+                    copy_checked(source, bundle / source.name, iso['sha256'])
                 write_json(bundle / 'image-manifest.json', media)
         files = GUARD.snapshot_hashes(bundle)
         manifest = {
@@ -160,6 +161,9 @@ def freeze(paths, output, *, include_media=False, inventory=None, active=None, r
             'release': kernel['kernel_release'], 'public_key_sha256': pubkey,
             'index_sha256': index_sha, 'files': files,
         }
+        if include_media:
+            manifest['git_commit'] = subprocess.check_output(
+                ['git', '-C', TREE, 'rev-parse', 'HEAD'], text=True).strip()
         retained = {p['filename']: dict(local=p['local_sha256'], published=p['sha256'])
                     for p in selections if p['reviewed']}
         if retained:
