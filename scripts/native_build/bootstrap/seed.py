@@ -15,18 +15,20 @@ import subprocess
 import sys
 import tempfile
 
-
+from native_build.filesystem import make_tree_writable
 from native_build.hashing import compute_tree_sha256, sha256_file
+from native_build.paths import (
+    DEFAULT_SEED_OUTPUT_REL as DEFAULT_OUTPUT_REL,
+    SEED_TOPDIR_NAME as TOPDIR_NAME,
+)
 
 
 DEFAULT_SEED_CONFIG = 'configs/native-seed.config'
-DEFAULT_OUTPUT_REL = 'build_dir/native-seed'
 SEED_ROOT_NAME = 'seed-root-m1'
 MANIFEST_NAME = 'seed-manifest.json'
 HOST_GCC_M2_MANIFEST = 'm2-inputs.json'
 HOST_GCC_M3_MANIFEST = 'scaffold-manifest.json'
 REPO_DIR_NAME = 'repo'
-TOPDIR_NAME = 'topdir'
 LOGS_DIR_NAME = 'logs'
 
 M1_COMPILE_TARGETS = [
@@ -186,36 +188,6 @@ def read_kernel_uapi_version(repo: Path) -> str:
         raise ValueError(f'Unable to parse LINUX_VERSION-7.3 from {kernel_mk}')
     suffix = m.group(1).strip()
     return f'7.3{suffix}'
-
-
-def make_tree_writable(root: Path) -> None:
-    if not root.exists() and not root.is_symlink():
-        return
-    stack: list[Path] = [root]
-    while stack:
-        cur = stack.pop()
-        try:
-            st = os.lstat(cur)
-        except OSError:
-            continue
-        if stat.S_ISLNK(st.st_mode):
-            continue
-        if stat.S_ISDIR(st.st_mode):
-            try:
-                os.chmod(cur, stat.S_IMODE(st.st_mode) | 0o700)
-            except OSError:
-                pass
-            try:
-                with os.scandir(cur) as it:
-                    for entry in it:
-                        stack.append(Path(entry.path))
-            except OSError:
-                continue
-        else:
-            try:
-                os.chmod(cur, stat.S_IMODE(st.st_mode) | 0o200)
-            except OSError:
-                pass
 
 
 def freeze_tree_readonly(root: Path) -> None:

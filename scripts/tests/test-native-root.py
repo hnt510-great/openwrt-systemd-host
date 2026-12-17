@@ -81,6 +81,19 @@ class RootCLI(unittest.TestCase):
         self.assertIs(gcc.seed, seed)
         self.assertIn('-B/usr/bin/', gcc.driver_command('gcc'))
 
+    def test_base_modules_do_not_load_bootstrap_or_cli(self):
+        subprocess.run([sys.executable, '-B', '-c', """
+import sys
+from native_build import filesystem, paths
+assert 'native_build.bootstrap.seed' not in sys.modules
+assert 'native_build.compat' not in sys.modules
+assert 'checkout_lock' not in sys.modules
+from native_build.bootstrap import seed
+assert seed.make_tree_writable is filesystem.make_tree_writable
+assert seed.DEFAULT_OUTPUT_REL == paths.DEFAULT_SEED_OUTPUT_REL
+assert seed.TOPDIR_NAME == paths.SEED_TOPDIR_NAME
+"""], cwd=SCRIPTS, check=True)
+
 
 class ActivationTests(unittest.TestCase):
     def test_root_manifest_failure_restores_previous_generation(self):
@@ -224,7 +237,7 @@ class ReceiptTests(unittest.TestCase):
             files = list(map(Path, fields['REUSE_MAKEFILES'].split()))
             self.assertIn(scripts / 'native_flags.py', files)
             self.assertNotIn(scripts / 'native-run.py', files)
-            inputs = [p for p in package.glob('*.py') if p.name != 'inputs.py']
+            inputs = [p for p in package.glob('*.py') if p.name not in ('inputs.py', 'vm_plan.py')]
             inputs.extend((package / 'root').rglob('*.py'))
             inputs.extend((package / 'runner').glob('*.py'))
             self.assertEqual([p for p in files if package in p.parents], sorted(inputs, key=str))
@@ -233,7 +246,7 @@ class ReceiptTests(unittest.TestCase):
                     path.touch()
             fields.update(REUSE_ROOT_MANIFEST=str(output), REUSE_HOST_MANIFEST=str(output))
             before = cache.source_digest(recipe, data, fields)
-            for name in ('release/retention.py', 'bootstrap/pipeline.py', 'inputs.py', 'm2/decision.py',
+            for name in ('release/retention.py', 'bootstrap/pipeline.py', 'inputs.py', 'vm_plan.py', 'm2/decision.py',
                          'kernel/inputs.py', 'image/media.py', 'image/disk.py', 'release/kernel.py'):
                 (package / name).write_text('# unrelated change')
             self.assertEqual(cache.source_digest(recipe, data, fields), before)
