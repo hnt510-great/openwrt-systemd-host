@@ -130,6 +130,15 @@ work=$(mktemp -d) &&
 登记的当前用户态对象。三者均保留签名仓及持久资产，后两者会增加下次重编开销。
 深度清理后可继续用 `make images` 从上次有效配置组装介质。
 
+## 主仓提交与合入
+
+本机在主仓 `openwrt_native_build` 分支执行 `git commit` 时，提交钩子会检查暂存内容。
+本地构建无需推送。获准推送后执行 `git push-and-wait`，等待 Jenkins 确认该提交已合入正式分支。
+普通 `git push` 只异步推送到候选分支。失败或超时时，按[提交检查指南](../scripts/tests/README.md#daily-pushes)
+核对完整 SHA 和日志。源码合入不会触发 [APK 发布](lan-apk-feeds.md#jenkins)。
+
+下文的独立 feed 使用各自的远端配置，即使分支同名也不套用主仓推送流程。
+
 ## Feed 来源
 
 `feeds.conf.default` 默认指向对应的公开 GitHub feed 镜像仓库（各 feed 使用其

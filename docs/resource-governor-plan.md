@@ -593,7 +593,7 @@ drift, so re-run the §12.3 probe before relying on any number here.
 | Authorization | Every step that touches the router (test topology, tools copied to `/tmp`, policy arms, VM definitions) needs the user's explicit go-ahead for that window. Feed publication and physical installation also need explicit authorization (`AGENTS.md`, `CLAUDE.md`). |
 | UCI changes on the router | Always inside `uci-history --json begin --timeout 600 --note '…'`, then verify and `uci-history --json confirm` (CLAUDE.md, "Changing router configuration"). Never paste `--show-secrets` output. |
 | Keep fixed across B0, S and A | irqbalance and its arguments, RPS/XPS masks, IRQ affinities, ring sizes, coalescing, `net.core.*` budgets/backlog, CAKE parameters, and kernel and desktop RT settings. |
-| Commits | Commit only when the user asks. Use focused `area: summary` subjects (`resbench: …`, `resource-policy: …`, `resgov: …`, `docs: …`) and stage explicit paths. Never commit `files/` beyond its 11 tracked files. |
+| Commits | Commit only when the user asks. Use focused `area: summary` subjects (`resbench: …`, `resource-policy: …`, `resgov: …`, `docs: …`) and stage explicit paths. Never commit `files/` beyond its 11 tracked files. If separately authorized to push the main repository, use [`git push-and-wait`](../scripts/tests/README.md#daily-pushes). |
 
 ### 12.2 Verified in source on 2026-11-07
 

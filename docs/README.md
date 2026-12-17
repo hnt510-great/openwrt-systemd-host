@@ -8,6 +8,7 @@
 
 | 任务 | 入口 |
 | --- | --- |
+| 主仓提交后推送并确认合入 | [`git push-and-wait`、退出码与按提交查询 Jenkins 报告](../scripts/tests/README.md#daily-pushes) |
 | 准备 feed、选择 router、router-dev 或 desktop | [配置与构建](local-build.md#选择配置并构建) · [叠加功能片段](local-build.md#叠加功能片段) |
 | 只构建完整镜像 | `python3 scripts/build-and-publish.py build-only -j16 V=s` |
 | 只构建包和内核仓所需产物 | [滚动构建](incremental-build-acceleration-validation.md) |

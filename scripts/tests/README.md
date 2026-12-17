@@ -4,28 +4,62 @@ This directory holds host unit tests, LuCI frontend assertions, KVM/VM drivers, 
 
 ## Daily pushes
 
-Use `git push-and-wait` for synchronous feedback on this host. It runs
-`python3 -B scripts/push-and-wait.py` through a repository-local Git alias.
-Exit 0 confirms a merge, 1 indicates a failed check, and 2 indicates a push
-or infrastructure error or timeout. The default wait is 600 seconds, adjustable
-with `--timeout SECONDS`. A timeout does not cancel Jenkins.
+On this host, commit locally on the main repository's `openwrt_native_build`
+branch. The [pre-commit hook](#running-host-tests) checks the staged snapshot.
+Once authorized to push, run the repository-local alias for
+[`scripts/push-and-wait.py`](../push-and-wait.py).
 
-Jenkins posts `jenkins/openwrt-ci` to the exact Gitea commit and writes
-`/var/lib/openwrt-ci/checks/<full-commit-sha>/summary.json`. The same directory
-contains `static.log`, `host-tests.log` and `junit.xml` for the checks that ran.
-Use the reported console URL to inspect the corresponding Jenkins run.
+```sh
+git push-and-wait
+```
 
-On this checkout, `git push` from `openwrt_native_build` sends HEAD to
-`ci/openwrt_native_build`. From another checkout use
-`git push origin HEAD:refs/heads/ci/openwrt_native_build`.
-[Jenkins](http://jenkins.example.invalid:8080/job/openwrt-ci/) checks that Gitea branch every
-30 seconds and runs the latest submitted revision. The [job setup](../jenkins-push.groovy)
-loads [Jenkinsfile.ci](../../Jenkinsfile.ci) on startup.
-The push acknowledges receipt. Check Jenkins for completion. After changed-file
-checks and the full commit suite pass, Jenkins fast-forwards the protected
-`openwrt_native_build` branch to that exact commit. On failure, commit a fix
-and push again. Use `git fetch origin` to refresh the formal branch locally.
-This job never builds or publishes APKs. The release workflow is separate.
+The command sends the current commit to `ci/openwrt_native_build` on Gitea
+and waits for that exact SHA. [Jenkins](http://jenkins.example.invalid:8080/job/openwrt-ci/)
+[polls](../jenkins-push.groovy) every 30 seconds for the latest candidate.
+[Source CI](../../Jenkinsfile.ci) reports `jenkins/openwrt-ci` on the Gitea
+commit, starting with `pending`. After static checks and the full commit suite
+pass, Jenkins fast-forwards the protected `openwrt_native_build` branch and
+reports `success`. This job never builds or publishes APKs. See the separate
+[release workflow](../../docs/lan-apk-feeds.md#jenkins).
+
+| Exit | Meaning | Next step |
+| --- | --- | --- |
+| 0 | Jenkins confirmed the merge | Check the reported SHA. Run `git fetch origin` to refresh the local tracking branch if needed. |
+| 1 | A check failed | Read the failed stage and any test names printed in the terminal. Inspect the logs, fix the cause, commit and repeat `git push-and-wait`. |
+| 2 | Push, CI, report or timeout error | Check the candidate SHA, Jenkins run and protected branch before retrying. A newer push may have superseded the candidate. |
+
+The default wait is 600 seconds. Use `git push-and-wait --timeout 900` to
+allow 15 minutes. A timeout leaves Jenkins running. The poller skips the
+last scheduled SHA, so pushing the same commit again may reuse its report.
+
+### Inspect a source check
+
+Use the full SHA printed at push time, even if local HEAD has moved.
+For example, the [verified run #5](http://jenkins.example.invalid:8080/job/openwrt-ci/5/console)
+merged `7fe5f48519` in 5.53 seconds. Of 61 host scripts, 57 passed, three
+passed with skips, one was skipped and none failed.
+
+```sh
+sha=7fe5f485192b4404ba52dfb33b74ec796337a66b
+report=/var/lib/openwrt-ci/checks/$sha
+cat "$report/summary.json"
+```
+
+Agents should match `commit` to the submitted SHA and require both
+`status == "success"` and `merged == true` before reporting a merge.
+For `failure` or `error`, inspect `failed_stage`, `error`, `failed_tests`
+and `console_url`. Check `static.log` for source errors and `host-tests.log`
+and `junit.xml` for test failures in the same directory. Early failures can
+leave later reports absent. If Gitea feedback is missing, check
+`status_update_error` and the Jenkins console.
+
+### Asynchronous pushes
+
+Plain `git push` on this checkout submits the candidate and returns immediately.
+From another checkout with Gitea as `origin`, the equivalent command is
+`git push origin HEAD:refs/heads/ci/openwrt_native_build`. Check the submitted
+SHA on Gitea or Jenkins to confirm the merge. The synchronous alias depends
+on this host's `ci` remote and local report directory.
 
 ## Running Host Tests
 

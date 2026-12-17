@@ -36,7 +36,10 @@ interfaces and local configuration after installation.
 ## Building the package and images
 
 The version includes the checkout commit count and HEAD hash. Commit
-the source change before building. The embedded OpenWrt revision may use
+the source change locally before building. Before submitting a
+[release candidate](lan-apk-feeds.md#jenkins), confirm that the exact build
+commit passed [source CI](../scripts/tests/README.md#daily-pushes) and landed
+on the protected branch. The embedded OpenWrt revision may use
 a merge base. Compare the installed package version and file hashes with
 the signed APK. The build expands `@OPENWRT_FEATURES@` in
 [the system description](../package/base-files/system-description.systemd.md).

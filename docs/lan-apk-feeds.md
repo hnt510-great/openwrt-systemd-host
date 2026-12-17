@@ -10,8 +10,14 @@ On this host, Jenkins owns `/srv/openwrt-feeds`. The direct publication, dry-run
 and rollback commands below apply only to a separate writable destination.
 Use `--explain-publish` for local inspection of the production repository.
 
-Push the project commit to the Gitea `openwrt_native_build` branch before
-submitting its candidate. Use a new directory name for each local build.
+Before submitting a release candidate, confirm that its exact source commit
+has landed on the protected Gitea branch `openwrt_native_build`. For an
+authorized source push on this host, run [`git push-and-wait`](../scripts/tests/README.md#daily-pushes).
+Only `openwrt-ci` advances the protected branch after checks pass. Plain
+`git push` returns before those checks finish. Source CI writes reports under
+`/var/lib/openwrt-ci/checks/<full-commit-sha>/` and never requests publication.
+
+Use a new directory name for each local build.
 
 ```sh
 candidate=/srv/openwrt-ci/incoming/$(git rev-parse --short HEAD)-$(date +%s)
