@@ -102,7 +102,7 @@ work=$(mktemp -d) &&
 `make native-host NATIVE_KEY_DIR=/path/to/private-key-directory` 引用已有密钥对。
 生产私钥留在宿主侧。已有签名产物可用 `./scripts/publish-changed-feeds.sh --explain-publish`
 只读核对选包和历史冲突。独立可写目标可用 `--dry-run` 准备并校验两个视图。
-本机正式发布前，用 `build-only --vm-artifacts` 冻结产物，由[本地 AI 选测](vm-test-selection.md)，
+在已配置 Jenkins 的环境中，正式发布前，用 `build-only --vm-artifacts` 冻结产物，由[本地 AI 选测](vm-test-selection.md)，
 再提交给 [Jenkins](lan-apk-feeds.md#jenkins) 校验计划并执行 VM 测试。
 发布流程不连接路由器，设备检查和安装需分别授权。[原生 APK 发布](lan-apk-feeds.md) ·
 [在 OpenWrt 上构建 OpenWrt](openwrt-self-host.md) · [可复用的设备配置](openwrt-runtime-settings.md)
@@ -134,7 +134,8 @@ work=$(mktemp -d) &&
 
 ## 主仓提交与合入
 
-本机在主仓 `openwrt_native_build` 分支执行 `git commit` 时，提交钩子会检查暂存内容。
+以下流程仅适用于配好 Jenkins、提交钩子和推送别名的 Gitea 工作区。GitHub 的 `main` 分支沿用常规 Git 推送流程。
+在 Gitea 主仓 `openwrt_native_build` 分支执行 `git commit` 时，提交钩子会检查暂存内容。
 本地构建无需推送。获准推送后执行 `git push-and-wait`，等待 Jenkins 确认该提交已合入正式分支。
 普通 `git push` 只异步推送到候选分支。失败或超时时，按[提交检查指南](../scripts/tests/README.md#daily-pushes)
 核对完整 SHA 和日志。源码合入不会触发 [APK 发布](lan-apk-feeds.md#jenkins)。
@@ -158,8 +159,8 @@ work=$(mktemp -d) &&
 
 `patches/feeds/` 和 `configs/feed-mirrors-snapshot.json` 保存历史 feed 补丁及其基线。
 仅在复现清单对应的历史 checkout 时，向干净且基线匹配的 feed 应用其中的累积快照。
-`python3 scripts/audit-feed-mirrors.py` 在临时索引校验重放结果与清单的树哈希。
-复现本次原生构建时，请核对[公开仓库与 feed 提交](gitea-source-sync-20261216-validation.md#matching-source-revisions)。
+`python3 scripts/audit-feed-mirrors.py` 在临时索引重放补丁，并与 feed 的 HEAD 树及上游引用比较。公开镜像与快照不同时，可直接核对清单中的 `tree`。
+本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[同步记录](gitea-source-sync-20261217-validation.md#matching-source-revisions)从清单基线重放快照。
 早期版本见 [M9 交接](archive/native/native-userspace-build-validation.md#m9-原生-gnome-与双桌面实施记录)。
 
 ## SPICE / VirtIO / OpenGL

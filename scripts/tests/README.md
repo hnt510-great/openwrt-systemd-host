@@ -4,7 +4,16 @@ This directory holds host unit tests, LuCI frontend assertions, KVM/VM drivers, 
 
 ## Daily pushes
 
-On this host, commit locally on the main repository's `openwrt_native_build`
+This workflow applies to a configured Gitea and Jenkins installation.
+A GitHub checkout of `main` uses ordinary Git pushes. It has no preconfigured
+`ci` remote, push alias or Jenkins report directory.
+
+For Gitea status updates, set `GITEA_REPOSITORY` to `owner/repository` in
+the Jenkins job environment and configure the `gt` client. Jenkins supplies
+`BUILD_URL` for console links. Without a repository setting the job records
+a reporting error and continues checking the candidate.
+
+In that installation, commit locally on the main repository's `openwrt_native_build`
 branch. The [pre-commit hook](#running-host-tests) checks the staged snapshot.
 Once authorized to push, run the repository-local alias for
 [`scripts/push-and-wait.py`](../push-and-wait.py).
@@ -14,7 +23,7 @@ git push-and-wait
 ```
 
 The command sends the current commit to `ci/openwrt_native_build` on Gitea
-and waits for that exact SHA. [Jenkins](http://jenkins.example.invalid:8080/job/openwrt-ci/)
+and waits for that exact SHA. Jenkins
 [polls](../jenkins-push.groovy) every 30 seconds for the latest candidate.
 [Source CI](../../Jenkinsfile.ci) reports `jenkins/openwrt-ci` on the Gitea
 commit, starting with `pending`. After static checks and the full commit suite
@@ -35,12 +44,10 @@ last scheduled SHA, so pushing the same commit again may reuse its report.
 ### Inspect a source check
 
 Use the full SHA printed at push time, even if local HEAD has moved.
-For example, the [verified run #5](http://jenkins.example.invalid:8080/job/openwrt-ci/5/console)
-merged `7fe5f48519` in 5.53 seconds. Of 61 host scripts, 57 passed, three
-passed with skips, one was skipped and none failed.
+Run the following from the submitted revision.
 
 ```sh
-sha=7fe5f485192b4404ba52dfb33b74ec796337a66b
+sha=$(git rev-parse HEAD)
 report=/var/lib/openwrt-ci/checks/$sha
 cat "$report/summary.json"
 ```
@@ -55,7 +62,7 @@ leave later reports absent. If Gitea feedback is missing, check
 
 ### Asynchronous pushes
 
-Plain `git push` on this checkout submits the candidate and returns immediately.
+With a push refspec targeting the candidate branch, `git push` returns immediately.
 From another checkout with Gitea as `origin`, the equivalent command is
 `git push origin HEAD:refs/heads/ci/openwrt_native_build`. Check the submitted
 SHA on Gitea or Jenkins to confirm the merge. The synchronous alias depends
@@ -148,7 +155,8 @@ Do not populate the native workspace with cross-toolchain links.
 
 ### Coverage notes
 
-The commit tests cover host-tool relocation and integrity, kernel package
+The commit tests include the desktop setup backend, its LuCI view and dnsmasq reloads.
+They cover host-tool relocation and integrity, kernel package
 metadata, installer overlay isolation, APK hooks, and polkit and Flatpak
 administrator rules. The service and RPC checks use native dependencies.
 Remaining focused LuCI view gaps include ttyd `term.js`, status `10_system.js`,

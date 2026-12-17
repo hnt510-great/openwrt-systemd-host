@@ -36,6 +36,8 @@ cd openwrt-systemd-host
 ./scripts/feeds install -a
 ```
 
+The GitHub feed mirrors still point to earlier revisions. To reproduce the five updated feeds, follow the [snapshot instructions](docs/gitea-source-sync-20261217-validation.md#matching-source-revisions).
+
 On a fresh checkout, build directly from the top-level `Makefile` with `NATIVE_CONFIG` selecting one of the three native profiles (or copy a profile to `.config` and run `make defconfig && make -j16 V=s`):
 
 ```sh
@@ -61,6 +63,7 @@ To inspect existing signed outputs without publishing, run
 `./scripts/publish-changed-feeds.sh --explain-publish`.
 **Without a preview option, the publication wrappers can change the live feed.**
 Review the [release criteria](docs/publication-readiness.md) first.
+For installations using [Gitea source checks](scripts/tests/README.md#daily-pushes), [select VM cases](docs/vm-test-selection.md) for the frozen candidate before submitting it to [Jenkins](docs/lan-apk-feeds.md#jenkins).
 
 For optional fragments such as `configs/daed.config` or `configs/desktop-setup.config`,
 merge them into a writable copy of the profile with `scripts/kconfig.pl` as

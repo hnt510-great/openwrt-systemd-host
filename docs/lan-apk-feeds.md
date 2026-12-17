@@ -6,7 +6,7 @@ Device checks and installation require separate authorization.
 
 ## Jenkins
 
-On this host, Jenkins owns `/srv/openwrt-feeds`. The direct publication, dry-run
+In the optional Gitea deployment, Jenkins owns `/srv/openwrt-feeds`. The direct publication, dry-run
 and rollback commands below apply only to a separate writable destination.
 Use `--explain-publish` for local inspection of the production repository.
 
@@ -158,7 +158,7 @@ and [device checks](apk-upgrade-preflight.md).
 
 ### Publish an authorized batch
 
-For production on this host, follow the [Jenkins workflow](#jenkins).
+For production in the Gitea deployment, follow the [Jenkins workflow](#jenkins).
 For a separate writable destination, after a successful preview publish
 existing outputs with `./scripts/publish-changed-feeds.sh` only when authorized.
 For a combined build and publication, `./scripts/build-and-publish.sh -j16`
