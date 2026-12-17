@@ -39,6 +39,33 @@ index 254f1450e3d623c1c99dfb5a0e1178cab8305474..e78d82389034ab377a151554aa7874dc
  PKG_BUILD_PARALLEL:=1
  PKG_USE_MIPS16:=0
  PKG_BUILD_FLAGS:=no-mips16
+diff --git a/hysteria/Makefile b/hysteria/Makefile
+index 857a65f4fe3a353db1ac6fbf0c587c6e8019fd0b..351bfd2b37d4aa68f6d81516965ae9db95662c09 100644
+--- a/hysteria/Makefile
++++ b/hysteria/Makefile
+@@ -17,7 +17,6 @@ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILE:=LICENSE
+ PKG_MAINTAINER:=Tianling Shen <cnsztl@immortalwrt.org>
+ 
+-PKG_BUILD_DEPENDS:=golang/host
+ PKG_BUILD_PARALLEL:=1
+ PKG_USE_MIPS16:=0
+ PKG_BUILD_FLAGS:=no-mips16
+@@ -33,6 +32,14 @@ GO_PKG_LDFLAGS_X = \
+ include $(INCLUDE_DIR)/package.mk
+ include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
+ 
++# The native Go wrapper disables workspaces. app/go.mod references
++# the sibling core and extras modules through local replacements.
++NATIVE_GO_RUN += --chdir /work/src/app
++
++define Build/Configure
++	$(call GoPackage/Download/Modules,app)
++endef
++
+ define Package/hysteria
+   SECTION:=net
+   CATEGORY:=Network
 diff --git a/ipt2socks/Makefile b/ipt2socks/Makefile
 index 806766776ccd1ca48f3b96f59c02820002d98a2c..a4372f12152f1058f2b56e8b89af8593473a901f 100644
 --- a/ipt2socks/Makefile

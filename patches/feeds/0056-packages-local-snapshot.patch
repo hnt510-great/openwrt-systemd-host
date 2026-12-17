@@ -246,10 +246,10 @@ index f68b43443e1382d9862b26dc70364baf4333c697..b3654caa9ea03a0dcaad67a315883a5c
  
  $(eval $(call BuildPackage,bison))
 diff --git a/devel/cargo-c/Makefile b/devel/cargo-c/Makefile
-index fbdf1706cb97e89d32f0ac2aa217fd1042596721..0fcfda7800454e136cb4d7583b3bf1a916a626b3 100644
+index 13c3b4a3c575477e5da925edcaf0e98fe2f9b491..0fcfda7800454e136cb4d7583b3bf1a916a626b3 100644
 --- a/devel/cargo-c/Makefile
 +++ b/devel/cargo-c/Makefile
-@@ -1,44 +1,32 @@
+@@ -1,48 +1,32 @@
  # SPDX-License-Identifier: GPL-2.0-only
 -#
 -# Copyright (C) 2024 Luca Barbato
@@ -258,16 +258,20 @@ index fbdf1706cb97e89d32f0ac2aa217fd1042596721..0fcfda7800454e136cb4d7583b3bf1a9
  
  PKG_NAME:=cargo-c
 -PKG_VERSION:=0.10.13
-+PKG_VERSION:=0.10.28
- PKG_RELEASE:=1
+-PKG_RELEASE:=2
 -
--PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
--PKG_SOURCE_URL:=https://codeload.github.com/lu-zero/cargo-c/tar.gz/v$(PKG_VERSION)?
--PKG_HASH:=57dffba592179c7ca2b0322d28265b6962750eebb3a23b28ad677371cc10c36e
+-# The git tag has no Cargo.lock, the published crate has one.
++PKG_VERSION:=0.10.28
++PKG_RELEASE:=1
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-vendor.tar.zst
+ PKG_SOURCE_URL:=@OPENWRT
+-PKG_SOURCE_PROTO:=cargo-vendor-archive
+-PKG_VENDOR_FILE:=$(PKG_NAME)-$(PKG_VERSION)+cargo-0.88.0.crate
+-PKG_VENDOR_URL:=https://static.crates.io/crates/$(PKG_NAME)
+-PKG_VENDOR_HASH:=bd11efb38aee5930cabfe8d41465f22859b2af9071fa04d3642814cf1cc2bc75
+-PKG_HASH:=a924faaf4e6812be40f3c28eb81e4055905815b82c05c3f5142fea0d04c91789
 -
 -PKG_MAINTAINER:=Luca Barbato <lu_zero@luminem.org>
-+PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-vendor.tar.zst
-+PKG_SOURCE_URL:=@OPENWRT
 +PKG_SOURCE_PROTO:=cargo-vendor-crate
 +PKG_VENDOR_CRATE_VERSION:=$(PKG_VERSION)+cargo-0.101.0
 +PKG_VENDOR_HASH:=489d4becd9fa75bf5b50af47267c88d2dcc6206a2850dc1f4f59d5e37d11e9c1
@@ -275,7 +279,6 @@ index fbdf1706cb97e89d32f0ac2aa217fd1042596721..0fcfda7800454e136cb4d7583b3bf1a9
  PKG_LICENSE:=MIT
  PKG_LICENSE_FILES:=LICENSE
  
--HOST_BUILD_DEPENDS:=rust/host
 -HOST_BUILD_PARALLEL:=1
 -PKG_HOST_ONLY:=1
 +NATIVE_DEV_DEPENDS:=libopenssl-dev libcurl-dev zlib-dev libzstd-dev libsqlite3-dev libnghttp2-dev
@@ -283,7 +286,7 @@ index fbdf1706cb97e89d32f0ac2aa217fd1042596721..0fcfda7800454e136cb4d7583b3bf1a9
  
 -include $(INCLUDE_DIR)/host-build.mk
  include $(INCLUDE_DIR)/package.mk
--include ../../lang/rust/rust-host-build.mk
+-include $(INCLUDE_DIR)/rust-host-build.mk
 +include $(INCLUDE_DIR)/rust-package.mk
  
  define Package/cargo-c
@@ -7918,28 +7921,24 @@ index 0000000000000000000000000000000000000000..a6787732ba5d039d1eeaecc0730fe36b
 +-  set(ICalGLib_${LIB_VERSION}_gir_SCANNERFLAGS "--warn-all")
 ++  set(ICalGLib_${LIB_VERSION}_gir_SCANNERFLAGS "--warn-all" "--extra-library=ical")
 diff --git a/libs/libid3tag/Makefile b/libs/libid3tag/Makefile
-index 837bd721dfd64d21b4892c2eb022ab9a7c207ba7..599466b2f058a9a9db0bca01bf510e106eb6972c 100644
+index 8a46fece6a90fb28b617478910d4f41faabf57c9..d3a584ea7927d6b01f59a24fc4aa7890f68bab5c 100644
 --- a/libs/libid3tag/Makefile
 +++ b/libs/libid3tag/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+@@ -22,10 +22,11 @@ PKG_LICENSE:=GPL-2.0-or-later
+ PKG_LICENSE_FILES:=COPYING
+ PKG_CPE_ID:=cpe:/a:media-libs:libid3tag
  
- PKG_NAME:=libid3tag
- PKG_VERSION:=0.16.3
--PKG_RELEASE:=3
-+PKG_RELEASE:=1
- 
- PKG_SOURCE_PROTO:=git
- PKG_SOURCE_URL:=https://codeberg.org/tenacityteam/libid3tag.git
-@@ -24,6 +24,8 @@ PKG_CPE_ID:=cpe:/a:media-libs:libid3tag
- 
+-PKG_BUILD_DEPENDS:=gperf/host
+-
  CMAKE_BINARY_SUBDIR:=openwrt-build
  
 +NATIVE_DEV_DEPENDS:=zlib-dev
++NATIVE_TOOL_DEPENDS:=gperf
 +
  include $(INCLUDE_DIR)/package.mk
  include $(INCLUDE_DIR)/cmake.mk
  
-@@ -40,11 +42,17 @@ define Package/libid3tag/description
+@@ -42,11 +43,17 @@ define Package/libid3tag/description
  	ID3v1 and the various versions of ID3v2.
  endef
  
@@ -7959,7 +7958,7 @@ index 837bd721dfd64d21b4892c2eb022ab9a7c207ba7..599466b2f058a9a9db0bca01bf510e10
  	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig/
  	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/id3tag.pc $(1)/usr/lib/pkgconfig/
  endef
-@@ -55,3 +63,4 @@ define Package/libid3tag/install
+@@ -57,3 +64,4 @@ define Package/libid3tag/install
  endef
  
  $(eval $(call BuildPackage,libid3tag))
@@ -8161,6 +8160,19 @@ index 8fac6bded2a0c5215aa3a0c740ba84224970a7f3..effb4d8859241be35c99de1ce42eae00
  $(eval $(call BuildPackage,libjpeg-turbo))
 +$(eval $(call BuildPackage,libjpeg-turbo-dev))
  $(eval $(call BuildPackage,libjpeg-turbo-utils))
+diff --git a/libs/libjwt/Makefile b/libs/libjwt/Makefile
+index 8db14d2c99223a83dab82c835645fc0436ce76ad..692da8f3e4ef7fd66d51cb7c4bfa2735680a2947 100644
+--- a/libs/libjwt/Makefile
++++ b/libs/libjwt/Makefile
+@@ -19,6 +19,8 @@ CMAKE_OPTIONS += \
+ 	-DWITH_TESTS=OFF
+ CMAKE_INSTALL:=1
+ 
++NATIVE_DEV_DEPENDS:=libopenssl-dev jansson-dev
++
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/cmake.mk
+ 
 diff --git a/libs/libksba/Makefile b/libs/libksba/Makefile
 index 124de9e062d674cbf0fc57c3ef74805e2c9e97be..94814373ca4150233be3b1be296f86960f0e6c96 100644
 --- a/libs/libksba/Makefile
@@ -11986,45 +11998,10 @@ index 138357fa94a9945ad9a2c0128ac2cf449d96c4bf..a627fcd451e67055a7d5e8a3b22011b6
 +
 +$(eval $(call BuildPackage,gstreamer1-dev))
 diff --git a/net/aardvark-dns/Makefile b/net/aardvark-dns/Makefile
-index 149e4432a5d02247fa5c525067471b99a9528406..4822776667e83601765cf38bc50019a85e3ced9b 100644
+index 26e9cae41f9c16ead15c25fc510745e93e3f998f..39fcb4728150f57de76554f11633d62362e31a75 100644
 --- a/net/aardvark-dns/Makefile
 +++ b/net/aardvark-dns/Makefile
-@@ -4,25 +4,28 @@ PKG_NAME:=aardvark-dns
- PKG_VERSION:=2.1.0
- PKG_RELEASE:=1
- 
--PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
--PKG_SOURCE_URL:=https://codeload.github.com/containers/aardvark-dns/tar.gz/v$(PKG_VERSION)?
--PKG_HASH:=daf871488603e659b0501224cf0731ac317809b1d1701fc061cb4f6ae39a894f
-+PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-vendor.tar.zst
-+PKG_SOURCE_URL:=@OPENWRT
-+PKG_SOURCE_PROTO:=cargo-vendor-archive
-+PKG_VENDOR_FILE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-+PKG_VENDOR_URL:=https://codeload.github.com/containers/aardvark-dns/tar.gz/v$(PKG_VERSION)?
-+PKG_VENDOR_HASH:=daf871488603e659b0501224cf0731ac317809b1d1701fc061cb4f6ae39a894f
-+PKG_HASH:=c684039725b4aed5c22856bd6b376e1c4d6a97db69d2d46dded8361c59bca1b0
- 
- PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
- PKG_LICENSE:=Apache-2.0
- PKG_LICENSE_FILES:=LICENSE
- PKG_CPE_ID:=cpe:/a:containers:aardvark-dns
- 
--PKG_BUILD_DEPENDS:=rust/host
- PKG_BUILD_PARALLEL:=1
- 
- include $(INCLUDE_DIR)/package.mk
--include ../../lang/rust/rust-package.mk
-+include $(INCLUDE_DIR)/rust-package.mk
- 
- define Package/aardvark-dns
-   SECTION:=net
-   CATEGORY:=Network
--  DEPENDS:=$(RUST_ARCH_DEPENDS)
-+  DEPENDS:=$(RUST_PKG_DEPENDS)
-   TITLE:=authoritative dns server for container records
-   URL:=https://github.com/containers/aardvark-dns
- endef
-@@ -40,5 +43,4 @@ define Package/aardvark-dns/install
+@@ -43,5 +43,4 @@ define Package/aardvark-dns/install
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/bin/aardvark-dns $(1)/usr/lib/podman/
  endef
  
@@ -12143,6 +12120,18 @@ index 62c00aa8d4577e701e7b30ffe26bcacfa9aac329..f2be2695fe4a0cdffd3eced4775e3fc5
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-upload
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-download
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-backup
+diff --git a/net/clamav/Makefile b/net/clamav/Makefile
+index 6b61e31873982ab2a14af1b6704464683b361e88..5172347c435a4a7c66291e70d63f3144db8b7909 100644
+--- a/net/clamav/Makefile
++++ b/net/clamav/Makefile
+@@ -22,6 +22,7 @@ PKG_LICENSE_FILES:=COPYING*
+ PKG_CPE_ID:=cpe:/a:clamav:clamav
+ 
+ PKG_BUILD_DEPENDS:=ncurses
++NATIVE_TOOL_DEPENDS:=rust cargo rust-std
+ PKG_BUILD_FLAGS:=gc-sections lto
+ 
+ include $(INCLUDE_DIR)/package.mk
 diff --git a/net/curl/Makefile b/net/curl/Makefile
 index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..2ddc053eb486f2964f88f060952013d0cd70dfd8 100644
 --- a/net/curl/Makefile
@@ -12662,48 +12651,30 @@ index b28b7899c2c87d9bdc144771725d29cc43ece0bb..7ee09be9e6cf1bb7dacc026127d65783
  $(eval $(call BuildPackage,net-tools-netstat))
  $(eval $(call BuildPackage,net-tools-route))
 diff --git a/net/netavark/Makefile b/net/netavark/Makefile
-index 1ba3ec91946b8801374ec963e577f44e92df931a..336e215f1b4982e8c16cdb55f4c42d5bbc1155bf 100644
+index 627ac7677a24364752aeb3623393d9113bdae376..a0281375f51fb731e62d5590166ba49ff23ba89d 100644
 --- a/net/netavark/Makefile
 +++ b/net/netavark/Makefile
-@@ -4,26 +4,29 @@ PKG_NAME:=netavark
+@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=netavark
  PKG_VERSION:=2.1.0
- PKG_RELEASE:=1
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
  
--PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
--PKG_SOURCE_URL:=https://codeload.github.com/containers/netavark/tar.gz/v$(PKG_VERSION)?
--PKG_HASH:=96677048168ddd1abe313e4c2e17f1cace72b60ee1bac8ca12a4bd7dfcadfbbb
-+PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-vendor.tar.zst
-+PKG_SOURCE_URL:=@OPENWRT
-+PKG_SOURCE_PROTO:=cargo-vendor-archive
-+PKG_VENDOR_FILE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-+PKG_VENDOR_URL:=https://codeload.github.com/containers/netavark/tar.gz/v$(PKG_VERSION)?
-+PKG_VENDOR_HASH:=96677048168ddd1abe313e4c2e17f1cace72b60ee1bac8ca12a4bd7dfcadfbbb
-+PKG_HASH:=76b84dbd41b837fce2118c4260be8d16061bbdd8ecbad5609dc42175ac30409d
- 
- PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-vendor.tar.zst
+ PKG_SOURCE_URL:=@OPENWRT
+@@ -16,8 +16,9 @@ PKG_MAINTAINER:=Oskari Rauta <oskari.rauta@gmail.com>
  PKG_LICENSE:=Apache-2.0
  PKG_LICENSE_FILES:=LICENSE
  
--PKG_BUILD_DEPENDS:= \
--	rust/host \
--	protobuf/host
+-PKG_BUILD_DEPENDS:=protobuf/host
  PKG_BUILD_PARALLEL:=1
 +NATIVE_TOOL_DEPENDS:=protoc
 +NATIVE_EXTRA_ENV:=PROTOC=/usr/bin/protoc NETAVARK_DEFAULT_FW=nftables
  
  include $(INCLUDE_DIR)/package.mk
--include ../../lang/rust/rust-package.mk
-+include $(INCLUDE_DIR)/rust-package.mk
- 
- define Package/netavark
-   SECTION:=net
-   CATEGORY:=Network
--  DEPENDS:=$(RUST_ARCH_DEPENDS) +nftables-json +kmod-nft-nat
-+  DEPENDS:=$(RUST_PKG_DEPENDS) +nftables-json +kmod-nft-nat
-   TITLE:=A container network stack
-   URL:=https://github.com/containers/netavark
- endef
-@@ -33,15 +36,10 @@ define Package/netavark/description
+ include $(INCLUDE_DIR)/rust-package.mk
+@@ -35,15 +36,10 @@ define Package/netavark/description
    applicable for other OCI container management applications.
  endef
  
@@ -16620,6 +16591,19 @@ index b33238fb7da2684d26cfd54b3a789689fef4a8e4..44dad4e07f70572a48115b9449b2ad94
  include $(INCLUDE_DIR)/package.mk
  
  define Package/exfatprogs/Default
+diff --git a/utils/eza/Makefile b/utils/eza/Makefile
+index 938702f909cffb5c43f9361716ec97fc7706c153..12af5b181a23780a2c35a2a74450f3db38e2f099 100644
+--- a/utils/eza/Makefile
++++ b/utils/eza/Makefile
+@@ -18,6 +18,8 @@ PKG_LICENSE_FILES:=LICENSE.txt
+ 
+ PKG_BUILD_PARALLEL:=1
+ 
++NATIVE_DEV_DEPENDS:=zlib-dev
++
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/rust-package.mk
+ 
 diff --git a/utils/findutils/Makefile b/utils/findutils/Makefile
 index 121b0f91772f9aaa2b45a854eaa904ae6668848d..e2c6f800c7ce8f77fa476b8be7a9f8431ad80911 100644
 --- a/utils/findutils/Makefile
@@ -17592,6 +17576,29 @@ index e32847c51189161cf99db52e17754432f0f0b3f3..8a40fa753644ae0dc8ab86a59e44c6f8
  define Package/less/description
    Full version of GNU less utility
  endef
+diff --git a/utils/librespeed-cli-rust/Makefile b/utils/librespeed-cli-rust/Makefile
+index 096156d9225035b37a74aea62d5094f92a8f6867..bef7782f1ec55ed4ff3e4debb83ac6ba6a10e330 100644
+--- a/utils/librespeed-cli-rust/Makefile
++++ b/utils/librespeed-cli-rust/Makefile
+@@ -53,13 +53,12 @@ endef
+ # AES-GCM measured under half of libopenssl's throughput. libopenssl is in the
+ # image anyway, so linking against it is both faster and one TLS stack fewer.
+ RUST_PKG_FEATURES:=native-tls
+-CARGO_PKG_ARGS+= --no-default-features
++NATIVE_DEV_DEPENDS:=libopenssl-dev
++NATIVE_EXTRA_ENV:=OPENSSL_NO_VENDOR=1
+ 
+-CARGO_PKG_VARS+= \
+-	OPENSSL_NO_VENDOR=1 \
+-	OPENSSL_INCLUDE_DIR=$(STAGING_DIR)/usr/include \
+-	OPENSSL_LIB_DIR=$(STAGING_DIR)/usr/lib \
+-	PKG_CONFIG_ALLOW_CROSS=1
++define Build/Compile
++	$(call Build/Compile/Cargo,,--no-default-features)
++endef
+ 
+ $(eval $(call RustBinPackage,librespeed-cli-rust))
+ $(eval $(call BuildPackage,librespeed-cli-rust))
 diff --git a/utils/lm-sensors/Makefile b/utils/lm-sensors/Makefile
 index 6eb436e300cc0ad57b381d4604aea85b7b0f0672..926cba244a430d9fca1643a8bfec5b69523f4b4a 100644
 --- a/utils/lm-sensors/Makefile
@@ -17702,6 +17709,19 @@ index 5ac7a72401d79c38f426576ff2a6bfb47f1a3db2..66ffc00a86d14ef50d2e26095b9d6f67
  
  	$PROG -s
  }
+diff --git a/utils/lsd/Makefile b/utils/lsd/Makefile
+index 086f2ead5beaf1d7aa551585710e983225d3c75b..4b3b73afdcbe024a123e66d1a581e92cfcdc9592 100644
+--- a/utils/lsd/Makefile
++++ b/utils/lsd/Makefile
+@@ -18,6 +18,8 @@ PKG_LICENSE_FILES:=LICENSE
+ 
+ PKG_BUILD_PARALLEL:=1
+ 
++NATIVE_DEV_DEPENDS:=zlib-dev
++
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/rust-package.mk
+ 
 diff --git a/utils/lsof/Makefile b/utils/lsof/Makefile
 index 6062b32e4cf4bf56e99cd780e0458ea1377a064b..4f5895344dca271ec0065c349a974bf3b1c63a71 100644
 --- a/utils/lsof/Makefile
@@ -18995,54 +19015,19 @@ index 0000000000000000000000000000000000000000..948793e36ca8dc69e0d3514c7d4dd718
 +     QSIMPLEQ_INIT(&ctx->cqe_handler_ready_list);
 +     ctx->fdmon_ops = &fdmon_io_uring_ops;
 diff --git a/utils/ripgrep/Makefile b/utils/ripgrep/Makefile
-index ef62c22cbba74390980ede393e8e505630a141b1..8b510822f2cee8149ff0de2d61b426e27dd4d020 100644
+index bf32d53c9ee246403e20ce7485bca2cc6aee3fc7..8f68917818af688244d5133032b0d41a701cc997 100644
 --- a/utils/ripgrep/Makefile
 +++ b/utils/ripgrep/Makefile
-@@ -8,33 +8,35 @@ PKG_NAME:=ripgrep
- PKG_VERSION:=16.0.0
- PKG_RELEASE:=1
- 
--PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
--PKG_SOURCE_URL:=https://codeload.github.com/BurntSushi/ripgrep/tar.gz/$(PKG_VERSION)?
--PKG_HASH:=17e7a1a0db80ed9618a0963c7ae4aecb8fce25c70cf7ebed514daf2b38a0d153
-+PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-vendor.tar.zst
-+PKG_SOURCE_URL:=@OPENWRT
-+PKG_SOURCE_PROTO:=cargo-vendor-github
-+PKG_VENDOR_REPO:=BurntSushi/ripgrep
-+PKG_VENDOR_TAG:=16.0.0
-+PKG_VENDOR_HASH:=17e7a1a0db80ed9618a0963c7ae4aecb8fce25c70cf7ebed514daf2b38a0d153
-+PKG_HASH:=4df0bc3b5e467dc0956ee4ca6129e75b340feeef57200002df25d3f9bff8b05f
- 
- PKG_MAINTAINER:=Luca Barbato <lu_zero@luminem.org>
- PKG_LICENSE:=MIT Unlicense
- PKG_LICENSE_FILES:=LICENSE-MIT UNLICENSE
- PKG_CPE_ID:=cpe:/a:ripgrep_project:ripgrep
- 
--PKG_BUILD_DEPENDS:=rust/host
- PKG_BUILD_PARALLEL:=1
- 
- RUST_PKG_FEATURES:=pcre2
- 
- include $(INCLUDE_DIR)/package.mk
--include ../../lang/rust/rust-package.mk
-+include $(INCLUDE_DIR)/rust-package.mk
+@@ -29,7 +29,8 @@ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/rust-package.mk
  
  ## Force pcre2-sys crate to link dynamically with libpcre2
 -export PCRE2_SYS_STATIC=0
--## Most optimized profile
--CARGO_PKG_PROFILE:=release-lto
 +NATIVE_EXTRA_ENV += PCRE2_SYS_STATIC=0
 +NATIVE_DEV_DEPENDS:=libpcre2-dev
  
  define Package/ripgrep
    SECTION:=utils
-   CATEGORY:=Utilities
-   TITLE:=ripgrep (rg) regex grep
--  DEPENDS:=$(RUST_ARCH_DEPENDS) +libpcre2
-+  DEPENDS:=$(RUST_PKG_DEPENDS) +libpcre2
-   URL:=https://github.com/BurntSushi/ripgrep
- endef
- 
 diff --git a/utils/screen/Makefile b/utils/screen/Makefile
 index bfb9a3be32c5e5fdb4405879d9b75cc82d7a9f02..6150be22b9daa52d0f7405d43d98a0e676b5e02f 100644
 --- a/utils/screen/Makefile
@@ -19103,7 +19088,7 @@ index 2dbd877a05ca58fbdbe39f8d2e7f85e91606224c..338de71e9bf5956dfb8d4661f8a100e1
  define Build/Compile
  	sed -i 's/SUBDIRS = po . gnulib-tests/SUBDIRS = po ./' $(PKG_BUILD_DIR)/Makefile
 diff --git a/utils/shadow/Makefile b/utils/shadow/Makefile
-index 2139626e45f306c61368d08e610b2079fe7c784b..48641d5a0b698cfd482e0b01372181f8cac3c180 100644
+index ea350a4415db31870b11eafc14b2434164090be9..f10c76f9dd45b57fdf747749adba5607a95be3d3 100644
 --- a/utils/shadow/Makefile
 +++ b/utils/shadow/Makefile
 @@ -22,19 +22,12 @@ PKG_CPE_ID:=cpe:/a:debian:shadow
