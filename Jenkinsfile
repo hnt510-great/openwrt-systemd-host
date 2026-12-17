@@ -1,9 +1,6 @@
 node {
     try {
         deleteDir()
-        stage('产物校验') {
-            sh 'python3 -B /opt/jenkins/openwrt/scripts/jenkins-release.py artifact'
-        }
         stage('VM 自动化测试') {
             sh 'python3 -B /opt/jenkins/openwrt/scripts/jenkins-release.py vm'
         }

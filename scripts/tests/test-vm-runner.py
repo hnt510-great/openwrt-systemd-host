@@ -19,45 +19,25 @@ write_junit = runpy.run_path(str(vm.TESTS / 'run-host-tests.py'))['write_junit']
 
 
 class Selection(unittest.TestCase):
-    def plan(self, *paths):
-        return vm.select([], paths, set(vm.REQUIRES.values()), True)
-
-    def test_auto(self):
-        self.assertEqual(self.plan('package/base-files/Makefile', 'docs/desktop.md'), {'network-smoke': ''})
-        for path, expected in [
-            ('feeds/packages/utils/qemu/Makefile', 'virtualization'),
-            ('package/custom/libvirt/Makefile', 'virtualization'),
-            ('package/custom/virt-manager/Makefile', 'virtualization'),
-            ('package/custom/gnome-shell/Makefile', 'gnome'),
-            ('package/custom/apk-transaction-guard/Makefile', 'apk'),
-            ('package/custom/openwrt-kernel-upgrade/files/kernelctl', 'kernel'),
-            ('package/network/services/dnsmasq/Makefile', 'pppoe'),
-        ]:
-            with self.subTest(path=path):
-                self.assertEqual(set(self.plan(path)), {'network-smoke', expected})
-
-    def test_feed_snapshot(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(vm, 'ROOT', Path(tmp)):
-            snapshot = vm.ROOT / 'configs/feed-mirrors-snapshot.json'
-            snapshot.parent.mkdir()
-            snapshot.write_text('{"packages":{"commit":"abc"}}')
-            with patch.object(vm, 'git', side_effect=['rev', 'configs/feed-mirrors-snapshot.json',
-                                                     '{"packages":{"commit":"xyz"}}', 'utils/qemu/Makefile']):
-                paths, warnings = vm.changed_paths(None)
-            self.assertFalse(warnings)
-            self.assertIn('virtualization', self.plan(*paths))
+    def test_default_runs_all_applicable_cases(self):
+        packages = {'ppp-mod-pppoe', 'openwrt-kernel-upgrade'}
+        plan = vm.select([], packages, False)
+        self.assertEqual(plan, vm.select(['all'], packages, False))
+        self.assertEqual({case for case, reason in plan.items() if not reason},
+                         {'network-smoke', 'pppoe', 'services', 'kernel'})
+        self.assertEqual(vm.select(['smoke'], packages, False), {'network-smoke': ''})
 
     def test_all_drivers_and_no_duplicate_gnome(self):
-        plan = vm.select(['all'], [], set(vm.REQUIRES.values()), True)
+        plan = vm.select(['all'], set(vm.REQUIRES.values()), True)
         self.assertEqual(set(plan) | {'gnome'}, set(vm.DRIVERS) | {'services', 'virtualization'})
         self.assertNotIn('gnome', plan)
         self.assertNotIn('router-audit', plan)
         self.assertEqual(vm.guest_checks(plan, set()), ['systemd-guest-smoke.sh', 'libvirt-guest-smoke.sh'])
         with self.assertRaises(ValueError):
-            vm.select(['typo'], [], set(), False)
+            vm.select(['typo'], set(), False)
 
     def test_router_skip(self):
-        plan = vm.select(['desktop,virtualization'], [], set(), False)
+        plan = vm.select(['desktop,virtualization'], set(), False)
         self.assertTrue(all(plan.values()))
         self.assertFalse(vm.guest_checks(plan, set()))
 

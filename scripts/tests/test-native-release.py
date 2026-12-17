@@ -348,11 +348,12 @@ class SignedBaselineTests(SignedRepo):
     def test_jenkins_promotes_only_the_tested_bundle(self):
         ci = load_script('jenkins-release')
         bundle = self.freeze()
-        report = dict(artifact='PASS', manifest_sha256=RELEASE.LAN.sha256(bundle / 'manifest.json'))
+        report = dict(manifest_sha256=RELEASE.LAN.sha256(bundle / 'manifest.json'))
         with patch.multiple(ci, BUNDLE=bundle, FEEDS=self.data, SOURCE=self.tree,
                             HOST=self.paths.keys.parent):
-            with self.assertRaisesRegex(ValueError, 'Missing test results'):
-                ci.publish(report)
+            for status in (None, 'FAIL', 'SKIP'):
+                with self.subTest(status=status), self.assertRaisesRegex(ValueError, 'Missing passing VM'):
+                    ci.publish(dict(report, vm=status) if status else report)
             report['vm'] = 'PASS'
             with patch.dict(report, manifest_sha256='0' * 64):
                 with self.assertRaisesRegex(ValueError, 'candidate changed'):

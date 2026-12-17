@@ -397,7 +397,6 @@ def selected_tests(suites, gate, config=None, apk_only=False):
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--gate', choices=('commit', 'artifact', 'vm'), help='Run one test stage')
-    parser.add_argument('--base', help='Git baseline for automatic VM selection')
     parser.add_argument('--profile', choices=('router', 'router-dev', 'desktop'))
     parser.add_argument('--frozen', type=Path, help='Run artifact or VM checks on a frozen candidate')
     parser.add_argument('--apk-only', action='store_true', help='Exclude media checks')
@@ -407,7 +406,7 @@ def main() -> int:
         action='append',
         default=[],
         help='Suite(s) to run or list: all (active suites), ' + ', '.join(HOST_SUITES) +
-             '. VM: auto, smoke, network, systemd, virtualization, desktop, upgrade, installer, all',
+             '. VM: all (default), smoke, network, systemd, virtualization, desktop, upgrade, installer',
     )
     parser.add_argument(
         '--include-legacy',
@@ -432,8 +431,6 @@ def main() -> int:
                           NATIVE_REPO_DIR=str(bundle / 'packages'), OPENWRT_FROZEN=str(bundle))
     if args.timeout is None:
         args.timeout = 3600 if args.gate == 'vm' else 300
-    if args.base and args.gate != 'vm':
-        parser.error('--base requires --gate vm')
     if args.gate and args.include_legacy:
         parser.error('--include-legacy is for local runs without --gate')
     if args.profile and args.gate not in ('artifact', 'vm'):

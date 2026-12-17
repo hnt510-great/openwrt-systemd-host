@@ -80,9 +80,9 @@ python3 -B scripts/tests/run-host-tests.py --gate artifact -j4 --junit logs/host
 The second command runs the local build-workspace tests. For the Jenkins release
 job see [candidate submission](../../docs/lan-apk-feeds.md#jenkins).
 [Jenkinsfile](../../Jenkinsfile) takes only `CANDIDATE`. Its installed launcher
-calls the candidate commit's runner with `--frozen /bundle`. Register checks that
-need only the signed repository, media and effective configuration in both
-`ARTIFACT` and `FROZEN`. Build-tree fixtures remain local.
+calls the candidate commit's runner with `--gate vm --suite all --frozen /bundle`.
+The artifact gate remains available locally. Register artifact checks that can
+run on a frozen bundle in both `ARTIFACT` and `FROZEN`.
 
 The two router profiles check the disk image. Desktop also checks the installer
 ISO, its offline repository and preflight behavior. Media tests compare the
@@ -165,31 +165,29 @@ With a staged Weston RDP backend and desktop IME packages, run `python3 scripts/
 
 ### Run VM tests
 
-Jenkins runs a separate VM stage after artifact checks. Locally, use the same
+Jenkins runs the VM gate before publication. Locally, use the same
 entry point from the repository root. The commit and APK-only gates never boot
 guests. No extra router image is needed for desktop or router-dev builds.
 
 ```sh
-python3 -B scripts/tests/run-host-tests.py --gate vm --list --base HEAD~3
+python3 -B scripts/tests/run-host-tests.py --gate vm --list
 python3 -B scripts/tests/run-host-tests.py --gate vm
 python3 -B scripts/tests/run-host-tests.py --gate vm --suite smoke
 python3 -B scripts/tests/run-host-tests.py --gate vm --suite virtualization,systemd
 python3 -B scripts/tests/run-host-tests.py --gate vm --suite all --profile router --list
 ```
 
-Auto selection compares the workspace to the active release commit, or
-`HEAD^` when no release revision is recorded. Feed snapshot changes use the feed commit diff,
-falling back to paths in its recorded patch with a warning. Use `--base REF`
-to override the comparison. Explicit suites replace automatic selection.
-Use `--list` to preview [the rules](vm_tests.py) without KVM.
+The VM gate runs all applicable suites by default. It uses the image's
+installed packages and ISO support to skip unavailable features. Use
+`--suite` for a focused local run or `--list` to preview cases without KVM.
 
 | Suite | Coverage |
 | --- | --- |
 | smoke | Two guests check systemd, WAN/LAN DHCP, DNS, NAT, LuCI and ubus. |
-| network | PPPoE redial, failsafe and daed core/client cases. Auto adds only the matching drivers. |
+| network | PPPoE redial, failsafe and daed core/client cases. |
 | systemd, virtualization | Share the smoke guests. Check services, boot readiness, libvirt, virt-manager, SPICE and nested KVM as applicable. |
 | desktop | Native Plasma apps, KDE ISO install, GNOME and session switching. |
-| upgrade | Interrupted APK transactions, kernel upgrade and rollback, UCI history. Auto selects each independently. |
+| upgrade | Interrupted APK transactions, kernel upgrade and rollback, UCI history. |
 | installer | Optical ISO, offline components and combined image. The components run already includes the full GNOME case. |
 
 Use Linux with writable `/dev/kvm`, QEMU x86_64, qemu-img, OVMF, Python 3.11+

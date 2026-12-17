@@ -28,11 +28,13 @@ python3 scripts/build-and-publish.py build-only --vm-artifacts "$candidate" -j16
 The submission script refreshes the local Gitea mirror using your Git credentials.
 In [openwrt-release](http://127.0.0.1:8080/job/openwrt-release/), use **Build with
 Parameters** and enter the printed directory name as `CANDIDATE`. Starting this job
-requests automatic publication after artifact and VM checks. The job copies
-the frozen files into a private workspace, checks out the recorded commit,
-runs the project tests with read-only inputs and passes that same batch to M16.
-The active release supplies the Git comparison base and kernel upgrade fixture.
-Router builds do not need an ISO.
+requests automatic publication after the VM gate passes. The job copies the
+frozen files into a private workspace, checks out the recorded commit and runs
+`run-host-tests.py --gate vm --suite all --frozen /bundle` with read-only inputs.
+The active release supplies the kernel upgrade fixture. Router builds do not
+need an ISO. A failed, missing or entirely skipped VM result blocks publication.
+M16 verifies the same frozen batch and checks repository dependencies and ABI
+before switching the active release.
 
 Read `/var/lib/openwrt-ci/logs/<number>/summary.json` for the commit, digest,
 stage results and commands. See `environment.json`, the stage runner logs,

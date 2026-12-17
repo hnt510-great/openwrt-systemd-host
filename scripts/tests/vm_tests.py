@@ -17,7 +17,6 @@ from vm_helpers import GUEST_CHECKS, ovmf_files
 TESTS = ROOT / 'scripts/tests'
 REPORTS = ROOT / 'logs/vm-tests'
 MANIFEST = 'openwrt-x86-64-generic-squashfs-combined-efi.manifest.json'
-# Select individual drivers for changes, whole groups for explicit local runs.
 GROUPS = {
     'smoke': ('network-smoke',),
     'network': ('pppoe', 'daed', 'daed-client'),
@@ -48,76 +47,14 @@ REQUIRES = {
     'kernel': 'openwrt-kernel-upgrade', 'uci-history': 'uci-history',
 }
 ISO_CASES = {'gnome', 'kde-iso', 'iso', 'components'}
-RULES = {
-    'pppoe': r'network/|ppp|netifd|firewall|dnsmasq|odhcpd|nftables',
-    'daed daed-client': r'daed',
-    'services': r'systemd|procd|ubus|dbus|logd|journald|/ubox/|udev|boot-readiness',
-    'virtualization': r'qemu|libvirt|virt-manager|virtio|spice|virt-headless|virgl|desktop-kernel|kvm',
-    'plasma kde-iso': r'plasma|kde|kwin|krdp|konsole|qt6|sunshine|fcitx|flatpak|appimage',
-    'gnome': r'gnome|mutter|gdm',
-    'plasma gnome': r'openwrt-desktop|luci-app-desktop|desktop[-./]|pipewire|wayland|mesa|xdg-desktop',
-    'apk': r'package/system/apk/|apk-transaction|apk-tools|apk-resume|lan-apk-feeds',
-    'kernel': r'openwrt-kernel-upgrade|kernelctl|kernel-upgrade|kernel-bundle|native_build/kernel/',
-    'uci-history': r'uci-history',
-    'iso components': r'installer|native_build/image/|target/linux/x86/image/',
-}
 
 
-def git(root, *args):
-    return subprocess.check_output(['git', '-C', root, *args], stderr=subprocess.PIPE, text=True)
-
-
-def changed_paths(base):
-    """Include feed-local source changes when the recorded commit moves."""
-    warnings = []
-    if base and base == git(ROOT, 'rev-parse', 'HEAD').strip():
-        return [], []
-    try:
-        rev = git(ROOT, 'rev-parse', '--verify', '--end-of-options', (base or 'HEAD^') + '^{commit}').strip()
-    except subprocess.CalledProcessError:
-        if base:
-            raise ValueError('Git comparison base unavailable. Fetch history or set --base.')
-        return [], ['No parent commit available. Running network smoke only.']
-    paths = git(ROOT, 'diff', '--no-renames', '--name-only', rev, '--').splitlines()
-    snapshot = 'configs/feed-mirrors-snapshot.json'
-    if snapshot in paths:
-        current = json.loads((ROOT / snapshot).read_text())
-        try:
-            previous = json.loads(git(ROOT, 'show', rev + ':' + snapshot))
-        except subprocess.CalledProcessError:
-            previous = {}
-        for feed, spec in current.items():
-            old = previous.get(feed, {}).get('commit')
-            if old == spec['commit']:
-                continue
-            try:
-                if not old:
-                    raise ValueError
-                files = git(ROOT / 'feeds' / feed, 'diff', '--no-renames', '--name-only',
-                            old, spec['commit'], '--').splitlines()
-            except (ValueError, subprocess.CalledProcessError):
-                warnings.append(f'{feed} history unavailable, using snapshot patch paths')
-                patch = ROOT / spec['patch']
-                files = re.findall(r'^diff --git a/(.*?) b/', patch.read_text(), re.M) if patch.exists() else []
-            paths.extend(f'feeds/{feed}/{file}' for file in files)
-    return paths, warnings
-
-
-def select(suites, paths, packages, has_iso):
-    names = {s.strip() for item in suites for s in item.split(',')}
-    if not names or names == {'auto'}:
-        chosen = {'network-smoke'}
-        for path in paths:
-            if path.startswith('docs/') or path.endswith('.md'):
-                continue
-            for cases, pattern in RULES.items():
-                if re.search(pattern, path.lower()):
-                    chosen.update(cases.split())
-    else:
-        unknown = names - GROUPS.keys() - {'all'}
-        if unknown:
-            raise ValueError('Unknown VM suite. Choose auto, all, ' + ', '.join(GROUPS))
-        chosen = {case for group, cases in GROUPS.items() if group in names or 'all' in names for case in cases}
+def select(suites, packages, has_iso):
+    names = {s.strip() for item in suites for s in item.split(',')} or {'all'}
+    unknown = names - GROUPS.keys() - {'all'}
+    if unknown:
+        raise ValueError('Unknown VM suite. Choose all, ' + ', '.join(GROUPS))
+    chosen = {case for group, cases in GROUPS.items() if group in names or 'all' in names for case in cases}
     if 'components' in chosen:
         chosen.discard('gnome')  # full_desktop already boots GNOME
     plan = {}
@@ -285,7 +222,7 @@ def metadata(profile, listing):
 def run(args, write_junit, inventory_errors=()):
     started = time.monotonic()
     results = []
-    summary = dict(status='RUNNING', results=results, warnings=[])
+    summary = dict(status='RUNNING', results=results)
     report = REPORTS / 'summary.json'
     junit = args.junit or REPORTS / 'junit.xml'
 
@@ -312,18 +249,13 @@ def run(args, write_junit, inventory_errors=()):
     try:
         if inventory_errors:
             raise ValueError('Test inventory: ' + ', '.join(inventory_errors))
-        paths = []
-        if not args.suite or args.suite == ['auto']:
-            paths, summary['warnings'] = changed_paths(args.base)
         media, packages, has_iso = metadata(args.profile, args.list)
-        plan = select(args.suite, paths, packages, has_iso)
+        plan = select(args.suite, packages, has_iso)
         probes = guest_checks(plan, packages)
         if probes:
             plan = {'network-smoke': '', **plan}
         summary.update(image=Path(media.get('image_path', '')).name,
                        image_sha256=media.get('image_sha256'), selected=list(plan), guest_checks=probes)
-        for message in summary['warnings']:
-            print('WARNING:', message)
         for name, reason in plan.items():
             print(f'[vm] {name}' + (f' (skip: {reason})' if reason else ''))
         if args.list:
@@ -349,8 +281,7 @@ def run(args, write_junit, inventory_errors=()):
             print(str(exc), file=sys.stderr)
         else:
             summary['status'] = 'FAIL'
-            reason = 'Git comparison failed' if isinstance(exc, subprocess.CalledProcessError) else str(exc)
-            record('setup', 'FAIL', 2, 'VM prerequisites', reason)
+            record('setup', 'FAIL', 2, 'VM prerequisites', str(exc))
         return 2
 
     for name, reason in plan.items():

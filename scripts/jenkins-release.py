@@ -10,8 +10,7 @@ import sys
 import traceback
 
 from native_build.compat import load_script
-from native_build.release import candidate
-from native_build.release.common import TREE, LAN, configuration, read_json, write_json
+from native_build.release.common import TREE, LAN, check_tree, configuration, read_json, write_json
 
 release = load_script('native-release')
 CI = Path('/srv/openwrt-ci')
@@ -37,24 +36,26 @@ def prepare(name, report):
         raise ValueError('Candidate manifest.json missing')
     # Independent inodes even on filesystems supporting copy-on-write.
     subprocess.run(['cp', '-R', '--reflink=auto', source, BUNDLE], check=True)
+    check_tree(BUNDLE)
     manifest = read_json(BUNDLE / 'manifest.json')
+    media = read_json(BUNDLE / 'image-manifest.json')
+    if (media['repo_index_sha256'] != manifest['index_sha256']
+            or media['kernel_manifest_sha256'] != manifest['files']['kernel-manifest.json']
+            or media['public_key_sha256'] != manifest['public_key_sha256']):
+        raise ValueError('VM image and frozen packages are from different builds')
     revision = manifest['git_commit']
     if not re.fullmatch('[0-9a-f]{40}', revision):
         raise ValueError('Invalid Git commit')
-    report.update(commit=revision, manifest_sha256=LAN.sha256(BUNDLE / 'manifest.json'),
-                  base=read_json(ACTIVE / 'manifest.json').get('git_commit'))
+    report.update(commit=revision, manifest_sha256=LAN.sha256(BUNDLE / 'manifest.json'))
     mirror = CI / 'openwrt.git'
     subprocess.run(['git', '-c', f'safe.directory={mirror}', 'clone', '-q', '--no-local',
                     '--no-checkout', '--single-branch', '--no-tags', mirror, SOURCE], check=True)
     subprocess.run(['git', '-C', SOURCE, 'checkout', '-q', '--detach', revision], check=True)
-    paths = release.layout(SOURCE, [f'NATIVE_HOST_ROOT={HOST}'])
-    candidate.verify_bundle(paths, BUNDLE)
-    candidate.check_index_contents(paths, BUNDLE / 'packages')
 
 
-def tests(stage, report):
+def run_vm(report):
     # Test code sees read-only media, the public key, and a writable report directory.
-    output = LOGS / stage
+    output = LOGS / 'vm'
     output.mkdir()
     (SOURCE / 'logs').mkdir(exist_ok=True)
     scratch = Path.cwd() / 'scratch'
@@ -70,17 +71,13 @@ def tests(stage, report):
            '--ro-bind', BUNDLE, '/bundle', '--chdir', '/work',
            '--ro-bind', HOST / 'staging_dir', '/host/staging_dir',
            '--ro-bind', HOST / 'keys/public-key.pem', '/host/keys/public-key.pem',
-           '--setenv', 'NATIVE_HOST_ROOT', '/host']
-    if stage == 'vm':
-        cmd += ['--ro-bind', '/opt/jenkins/vm-tools', '/tools', '--setenv', 'LD_LIBRARY_PATH', '/tools/lib64',
-                '--dev-bind', '/dev/kvm', '/dev/kvm', '--ro-bind', ACTIVE.resolve(), '/feed',
-                '--setenv', 'VM_FEED_ROOT', '/feed']
-    args = ['python3', '-B', 'scripts/tests/run-host-tests.py', '--gate', stage, '--frozen', '/bundle']
-    if stage == 'artifact':
-        args += ['-j4', '--junit', 'logs/junit.xml']
-    elif report['base']:
-        args += ['--base', report['base']]
-    report[stage + '_argv'] = args
+           '--setenv', 'NATIVE_HOST_ROOT', '/host',
+           '--ro-bind', '/opt/jenkins/vm-tools', '/tools', '--setenv', 'LD_LIBRARY_PATH', '/tools/lib64',
+           '--dev-bind', '/dev/kvm', '/dev/kvm', '--ro-bind', ACTIVE.resolve(), '/feed',
+           '--setenv', 'VM_FEED_ROOT', '/feed']
+    args = ['python3', '-B', 'scripts/tests/run-host-tests.py', '--gate', 'vm', '--suite', 'all',
+            '--frozen', '/bundle']
+    report['vm_argv'] = args
     with (output / 'runner.log').open('w') as log, subprocess.Popen(
             cmd + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace') as proc:
         for line in proc.stdout:
@@ -88,16 +85,15 @@ def tests(stage, report):
             print(line, flush=True)
             print(line, file=log, flush=True)
         if proc.wait():
-            raise RuntimeError(f'{stage} exited {proc.returncode}, see {stage}/runner.log')
-    if stage == 'vm':
-        vm = read_json(output / 'vm-tests/summary.json')
-        if vm['status'] != 'PASS':
-            raise RuntimeError('VM checks did not pass')
+            raise RuntimeError(f'VM exited {proc.returncode}, see vm/runner.log')
+    vm = read_json(output / 'vm-tests/summary.json')
+    if vm['status'] != 'PASS':
+        raise RuntimeError('VM checks did not pass')
 
 
 def publish(report):
-    if report.get('vm') != 'PASS' or report.get('artifact') != 'PASS':
-        raise ValueError('Missing test results')
+    if report.get('vm') != 'PASS':
+        raise ValueError('Missing passing VM result')
     if LAN.sha256(BUNDLE / 'manifest.json') != report['manifest_sha256']:
         raise ValueError('Tested candidate changed')
     paths = release.layout(SOURCE, [f'NATIVE_HOST_ROOT={HOST}'])
@@ -108,17 +104,18 @@ def publish(report):
 def main(stage):
     LOGS.mkdir(exist_ok=True)
     summary = LOGS / 'summary.json'
-    report = read_json(summary) if stage != 'artifact' else dict(candidate=os.environ['CANDIDATE'])
-    if stage == 'artifact':
-        write_json(LOGS / 'environment.json', dict(kernel=platform.release(), python=platform.python_version(),
-                   qemu=subprocess.check_output(['qemu-system-x86_64', '--version'], text=True).splitlines()[0]))
+    if stage not in ('vm', 'publish'):
+        raise ValueError(f'Unknown release stage: {stage}')
+    report = dict(candidate=os.environ['CANDIDATE']) if stage == 'vm' else read_json(summary)
     try:
-        if stage == 'artifact':
+        if stage == 'vm':
+            write_json(LOGS / 'environment.json', dict(
+                kernel=platform.release(), python=platform.python_version(),
+                qemu=subprocess.check_output(['qemu-system-x86_64', '--version'], text=True).splitlines()[0]))
             prepare(report['candidate'], report)
-        if stage == 'publish':
-            publish(report)
+            run_vm(report)
         else:
-            tests(stage, report)
+            publish(report)
         report[stage] = 'PASS'
     except Exception as exc:
         report[stage] = 'FAIL'
