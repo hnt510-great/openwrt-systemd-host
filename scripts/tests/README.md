@@ -7,7 +7,9 @@ This directory holds host unit tests, LuCI frontend assertions, KVM/VM drivers, 
 On this checkout, `git push` from `openwrt_native_build` sends HEAD to
 `ci/openwrt_native_build`. From another checkout use
 `git push origin HEAD:refs/heads/ci/openwrt_native_build`.
-Gitea triggers [openwrt-ci](http://jenkins.example.invalid:8080/job/openwrt-ci/).
+[Jenkins](http://jenkins.example.invalid:8080/job/openwrt-ci/) checks that Gitea branch every
+30 seconds and runs the latest submitted revision. The [job setup](../jenkins-push.groovy)
+loads [Jenkinsfile.ci](../../Jenkinsfile.ci) on startup.
 The push acknowledges receipt. Check Jenkins for completion. After changed-file
 checks and the full commit suite pass, Jenkins fast-forwards the protected
 `openwrt_native_build` branch to that exact commit. On failure, commit a fix
