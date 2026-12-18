@@ -109,3 +109,5 @@ ELF_REBUILD_xtables-nft_1.8.10-r1:=1.8.10-r2
 ELF_REBUILD_zram-swap_1:=1-r1
 ELF_REBUILD_wpad-openssl_2026.12.03~96e58eab-r7:=2026.12.03~96e58eab-r8
 ELF_REBUILD_uwsgi_2.0.30-r1:=2.0.30-r3
+ELF_REBUILD_uhttpd-mod-ubus_2026.11.05~93b05e0b-r2:=2026.11.05~93b05e0b-r3
+ELF_REBUILD_uhttpd_2026.11.05~93b05e0b-r2:=2026.11.05~93b05e0b-r3
