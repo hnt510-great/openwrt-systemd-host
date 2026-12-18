@@ -390,10 +390,14 @@ int main(void) {
                          '--without-ensurepip', '--disable-test-modules', '--disable-shared',
                          '--with-system-expat=no', '--with-tzpath=/usr/share/zoneinfo'], env,
                  log=self.logs / 'm1-python.log')
-        self.run(build, ['make', f'-j{self.jobs}'], env, log=self.logs / 'm1-python.log')
+        # CPython imports newly linked extensions during both build and install.
+        # Keep their libc and libm paired without changing the host tools' loader.
+        runtime = f'{SYSROOT}/usr/lib'
+        runner = f'RUNSHARED={runtime}/ld-linux-x86-64.so.2 --library-path {runtime}'
+        self.run(build, ['make', f'-j{self.jobs}', runner], env, log=self.logs / 'm1-python.log')
         dest = self.output / 'python-install'
         dest.mkdir()
-        self.run(build, ['make', f'DESTDIR={self.path(dest)}', 'install'], env,
+        self.run(build, ['make', runner, f'DESTDIR={self.path(dest)}', 'install'], env,
                  log=self.logs / 'm1-python.log')
         self.install_python_runtime(self.sysroot)
 
