@@ -121,3 +121,39 @@ publication was needed, and the kernel manifest hash is unchanged. No package
 upgrade or router reboot was performed during publication. Publication receipts
 and the router index-refresh log are retained under `publication/` in the
 evidence directory above.
+
+## Forwarded TCP downloads on the native router, 2026-12-18
+
+The router ran Linux 7.3.9-106-amd64, Podman 6.1.2-r2 and
+`passt-2026.12.04-r1`. Jenkins passed its static checks and stalled
+fetching a new packages revision via the Gitea SSH port forwarded by
+pasta. A fresh depth-one fetch timed out after 25 seconds. The same
+fetch over SSH to the router's loopback port took 0.76 seconds.
+Changing only the container MTU from 65520 to 1500 did not fix the
+stall. The original MTU was restored.
+
+In the container, TCP backed off to 120 seconds while the host TCP
+socket had no unacknowledged data. An isolated pasta namespace sending
+32 MiB to a LAN client reproduced the stall. A diagnostic build logged
+a 2,592-byte write for a 122,880-byte batch. The unwritten tail needed
+retransmission. [Upstream's duplicate-data ACK fix](https://passt.top/passt/commit/?id=352b1b3ed9204827fc8405144172416c40298860)
+alone still stalled. Patch 003 also limits the window advertised to the
+namespace on inbound pasta connections to a quarter of the scaled host
+send buffer. The limit trades some potential throughput on high-delay
+paths for headroom during bursts. High-delay paths were not tested.
+
+With both patches, seven 32 MiB transfers and one 256 MiB transfer
+passed SHA-256 verification. The signed r2 package passed another 32 MiB
+check before installation. Only passt was upgraded, APK world stayed
+unchanged and the Gitea user service was restarted. Its health endpoint
+and both database and cache checks passed.
+
+To repeat the application check, use a fresh bare repository for each
+fetch from a separate LAN machine. Fetch the exact revision from the
+feed's Gitea origin with `git fetch --depth=1 --no-tags` and compare
+`FETCH_HEAD^{tree}` with the recorded tree in
+`configs/feed-mirrors-snapshot.json`. Using an existing object cache can
+hide the failure. Six direct fetches passed. Packages took 0.66–0.74 s,
+LuCI took 1.12–1.20 s and PassWall LuCI took 0.31 s. The container
+reported zero TCP timeouts after these checks. This was a direct
+device hotfix with no feed publication.
