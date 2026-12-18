@@ -17,10 +17,21 @@ class TestOverlay(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.work = Path(temp.name).resolve()
+        root = Path(temp.name).resolve()
+        # The pre-commit snapshot shares Git metadata with the real checkout.
+        # Exercise the real Make entry points and their lock in a private tree.
+        self.tree = root / 'checkout'
+        self.tree.mkdir()
+        for name in ('Makefile', 'include', 'scripts'):
+            (self.tree / name).symlink_to(ROOT / name)
+        self.work = root / 'work'
+        self.work.mkdir()
         self.repo = self.work / 'repo'
         self.repo.mkdir()
         self.source = 'package/utils/jsonfilter'
+        recipe = self.tree / self.source / 'Makefile'
+        recipe.parent.mkdir(parents=True)
+        recipe.touch()
         self.state = self.work / 'pkg-state/jsonfilter'
         self.overlay = self.state / 'overlay'
         self.upper = self.overlay / 'upper'
@@ -43,7 +54,7 @@ class TestOverlay(unittest.TestCase):
     def prune(self, preview=False):
         return subprocess.check_output(['make', 'native-prune', f'NATIVE_WORK_DIR={self.work}',
                                         f'NATIVE_REPO_DIR={self.repo}', f'NATIVE_DRY_RUN={int(preview)}'],
-                                       cwd=ROOT, text=True)
+                                       cwd=self.tree, text=True)
 
     def test_preview_and_legacy_cleanup(self):
         preview = self.prune(True)
@@ -98,15 +109,15 @@ class TestOverlay(unittest.TestCase):
         self.assertFalse((self.work / 'build_dir/jsonfilter-1').exists())
         self.assertTrue(pkg.is_dir())
         cmd = ['make', 'native-prune-deep', f'NATIVE_WORK_DIR={self.work}', f'NATIVE_REPO_DIR={self.repo}']
-        preview = subprocess.check_output(cmd + ['NATIVE_DRY_RUN=1'], cwd=ROOT)
+        preview = subprocess.check_output(cmd + ['NATIVE_DRY_RUN=1'], cwd=self.tree)
         self.assertTrue(pkg.is_dir())
-        self.assertEqual(preview, subprocess.check_output(cmd, cwd=ROOT))
+        self.assertEqual(preview, subprocess.check_output(cmd, cwd=self.tree))
         self.assertFalse(pkg.exists())
         self.assertFalse(install.exists())
         self.assertTrue(unknown.is_dir())
         self.assertTrue((self.repo / 'one.apk').exists())
         self.assertTrue((self.state / 'signed-build.json').exists())
-        self.assertIn(b'candidate bytes 0', subprocess.check_output(cmd, cwd=ROOT))
+        self.assertIn(b'candidate bytes 0', subprocess.check_output(cmd, cwd=self.tree))
 
     def test_kernel_batch_does_not_claim_userspace_objects(self):
         from native_build.compat import load_script
@@ -147,11 +158,12 @@ class TestOverlay(unittest.TestCase):
         (kernel / 'config').touch()
         images = self.work.parent / self.work.name / 'images'
         images.mkdir()
-        cmd = ['make', 'clean', f'NATIVE_WORK_DIR={self.work}', f'NATIVE_KERNEL_DIR={kernel}',
+        cmd = ['make', 'clean', f'NATIVE_WORK_DIR={self.work}', f'NATIVE_REPO_DIR={self.repo}',
+               f'NATIVE_KERNEL_DIR={kernel}',
                f'NATIVE_IMAGES_DIR={images}', f'NATIVE_KERNEL_MANIFEST={manifest}']
-        subprocess.check_output(cmd + ['-n'], cwd=ROOT)
+        subprocess.check_output(cmd + ['-n'], cwd=self.tree)
         self.assertTrue(images.exists())
-        subprocess.check_output(cmd, cwd=ROOT)
+        subprocess.check_output(cmd, cwd=self.tree)
         self.assertFalse(images.exists())
         self.assertTrue(manifest.exists())
         self.assertTrue(assets.exists())
