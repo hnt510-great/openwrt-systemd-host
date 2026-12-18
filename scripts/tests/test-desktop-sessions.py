@@ -652,6 +652,7 @@ class DesktopSessionPluginsTest(unittest.TestCase):
             stub.write_text('#!/bin/sh\nexit 0\n')
             stub.chmod(0o755)
 
+        (unit_dir / 'sysinit.target').write_text('[Unit]\nDescription=System Initialization\n')
         (unit_dir / 'basic.target').write_text('[Unit]\nDescription=Basic\n')
         (unit_dir / 'plasma-core.target').write_text('[Unit]\nDescription=Plasma Core\n')
         (unit_dir / 'graphical-session.target').write_text(

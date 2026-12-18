@@ -76,6 +76,12 @@ Ruff undefined-name rules, shell syntax, ShellCheck errors, Node syntax, JSON pa
 LuaJIT loadfile and Ucode parsing. The host provides Ruff, ShellCheck and Ucode in
 `/opt/jenkins/checks`. Enable it once per checkout with `git config core.hooksPath .githooks`.
 The hook needs the local feed checkouts, Python, Node, Git, Make and OpenSSL.
+The libvirt audio checks need `getfacl`, `setfacl`, `virt-xml-validate` and the
+libvirt domain schemas. On Ubuntu 26.04 these come from `acl`, `libvirt-clients`
+and `libvirt-common`. The validator also uses `xmllint` from `libxml2-utils`.
+Running `test-libvirt-audio.py` directly reports missing ACL tools or the
+validator as skips for the affected cases. The commit gate requires those cases.
+
 Compiler-dependent fixtures stay available by running `test-luci-podman-runtime.py`
 and `test-parallel-build-staging.py` directly.
 
