@@ -519,8 +519,9 @@ int main(void) {
         directory.mkdir(exist_ok=True)
         patchelf = host_dir / 'staging_dir/host/bin/patchelf'
         interpreter = '/host-ld.so'
+        runtime = '/host-lib'
         for name in re.findall(r'(/(?:usr/)?lib(?:64)?/[^\s:]+) \(0x', listings):
-            mounts['/usr/lib64/' + Path(name).name] = str(Path(name).resolve(strict=True))
+            mounts[f'{runtime}/{Path(name).name}'] = str(Path(name).resolve(strict=True))
         mounts[interpreter] = str(Path('/lib64/ld-linux-x86-64.so.2').resolve(strict=True))
         for original in dynamic:
             headers = subprocess.check_output(['readelf', '-lW', original], text=True)
@@ -528,15 +529,23 @@ int main(void) {
                 continue
             file = directory / hashlib.sha256(bytes(original)).hexdigest()
             shutil.copy2(original, file)
-            subprocess.run([patchelf, '--set-interpreter', interpreter, file], check=True)
+            # Multiarch loaders need an explicit search path. DT_RPATH also covers
+            # indirect dependencies without changing the environment of target probes.
+            subprocess.run([patchelf, '--set-interpreter', interpreter,
+                            '--force-rpath', '--set-rpath', runtime, file], check=True)
             for dest, src in list(mounts.items()):
                 if src == str(original):
                     mounts[dest] = str(file)
 
-        for name in ('/usr/share/perl5', '/usr/share/bison', '/usr/share/misc', '/usr/share/gawk',
-                     '/usr/lib64/perl5', '/usr/lib64/gconv',
-                     *map(str, Path('/usr/lib64').glob('python3.*'))):
-            if Path(name).is_dir():
+        # Debian-family hosts split Perl's core modules across multiarch paths.
+        perl_dirs = subprocess.check_output(
+            ['/usr/bin/perl', '-e', 'print join(chr(10), @INC)'], text=True, env={}).splitlines()
+        python_dir = subprocess.check_output(
+            ['/usr/bin/python3', '-IS', '-c', 'import sysconfig; print(sysconfig.get_path("stdlib"))'],
+            text=True).strip()
+        for name in ('/usr/share/bison', '/usr/share/misc', '/usr/share/gawk',
+                     '/usr/lib/file', '/usr/lib64/gconv', python_dir, *perl_dirs):
+            if name.startswith(('/usr/lib/', '/usr/lib64/', '/usr/share/')) and Path(name).is_dir():
                 mounts[name] = str(Path(name).resolve())
         (self.output / 'host-tool-mounts.json').write_text(
             json.dumps(sorted((src, dest) for dest, src in mounts.items())) + '\n')
@@ -605,6 +614,16 @@ int main(void) {
         closures = {}
         base = self.output / 'scaffold-base'
         subprocess.run(['cp', '-a', '--reflink=auto', self.sysroot, base], check=True)
+        # Bubblewrap cannot create mount points under the read-only /usr/lib.
+        for dest in self.host_tool_identity:
+            if dest.startswith('/usr/lib/'):
+                (base / dest.lstrip('/')).mkdir(parents=True, exist_ok=True)
+        work.mkdir(exist_ok=True)
+        check = ('make --version >/dev/null && file /usr/bin/bash >/dev/null && '
+                 'perl -Mstrict -MCwd -e 1 && python3 -c "import sys"')
+        subprocess.run(package_sandbox(
+            self.output, work, {}, ['/usr/bin/bash', '-c', check],
+            ro_binds=[], rw_binds=[], chdir='/work', sysroot=base), check=True)
         pending = {}
         for names in selections:
             recipe = sources[names[0]].split(':', 1)[0]
