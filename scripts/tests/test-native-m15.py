@@ -15,6 +15,7 @@ from unittest.mock import Mock, patch
 TREE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(TREE / 'scripts'))
 
+from native_build.hashing import sha256_file
 from native_build.inputs import digest
 from native_build.kernel import assets, cache, decision, evidence, history, inputs, kbuild, packaging, support, verification
 from native_build.release import kernel as planning
@@ -116,6 +117,31 @@ class Fingerprints(Scratch):
             self.assertNotEqual(inputs.manifest_inputs(legacy), self.fields())
             self.assertEqual(inputs.linux_object_inputs(legacy), inputs.linux_object_inputs(self.details()))
             legacy = self.details()
+
+    def test_boot_reuse_needs_only_firmware_file_changes(self):
+        self.selection['grub2'] = dict(source_path='boot/grub2', variant='pc')
+        self.selection['fw'] = dict(source_path='firmware/linux-firmware')
+        original = self.details()
+        self.assertFalse(inputs.firmware_only_change(None, original))
+        self.assertFalse(inputs.firmware_only_change(original, original))
+        for name in ('package/firmware/demo/Makefile', 'scripts/whence-licenses.sh',
+                     'include/package-license.mk'):
+            self.write(name, 'new')
+            changed = self.details()
+            self.assertTrue(inputs.firmware_only_change(original, changed))
+            original = changed
+        self.write('package/firmware/demo/Makefile', 'newer')
+        for key, value in (('host', {}), ('selection', {}), ('phase_version', 999)):
+            different = self.details()
+            different['support'][key] = value
+            self.assertFalse(inputs.firmware_only_change(original, different))
+        for name in ('include/package-pack.mk', 'package/boot/grub2/Makefile'):
+            different = self.details()
+            different['support']['files'][name] = 'other'
+            self.assertFalse(inputs.firmware_only_change(original, different))
+        different = self.details()
+        different['schema'] = 2
+        self.assertFalse(inputs.firmware_only_change(original, different))
 
     def test_effective_arguments_and_payload_graph(self):
         baseline = self.fields()
@@ -527,6 +553,35 @@ class Sequence(unittest.TestCase):
 
 
 class Transactions(Scratch):
+    def test_boot_reuse_checks_both_signed_packages_and_images(self):
+        media = self.write('assets/grub/boot.img', 'boot')
+        manifest = dict(grub_image_dir=str(media.parent), grub_image_sha256={'boot.img': sha256_file(media)},
+                        packages_dir=str(self.root / 'assets'), support_packages={})
+        for name in ('grub2', 'grub2-efi'):
+            apk = self.write('assets/support/' + name + '.apk', name)
+            manifest['support_packages'][name] = dict(filename=apk.name, source_path='boot/grub2',
+                                                       sha256=sha256_file(apk))
+
+        def stage(directory):
+            dest = self.root / directory
+            (dest / 'image').mkdir(parents=True)
+            (dest / 'packages').mkdir()
+            cache.stage_verified_grub(manifest, dest / 'image', dest / 'packages')
+            return dest
+
+        dest = stage('good')
+        self.assertEqual((dest / 'image/grub2/boot.img').read_bytes(), media.read_bytes())
+        for name in manifest['support_packages']:
+            self.assertEqual((dest / 'packages' / (name + '.apk')).read_text(), name)
+            apk = self.root / 'assets/support' / (name + '.apk')
+            apk.write_text('different')
+            with self.assertRaisesRegex(RuntimeError, 'GRUB package changed'):
+                stage(name)
+            apk.write_text(name)
+        media.write_text('different')
+        with self.assertRaisesRegex(ValueError, 'GRUB media changed'):
+            stage('changed-media')
+
     def test_support_objects_require_completed_matching_manifest(self):
         phase = self.root / 'cache'
         prior = dict(support='same', manifest='committed')

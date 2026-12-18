@@ -8,8 +8,10 @@ import re
 import shutil
 from pathlib import Path
 
+from native_build.hashing import sha256_file
 from native_build.inputs import digest
 from native_build.kernel.inputs import linux_object_inputs
+from native_build.kernel.support import copy_grub
 
 
 def prepared_timestamp(linux: Path) -> str | None:
@@ -70,6 +72,22 @@ def rotate_support(phase, prior, support, manifest):
     if manifest and prior.get('manifest') == manifest and prior.get('support') == support:
         return
     phase.rename(phase.with_name('.previous-' + os.urandom(8).hex()))
+
+
+def stage_verified_grub(manifest, image, packages):
+    """Restore immutable boot media and signed APKs, never an old Make tree."""
+    copy_grub(manifest, image)
+    (image / 'grub').rename(image / 'grub2')
+    for name in ('grub2', 'grub2-efi'):
+        entry = manifest['support_packages'][name]
+        filename = entry['filename']
+        if Path(filename).name != filename or entry['source_path'] != 'boot/grub2':
+            raise ValueError(f'Invalid GRUB support package: {name}')
+        dest = packages / filename
+        with (Path(manifest['packages_dir']) / 'support' / filename).open('rb') as src, dest.open('xb') as out:
+            shutil.copyfileobj(src, out)
+        if sha256_file(dest) != entry['sha256']:
+            raise RuntimeError(f'GRUB package changed during assembly: {name}')
 
 
 def rotate_batch(directory, phase, linux, prior, ownership, inputs):

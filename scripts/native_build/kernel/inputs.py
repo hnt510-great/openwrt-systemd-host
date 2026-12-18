@@ -65,6 +65,20 @@ def support_inputs_sha256(repo, selection, tools):
     return support_digest(support_inputs(repo, selection, tools))
 
 
+def firmware_only_change(previous, current):
+    """Permit boot asset reuse only with the exact previous input record."""
+    if not previous or previous.get('schema') != 3 or current.get('schema') != 3:
+        return False
+    before = previous['support']['files']
+    after = current['support']['files']
+    # Keep the selection, shared rules, host tools and every other field exact.
+    if {**previous, 'support': {**previous['support'], 'files': after}} != current:
+        return False
+    changed = {p for p in before.keys() | after.keys() if before.get(p) != after.get(p)}
+    return bool(changed) and all(p.startswith('package/firmware/') or p in (
+        'scripts/whence-licenses.sh', 'include/package-license.mk') for p in changed)
+
+
 def kernel_build_inputs(repo: Path, config_path: Path, selection=None, tools=None, *, previous=None):
     """Return local details, without a checkout prefix, job count, FIFO or allocated release."""
     repo = repo.resolve()

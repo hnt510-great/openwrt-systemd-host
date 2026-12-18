@@ -10,7 +10,9 @@ from pathlib import Path
 
 from native_build.filesystem import write_text_atomic
 from native_build.kernel import profile
-from native_build.kernel.cache import check_ownership, prepared_timestamp, rotate_batch, rotate_support
+from native_build.kernel.cache import (
+    check_ownership, prepared_timestamp, rotate_batch, rotate_support, stage_verified_grub,
+)
 from native_build.kernel.inputs import kernel_build_inputs, manifest_inputs
 from native_build.kernel.legacy import build_kernel_config_text
 from native_build.kernel.process import clean_host_env, phase_parallelism, run_logged
@@ -44,7 +46,7 @@ def normalize_phase(repo, effective, packageinfo, output):
 
 
 def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, inputs, *,
-                  reuse_linux=False, previous_manifest=None):
+                  reuse_linux=False, previous_manifest=None, verified_grub=None):
     work = packageinfo.parent.parent
     modern = amd64_enabled(effective)
     phase = directory / 'cache'
@@ -119,10 +121,14 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
             flags=[ownership['linux_batch'] if arg == ownership['batch'] else arg for arg in options])
         run('05-kmods-and-firmware.log', *(f'package/{r}/compile' for r in recipes if r != 'boot/grub2'))
         run('06-kernel-bundle.log', 'package/kernel-bundle')
-    for variant in ('pc', 'efi'):
-        run(f'07-grub2-{variant}.log', 'package/boot/grub2/compile', f'BUILD_VARIANT={variant}')
-        if modern:
-            check_grub_modules(phase / 'boot' / f'grub-{variant}')
+    if verified_grub is not None:
+        stage_verified_grub(verified_grub, staging / 'image', output / 'targets/x86/64/packages')
+        print('Firmware-only refresh: reused verified GRUB images and APKs', flush=True)
+    else:
+        for variant in ('pc', 'efi'):
+            run(f'07-grub2-{variant}.log', 'package/boot/grub2/compile', f'BUILD_VARIANT={variant}')
+            if modern:
+                check_grub_modules(phase / 'boot' / f'grub-{variant}')
     if (kernel_host_inputs(native_host_root(repo)) != tools['host']
             or inputs != kernel_build_inputs(repo, config, selected, tools, previous=inputs)):
         raise RuntimeError('Kernel inputs changed during build')

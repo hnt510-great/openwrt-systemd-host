@@ -132,6 +132,10 @@ work=$(mktemp -d) &&
 `missing_inputs` 列出缺失或过期的证据，`blockers` 列出需要处理的资产或事务冲突。
 只有 `direct_reuse=true` 才表示本地整批签名资产可直接复用。`decision=support` 表示
 保留原代的 Linux 七包、索引、配置和启动内核，只更新固件和 GRUB。
+如果前一批的输入记录与已验证清单匹配，且只有固件配方或其许可证生成规则变动，
+会从该批持久资产中复制并复核 GRUB 启动文件和两个签名 APK。选包、公共规则、
+工具或 GRUB 自身变化时仍走正常构建流程。amd64 的 `--verify-only` 输出
+`modules` 数量，旧布局继续显示独立 `kmods` 包的数量。
 
 如需让协调器完成工具准备、代次分配和内核构建，使用
 `python3 scripts/build-and-publish.py build-only -j16 V=s native-kernel`。
