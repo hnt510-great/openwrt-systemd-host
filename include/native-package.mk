@@ -127,6 +127,10 @@ endif
 
 else # __native_package_pre already loaded -> post-phase after package-defaults/pack
 
+# Expand the newline after Build/CoreTargets is evaluated. Give each hook
+# its own recipe line so a later hook cannot mask an earlier failure.
+sep = $$(newline)
+
 NATIVE_DAILY_USERSPACE = $(if $(NATIVE_BOOTSTRAP_STAGE),,$(if $(filter 1,$(NATIVE_ALLOW_M2_EXPERIMENTAL)),,1))
 ifeq ($(NATIVE_DAILY_USERSPACE),1)
   # Use the cold build's recipe epoch even after unpack creates version.date.
