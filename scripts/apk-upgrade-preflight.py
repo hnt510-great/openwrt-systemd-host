@@ -2,21 +2,22 @@
 """Local snapshot guards and the historical device-specific upgrade checks."""
 import hashlib
 import base64
-import importlib.util
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
 import shlex
 import subprocess
+import sys
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from native_build.compat import load_script
 
 TREE = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('apk_migrations', TREE / 'scripts/apk-migrations.py')
-MIGRATIONS = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(MIGRATIONS)
-spec = importlib.util.spec_from_file_location('preflight_elf', TREE / 'scripts/elf-abi.py')
-ELF = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ELF)
+MIGRATIONS = load_script('apk-migrations')
+ELF = load_script('elf-abi')
 
 
 def digest(path):

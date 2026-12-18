@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 
-from vm_helpers import extract_base, free_port
+from vm_helpers import extract_base, free_port, track_link
 
 HERE = Path(__file__).resolve()
 SPEC = importlib.util.spec_from_file_location('image_network', HERE.parents[1] / 'test-image-network.py')
@@ -27,48 +27,7 @@ REQUIRED = {'installed', 'cli-change-captured', 'luci-attribution', 'rpcd-timeou
             'boot-revert', 'fresh-disk-backup-restore'}
 
 
-class PacedSocket:
-    """Avoid dropping long serial console commands during busy guest startup."""
-    def __init__(self, sock):
-        self.sock = sock
-
-    def sendall(self, data):
-        for offset in range(0, len(data), 32):
-            self.sock.sendall(data[offset:offset + 32])
-            time.sleep(0.01)
-
-    def __getattr__(self, name):
-        return getattr(self.sock, name)
-
-
-class Guest(NET.Guest):
-    console_ready = False
-
-    def prepare_console(self):
-        if not isinstance(self.socket, PacedSocket):
-            self.socket = PacedSocket(self.socket)
-        # First-boot getty can start ash before the zsh defaults run. Its line
-        # editor accepts only 512 bytes, shorter than the harness's hash frame.
-        # A short bootstrap selects a noninteractive shell before any long frame.
-        token = 'HISTORY_CONSOLE_' + str(time.monotonic_ns())
-        self.socket.sendall(b'stty -echo; exec /bin/sh +i\n')
-        self.socket.sendall(("printf '\\n" + token + "\\n'\n").encode())
-        deadline, data = time.monotonic() + 30, b''
-        while time.monotonic() < deadline:
-            self.alive()
-            try:
-                data += self.socket.recv(65536).replace(b'\r', b'')
-            except socket.timeout:
-                continue
-            if ('\n' + token + '\n').encode() in data:
-                self.console_ready = True
-                return
-        raise TimeoutError('Unable to prepare noninteractive guest console')
-
-    def run(self, command, timeout=60):
-        if not self.console_ready:
-            self.prepare_console()
-        return super().run(command, timeout)
+Guest = NET.Guest
 
 
 def wait_reboot_console(guest, timeout=360):
@@ -91,18 +50,6 @@ def wait_reboot_console(guest, timeout=360):
 
 def wait(guest, command, timeout=90):
     return guest.run(f'for n in $(seq 1 {timeout // 2}); do if {command}; then exit 0; fi; sleep 2; done; exit 1', timeout=timeout + 30)
-
-
-def isolate(guest):
-    # Only disposable guests: stop disabled personal proxy boot workers before
-    # provisioning the test network. Otherwise their delayed hooks race DNS and
-    # every fresh test has to wait several minutes for their sleeps to finish.
-    guest.run("uci -q set passwall.@global[0].enabled=0 || :; "
-              "uci -q set passwall_server.@global[0].enabled=0 || :; "
-              "uci -q commit passwall || :; uci -q commit passwall_server || :; "
-              "history_boot_workers=$(busybox pgrep -f '[S]99passwall.*boot' || true); "
-              "[ -z \"$history_boot_workers\" ] || kill -KILL $history_boot_workers; true")
-    NET.disable_external_integrations(guest)
 
 
 def cli(guest, command):
@@ -150,8 +97,19 @@ def validate(image, work):
             def boot_router():
                 guest = Guest('router', work, runtime, base, router_net, 3072)
                 guests.append(guest)
-                guest.run('dmesg -n 1')
                 return guest
+
+            def boot_client(label):
+                guest = Guest('client', work, runtime, base, client_net, 2048)
+                guests.append(guest)
+                NET.disable_external_integrations(guest)
+                guest.run('systemctl stop uci-history.path uci-history-sweep.timer; '
+                          'for s in daed dnsmasq odhcpd firewall; do '
+                          '[ ! -x /etc/init.d/$s ] || /etc/init.d/$s stop; done; true')
+                finish = track_link(label, router, guest)
+                guest.run(NET.network_config(client=True))
+                guest.run('ip addr add 192.0.2.2/24 dev eth0 || true')
+                return guest, finish
 
             router = boot_router()
             router.run('test -x /usr/sbin/uci-history; test -f /usr/share/rpcd/ucode/luci.uci-history; test "$(cat /proc/1/comm)" = systemd')
@@ -162,17 +120,12 @@ def validate(image, work):
             receipt['cli_sha256'] = actual_cli
             receipt['guest_kernel'] = router.run('uname -r')
             checks['installed'] = True
-            isolate(router)
+            NET.disable_external_integrations(router)
             router.run(NET.network_config())
             router.run('uci set dhcp.lan.interface=lan; uci set dhcp.lan.ignore=0; uci commit dhcp; /etc/init.d/dnsmasq restart; /etc/init.d/firewall restart')
             wait(router, 'systemctl is-active --quiet uci-history-events.service && systemctl is-active --quiet uci-history.path')
             cli(router, 'snapshot --source boot')
-            client = Guest('client', work, runtime, base, client_net, 2048)
-            guests.append(client)
-            isolate(client)
-            client.run('systemctl stop uci-history.path uci-history-sweep.timer; for s in daed dnsmasq odhcpd firewall; do [ ! -x /etc/init.d/$s ] || /etc/init.d/$s stop; done; true')
-            client.run(NET.network_config(client=True))
-            client.run('ip addr add 192.0.2.2/24 dev eth0 || true')
+            client, finish_lan = boot_client('lan')
             # Current LuCI deliberately serves its login form with HTTP 403.
             # Accept that authenticated endpoint's explicit login-required header,
             # never a generic forbidden/error page or a mere open HTTP socket.
@@ -235,18 +188,24 @@ def validate(image, work):
             wait(client, curl, 45)
             # wait() raises unless the client reaches LuCI through the reloaded firewall.
             checks['firewall-abort-runtime'] = router.run('uci get firewall.@zone[0].input').strip() == 'ACCEPT'
+            finish_lan()
             checkpoint = cli(router, 'snapshot')['revision']
             router.run("uci set system.@system[0].hostname=history-restore; uci commit system")
             cli(router, f'restore {checkpoint} --config system')
             checks['restore-diff'] = not cli(router, f'diff {checkpoint} --config system')['changes']
             cli(router, 'begin --timeout 300 --note boot-recovery')
-            router.run("uci set system.@system[0].hostname=history-boot; uci commit system; sync")
+            router.run("uci set system.@system[0].hostname=history-boot; uci commit system; "
+                       "uci set network.lan.ipaddr=192.0.2.9; uci commit network; sync")
             client.close()
             guests.remove(client)
             router.close()
             guests.remove(router)
             router = boot_router()
             wait(router, 'test "$(uci get system.@system[0].hostname)" = history-cli', 180)
+            router.run('test "$(uci get network.lan.ipaddr)" = 192.0.2.1')
+            client, finish_lan = boot_client('reboot-lan')
+            wait(client, curl)
+            finish_lan()
             checks['boot-revert'] = cli(router, 'status')['transaction'] is None
             before = cli(router, 'snapshot')['revision']
             oid = cli(router, 'log --limit 1')['revisions'][0]['oid']
@@ -255,16 +214,18 @@ def validate(image, work):
             digest_backup = router.run('sha256sum /tmp/history-backup.tar.gz').split()[0]
             blocks = int(router.run("wc -c </tmp/history-backup.tar.gz"))
             # Transfer via bounded serial frames into a clean disk booted from the same image.
-            payload = [router.run(f'dd if=/tmp/history-backup.tar.gz bs=1024 skip={i} count=1 2>/dev/null | base64 | tr -d "\\n"')
-                       for i in range((blocks + 1023) // 1024)]
+            payload = [router.run(f'dd if=/tmp/history-backup.tar.gz bs=12288 skip={i} count=1 2>/dev/null | base64 | tr -d "\\n"')
+                       for i in range((blocks + 12287) // 12288)]
+            client.close()
+            guests.remove(client)
             router.close()
             guests.remove(router)
             router = Guest('restored', work, runtime, base, router_net, 3072)
             guests.append(router)
+            NET.disable_external_integrations(router)
             router.run('umask 077; : >/tmp/history-backup.tar.gz')
             for block in payload:
-                for offset in range(0, len(block), 256):
-                    router.run(f'printf %s {shlex.quote(block[offset:offset + 256])} | base64 -d >>/tmp/history-backup.tar.gz')
+                router.run(f'printf %s {shlex.quote(block)} | base64 -d >>/tmp/history-backup.tar.gz')
             router.run(f'echo {shlex.quote(digest_backup + "  /tmp/history-backup.tar.gz")} | sha256sum -c -')
             router.run('systemctl stop uci-history.path uci-history-events.service uci-history-sweep.timer')
             router.run('sysupgrade -r /tmp/history-backup.tar.gz && rm -f /tmp/history-backup.tar.gz')
@@ -272,6 +233,10 @@ def validate(image, work):
             checks['fresh-disk-backup-restore'] = (cli(router, 'status')['head'] >= before and
                                                    any(row['oid'] == oid for row in restored) and
                                                    router.run('stat -c %a /etc/uci-history') == '700')
+            router.run('/etc/init.d/network restart; /etc/init.d/dnsmasq restart; /etc/init.d/firewall restart')
+            client, finish_lan = boot_client('restored-lan')
+            wait(client, curl)
+            finish_lan()
             if not all(checks.values()):
                 raise AssertionError('Failed checks: ' + str([k for k, v in checks.items() if not v]))
             missing = REQUIRED - checks.keys()

@@ -1,0 +1,29 @@
+Subject: [PATCH] tcp: bound pasta forwarded-port bursts by the send buffer
+
+In a 2.5 GbE LAN test a container can fill the socket faster than the
+host drains it. Short nonblocking writes leave gaps in the stream from
+the tap. Repeated retransmission timeouts then stall large Git fetches.
+
+Limit the window to a quarter of the scaled socket send buffer for
+inbound pasta connections. Keep the peer window, zero-window handling
+and handshake floor. Leave outbound connections and passt unchanged.
+
+Upstream-Status: Pending
+---
+--- a/tcp.c
++++ b/tcp.c
+@@ -1225,6 +1225,14 @@
+ 	else
+ 		new_wnd_to_tap = tcp_wnd_from_sndbuf(s, conn, tinfo);
+ 
++	/* On a forwarded port the namespace can send several batches
++	 * before the host socket drains. Leave headroom for queued
++	 * skbs and data sent against earlier window advertisements.
++	 * A short sendmsg() here discards the tail of the batch.
++	 */
++	if (c->mode == MODE_PASTA && TAPSIDE(conn) && SNDBUF_GET(conn))
++		new_wnd_to_tap = MIN(new_wnd_to_tap, SNDBUF_GET(conn) / 4);
++
+ 	new_wnd_to_tap = MIN(new_wnd_to_tap, MAX_WINDOW);
+ 	if (!(conn->events & ESTABLISHED))
+ 		new_wnd_to_tap = MAX(new_wnd_to_tap, WINDOW_DEFAULT);

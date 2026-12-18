@@ -5,10 +5,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from native_build.compat import native_seed
-
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
+DEFAULT_SEED_OUTPUT_REL = 'build_dir/native-seed'
+SEED_TOPDIR_NAME = 'topdir'
 DEFAULT_M3_REL = 'build_dir/native-m3'
 DEFAULT_NATIVE_ROOT_REL = 'build_dir/native-root'
 DEFAULT_NATIVE_ROOT_MANIFEST_REL = 'build_dir/native-root.manifest.json'
@@ -39,9 +39,9 @@ def find_host_apk(repo: Path, seed_dir: Path | None = None) -> Path:
         raise FileNotFoundError(f'Missing host apk binary: {candidates[0]}')
     candidates.append(host_root / 'bin/apk')
     if seed_dir is not None:
-        candidates.append(seed_dir / native_seed.TOPDIR_NAME / 'staging_dir/host/bin/apk')
+        candidates.append(seed_dir / SEED_TOPDIR_NAME / 'staging_dir/host/bin/apk')
     candidates.append(
-        repo / native_seed.DEFAULT_OUTPUT_REL / native_seed.TOPDIR_NAME / 'staging_dir/host/bin/apk'
+        repo / DEFAULT_SEED_OUTPUT_REL / SEED_TOPDIR_NAME / 'staging_dir/host/bin/apk'
     )
     for cand in candidates:
         if cand.is_file():

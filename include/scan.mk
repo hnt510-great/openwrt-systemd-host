@@ -28,7 +28,12 @@ endef
 ifeq ($(SCAN_NAME),target)
   SCAN_DEPS=image/Makefile profiles/*.mk $(TOPDIR)/include/kernel*.mk $(TOPDIR)/include/target.mk image/*.mk */target.mk config-* */config-* $(TOPDIR)/target/linux/generic/config-* $(TOPDIR)/target/linux/generic/kernel-*
 else
-  SCAN_DEPS=$(TOPDIR)/include/package*.mk $(TOPDIR)/include/rust-*.mk $(TOPDIR)/include/bpf.mk $(if $(filter 1,$(NATIVE_BUILD)),$(TOPDIR)/include/native-package.mk $(TOPDIR)/include/kf6-package.mk)
+  SCAN_DEPS=$(TOPDIR)/include/package*.mk $(TOPDIR)/include/rust-*.mk $(TOPDIR)/include/bpf.mk
+ifeq ($(NATIVE_BUILD),1)
+  SCAN_DEPS += $(TOPDIR)/include/native-package.mk $(TOPDIR)/include/kf6-package.mk \
+	$(TOPDIR)/include/gnome-package.mk $(TOPDIR)/include/gnome-rust.mk \
+	$(TOPDIR)/include/gobject-introspection.mk
+endif
 ifneq ($(call feedname,$(SCAN_DIR)),)
   SCAN_DEPS += $(TOPDIR)/feeds/$(call feedname,$(SCAN_DIR))/*.mk
 endif

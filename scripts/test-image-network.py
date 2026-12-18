@@ -3,6 +3,7 @@
 import argparse
 import base64
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -18,7 +19,7 @@ import time
 
 TESTS = Path(__file__).resolve().parent / 'tests'
 sys.path.insert(0, str(TESTS))
-from vm_helpers import GUEST_CHECKS, extract_base, free_port, ovmf_files, step
+from vm_helpers import GUEST_CHECKS, extract_base, free_port, ovmf_files, step, track_link
 
 REQUIRED = {'native-init', 'router-services', 'wan-dhcp', 'lan-dhcp', 'dns',
             'routing-nat', 'luci-http', 'luci-auth', 'ubus-board'}
@@ -29,7 +30,10 @@ def command_output(data, token):
     label = token.encode()
     chunks = re.findall(rb'^DATA_' + label + rb':([A-Za-z0-9+/=]*)$', data, re.M)
     digest = re.search(rb'^HASH_' + label + rb':([a-f0-9]{64})$', data, re.M)
-    output = base64.b64decode(b''.join(chunks), validate=True)
+    try:
+        output = base64.b64decode(b''.join(chunks), validate=True)
+    except ValueError as exc:
+        raise RuntimeError('Guest command output was corrupted on the console') from exc
     if not digest or hashlib.sha256(output).hexdigest().encode() != digest[1]:
         raise RuntimeError('Guest command output was corrupted on the console')
     return output.decode(errors='replace').replace('\r', '')
@@ -41,23 +45,6 @@ def sha256(path):
         for chunk in iter(lambda: stream.read(1024 * 1024), b''):
             value.update(chunk)
     return value.hexdigest()
-
-
-def wan_response(token):
-    """QEMU guestfwd runs one private responder per TCP connection."""
-    first = sys.stdin.buffer.readline(8192).decode('ascii', errors='replace').split()
-    total = 0
-    while total < 65536:
-        line = sys.stdin.buffer.readline(8192)
-        total += len(line)
-        if line in (b'\r\n', b'\n', b''):
-            break
-    found = len(first) == 3 and first[0] == 'GET' and first[1] == '/' + token
-    body = token.encode() if found else b'Not found'
-    status = '200 OK' if found else '404 Not Found'
-    sys.stdout.buffer.write((f'HTTP/1.1 {status}\r\nContent-Length: {len(body)}\r\n'
-                             'Connection: close\r\n\r\n').encode() + body)
-    sys.stdout.buffer.flush()
 
 
 class Guest:
@@ -108,11 +95,7 @@ class Guest:
                     break
             else:
                 raise TimeoutError('Guest console did not reach login: ' + data[-2000:].decode(errors='replace'))
-            self.send_wire(
-                "PS1=''; python3 -c 'import termios; a=termios.tcgetattr(0); a[3]&=~termios.ECHO; "
-                "termios.tcsetattr(0,0,a)' 2>/dev/null || stty -echo 2>/dev/null || :\n"
-            )
-            time.sleep(0.2)
+            self.prepare_console()
             self.run('test "$(id -u)" = 0', timeout=30)
             self.run('for n in $(seq 1 60); do ubus call system board >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1', timeout=150)
         except BaseException:
@@ -129,6 +112,23 @@ class Guest:
             self.socket.sendall(raw[offset:offset + 64])
             time.sleep(0.01)
 
+    def prepare_console(self):
+        # Keep printk in the kernel ring buffer. An interactive line editor or a
+        # kernel message in the middle of a serial frame can corrupt its payload.
+        marker = 'READY_' + secrets.token_hex(12)
+        self.send_wire("stty -echo; dmesg -n 1; exec /bin/sh +i\n")
+        self.send_wire(f"printf '\\n{marker}\\n'\n")
+        deadline, data = time.monotonic() + 30, b''
+        while time.monotonic() < deadline:
+            self.alive()
+            try:
+                data += self.socket.recv(65536).replace(b'\r', b'')
+            except socket.timeout:
+                continue
+            if f'\n{marker}\n'.encode() in data:
+                return
+        raise TimeoutError('Failed to prepare the guest console')
+
     def run(self, command, timeout=60, check=True):
         caller = sys._getframe(1)
         step(f'{self.name} {Path(caller.f_code.co_filename).name}:{caller.f_lineno} {caller.f_code.co_name}')
@@ -142,14 +142,23 @@ class Guest:
         ]
         for i in range(0, len(cmd_b64), 120):
             lines.append(f"printf %s {shlex.quote(cmd_b64[i:i + 120])} >> /tmp/sc-{token}.b64")
+        digest = hashlib.sha256(command.encode()).hexdigest()
         lines.extend([
-            f"python3 -c \"import base64,pathlib;pathlib.Path('/tmp/sc-{token}.sh').write_bytes(base64.b64decode(pathlib.Path('/tmp/sc-{token}.b64').read_text()))\"",
-            f"/bin/sh -e /tmp/sc-{token}.sh > /tmp/sc-{token}.out 2>&1; rc=$?",
-            f"python3 -c \"import base64,hashlib,pathlib;d=pathlib.Path('/tmp/sc-{token}.out').read_bytes();b=base64.b64encode(d).decode();print();[print('DATA_{token}:'+b[i:i+76]) for i in range(0,len(b),76)];print('HASH_{token}:'+hashlib.sha256(d).hexdigest())\"",
-            f"rm -f /tmp/sc-{token}.b64 /tmp/sc-{token}.sh /tmp/sc-{token}.out",
-            f"printf '\\n{end}:%s\\n' \"$rc\"",
+            f"python3 -c \"import base64,hashlib,pathlib; p=pathlib.Path('/tmp/sc-{token}'); "
+            f"d=base64.b64decode(p.with_suffix('.b64').read_bytes(),validate=True); "
+            f"hashlib.sha256(d).hexdigest()=='{digest}' or exit(1); p.with_suffix('.sh').write_bytes(d)\" "
+            f"&& /bin/sh -e /tmp/sc-{token}.sh > /tmp/sc-{token}.out 2>&1; rc=$?",
         ])
-        self.send_wire('\n'.join(lines) + '\n')
+        # Re-read only the saved output if the serial stream is interrupted.
+        # Replaying a package install, reboot or UCI transaction is unsafe.
+        response = (
+            f"python3 -c \"import base64,hashlib,pathlib;d=pathlib.Path('/tmp/sc-{token}.out').read_bytes();"
+            f"b=base64.b64encode(d).decode();print();[print('DATA_{token}:'+b[i:i+76]) for i in range(0,len(b),76)];"
+            f"print('HASH_{token}:'+hashlib.sha256(d).hexdigest())\"\n"
+            f"printf '\\n{end}:%s\\n' \"$rc\"\n"
+        )
+        self.send_wire('\n'.join(lines) + '\n' + response)
+        retries = 2
         data = b''
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
@@ -160,7 +169,17 @@ class Guest:
                 continue
             match = re.search(rb'\r?\n' + end.encode() + rb':(\d+)\r?\n', data)
             if match:
-                output = command_output(data[:match.start()], token)
+                try:
+                    output = command_output(data[:match.start()], token)
+                except RuntimeError:
+                    if not retries:
+                        raise
+                    step('re-read saved serial output')
+                    retries -= 1
+                    data = b''
+                    self.send_wire(response)
+                    continue
+                self.send_wire(f"rm -f /tmp/sc-{token}.b64 /tmp/sc-{token}.sh /tmp/sc-{token}.out\n")
                 with (self.work / (self.name + '.commands.log')).open('a') as log:
                     log.write(command + '\n' + output + '\nstatus=' + match[1].decode() + '\n')
                 if not check:
@@ -171,9 +190,25 @@ class Guest:
                 return output.strip()
         raise TimeoutError(self.name + ' command timed out: ' + command + '\n' + data[-2000:].decode(errors='replace'))
 
-    def close(self):
+    def upload_file(self, src_path, dest_path):
+        b64 = base64.b64encode(Path(src_path).read_bytes()).decode()
+        tmp = dest_path + '.b64'
+        self.run(f'rm -f {shlex.quote(tmp)} {shlex.quote(dest_path)}')
+        for i in range(0, len(b64), 2400):
+            chunk = b64[i:i + 2400]
+            self.run(f'printf %s {shlex.quote(chunk)} >> {shlex.quote(tmp)}')
+        self.run(
+            f"python3 -c \"import base64,pathlib;pathlib.Path({dest_path!r}).write_bytes(base64.b64decode(pathlib.Path({tmp!r}).read_text()))\" && rm -f {shlex.quote(tmp)}"
+        )
+        assert self.run(f'sha256sum {shlex.quote(dest_path)}').split()[0] == sha256(Path(src_path))
+
+    def close(self, *, discard=False):
+        # Only discard guests whose disk is never read again. Install and
+        # rollback transitions still need the normal sync and poweroff path.
         if self.process and self.process.poll() is None:
-            if self.socket:
+            if discard:
+                self.process.terminate()
+            elif self.socket:
                 try:
                     self.socket.sendall(b'sync; systemctl poweroff\n')
                     self.process.wait(timeout=20)
@@ -227,10 +262,10 @@ def disable_external_integrations(guest):
               "uci -q commit passwall || :; uci -q commit passwall_server || :; "
               "for s in passwall passwall_server ddns-go acme sqm; do "
               "[ ! -x /etc/init.d/$s ] || { /etc/init.d/$s disable; /etc/init.d/$s stop; }; done; true")
-    # Disabling an init script does not cancel a boot_func already sleeping in
-    # the background. Let those guest-only workers finish before provisioning
-    # DHCP/DNS; their stop/restart hooks otherwise race the test configuration.
-    guest.run("for n in $(seq 1 180); do busybox pgrep -f '[S]99passwall.*boot' > /dev/null || exit 0; "
+    # Cancel only delayed proxy boot workers in these disposable guests.
+    # A sleeping boot_func can otherwise restart proxies during DNS provisioning.
+    guest.run("for pid in $(busybox pgrep -f '[S]99passwall.*boot' || :); do kill \"$pid\" || :; done; "
+              "for n in $(seq 1 180); do busybox pgrep -f '[S]99passwall.*boot' > /dev/null || exit 0; "
               "sleep 1; done; exit 1", timeout=200)
     guest.run("for s in passwall passwall_server; do "
               "[ ! -x /etc/init.d/$s ] || /etc/init.d/$s stop; done; true")
@@ -243,7 +278,103 @@ def disable_external_integrations(guest):
               "systemctl cat $unit >/dev/null 2>&1 && systemctl start --no-block $unit; done; true")
 
 
+def recovery_lan(label, server, work, base, port):
+    """Verify remote access after recovery without reconfiguring the system under test."""
+    step('LAN after ' + label)
+    with tempfile.TemporaryDirectory(prefix='owrt-recovery-') as directory:
+        client = Guest('recovery-client', work, Path(directory), base, [
+            '-netdev', f'socket,id=lan,connect=127.0.0.1:{port}',
+            '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:e3:02:01'], 1536)
+        try:
+            disable_external_integrations(client)
+            client.run('for s in dnsmasq odhcpd firewall; do /etc/init.d/$s stop; done')
+            finish = track_link(label, server, client)
+            client.run(network_config(client=True))
+            gateway = client.run("for i in $(seq 1 60); do "
+                                 "gw=$(ip -4 route show default dev eth0 | awk '/via/ { print $3; exit }'); "
+                                 'if [ -n "$gw" ]; then echo "$gw"; exit 0; fi; sleep 1; done; exit 1', timeout=80)
+            address = ipaddress.IPv4Address(gateway)
+            client.run(f"""python3 - <<'PY'
+import socket
+with socket.create_connection(('{address}', 22), timeout=5) as ssh:
+    assert ssh.makefile('rb').readline(256).startswith(b'SSH-2.0-')
+PY
+code=$(curl --noproxy "*" -ksSL --max-time 15 -o /tmp/recovery.html -w "%{{http_code}}" https://{address}/cgi-bin/luci/)
+case "$code" in 200|403) grep -qi luci /tmp/recovery.html;; *) exit 1;; esac""")
+            finish()
+        finally:
+            client.close(discard=True)
+
+
+def boot_wan(guests, work, runtime, base, token, mode='smoke'):
+    """Give the router a real WAN peer with DHCP, private DNS and controlled services."""
+    step('boot isolated WAN peer')
+    port = free_port()
+    wan = Guest('wan', work, runtime, base, [
+        '-netdev', f'socket,id=peer,listen=127.0.0.1:{port}',
+        '-device', 'virtio-net-pci,netdev=peer,mac=52:54:00:ed:03:01'], 1536)
+    guests.append(wan)
+    disable_external_integrations(wan)
+    wan.run('for s in dnsmasq odhcpd firewall network; do /etc/init.d/$s stop; done; '
+            'ip link set eth0 nomaster; ip link set eth0 up; ip -4 addr flush dev eth0; '
+            'ip addr add 10.203.0.2/24 dev eth0; '
+            'for n in 100 101 102 103; do ip addr add 10.203.0.$n/32 dev eth0; done')
+    script = (TESTS / 'wan-guest.py').read_text()
+    wan.run("cat > /tmp/wan.py <<'PYWAN'\n" + script + "\nPYWAN\n"
+            "dnsmasq --conf-file=/dev/null --no-resolv --no-hosts --interface=eth0 --bind-interfaces "
+            "--dhcp-range=10.203.0.15,10.203.0.15,255.255.255.0,1h --dhcp-authoritative "
+            "--dhcp-option=3,10.203.0.2 --dhcp-option=6,10.203.0.2 "
+            "--dhcp-leasefile=/tmp/wan.leases --pid-file=/tmp/wan.pid; "
+            + shlex.join(['python3', '/tmp/wan.py', mode, token]) + " </dev/null >/tmp/wan.log 2>&1 &\n"
+            "for n in $(seq 1 15); do test -e /tmp/wan-ready && exit 0; sleep 1; done; cat /tmp/wan.log; exit 1")
+    return wan, f'socket,id=wan,connect=127.0.0.1:{port}'
+
+
+def pasta_forward(router, client, probe):
+    router.run("useradd -U -m pastatest; podman-rootless-setup pastatest; "
+               "cat > /tmp/pasta-probe.py <<'PYPROBE'\n" + probe + "\nPYPROBE\n"
+               "chmod 644 /tmp/pasta-probe.py\n"
+               "su -s /bin/sh pastatest -c 'cd /tmp && exec pasta -f --config-net -4 "
+               "-i br-lan -g 192.0.2.254 -t 24113 -u none -T none -U none -- "
+               "/usr/bin/python3 /tmp/pasta-probe.py serve' </dev/null >/tmp/pasta.log 2>&1 &\n"
+               "for n in $(seq 1 30); do test -e /tmp/pasta-ready && exit 0; sleep 1; done; "
+               "cat /tmp/pasta.log; exit 1", timeout=90)
+    finish = track_link('pasta', router, client)
+    transfers = json.loads(client.run("python3 - client <<'PYPROBE'\n" + probe + "\nPYPROBE", timeout=150))
+    router.run("for n in $(seq 1 10); do test -e /tmp/pasta-done && exit 0; sleep 1; done; exit 1")
+    finish()
+    return transfers
+
+
+def service_connectivity(router, client, probes):
+    """Check management once after the local probes on the same pair."""
+    finish = track_link('services', router, client)
+    client.run("""python3 - <<'PY'
+import socket
+with socket.create_connection(('192.0.2.1', 22), timeout=5) as ssh:
+    assert ssh.makefile('rb').readline(256).startswith(b'SSH-2.0-')
+PY""")
+    if 'libvirt-guest-smoke.sh' in probes:
+        # Socket activation of libvirt or a management client must not open
+        # either management listener to the LAN. Check from outside the router.
+        client.run("""python3 - <<'PY'
+import socket
+for port in (16509, 16514):
+    try:
+        with socket.create_connection(('192.0.2.1', port), timeout=5):
+            raise RuntimeError('libvirt management listener accessible from LAN')
+    except (ConnectionRefusedError, TimeoutError):
+        pass
+PY""")
+    finish()
+
+
 def test_image(image, work, kernel_manifest=None, guest_checks=()):
+    kernel_probe = 'test-native-kernel-guest.sh'
+    if kernel_manifest and kernel_probe not in guest_checks:
+        guest_checks = (*guest_checks, kernel_probe)
+    if kernel_probe in guest_checks and not kernel_manifest:
+        raise ValueError('The kernel probe requires --kernel-manifest')
     work.mkdir(parents=True, exist_ok=False)
     work.chmod(0o700)
     image = image.resolve()
@@ -260,10 +391,8 @@ def test_image(image, work, kernel_manifest=None, guest_checks=()):
         extract_base(image, base)
         with tempfile.TemporaryDirectory(prefix='owrt-smoke-') as temporary:
             runtime = Path(temporary)
+            peer, wan = boot_wan(guests, work, runtime, base, token)
             lan_port = free_port()
-            responder = shlex.join([sys.executable, str(Path(__file__).resolve()), '--wan-response', token])
-            wan = ('user,id=wan,net=10.203.0.0/24,host=10.203.0.2,dns=10.203.0.3,'
-                   'ipv6=off,restrict=on,guestfwd=tcp:10.203.0.100:8080-cmd:' + responder)
             router_net = [
                  '-netdev', f'socket,id=lan,listen=127.0.0.1:{lan_port}',
                  '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:ed:01:01',
@@ -276,11 +405,7 @@ def test_image(image, work, kernel_manifest=None, guest_checks=()):
             step('systemd and router services')
             disable_external_integrations(router)
             receipt['checks']['router-services'] = True
-            if kernel_manifest is not None:
-                release = json.loads(kernel_manifest.read_text())['kernel_release']
-                probe = Path(__file__).with_name('tests') / 'test-native-kernel-guest.sh'
-                router.run('set -- ' + shlex.quote(release) + '\n' + probe.read_text(), timeout=180)
-                receipt['kernel_module_probe'] = {'release': release, 'status': 'passed'}
+            finish_wan = track_link('wan', router, peer, 'eth1')
             step('WAN DHCP')
             router.run(network_config())
             router.run("for n in $(seq 1 40); do ubus call network.interface.wan status | grep -q '\"up\": true' && ip -4 addr show dev br-lan | grep -q '192.0.2.1/24' && exit 0; sleep 2; done; exit 1", timeout=100)
@@ -297,6 +422,7 @@ def test_image(image, work, kernel_manifest=None, guest_checks=()):
             guests.append(client)
             disable_external_integrations(client)
             client.run('for s in passwall passwall_server dnsmasq odhcpd firewall; do [ ! -x /etc/init.d/$s ] || /etc/init.d/$s stop; done; true')
+            finish_lan = track_link('lan', router, client)
             step('LAN DHCP')
             client.run(network_config(client=True))
             lease = client.run("for n in $(seq 1 40); do ip -4 addr show dev eth0 | grep -q '192.0.2.1[0-9][0-9]/24' && ip -4 route | grep -q 'default via 192.0.2.1' && { ip -4 addr show dev eth0; ip -4 route; exit 0; }; sleep 2; done; exit 1", timeout=100)
@@ -313,8 +439,6 @@ def test_image(image, work, kernel_manifest=None, guest_checks=()):
             assert '10.203.0.100' in dns
             receipt['checks']['dns'] = True
             step('NAT and forwarding')
-            router.run("nft list chain inet fw4 srcnat_wan; cat /proc/sys/net/ipv4/ip_forward; "
-                       "test \"$(cat /proc/sys/net/ipv4/ip_forward)\" = 1")
             router.run("tcpdump -nli any 'tcp port 8080' > /tmp/scheduler-flow.log 2>&1 < /dev/null & "
                        "echo $! > /tmp/scheduler-flow.pid")
             assert client.run('curl -4 --noproxy "*" -fsS --max-time 20 http://scheduler.test:8080/' + token) == token
@@ -352,6 +476,8 @@ def test_image(image, work, kernel_manifest=None, guest_checks=()):
             receipt['guest_kernel'] = board['kernel']
             receipt['guest_release'] = board['release']
             assert set(receipt['checks']) == REQUIRED and all(receipt['checks'].values())
+            finish_lan()
+            finish_wan()
             receipt['guest_checks'] = {}
             for name in guest_checks:
                 if name not in GUEST_CHECKS:
@@ -359,13 +485,18 @@ def test_image(image, work, kernel_manifest=None, guest_checks=()):
                 probe = (TESTS / name).read_text()
                 step(name)
                 print('Guest check:', name, flush=True)
-                if name.endswith('.py'):
-                    probe = "python3 - <<'PYPROBE'\n" + probe + "\nPYPROBE"
-                else:
-                    probe = "PS4='PROBE_LINE:${LINENO:-0} '; set -x\n" + probe
                 started = time.monotonic()
                 try:
-                    router.run(probe, timeout=240)
+                    if name == 'pasta-forward-guest.py':
+                        receipt['pasta_transfers'] = pasta_forward(router, client, probe)
+                    elif name == kernel_probe:
+                        release = json.loads(kernel_manifest.read_text())['kernel_release']
+                        router.run('set -- ' + shlex.quote(release) + '\n' + probe, timeout=180)
+                        receipt['kernel_module_probe'] = {'release': release, 'status': 'passed'}
+                    elif name.endswith('.py'):
+                        router.run("python3 - <<'PYPROBE'\n" + probe + "\nPYPROBE", timeout=240)
+                    else:
+                        router.run("PS4='PROBE_LINE:${LINENO:-0} '; set -x\n" + probe, timeout=240)
                 except RuntimeError as exc:
                     # Only export line numbers, never the command, output or shell trace.
                     lines = re.findall(r'^(?:PROBE_LINE:|  File "<stdin>", line )(\d+)', str(exc), re.M)
@@ -377,6 +508,9 @@ def test_image(image, work, kernel_manifest=None, guest_checks=()):
                 else:
                     receipt['guest_checks'][name] = {'status': 'PASS'}
                 receipt['guest_checks'][name]['duration'] = time.monotonic() - started
+            if set(guest_checks) - {'pasta-forward-guest.py'}:
+                step('shared LAN management')
+                service_connectivity(router, client, guest_checks)
             assert sha256(image) == digest, 'Image changed during validation'
             receipt['network_passed'] = True
             if any(check['status'] == 'FAIL' for check in receipt['guest_checks'].values()):
@@ -398,7 +532,7 @@ def test_image(image, work, kernel_manifest=None, guest_checks=()):
         raise
     finally:
         for guest in reversed(guests):
-            guest.close()
+            guest.close(discard=True)
         receipt['completed_at'] = time.time()
         result.write_text(json.dumps(receipt, indent=2) + '\n')
         # Keep logs and the receipt; test disks are disposable, including on failure.
@@ -415,11 +549,8 @@ if __name__ == '__main__':
     parser.add_argument('--kernel-manifest', type=Path,
                         help='Check this kernel release and build, load and unload a module in the guest')
     parser.add_argument('--guest-check', choices=GUEST_CHECKS, action='append', default=[])
-    parser.add_argument('--wan-response', help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.wan_response:
-        wan_response(args.wan_response)
-    elif not args.image or not args.work_dir:
+    if not args.image or not args.work_dir:
         parser.error('--image and --work-dir are required')
     else:
         print(json.dumps(test_image(args.image, args.work_dir.resolve(), args.kernel_manifest, args.guest_check), indent=2))

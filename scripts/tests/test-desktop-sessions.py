@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import socket
 import subprocess
@@ -50,6 +51,23 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         path.write_text('#!/bin/sh\n' + body + '\n')
         path.chmod(0o755)
         return path
+
+    def test_gnome_bus_restart_conditions(self):
+        dropin = (FILES.parents[1] / 'openwrt-podman-rootless/files/gnome-session-restart-dbus.conf')
+        commands = [shlex.split(line.split('=', 1)[1].replace('$$', '$'))
+                    for line in dropin.read_text().splitlines() if line.startswith('ExecCondition=')]
+        self.tool('systemctl', 'echo "$STATE"; [ "$STATE" = running ]')
+        self.tool('busctl', '[ "$7" = org.freedesktop.login1.Manager ] && '
+                  '[ "$8" = PreparingForShutdown ] && [ -n "$PREPARING" ] || exit 1; '
+                  'echo "b $PREPARING"')
+        for state, preparing, allowed in (
+                ('running', 'false', True), ('degraded', 'false', True),
+                ('running', 'true', False), ('degraded', 'true', False),
+                ('stopping', 'false', False), ('running', '', False)):
+            with self.subTest(state=state, preparing=preparing):
+                env = dict(self.env, STATE=state, PREPARING=preparing)
+                self.assertEqual(all(subprocess.run(cmd, env=env).returncode == 0
+                                     for cmd in commands), allowed)
 
     def write_common(self, extra=''):
         src = (FILES / 'desktop-common.sh').read_text()
@@ -197,6 +215,7 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         self.assertFalse((self.path / 'systemd-run.args').exists())
         self.assertTrue((self.run_dir / 'manual-stop').exists())
 
+        self.tool('busctl', 'echo "b $PREPARING"')
         # Explicit start clears manual-stop so subsequent autostart works
         res = subprocess.run(['sh', str(harness), str(init_file), 'start_service'],
                              env=dict(self.env, TARGET_SESSION='dummy'),
@@ -204,8 +223,14 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertFalse((self.run_dir / 'manual-stop').exists())
         (self.path / 'systemd-run.args').unlink(missing_ok=True)
+        # GNOME has released DRM while logind is still waiting for a delay lock.
+        auto = dict(self.env, TARGET_SESSION='dummy', DESKTOP_AUTOSTART='1')
         res = subprocess.run(['sh', str(harness), str(init_file), 'start_service'],
-                             env=dict(self.env, TARGET_SESSION='dummy', DESKTOP_AUTOSTART='1'),
+                             env=dict(auto, PREPARING='true'), capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse((self.path / 'systemd-run.args').exists())
+        res = subprocess.run(['sh', str(harness), str(init_file), 'start_service'],
+                             env=dict(auto, PREPARING='false'),
                              capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertTrue((self.path / 'systemd-run.args').exists())
@@ -614,6 +639,7 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         dropin_src = ROOT / 'package/custom/openwrt-desktop-plasma/files/krdp-openwrt.conf'
         dropin_text = dropin_src.read_text()
         self.assertIn('PartOf=graphical-session.target', dropin_text)
+        self.assertIn('Requires=pipewire.socket wireplumber.service', dropin_text.splitlines())
         after_line = next(
             (line for line in dropin_text.splitlines() if line.startswith('After=')),
             '',
@@ -622,6 +648,8 @@ class DesktopSessionPluginsTest(unittest.TestCase):
             'plasma-workspace.target',
             'graphical-session.target',
             'xdg-desktop-portal.service',
+            'pipewire.socket',
+            'wireplumber.service',
         ):
             self.assertIn(dep, after_line)
 
@@ -638,6 +666,8 @@ class DesktopSessionPluginsTest(unittest.TestCase):
 
         for rel in (
             'usr/bin/krdpserver',
+            'usr/bin/pipewire',
+            'usr/bin/wireplumber',
             'usr/libexec/xdg-desktop-portal',
             'usr/lib/libexec/xdg-desktop-portal-kde',
             'usr/libexec/desktop-krdp-wrapper',
@@ -647,6 +677,7 @@ class DesktopSessionPluginsTest(unittest.TestCase):
             stub.write_text('#!/bin/sh\nexit 0\n')
             stub.chmod(0o755)
 
+        (unit_dir / 'sysinit.target').write_text('[Unit]\nDescription=System Initialization\n')
         (unit_dir / 'basic.target').write_text('[Unit]\nDescription=Basic\n')
         (unit_dir / 'plasma-core.target').write_text('[Unit]\nDescription=Plasma Core\n')
         (unit_dir / 'graphical-session.target').write_text(
@@ -675,6 +706,17 @@ class DesktopSessionPluginsTest(unittest.TestCase):
             'After=plasma-core.target\n'
             '[Service]\n'
             'ExecStart=/usr/lib/libexec/xdg-desktop-portal-kde\n'
+        )
+        (unit_dir / 'pipewire.socket').write_text(
+            '[Unit]\nDescription=PipeWire socket\nDefaultDependencies=no\n'
+            '[Socket]\nListenStream=/run/pipewire-0\n'
+        )
+        (unit_dir / 'pipewire.service').write_text(
+            '[Unit]\nDescription=PipeWire\n[Service]\nExecStart=/usr/bin/pipewire\n'
+        )
+        (unit_dir / 'wireplumber.service').write_text(
+            '[Unit]\nDescription=WirePlumber\nAfter=pipewire.service\n'
+            '[Service]\nExecStart=/usr/bin/wireplumber\n'
         )
         krdp_unit = unit_dir / 'app-org.kde.krdpserver.service'
         krdp_unit.write_text(

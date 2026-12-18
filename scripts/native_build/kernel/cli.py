@@ -17,7 +17,7 @@ from native_build.kernel.assets import (
     install_amd64, install_assets, recover_assets, sync_track1_to_unified_repo,
 )
 from native_build.kernel.decision import check_plan, reuse_action
-from native_build.kernel.inputs import cached_inputs, kernel_build_inputs, manifest_inputs
+from native_build.kernel.inputs import cached_inputs, firmware_only_change, kernel_build_inputs, manifest_inputs
 from native_build.kernel.evidence import verify_overlay, verify_roots
 from native_build.kernel.history import check_allocation, default_public
 from native_build.kernel.legacy import extract_kernel_config_signature
@@ -116,9 +116,11 @@ def main(argv: list[str] | None = None) -> int:
                                              manifest_path=manifest_path)
         if args.sync_repo is not None:
             sync_track1_to_unified_repo(repo, manifest, args.sync_repo.resolve(), priv_key, pub_key)
+        modules = (f"modules={len(manifest['modules'])}" if manifest.get('schema_version') == 3
+                   else f"kmods={len(manifest.get('kmods', []))}")
         print(
             f"Track 1 verify OK: release={manifest['kernel_release']} "
-            f"pkgs={len(manifest['packages'])} kmods={len(manifest.get('kmods', []))} "
+            f"pkgs={len(manifest['packages'])} {modules} "
             f"bzImage={manifest['bzimage_sha256'][:16]}..."
         )
         return 0
@@ -209,9 +211,10 @@ def main(argv: list[str] | None = None) -> int:
         'ROLLING_APK_DIR=',
     ]
 
+    reuse_grub = action == 'support' and firmware_only_change(previous, batch_inputs)
     phase, linux = build_unified(repo, topdir, cfg_path, outer_packageinfo, tools,
                                  common_make_vars, args.jobs, batch_inputs, reuse_linux=action == 'support',
-                                 previous_manifest=original)
+                                 previous_manifest=original, verified_grub=existing if reuse_grub else None)
     if modern:
         options = argparse.Namespace(action='build', host=host_root, sequence=sequence, jobs=args.jobs,
                                      config=topdir / 'config', root=root, manifest=root_manifest)
@@ -234,7 +237,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def run_cli():
-    if ('--verify-only' in sys.argv and not any(a.startswith('--sync-repo') for a in sys.argv)
+    if ('-h' in sys.argv or '--help' in sys.argv
+            or '--verify-only' in sys.argv and not any(a.startswith('--sync-repo') for a in sys.argv)
             or '--print-linux-config' in sys.argv):
         return main()
     parser = argparse.ArgumentParser(add_help=False)

@@ -53,7 +53,9 @@ workspace and checks out the candidate commit for the test runner.
 Jenkins rejects invalid plans. A missing plan, stale candidate digest or
 changed baseline at selection time triggers all applicable cases. Every run
 includes `network-smoke`. The gate blocks publication if a required result is
-missing, skipped or failed. For a selected run the coordinator also verifies
+missing, skipped or failed. The launcher checks the [network evidence](vm-test-selection.md#网络测试的双机要求)
+from the required guest pairs, including the forwarded TCP transfers when
+the image enables rootless pasta. For a selected run the coordinator also verifies
 that the active release still matches the tested baseline before publication.
 The active release supplies the kernel upgrade fixture. Router builds do not
 need an ISO. M16 verifies the same frozen batch and checks
@@ -63,6 +65,19 @@ Read `/var/lib/openwrt-ci/logs/<number>/summary.json` for the commit, digest,
 selection decision, stages and commands. Compare the submitted
 `vm-test-plan.json` when present with `vm/vm-tests/summary.json` for actual
 coverage. See `environment.json`, the stage logs and JUnit XML for failures.
+
+### Controller job definitions
+
+The controller loads [release.groovy](../scripts/jenkins-release.groovy) and
+[push.groovy](../scripts/jenkins-push.groovy) from `$JENKINS_HOME/init.groovy.d`.
+Keep one copy of each job definition there. The host's account bootstrap is
+separate. Both definitions read their sandboxed pipelines from
+`/opt/jenkins/openwrt` and replace the parameter definitions in one save.
+The release job has one `CANDIDATE` field. The source job has `CI_REF` and
+`CI_SHA`. Check the job configurations after updating the controller. Each
+should have one `ParametersDefinitionProperty` and disallow concurrent builds.
+The push script also registers the polling timer at startup. Replaying that
+timer block on a running controller would add a second poller.
 
 ## Choose an operation
 

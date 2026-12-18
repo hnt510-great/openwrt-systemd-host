@@ -107,6 +107,18 @@ work=$(mktemp -d) &&
 发布流程不连接路由器，设备检查和安装需分别授权。[原生 APK 发布](lan-apk-feeds.md) ·
 [在 OpenWrt 上构建 OpenWrt](openwrt-self-host.md) · [可复用的设备配置](openwrt-runtime-settings.md)
 
+## 判断增量构建范围
+
+日志里的 `package/…/compile` 表示 Make 进入配方。判断是否重编要结合编译命令和
+`.built` 戳。查看 `.pkgdir/*.installed` 和 `apk mkpkg` 可以区分重新安装到打包目录
+与生成 APK。两个步骤都可能复用原有编译产物。
+
+日常原生 APK 构建用 `.pkgdir/*.pack-key` 记录公共打包规则的内容摘要、安装命令和
+包元数据。单纯刷新 `include/package-pack.mk` 的时间戳不会重打所有包。公共规则的
+实际内容变化仍会触发一次全量重新打包。只有使用 `LICENSE_CMD` 的包依赖
+`include/package-license.mk`，配方用 `LICENSE_DEPENDS` 声明生成许可证所需的脚本。
+此类脚本变化只需重新生成相应 APK。工具链自举和传统构建保留原来的规则文件依赖。
+
 ## 内核准备与空间回收
 
 `make native-kernel` 和 `make kernel-tree` 使用同一入口，`make kernel-tools` 只准备工具。
@@ -120,6 +132,10 @@ work=$(mktemp -d) &&
 `missing_inputs` 列出缺失或过期的证据，`blockers` 列出需要处理的资产或事务冲突。
 只有 `direct_reuse=true` 才表示本地整批签名资产可直接复用。`decision=support` 表示
 保留原代的 Linux 七包、索引、配置和启动内核，只更新固件和 GRUB。
+如果前一批的输入记录与已验证清单匹配，且只有固件配方或其许可证生成规则变动，
+会从该批持久资产中复制并复核 GRUB 启动文件和两个签名 APK。选包、公共规则、
+工具或 GRUB 自身变化时仍走正常构建流程。amd64 的 `--verify-only` 输出
+`modules` 数量，旧布局继续显示独立 `kmods` 包的数量。
 
 如需让协调器完成工具准备、代次分配和内核构建，使用
 `python3 scripts/build-and-publish.py build-only -j16 V=s native-kernel`。
@@ -160,7 +176,7 @@ work=$(mktemp -d) &&
 `patches/feeds/` 和 `configs/feed-mirrors-snapshot.json` 保存历史 feed 补丁及其基线。
 仅在复现清单对应的历史 checkout 时，向干净且基线匹配的 feed 应用其中的累积快照。
 `python3 scripts/audit-feed-mirrors.py` 在临时索引重放补丁，并与 feed 的 HEAD 树及上游引用比较。公开镜像与快照不同时，可直接核对清单中的 `tree`。
-本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[同步记录](gitea-source-sync-20261217-validation.md#matching-source-revisions)从清单基线重放快照。
+本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[同步记录](gitea-source-sync-20261219-validation.md#matching-source-revisions)从清单基线重放快照。
 早期版本见 [M9 交接](archive/native/native-userspace-build-validation.md#m9-原生-gnome-与双桌面实施记录)。
 
 ## SPICE / VirtIO / OpenGL

@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 import re
+import stat
 import subprocess
 
 from native_build.apk import (
@@ -56,7 +57,25 @@ def verify_roots(tree, paths, config, scratch, report):
         raise RuntimeError('Compiler inputs do not match the selected M2 root')
 
 
-def verify_payload(apk, keys, packages, upper, dest):
+def replaced_files(db, replaced):
+    """Files owned by upgraded packages in the verified lower root."""
+    if not replaced:
+        return set()
+    files = set()
+    for record in db.read_text().split('\n\n'):
+        lines = record.splitlines()
+        if not any(line.startswith('P:') and line[2:] in replaced for line in lines):
+            continue
+        directory = ''
+        for line in lines:
+            if line.startswith('F:'):
+                directory = line[2:]
+            elif line.startswith('R:'):
+                files.add(os.path.join(directory, line[2:]))
+    return files
+
+
+def verify_payload(apk, keys, packages, upper, dest, *, lower_files=()):
     """A correct installed database alone does not prove the mounted files match it."""
     dest.mkdir()
     verify_signed_apk_files(apk, keys, packages)
@@ -65,20 +84,26 @@ def verify_payload(apk, keys, packages, upper, dest):
     metadata = {'etc/apk/arch', 'etc/apk/world', 'usr/lib/apk/db/installed', 'usr/lib/apk/db/lock',
                 'usr/lib/apk/db/scripts.tar.gz', 'usr/lib/apk/db/triggers'}
 
-    def inventory(directory):
+    def inventory(directory, *, overlay=False):
         result = {}
         for path in directory.rglob('*'):
             name = path.relative_to(directory).as_posix()
-            if path.is_symlink():
+            info = path.lstat()
+            if stat.S_ISLNK(info.st_mode):
                 result[name] = ('link', os.readlink(path))
-            elif path.is_file():
+            elif stat.S_ISREG(info.st_mode):
                 if name not in metadata:
-                    result[name] = (path.stat().st_mode, sha256_file(path))
-            elif not path.is_dir():
+                    result[name] = (info.st_mode, sha256_file(path))
+            elif overlay and stat.S_ISCHR(info.st_mode) and info.st_rdev == 0:
+                result[name] = ('whiteout',)
+            elif not stat.S_ISDIR(info.st_mode):
                 raise ValueError(f'Unexpected Kbuild overlay entry: {name}')
         return result
 
-    expected, actual = inventory(dest), inventory(upper)
+    expected, actual = inventory(dest), inventory(upper, overlay=True)
+    # OverlayFS must hide exactly the old files absent from the new signed payload.
+    for name in lower_files:
+        expected.setdefault(name, ('whiteout',))
     changed = sorted(k for k in expected.keys() | actual.keys() if expected.get(k) != actual.get(k))
     if changed:
         raise RuntimeError('Kbuild overlay differs from signed APKs: ' + ', '.join(changed[:12]))
@@ -146,7 +171,8 @@ def verify_overlay(tree, paths, config, scratch):
         if added:
             verify_payload(paths.apk, paths.root / 'etc/apk/keys',
                            [paths.repo / entry['filename'] for entry in added.values()],
-                           work / 'overlay/upper', scratch / 'payload')
+                           work / 'overlay/upper', scratch / 'payload',
+                           lower_files=replaced_files(db, added.keys() & installed.keys()))
     actual = kbuild_tool_record(work, paths.root_manifest, tools)
     if actual['compiler_inputs_sha256'] != saved['compiler_inputs_sha256']:
         raise RuntimeError('Kbuild compiler input digest changed')

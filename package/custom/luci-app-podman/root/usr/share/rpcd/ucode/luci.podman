@@ -59,7 +59,7 @@ function cleanup() {
 		let st = lstat(dir);
 		if (st?.type != 'directory' || st.uid != JOB_UID) continue;
 		if (time() - (stat(dir)?.mtime || time()) < 3600) continue;
-		for (let file in [ 'owner', 'output', 'code', 'code.new' ]) unlink(dir + '/' + file);
+		for (let file in [ 'owner', 'output', 'output.new', 'code', 'code.new' ]) unlink(dir + '/' + file);
 		rmdir(dir);
 	}
 }

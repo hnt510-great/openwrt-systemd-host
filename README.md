@@ -32,7 +32,7 @@ cd openwrt-systemd-host
 ./scripts/feeds install -a
 ```
 
-如需复现本次同步的五个 feed，请按[同步记录](docs/gitea-source-sync-20261217-validation.md#matching-source-revisions)从指定基线重放快照。GitHub feed 镜像仍保留之前的版本。
+GitHub feed 镜像可能与清单版本不同。如需复现本分支的 feed，请按[同步记录](docs/gitea-source-sync-20261219-validation.md#matching-source-revisions)从指定基线重放快照。
 
 新 checkout 可使用顶层 `Makefile` 与 `NATIVE_CONFIG` 选择以下三种原生构建基线之一（也可将配置复制为 `.config` 后执行 `make defconfig && make -j16 V=s`）：
 

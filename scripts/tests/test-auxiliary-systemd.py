@@ -403,6 +403,7 @@ fi
             (sys_dir / 'openwrt-services.service').write_text(
                 '[Unit]\nDescription=OpenWrt Services\n[Service]\nType=oneshot\nExecStart=/usr/libexec/cron-systemd\n'
             )
+            (sys_dir / 'sysinit.target').write_text('[Unit]\nDescription=System Initialization\n')
             (sys_dir / 'multi-user.target').write_text('[Unit]\nDescription=Multi-User\n')
             res = subprocess.run(
                 [

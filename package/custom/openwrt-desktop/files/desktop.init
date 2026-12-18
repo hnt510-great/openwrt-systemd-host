@@ -63,8 +63,15 @@ start_service() {
 	[ "$enabled" = 1 ] || return 0
 	# Automatic device triggers must check manual-stop inside procd_lock and
 	# never have authority to clear it.
-	if [ "${DESKTOP_AUTOSTART:-0}" = 1 ] && [ -e /run/openwrt-desktop/manual-stop ]; then
-		return 0
+	if [ "${DESKTOP_AUTOSTART:-0}" = 1 ]; then
+		[ ! -e /run/openwrt-desktop/manual-stop ] || return 0
+		# Releasing DRM on logout can trigger hotplug before PID 1 starts
+		# shutdown. Do not launch another session during logind's delay.
+		if [ "$(busctl --system --auto-start=no --timeout=2s get-property \
+			org.freedesktop.login1 /org/freedesktop/login1 \
+			org.freedesktop.login1.Manager PreparingForShutdown 2>/dev/null)" = "b true" ]; then
+			return 0
+		fi
 	fi
 	config_get user main user
 	config_get configured_session main session ''

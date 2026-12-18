@@ -283,6 +283,21 @@ respective v7.3.9 and v6.18.68 tags. All 359 patches applied with zero
 fuzz to the SHA-256-verified 7.3.9 archive with the generic and x86
 overlays. This sync covered static checks only.
 
+## OpenWrt upstream sync through `eab5d6e0f2`, 2026-12-18
+
+[OpenWrt main](https://github.com/openwrt/openwrt/compare/9670200177...eab5d6e0f2)
+left the x86 tree and the 6.18.68 version unchanged. The only new
+generic 6.18 patch, [207-rust-kbuild](https://github.com/openwrt/openwrt/commit/27ddd2cd934bbf68f0a63956c24e67ecc40c4802),
+aligns the Rust and C `wchar_t` attributes for 32-bit ARM with LLVM 23.
+Native x86/64 disables kernel Rust and needs no backport. The local
+mt7996 WED guards still apply to mt76 `8ff5a5a13ace`.
+
+[Kernel.org](https://www.kernel.org/releases.json) lists 7.3.9 as stable
+and 7.4-rc7 as mainline. The 7.3.y and 6.18.y tips match the v7.3.9
+and v6.18.68 tags. All 359 patches applied with zero fuzz to the
+SHA-256-verified Linux 7.3.9 archive with the generic and x86 overlays.
+This sync covered static checks only.
+
 ## Known Optional-Config Issue
 
 - **MAP-E `ip6_tunnel.c` compilation error (`CONFIG_IPV6_TUNNEL=y`, unset in current configs)**: `target/linux/generic/pending-7.3/666-Add-support-for-MAP-E-FMRs-mesh-mode.patch` changes `HASH()` in `net/ipv6/ip6_tunnel.c` to take one argument (line 77), while two wildcard lookup calls at lines 155 and 168 still pass two arguments (`HASH(&any, local)` and `HASH(remote, &any)`). Zero-fuzz patch application does not catch this because `CONFIG_IPV6_TUNNEL` is unset.

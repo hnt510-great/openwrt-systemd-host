@@ -82,6 +82,33 @@ class TestNativeCompileReuse(unittest.TestCase):
                 self.assertEqual({name for name in consumers if before[name] != after[name]}, expected)
                 before = after
 
+    def test_failed_autoreconf_stops_before_cleanup_and_configure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recipe = Path(tmp)
+            (recipe / 'Makefile').write_text(
+                'include $(TOPDIR)/rules.mk\n'
+                'PKG_NAME:=example\n'
+                'PKG_FIXUP:=autoreconf\n'
+                'PKG_SKIP_DOWNLOAD:=1\n'
+                'include $(INCLUDE_DIR)/package.mk\n'
+                'Native/CoreTargets:=\n'
+                'Native/RefreshOverlayForBuild:=\n'
+                'STAMP_PREPARED:=prepared\n'
+                'STAMP_CONFIGURED:=configured\n'
+                'STAMP_CONFIGURED_DEPENDS:=\n'
+                'Build/Configure:=touch ran-configure\n'
+                'Native/CleanBeforeReconfigure:=touch cleaned\n'
+                '$(eval $(Build/CoreTargets))\n')
+            (recipe / 'prepared').touch()
+            command = ['make', '-rs', '-C', recipe, f'TOPDIR={REPO_ROOT}', 'NATIVE_BUILD=1',
+                       f'NATIVE_WORK_DIR={recipe}', '-o', 'prepared', 'configured']
+            failed = subprocess.run(command + ['NATIVE_PKG_RUN=/bin/false'], capture_output=True)
+            self.assertNotEqual(failed.returncode, 0)
+            markers = [recipe / name for name in ('cleaned', 'ran-configure', 'configured')]
+            self.assertFalse(any(path.exists() for path in markers))
+            subprocess.run(command + ['NATIVE_PKG_RUN=/bin/true'], check=True)
+            self.assertTrue(all(path.exists() for path in markers))
+
     def test_native_epoch_does_not_depend_on_previous_unpack(self):
         with tempfile.TemporaryDirectory() as tmp:
             recipe = Path(tmp)

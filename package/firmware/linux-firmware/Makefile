@@ -9,11 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=linux-firmware
 PKG_VERSION:=20261124
-ifeq ($(or $(NATIVE_KERNEL_TRACK),$(NATIVE_KERNEL_PHASE)),1)
-  PKG_RELEASE:=1
-else
-  PKG_RELEASE:=1
-endif
+PKG_RELEASE:=2
 
 PKG_SOURCE_URL:=@KERNEL/linux/kernel/firmware
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
@@ -39,9 +35,9 @@ define Package/firmware-default
   URL:=https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git
   TITLE:=$(1)
   DEPENDS:=$(2)
-  LICENSE_FILES:=$(3)
-  LICENSE:=$(4)
-  $(if $(5),PKGFLAGS:=$(5))
+  LICENSE_DEPENDS:=$(SCRIPT_DIR)/whence-licenses.sh
+  LICENSE_CMD:=$(SCRIPT_DIR)/whence-licenses.sh $(if $(CONFIG_BUILDBOT),,--strict) $(PKG_BUILD_DIR)
+  $(if $(3),PKGFLAGS:=$(3))
 endef
 
 define Build/Compile

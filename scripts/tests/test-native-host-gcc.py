@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock
 
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -25,6 +26,23 @@ class HostGccAuditTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
+
+    def test_build_python_checks_extensions_with_sysroot_loader(self):
+        bootstrap_type = load_script('native-host-gcc').Bootstrap
+        builder = bootstrap_type.__new__(bootstrap_type)
+        builder.output = builder.logs = self.root
+        builder.sysroot = self.root / 'sysroot'
+        builder.jobs = 2
+        builder.unpack = Mock(return_value=self.root / 'python')
+        builder.run = Mock()
+        builder.install_python_runtime = Mock()
+        builder.python()
+        commands = [call.args[1] for call in builder.run.call_args_list if call.args[1][0] == 'make']
+        self.assertEqual(len(commands), 2)
+        for command in commands:
+            self.assertIn('RUNSHARED=/bootstrap/sysroot/usr/lib/ld-linux-x86-64.so.2 '
+                          '--library-path /bootstrap/sysroot/usr/lib', command)
+        builder.install_python_runtime.assert_called_once_with(builder.sysroot)
 
     def test_m1_copies_only_build_python_runtime(self):
         bootstrap_type = load_script('native-host-gcc').Bootstrap

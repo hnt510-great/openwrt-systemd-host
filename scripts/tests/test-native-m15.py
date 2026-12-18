@@ -5,15 +5,17 @@ import argparse
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 TREE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(TREE / 'scripts'))
 
+from native_build.hashing import sha256_file
 from native_build.inputs import digest
 from native_build.kernel import assets, cache, decision, evidence, history, inputs, kbuild, packaging, support, verification
 from native_build.release import kernel as planning
@@ -94,6 +96,52 @@ class Fingerprints(Scratch):
                         expected.add('kernel_inputs_sha256')
                     self.assertEqual(changed, expected)
                     p.unlink()
+
+    def test_firmware_license_helper(self):
+        baseline = self.fields()
+        helper = self.write('scripts/whence-licenses.sh', 'first')
+        rules = self.write('include/package-license.mk', 'first')
+        self.assertEqual(baseline, self.fields())
+        self.selection['i915-firmware-dmc'] = dict(source_path='firmware/linux-firmware')
+        selected = self.fields()
+        for f in (helper, rules):
+            f.write_text('second')
+            changed = self.fields()
+            self.assertEqual({k for k in selected if selected[k] != changed[k]}, {'support_inputs_sha256'})
+            selected = changed
+
+        self.config.write_text(self.config.read_text().replace('CONFIG_NATIVE_AMD64_KERNEL=y', ''))
+        legacy = self.details()
+        for f in (helper, rules):
+            f.write_text('third')
+            self.assertNotEqual(inputs.manifest_inputs(legacy), self.fields())
+            self.assertEqual(inputs.linux_object_inputs(legacy), inputs.linux_object_inputs(self.details()))
+            legacy = self.details()
+
+    def test_boot_reuse_needs_only_firmware_file_changes(self):
+        self.selection['grub2'] = dict(source_path='boot/grub2', variant='pc')
+        self.selection['fw'] = dict(source_path='firmware/linux-firmware')
+        original = self.details()
+        self.assertFalse(inputs.firmware_only_change(None, original))
+        self.assertFalse(inputs.firmware_only_change(original, original))
+        for name in ('package/firmware/demo/Makefile', 'scripts/whence-licenses.sh',
+                     'include/package-license.mk'):
+            self.write(name, 'new')
+            changed = self.details()
+            self.assertTrue(inputs.firmware_only_change(original, changed))
+            original = changed
+        self.write('package/firmware/demo/Makefile', 'newer')
+        for key, value in (('host', {}), ('selection', {}), ('phase_version', 999)):
+            different = self.details()
+            different['support'][key] = value
+            self.assertFalse(inputs.firmware_only_change(original, different))
+        for name in ('include/package-pack.mk', 'package/boot/grub2/Makefile'):
+            different = self.details()
+            different['support']['files'][name] = 'other'
+            self.assertFalse(inputs.firmware_only_change(original, different))
+        different = self.details()
+        different['schema'] = 2
+        self.assertFalse(inputs.firmware_only_change(original, different))
 
     def test_effective_arguments_and_payload_graph(self):
         baseline = self.fields()
@@ -375,6 +423,47 @@ class Fingerprints(Scratch):
             with self.assertRaisesRegex(RuntimeError, 'usr/bin/gcc'):
                 check('link')
 
+    def test_overlay_whiteouts_must_match_upgraded_files(self):
+        db = self.write('lower/installed', 'P:libelf1\nF:usr/lib\nR:old.so\nR:kept.so\n\n'
+                                          'P:other\nF:usr/bin\nR:other\n')
+        files = evidence.replaced_files(db, {'libelf1'})
+        self.assertEqual(files, {'usr/lib/old.so', 'usr/lib/kept.so'})
+        upper = self.root / 'upper'
+        old = self.write('upper/usr/lib/old.so', '')
+        kept = self.write('upper/usr/lib/kept.so', 'new')
+        lstat = Path.lstat
+        devices = {old: 0}
+
+        def overlay_stat(path):
+            if path in devices:
+                return Mock(st_mode=stat.S_IFCHR, st_rdev=devices[path])
+            return lstat(path)
+
+        def extract(cmd, **kwargs):
+            self.write(cmd[cmd.index('--destination') + 1] / 'usr/lib/kept.so', 'new')
+
+        def check(name):
+            evidence.verify_payload('apk', self.root, ['libelf.apk'], upper, self.root / name, lower_files=files)
+
+        with patch.object(Path, 'lstat', overlay_stat), patch.object(evidence, 'verify_signed_apk_files'), \
+                patch.object(evidence.subprocess, 'run', side_effect=extract):
+            check('ok')
+            devices[kept] = 0
+            with self.assertRaisesRegex(RuntimeError, 'kept.so'):
+                check('hidden')
+            del devices[kept]
+            extra = self.write('upper/usr/bin/other', '')
+            devices[extra] = 0
+            with self.assertRaisesRegex(RuntimeError, 'usr/bin/other'):
+                check('unrelated')
+            extra.unlink()
+            devices[old] = os.makedev(1, 3)
+            with self.assertRaisesRegex(ValueError, 'old.so'):
+                check('device')
+            old.unlink()
+            with self.assertRaisesRegex(RuntimeError, 'old.so'):
+                check('missing')
+
     def test_overlay_recipe_options_are_configuration_specific(self):
         recipe = 'package/feeds/packages/rsync'
         self.write(recipe + '/Makefile', 'ARGS += --$(if $(CONFIG_RSYNC_acl),en,dis)able-acl\n')
@@ -464,6 +553,35 @@ class Sequence(unittest.TestCase):
 
 
 class Transactions(Scratch):
+    def test_boot_reuse_checks_both_signed_packages_and_images(self):
+        media = self.write('assets/grub/boot.img', 'boot')
+        manifest = dict(grub_image_dir=str(media.parent), grub_image_sha256={'boot.img': sha256_file(media)},
+                        packages_dir=str(self.root / 'assets'), support_packages={})
+        for name in ('grub2', 'grub2-efi'):
+            apk = self.write('assets/support/' + name + '.apk', name)
+            manifest['support_packages'][name] = dict(filename=apk.name, source_path='boot/grub2',
+                                                       sha256=sha256_file(apk))
+
+        def stage(directory):
+            dest = self.root / directory
+            (dest / 'image').mkdir(parents=True)
+            (dest / 'packages').mkdir()
+            cache.stage_verified_grub(manifest, dest / 'image', dest / 'packages')
+            return dest
+
+        dest = stage('good')
+        self.assertEqual((dest / 'image/grub2/boot.img').read_bytes(), media.read_bytes())
+        for name in manifest['support_packages']:
+            self.assertEqual((dest / 'packages' / (name + '.apk')).read_text(), name)
+            apk = self.root / 'assets/support' / (name + '.apk')
+            apk.write_text('different')
+            with self.assertRaisesRegex(RuntimeError, 'GRUB package changed'):
+                stage(name)
+            apk.write_text(name)
+        media.write_text('different')
+        with self.assertRaisesRegex(ValueError, 'GRUB media changed'):
+            stage('changed-media')
+
     def test_support_objects_require_completed_matching_manifest(self):
         phase = self.root / 'cache'
         prior = dict(support='same', manifest='committed')

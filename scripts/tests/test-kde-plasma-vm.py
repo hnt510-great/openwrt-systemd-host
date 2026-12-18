@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Disposable KVM validation for KDE Plasma 6.8.3 port.
 
-Runs the 3-step acceptance plan on a single disposable VM installed from the
+Runs the 3-step acceptance plan on a disposable desktop and independent LAN client from the
 freshly built openwrt-x86-64-generic-installer.iso:
   Step 1: Pure Plasma + daily add-ons (audio, IME, RDP, Sunshine) from the
           ISO signed offline repo; verify no GNOME packages, Plasma Wayland
@@ -19,7 +19,6 @@ import argparse
 import base64
 import importlib.util
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -27,14 +26,11 @@ import secrets
 import shlex
 import shutil
 import socket
-import struct
 import subprocess
 import tempfile
 import time
-import urllib.request
-import ssl
 
-from vm_helpers import free_port, repository_disk, send_keys, step
+from vm_helpers import free_port, repository_disk, send_keys, step, track_link
 
 ROOT = Path(__file__).resolve().parents[2]
 iso_spec = importlib.util.spec_from_file_location('installer_iso_vm', ROOT / 'scripts/tests/test-installer-iso-vm.py')
@@ -112,16 +108,8 @@ class DesktopGuest(iso_vm.Guest):
                     break
             else:
                 raise TimeoutError('No guest shell: ' + data[-1500:].decode(errors='replace'))
-            self.socket.sendall(b'stty -echo; dmesg -n 1; exec /bin/sh +i\n')
-            time.sleep(10)
-            for attempt in range(3):
-                try:
-                    self.run('test "$(id -u)" = 0')
-                    break
-                except RuntimeError as error:
-                    if 'corrupted on the console' not in str(error) or attempt == 2:
-                        raise
-                    time.sleep(2)
+            self.prepare_console()
+            self.run('test "$(id -u)" = 0')
         except BaseException:
             self.close()
             raise
@@ -197,40 +185,72 @@ def run_as_alice(guest, cmd, timeout=60):
     return guest.run(wrapped, timeout=timeout)
 
 
-def luci_rpc(https_port, token, obj, method, params):
-    ctx = ssl._create_unverified_context()
-    url = f'https://127.0.0.1:{https_port}/ubus'
-    body = json.dumps({
-        'jsonrpc': '2.0',
-        'id': 1,
-        'method': 'call',
-        'params': [token, obj, method, params],
-    }).encode()
-    req = urllib.request.Request(url, data=body, headers={'Content-Type': 'application/json'})
-    with urllib.request.urlopen(req, context=ctx, timeout=60) as resp:
-        return json.loads(resp.read().decode())
+def desktop_network(port):
+    return [
+        '-netdev', f'socket,id=lan,listen=127.0.0.1:{port}',
+        '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:e2:01:01',
+        '-netdev', 'user,id=wan,restrict=on',
+        '-device', 'virtio-net-pci,netdev=wan,mac=52:54:00:e2:01:02',
+    ]
 
 
-def luci_login(https_port, password):
-    # Verify /cgi-bin/luci/ serves LuCI (200 or 403 unauthenticated login page), then ubus session.login
-    ctx = ssl._create_unverified_context()
+def desktop_peer(work, runtime, port, *, iso=None, base=None):
+    step('boot desktop LAN peer')
+    rdp_port = free_port()
+    net = [
+        '-netdev', f'socket,id=lan,connect=127.0.0.1:{port}',
+        '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:e2:02:01',
+        '-netdev', 'user,id=control,restrict=on,net=10.204.0.0/24,'
+        f'hostfwd=tcp:127.0.0.1:{rdp_port}-10.204.0.15:3389',
+        '-device', 'virtio-net-pci,netdev=control,mac=52:54:00:e2:02:02',
+    ]
+    if iso:
+        peer = iso_vm.Guest('desktop-client', work, runtime, None, iso, 'bios', netargs=net)
+        subnet = '192.168.71'
+    else:
+        peer = network.Guest('desktop-client', work, runtime, base, net, 1536)
+        subnet = '192.168.1'
     try:
-        with urllib.request.urlopen(f'https://127.0.0.1:{https_port}/cgi-bin/luci/', context=ctx, timeout=20) as resp:
-            html = resp.read().decode(errors='replace')
-            status = resp.status
-    except urllib.error.HTTPError as exc:
-        status = exc.code
-        html = exc.read().decode(errors='replace')
-    if status not in (200, 403) or 'luci' not in html.lower():
-        raise RuntimeError(f'Unexpected LuCI login page status={status}')
-    res = luci_rpc(https_port, '00000000000000000000000000000000', 'session', 'login', {
-        'username': 'root',
-        'password': password,
-    })
+        # The live installer boots without router services. Invoking rc.common
+        # there can activate procd and let netifd reclaim eth0 during the test.
+        if not iso:
+            network.disable_external_integrations(peer)
+            peer.run('for s in dnsmasq odhcpd firewall network; do '
+                     '[ ! -x /etc/init.d/$s ] || /etc/init.d/$s stop; done')
+        peer.run('ip link set eth0 nomaster; ip link set eth0 up; ip -4 addr flush dev eth0')
+        peer.desktop_ip = subnet + '.1'
+        peer.rdp_port = rdp_port
+        relay = Path(__file__).with_name('rdp-peer-guest.py').read_text()
+        peer.run('ip link set eth1 nomaster; ip link set eth1 up; ip -4 addr flush dev eth1; '
+                 f'ip addr add {subnet}.2/24 dev eth0; ip addr add 10.204.0.15/24 dev eth1; '
+                 "cat >/tmp/rdp-peer.py <<'PYRDP'\n" + relay + "\nPYRDP\n"
+                 f"python3 /tmp/rdp-peer.py {peer.desktop_ip} </dev/null >/tmp/rdp-peer.log 2>&1 &\n"
+                 "for i in $(seq 1 15); do test -e /tmp/rdp-ready && exit 0; sleep 1; done; exit 1")
+        return peer
+    except BaseException:
+        peer.close()
+        raise
+
+
+def luci_rpc(peer, token, obj, method, params):
+    body = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'call',
+                       'params': [token, obj, method, params]})
+    return json.loads(peer.run('curl --noproxy "*" -kfsS --max-time 60 '
+                               '-H "Content-Type: application/json" --data ' + shlex.quote(body) +
+                               f' https://{peer.desktop_ip}/ubus', timeout=75))
+
+
+def luci_login(peer, password):
+    peer.run(f'ip -4 route get {peer.desktop_ip} | grep -qw eth0; '
+             'code=$(curl --noproxy "*" -kLsS --max-time 20 -o /tmp/login.html '
+             '-w "%{http_code}" https://' + peer.desktop_ip + '/cgi-bin/luci/); '
+             'case "$code" in 200|403) grep -qi luci /tmp/login.html;; *) exit 1;; esac')
+    res = luci_rpc(peer, '0' * 32, 'session', 'login', {'username': 'root', 'password': password})
     return res['result'][1]['ubus_rpc_session']
 
 
-def test_freerdp_client(work, rdp_port, password, expected_clipboard, input_text=None):
+def test_freerdp_client(work, peer, password, expected_clipboard, input_text=None):
+    peer.run('rm -f /tmp/rdp-negotiated')
     log_path = work / 'xfreerdp3.log'
     clip_path = work / 'xfreerdp3-clipboard.txt'
     shot_path = work / 'xfreerdp3-xvfb.png'
@@ -256,7 +276,7 @@ fi
     script = f"""
 set -u
 export WLOG_LEVEL=DEBUG
-{shlex.quote(client)} /v:127.0.0.1:{rdp_port} /u:alice /p:{shlex.quote(password)} \
+{shlex.quote(client)} /v:127.0.0.1:{peer.rdp_port} /u:alice /p:{shlex.quote(password)} \
     /cert:ignore +clipboard /sound:sys:fake /size:1024x768 \
     /network:lan '/t:OpenWrt KRdp' > {shlex.quote(str(log_path))} 2>&1 &
 RDP_PID=$!
@@ -272,6 +292,7 @@ wait $RDP_PID 2>/dev/null || true
         timeout=60,
         check=False,
     )
+    peer.run('test -e /tmp/rdp-negotiated')
     log_text = log_path.read_text(errors='replace') if log_path.exists() else ''
     clip_text = clip_path.read_text(errors='replace').strip() if clip_path.exists() else ''
     rdpsnd_joined = ('rdpsnd' in log_text.lower()) and (
@@ -290,6 +311,8 @@ wait $RDP_PID 2>/dev/null || true
     return {
         'client_version': ver,
         'connected': connected,
+        # A client can negotiate graphics and receive clipboard data without a video stream.
+        'graphics_received': 'Got GFX RDPGFX_CODECID_' in log_text,
         'rdpsnd_activity': rdpsnd_joined,
         'clipboard_received': clip_text,
         'clipboard_match': (expected_clipboard in clip_text),
@@ -357,23 +380,11 @@ def main():
         results['phase0_install'] = 'pass'
 
     # Boot the installed disk once for Steps 1, 2, 3
-    https_port = free_port()
-    rdp_port = free_port()
-    sunshine_port = free_port()
+    lan_port = free_port()
     offline = work / 'offline.raw'
     repository_disk(comp_dir / 'repo', offline)
 
-    boot_net = [
-        '-netdev', (
-            f'user,id=lan,net=192.168.71.0/24,host=192.168.71.254,restrict=on,'
-            f'hostfwd=tcp:127.0.0.1:{https_port}-192.168.71.1:443,'
-            f'hostfwd=tcp:127.0.0.1:{rdp_port}-192.168.71.1:3389,'
-            f'hostfwd=tcp:127.0.0.1:{sunshine_port}-192.168.71.1:47990'
-        ),
-        '-device', 'virtio-net-pci,netdev=lan',
-        '-netdev', 'user,id=wan,restrict=on',
-        '-device', 'virtio-net-pci,netdev=wan',
-    ]
+    boot_net = desktop_network(lan_port)
     boot_extra = [
         '-drive', f'if=virtio,format=raw,readonly=on,file={offline}',
         '-device', 'qemu-xhci', '-device', 'usb-kbd', '-device', 'usb-tablet',
@@ -384,7 +395,9 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix='owrt-plasma-run-') as rt:
             g = DesktopGuest('plasma-vm', work, Path(rt), disk, password=password, netargs=boot_net, extra=boot_extra)
+            peer = None
             try:
+                peer = desktop_peer(work, Path(rt), lan_port, iso=iso)
                 # ---------------- STEP 1: Pure Plasma ----------------
                 step('Plasma desktop')
                 print('==> Step 1: Verifying pure Plasma desktop, Konsole, IME, PipeWire audio...')
@@ -465,10 +478,12 @@ def main():
                     'openwrt-desktop-core openwrt-desktop-rdp openwrt-desktop-ime',
                     timeout=300,
                 )
-                token = luci_login(https_port, password)
-                st_before = luci_rpc(https_port, token, 'luci.desktop', 'status', {})
+                step('LuCI HTTPS from ISO client')
+                finish_luci = track_link('luci', g, peer)
+                token = luci_login(peer, password)
+                st_before = luci_rpc(peer, token, 'luci.desktop', 'status', {})
                 # Switch Plasma -> GNOME
-                sw_gnome = luci_rpc(https_port, token, 'luci.desktop', 'switch', {
+                sw_gnome = luci_rpc(peer, token, 'luci.desktop', 'switch', {
                     'session': 'gnome',
                 })
                 st_gnome = wait_desktop_ready(g, 'gnome', timeout=180)
@@ -483,9 +498,10 @@ def main():
                     '> ~/.config/autostart/openwrt-plasma-probe.desktop',
                 )
                 # Switch GNOME -> Plasma
-                sw_plasma = luci_rpc(https_port, token, 'luci.desktop', 'switch', {
+                sw_plasma = luci_rpc(peer, token, 'luci.desktop', 'switch', {
                     'session': 'plasma',
                 })
+                finish_luci()
                 st_plasma2 = wait_desktop_ready(g, 'plasma', timeout=180)
                 try_screenshot(g, 'step2-plasma-back.png')
 
@@ -532,7 +548,9 @@ def main():
                     timeout=45,
                 )
 
-                rdp_res = test_freerdp_client(work, rdp_port, rdp_pw, chinese_clip)
+                finish_rdp = track_link('rdp', g, peer)
+                rdp_res = test_freerdp_client(work, peer, rdp_pw, chinese_clip)
+                finish_rdp()
                 krdp_after = run_as_alice(g, 'systemctl --user is-active app-org.kde.krdpserver.service 2>&1 || true')
                 krdp_journal = g.run('journalctl _UID=$(id -u alice) --no-pager -n 60 2>&1 | grep -i -E "krdp|rdp|audio|pipewire|clip|double free" | tail -n 40 || true')
                 (work / 'krdp-journal.log').write_text(krdp_journal)
@@ -555,12 +573,14 @@ def main():
                     try_screenshot(g, 'sunshine-portal.png')
                     send_keys(g.qmp, ['tab', 'tab', 'ret'])
                 step('Sunshine HTTPS')
-                sunshine_http = g.run(
+                finish_sunshine = track_link('sunshine', g, peer)
+                sunshine_http = peer.run(
                     'curl --noproxy "*" -ksS --max-time 4 --retry 20 --retry-delay 2 '
                     '--retry-connrefused -o /dev/null -w "HTTP %{http_code}" https://192.168.71.1:47990/',
                     timeout=100)
                 # The serial console merges curl's retry warnings with its final status.
                 sunshine_http = sunshine_http.splitlines()[-1]
+                finish_sunshine()
                 sunshine_ss = g.run("ss -Hltn 'sport = :47990'")
                 run_as_alice(g, f'systemctl --user is-active --quiet {unit}')
 
@@ -575,7 +595,19 @@ def main():
                 if '192.168.71.1:47990' not in sunshine_ss or not re.fullmatch(r'HTTP ([23]\d\d|401|403)', sunshine_http.strip()):
                     raise RuntimeError('Sunshine service or HTTPS check failed')
                 print('    Step 3 done:', rdp_res)
+            except (RuntimeError, TimeoutError):
+                for machine in (g, peer):
+                    if machine is not None:
+                        try:
+                            machine.run('ip -br -4 addr; ip -4 route; ip neigh; ss -lnt; '
+                                        'systemctl --failed --no-legend; cat /tmp/rdp-peer.log 2>/dev/null || :',
+                                        timeout=15, check=False)
+                        except (OSError, RuntimeError):
+                            pass
+                raise
             finally:
+                if peer:
+                    peer.close()
                 g.close()
     finally:
         offline.unlink(missing_ok=True)

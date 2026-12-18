@@ -40,11 +40,18 @@ def tool_groups(tools):
     return compilation, {k: v for k, v in linux.items() if k in PACKAGING_ONLY}, host
 
 
-def support_inputs(repo, selection, tools):
+def recipe_roots(repo, selection):
     roots = {repo / 'package' / entry['source_path'] for entry in selection.values()}
     if repo / 'package/firmware/intel-microcode' in roots:
         roots.add(repo / 'package/system/iucode-tool')
-    roots.update(repo / p for p in ('include/package.mk', 'include/package-pack.mk',
+    if repo / 'package/firmware/linux-firmware' in roots:
+        roots.update((repo / 'scripts/whence-licenses.sh', repo / 'include/package-license.mk'))
+    return roots
+
+
+def support_inputs(repo, selection, tools):
+    roots = recipe_roots(repo, selection)
+    roots.update(repo / p for p in ('include/package.mk', 'include/package-pack.mk', 'include/package-defaults.mk',
                                      'include/kernel.mk', 'rules.mk', 'scripts/native_build/kernel/support.py'))
     return dict(selection=deepcopy(selection), files=files(repo, roots), host=tool_groups(tools)[2].copy(),
                 phase_version=SUPPORT_VERSION)
@@ -56,6 +63,20 @@ def support_digest(record, version=AMD64_VERSION):
 
 def support_inputs_sha256(repo, selection, tools):
     return support_digest(support_inputs(repo, selection, tools))
+
+
+def firmware_only_change(previous, current):
+    """Permit boot asset reuse only with the exact previous input record."""
+    if not previous or previous.get('schema') != 3 or current.get('schema') != 3:
+        return False
+    before = previous['support']['files']
+    after = current['support']['files']
+    # Keep the selection, shared rules, host tools and every other field exact.
+    if {**previous, 'support': {**previous['support'], 'files': after}} != current:
+        return False
+    changed = {p for p in before.keys() | after.keys() if before.get(p) != after.get(p)}
+    return bool(changed) and all(p.startswith('package/firmware/') or p in (
+        'scripts/whence-licenses.sh', 'include/package-license.mk') for p in changed)
 
 
 def kernel_build_inputs(repo: Path, config_path: Path, selection=None, tools=None, *, previous=None):
@@ -101,10 +122,7 @@ def kernel_build_inputs(repo: Path, config_path: Path, selection=None, tools=Non
     if tools and 'host' in tools:
         roots += [repo / name for name in ('Makefile', 'rules.mk', 'package/Makefile', 'include/native-layout.mk',
                                           'include/package.mk')]
-    recipes = {entry['source_path'] for entry in (selection or {}).values()}
-    if 'firmware/intel-microcode' in recipes:
-        recipes.add('system/iucode-tool')
-    roots += [repo / 'package' / path for path in recipes]
+    roots.extend(recipe_roots(repo, selection or {}))
     roots += kernel_inputs.kernel_patch_roots(repo, board, subtarget, patchver)
     roots += [generic / f'kernel-{patchver}',
               generic / f'config-{patchver}', target / 'Makefile', target / subtarget / 'target.mk']
@@ -201,7 +219,8 @@ def linux_object_inputs(inputs: dict) -> str:
     active patches and Kbuild rules. The phase driver and packaging recipes
     still invalidate the batch. Make checks the actual Kbuild command as well.
     """
-    packaging = {'include/package.mk', 'include/package-pack.mk', 'scripts/apk-index.py'}
+    packaging = {'include/package.mk', 'include/package-pack.mk', 'include/package-defaults.mk',
+                 'scripts/apk-index.py', 'scripts/whence-licenses.sh', 'include/package-license.mk'}
     files = {name: value for name, value in inputs['files'].items()
              if name not in packaging and not name.startswith((
                  'package/firmware/', 'package/system/iucode-tool/', 'package/boot/grub2/'))}

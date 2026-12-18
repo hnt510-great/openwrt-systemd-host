@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -75,6 +77,30 @@ def verify_signed_apk_repo(host_apk: Path, repo_dir: Path, keys_dir: Path) -> di
     if indexed != index_apk_files(host_apk, keys_dir, apks):
         raise RuntimeError(f'{repo_dir}: signed index does not match APK contents')
     return indexed
+
+
+def verify_apk_batches(paths, verify):
+    """Bound argv and distribute large repositories across independent apk verify calls."""
+    files = list(paths)
+    if not files:
+        return
+    size = 200
+    if len(files) <= size:
+        verify(files)
+        return
+
+    # Decompression dominates large desktop feeds. Spread the biggest archives
+    # over different workers. Every view still verifies every file each time.
+    workers = min(6, os.cpu_count() or 1)
+    files.sort(key=lambda p: Path(p).stat().st_size, reverse=True)
+
+    def check(group):
+        for i in range(0, len(group), size):
+            verify(group[i:i + size])
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        # Consume all futures so a failed signature always reaches the caller.
+        list(pool.map(check, (files[i::workers] for i in range(workers))))
 
 
 def verify_signed_apk_files(host_apk: Path, keys_dir: Path, apks: list[Path]) -> None:

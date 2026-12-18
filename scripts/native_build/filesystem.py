@@ -5,9 +5,38 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 
-from native_build.compat import native_seed
+
+def make_tree_writable(root: Path) -> None:
+    if not root.exists() and not root.is_symlink():
+        return
+    stack: list[Path] = [root]
+    while stack:
+        cur = stack.pop()
+        try:
+            st = os.lstat(cur)
+        except OSError:
+            continue
+        if stat.S_ISLNK(st.st_mode):
+            continue
+        if stat.S_ISDIR(st.st_mode):
+            try:
+                os.chmod(cur, stat.S_IMODE(st.st_mode) | 0o700)
+            except OSError:
+                pass
+            try:
+                with os.scandir(cur) as it:
+                    for entry in it:
+                        stack.append(Path(entry.path))
+            except OSError:
+                continue
+        else:
+            try:
+                os.chmod(cur, stat.S_IMODE(st.st_mode) | 0o200)
+            except OSError:
+                pass
 
 
 def rm_tree(path: Path) -> None:
@@ -16,7 +45,7 @@ def rm_tree(path: Path) -> None:
     if path.is_symlink() or path.is_file():
         path.unlink()
         return
-    native_seed.make_tree_writable(path)
+    make_tree_writable(path)
     try:
         shutil.rmtree(path)
     except PermissionError:

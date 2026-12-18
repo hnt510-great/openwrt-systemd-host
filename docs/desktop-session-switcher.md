@@ -74,6 +74,9 @@ See [KDE Plasma 6.8.4](kde-plasma.md) and
 - `/etc/init.d/desktop stop` reads `/run/openwrt-desktop/active.env` so a
   session switch always shuts down the **previously running** DE via its own
   `desktop_session_stop` before starting the newly selected DE.
+- During logind shutdown preparation, DRM events from a closing session
+  cannot automatically launch another desktop. Explicit starts and the
+  manual stop marker retain their usual behavior.
 - On shutdown, the desktop service runs its cleanup before the user's systemd
   manager stops. The cleanup helper sets the desktop user's UID and groups
   directly, so it can use the existing user bus without opening a PAM session.

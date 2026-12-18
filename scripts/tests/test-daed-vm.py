@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Boot an exact image as router plus LAN client under KVM and exercise daed.
 
-The router's WAN is a restricted QEMU user network. Two private endpoints sit
-behind it: a direct HTTP target (10.203.0.100:8080) and a fake SOCKS5 node
+A third guest serves DHCP, a direct HTTP target (10.203.0.100:8080) and a fake SOCKS5 node
 (10.203.0.101:1080) that answers every CONNECT itself. 10.203.0.102 has no
 endpoint at all, so a client can only reach it through dae's proxy route.
 Guest disks are disposable; the physical router is never touched.
@@ -13,8 +12,6 @@ import json
 from pathlib import Path
 import secrets
 import shlex
-import socket
-import sys
 import tempfile
 import time
 
@@ -46,52 +43,6 @@ REQUIRED = {
     'luci-toggle', 'luci-restart', 'luci-default-lan-interface', 'luci-view-served', 'reboot-daed-autostart', 'reboot-routes',
     'reboot-stop-cleanup',
 }
-
-
-def socks_response(token):
-    """One SOCKS5 CONNECT per guestfwd connection, answered by this process."""
-    stream_in, stream_out = sys.stdin.buffer, sys.stdout.buffer
-
-    def read(count):
-        data = stream_in.read(count)
-        if len(data) != count:
-            raise SystemExit(0)
-        return data
-
-    version, methods = read(2)
-    read(methods)
-    if version != 5:
-        return
-    stream_out.write(b'\x05\x00')
-    stream_out.flush()
-    _, command, _, kind = read(4)
-    if kind == 1:
-        target = socket.inet_ntoa(read(4))
-    elif kind == 3:
-        target = read(read(1)[0]).decode(errors='replace')
-    elif kind == 4:
-        target = socket.inet_ntop(socket.AF_INET6, read(16))
-    else:
-        return
-    port = int.from_bytes(read(2), 'big')
-    if command != 1:
-        stream_out.write(b'\x05\x07\x00\x01\x00\x00\x00\x00\x00\x00')
-        stream_out.flush()
-        return
-    stream_out.write(b'\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00')
-    stream_out.flush()
-    first = stream_in.readline(8192).decode('ascii', errors='replace').split()
-    while True:
-        line = stream_in.readline(8192)
-        if line in (b'\r\n', b'\n', b''):
-            break
-    path = first[1] if len(first) == 3 else ''
-    body = (f'proxied:{target}:{port}{path}').encode()
-    if path != '/' + token and not path.startswith('/check'):
-        body = b'proxied:unknown'
-    stream_out.write((f'HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n'
-                      'Connection: close\r\n\r\n').encode() + body)
-    stream_out.flush()
 
 
 def configure_daed(router, token):
@@ -165,13 +116,8 @@ def test_daed(image, work):
         extract_base(image, base)
         with tempfile.TemporaryDirectory(prefix='owrt-daed-') as temporary:
             runtime = Path(temporary)
+            peer, wan = NET.boot_wan(guests, work, runtime, base, token, 'daed')
             lan_port = free_port()
-            responder = shlex.join([sys.executable, str(HERE.parents[1] / 'test-image-network.py'),
-                                    '--wan-response', token])
-            socks = shlex.join([sys.executable, str(HERE), '--socks-response', token])
-            wan = ('user,id=wan,net=10.203.0.0/24,host=10.203.0.2,dns=10.203.0.3,ipv6=off,restrict=on,'
-                   f'guestfwd=tcp:{DIRECT}:8080-cmd:{responder},'
-                   f'guestfwd=tcp:{SOCKS}:1080-cmd:{socks}')
             router_net = [
                 '-netdev', f'socket,id=lan,listen=127.0.0.1:{lan_port}',
                 '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:ed:01:01',
@@ -202,6 +148,7 @@ def test_daed(image, work):
                 'uci get daed.config.enabled; ! busybox pgrep -x daed >/dev/null && echo idle') == '0\nidle'
 
             NET.disable_external_integrations(router)
+            finish_wan = NET.track_link('wan', router, peer, 'eth1')
             router.run(NET.network_config())
             router.run("for n in $(seq 1 40); do ubus call network.interface.wan status | grep -q '\"up\": true' "
                        "&& ip -4 addr show dev br-lan | grep -q '192.0.2.1/24' && exit 0; sleep 2; done; exit 1",
@@ -231,6 +178,7 @@ def test_daed(image, work):
             NET.disable_external_integrations(client)
             client.run('for s in daed passwall passwall_server dnsmasq odhcpd firewall; do '
                        '[ ! -x /etc/init.d/$s ] || /etc/init.d/$s stop; done; true')
+            finish_lan = NET.track_link('lan', router, client)
             client.run(NET.network_config(client=True))
             client.run("for n in $(seq 1 40); do ip -4 route | grep -q 'default via 192.0.2.1' && exit 0; "
                        "sleep 2; done; exit 1", timeout=100)
@@ -241,6 +189,8 @@ def test_daed(image, work):
             client.run(f'! curl -4 --noproxy "*" -fsS --max-time 5 http://{PROXIED}:8080/{token}')
             html = client.run('curl --noproxy "*" -fsS --max-time 15 http://192.0.2.1:2023/')
             checks['dashboard-lan'] = '<html' in html.lower()
+            peer.run('ping -c 1 -W 3 10.203.0.15 && '
+                     '! curl --noproxy "*" -sS --max-time 5 http://10.203.0.15:2023/')
             checks['wan-dashboard-closed'] = 'reject' in router.run(
                 "nft list chain inet fw4 input_wan | tail -n 3")
 
@@ -339,15 +289,20 @@ def test_daed(image, work):
             menu = router.run('cat /usr/share/luci/menu.d/luci-app-daed.json')
             checks['luci-view-served'] = 'dashboardURL' in view_js and 'admin/services/daed' in menu
 
+            finish_lan()
+            finish_wan()
             client.close()
             router.close()
-            guests.clear()
+            guests.remove(client)
+            guests.remove(router)
             router = NET.Guest('router', work, runtime, base, router_net, 2048)
             guests.append(router)
             router.run('dmesg -n 1')
             wait(router, f'[ "$({TCX_LAN})" -gt 0 ]', 120)
+            finish_wan = NET.track_link('reboot-wan', router, peer, 'eth1')
             checks['reboot-daed-autostart'] = int(router.run(TCX_LAN)) > 0
             client = NET.Guest('client', work, runtime, base, client_net, 1536)
+            finish_lan = NET.track_link('reboot-lan', router, client)
             guests.append(client)
             client.run('dmesg -n 1')
             client.run('for s in daed passwall passwall_server dnsmasq odhcpd firewall; do '
@@ -366,6 +321,8 @@ def test_daed(image, work):
             client.run(f'! curl -4 --noproxy "*" -fsS --max-time 5 http://{PROXIED}:8080/{token}')
             checks['reboot-stop-cleanup'] = leftovers.split() == ['0', '0']
 
+            finish_lan()
+            finish_wan()
             missing = REQUIRED - set(checks)
             failed = [name for name, value in checks.items() if not value]
             if missing or failed:
@@ -397,11 +354,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--image', type=Path)
     parser.add_argument('--work-dir', type=Path)
-    parser.add_argument('--socks-response', help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.socks_response:
-        socks_response(args.socks_response)
-    elif not args.image or not args.work_dir:
+    if not args.image or not args.work_dir:
         parser.error('--image and --work-dir are required')
     else:
         print(json.dumps(test_daed(args.image, args.work_dir.resolve()), indent=2))

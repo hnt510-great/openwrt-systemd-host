@@ -1108,6 +1108,30 @@ class AllocationTests(SignedRepo):
                     with self.assertRaisesRegex(ValueError, 'post-allocation'):
                         diagnosis.verify_rebuild(self.paths, original, new, 'demo', versions)
 
+    def test_rebuild_only_moves_exact_package_aliases_with_the_producer(self):
+        versions = dict(demo=('1-r1', '1-r2'))
+        fixed = ['demo-any', 'so:libdemo.so.1=1-r1', 'unrelated=4-r1']
+        original = self.package(self.root / 'before', 'demo',
+                                provides=['hostapd=1-r1', 'wpa-supplicant=1-r1', *fixed])
+        bumped = ['hostapd=1-r2', 'wpa-supplicant=1-r2']
+        for provides, allowed in (
+                ([*bumped, *fixed], True),
+                ([*bumped, *fixed, 'extra=1-r2'], False),
+                ([*bumped, *fixed[1:]], False),
+                (['hostapd=1-r3', bumped[1], *fixed], False),
+                (['hostapd=1-r1', bumped[1], *fixed], False),
+                ([*bumped, 'demo-any=1-r2', *fixed[1:]], False),
+                ([*bumped, fixed[0], 'so:libdemo.so.1=1-r2', fixed[2]], False),
+                ([*bumped, *fixed[:2], 'unrelated=4-r2'], False)):
+            with self.subTest(provides=provides):
+                rebuilt = self.package(self.root / 'after', 'demo', '1-r2', provides=provides)
+                if allowed:
+                    self.assertEqual(diagnosis.verify_rebuild(self.paths, original, rebuilt, 'demo', versions),
+                                     LAN.sha256(rebuilt))
+                else:
+                    with self.assertRaisesRegex(ValueError, 'post-allocation provides'):
+                        diagnosis.verify_rebuild(self.paths, original, rebuilt, 'demo', versions)
+
     def test_only_the_matching_elf_inventory_version_can_change(self):
         source = self.root / 'inventory.json'
         versions = dict(demo=('1-r1', '1-r2'))

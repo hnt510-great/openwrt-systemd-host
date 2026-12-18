@@ -45,6 +45,7 @@ TRACK1_BUILD_INPUTS = (
     'include/netfilter.mk',
     'include/quilt.mk',
     'include/package-pack.mk',
+    'include/package-defaults.mk',
     'env/kernel-config',
     'package/kernel/linux',
     'include/package-dumpinfo.mk',

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from native_build.apk import adbdump_json
+from native_build.apk import adbdump_json, verify_apk_batches
 from native_build.hashing import sha256_file
 from native_build.image.audit import audit_track1_payloads
 from native_build.image.common import run
@@ -16,12 +16,10 @@ VALID_TRACKS = ('m2', 'kernel', 'userspace')
 
 
 def verify_apks(host_apk: Path, pub_keys_dir: Path, paths: list[Path]) -> None:
-    if not paths:
-        return
-    batch_size = 200
-    for idx in range(0, len(paths), batch_size):
-        batch = paths[idx:idx + batch_size]
+    def verify(batch):
         run([host_apk, 'verify', '--keys-dir', pub_keys_dir, *batch], capture=True)
+
+    verify_apk_batches(paths, verify)
 
 
 def load_and_verify_unified_repo(

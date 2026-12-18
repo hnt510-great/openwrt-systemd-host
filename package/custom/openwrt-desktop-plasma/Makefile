@@ -51,7 +51,7 @@ define Package/openwrt-desktop-plasma-rdp
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=LAN RDP remote access for the shared KDE Plasma desktop
-  VERSION:=1-r3
+  VERSION:=1-r4
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC @OPENWRT_SYSTEMD +openwrt-desktop-plasma-core \
 	+openwrt-desktop-rdp-base +krdp +openwrt-desktop-audio
 endef

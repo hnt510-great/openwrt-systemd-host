@@ -2,6 +2,7 @@
 """Exercise opt-in ACLs against real Unix sockets without root privileges."""
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -10,6 +11,13 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = ROOT / 'package/custom/libvirt/files'
+EXAMPLES = (
+    ('openwrt-graphics-vm.xml', 'spice'),
+    ('openwrt-graphics-gl-vm.xml', 'spice'),
+    ('openwrt-graphics-pipewire-vm.xml', 'pipewire'),
+)
+requires_acl = unittest.skipUnless(
+    shutil.which('getfacl') and shutil.which('setfacl'), 'requires getfacl and setfacl')
 
 
 class LibvirtAudio(unittest.TestCase):
@@ -46,6 +54,7 @@ class LibvirtAudio(unittest.TestCase):
         server.bind(str(self.runtime / 'pipewire-0'))
         self.addCleanup(server.close)
 
+    @requires_acl
     def test_grant_recreated_socket_and_revoke(self):
         self.bind()
         unrelated = self.runtime / 'bus'
@@ -66,12 +75,16 @@ class LibvirtAudio(unittest.TestCase):
         self.assertNotIn('user:65534:', self.acl(self.runtime))
         self.assertNotIn('user:65534:', self.acl(self.runtime / 'pipewire-0'))
 
-    def test_absent_runtime_and_socket(self):
+    @requires_acl
+    def test_absent_socket(self):
         self.assertEqual(self.run_helper(self.uid).returncode, 0)
         self.assertEqual(self.run_helper(self.uid, 'revoke').returncode, 0)
+
+    def test_absent_runtime(self):
         self.runtime.rmdir()
         self.assertEqual(self.run_helper(self.uid).returncode, 0)
 
+    @requires_acl
     def test_symlinks_are_ignored(self):
         other = self.work / 'other'
         other.mkdir(mode=0o700)
@@ -93,15 +106,19 @@ class LibvirtAudio(unittest.TestCase):
         self.assertNotEqual(self.run_helper(self.uid, 'bad-action').returncode, 0)
 
     def test_examples_have_matching_sound_and_backend(self):
-        for name, backend in [('openwrt-graphics-vm.xml', 'spice'),
-                              ('openwrt-graphics-gl-vm.xml', 'spice'),
-                              ('openwrt-graphics-pipewire-vm.xml', 'pipewire')]:
+        for name, backend in EXAMPLES:
             devices = ET.parse(FILES / name).getroot().find('devices')
             self.assertEqual(devices.find('sound/audio').get('id'),
                              devices.find('audio').get('id'))
             self.assertEqual(devices.find('audio').get('type'), backend)
-            subprocess.run(['virt-xml-validate', str(FILES / name), 'domain'],
-                           check=True, capture_output=True)
+
+    @unittest.skipUnless(shutil.which('virt-xml-validate'), 'requires virt-xml-validate')
+    def test_examples_match_domain_schema(self):
+        for name, _ in EXAMPLES:
+            with self.subTest(name=name):
+                result = subprocess.run(['virt-xml-validate', str(FILES / name), 'domain'],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == '__main__':

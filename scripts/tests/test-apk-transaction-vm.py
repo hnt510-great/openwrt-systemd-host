@@ -2,7 +2,7 @@
 """Cut an APK transaction off in a disposable VM and check boot-time recovery.
 
 Boots an exact image through scripts/tests/kernel-upgrade/vm-console.py (qcow2
-over the immutable raw image, isolated user networking) and serves the build's
+over the immutable raw image, isolated LAN) and serves the build's
 signed package feeds on a read-only ext4 NVMe disk. Never touches the physical router.
 
 Scenarios, in one boot sequence:
@@ -16,7 +16,6 @@ Scenarios, in one boot sequence:
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import socket
 import subprocess
@@ -26,6 +25,10 @@ import time
 from vm_helpers import extract_base, free_port, repository_disk, step
 
 TREE = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(TREE / 'scripts'))
+from native_build.compat import load_script
+
+network = load_script('test-image-network')
 CONSOLE = TREE / 'scripts/tests/kernel-upgrade/vm-console.py'
 FEEDS = TREE / 'bin/systemd/packages/x86_64'
 # Core packages whose interruption is not the subject of this test.
@@ -46,8 +49,9 @@ class VM:
         subprocess.run(['qemu-img', 'convert', '-f', 'raw', '-O', 'qcow2', str(disk), str(out / 'extroot.qcow2')],
                        check=True)
         disk.unlink()
+        self.lan_port = free_port()
         self.process = subprocess.Popen(
-            [sys.executable, str(CONSOLE), '--raw', str(raw), '--out', str(out), '--ssh-port', str(free_port())],
+            [sys.executable, str(CONSOLE), '--raw', str(raw), '--out', str(out), '--lan-port', str(self.lan_port)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.reply()
 
@@ -130,6 +134,9 @@ def main():
         parser.error('--repo must contain a signed package index')
     image_sha256 = digest(args.image)
     manifest = args.image.with_name(args.image.name.removesuffix('.img.gz') + '.manifest.json')
+    frozen = args.image.parent / 'image-manifest.json'
+    if frozen.is_file() and (args.image.parent / 'manifest.json').is_file():
+        manifest = frozen
     if manifest.is_file():
         native = json.loads(manifest.read_text())
         index = args.repo / 'packages.adb'
@@ -242,6 +249,8 @@ def main():
         status, ok = vm.run('systemctl is-system-running; systemctl --failed --no-legend --no-pager', check=False)
         results['system_state'] = ok.strip()
         print(ok, flush=True)
+        network.recovery_lan('apk-recovery', vm, args.work_dir, raw, vm.lan_port)
+        check('LAN management after offline recovery', True)
     finally:
         vm.close()
         (args.work_dir / 'validation.json').write_text(json.dumps(results, indent=2) + '\n')

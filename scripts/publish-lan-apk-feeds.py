@@ -6,7 +6,6 @@ import datetime
 import errno
 import fcntl
 import hashlib
-import importlib.util
 import json
 import multiprocessing
 import os
@@ -21,24 +20,16 @@ import tempfile
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from native_build.apk import compare_apk_versions
+from native_build.apk import compare_apk_versions, verify_apk_batches
+from native_build.compat import load_script
 from native_build.release.abi import DIAGNOSE, ELF, inspect_symbols, validate_symbols
 from native_build.release.diagnosis import reusable_apk
 
 SCHEMA_VERSION = 4
 
-_ucode_spec = importlib.util.spec_from_file_location(
-    'publish_ucode_abi', Path(__file__).with_name('ucode-abi.py'))
-UCODE = importlib.util.module_from_spec(_ucode_spec)
-_ucode_spec.loader.exec_module(UCODE)
-_guard_spec = importlib.util.spec_from_file_location(
-    'lan_upgrade_preflight', Path(__file__).with_name('apk-upgrade-preflight.py'))
-GUARD = importlib.util.module_from_spec(_guard_spec)
-_guard_spec.loader.exec_module(GUARD)
-_allocate_spec = importlib.util.spec_from_file_location(
-    'publish_allocate_rebuilds', Path(__file__).with_name('allocate-rebuild-releases.py'))
-ALLOCATE = importlib.util.module_from_spec(_allocate_spec)
-_allocate_spec.loader.exec_module(ALLOCATE)
+UCODE = load_script('ucode-abi')
+GUARD = load_script('apk-upgrade-preflight')
+ALLOCATE = load_script('allocate-rebuild-releases')
 DIAGNOSE_LIMIT = 8
 
 
@@ -130,9 +121,11 @@ def same_version_rebuild_error(apk, previous, payload, paths, keys_dir=None,
 
 
 def verify(apk, keys, files):
-    if files:
-        subprocess.run([str(apk), 'verify', '--keys-dir', str(keys), *map(str, files)],
+    def check(batch):
+        subprocess.run([str(apk), 'verify', '--keys-dir', str(keys), *map(str, batch)],
                        check=True, capture_output=True)
+
+    verify_apk_batches(files, check)
 
 
 def index_repository(apk, tree, keys, repo, changed=None, allow_empty=False):

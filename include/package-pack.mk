@@ -4,6 +4,7 @@
 
 ifndef DUMP
   include $(INCLUDE_DIR)/feeds.mk
+  include $(INCLUDE_DIR)/package-license.mk
 endif
 
 IPKG_STATE_DIR:=$(TARGET_DIR)/usr/lib/opkg
@@ -442,7 +443,7 @@ endif
     $(eval $(call BuildPackVariable,$(1),postrm,,1))
 
     $(PKG_BUILD_DIR)/.pkgdir/$(1).installed : export PATH=$$(TARGET_PATH_PKG)
-    $(PKG_BUILD_DIR)/.pkgdir/$(1).installed: $(STAMP_BUILT) $(INCLUDE_DIR)/package-pack.mk $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),$(if $(wildcard $(PKG_BUILD_DIR)/.pkgdir/$(1).sibling-abi),,FORCE),$(if $(TMP_DIR),$(TMP_DIR)/.config-packages,$(DOTCONFIG))) $(if $(CONFIG_OPENWRT_SYSTEMD),$(SCRIPT_DIR)/merge-usr.py) $(if $(CONFIG_USE_APK),$(SCRIPT_DIR)/elf-abi.py $(TOPDIR)/configs/elf-abi-policy.json $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key $(if $(QUILT)$(DUMP),,$(call find_private_library_dependencies,$(1))))
+    $(PKG_BUILD_DIR)/.pkgdir/$(1).installed: $(STAMP_BUILT) $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),,$(INCLUDE_DIR)/package-pack.mk) $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),$(if $(wildcard $(PKG_BUILD_DIR)/.pkgdir/$(1).sibling-abi),,FORCE),$(if $(TMP_DIR),$(TMP_DIR)/.config-packages,$(DOTCONFIG))) $(if $(CONFIG_OPENWRT_SYSTEMD),$(SCRIPT_DIR)/merge-usr.py) $(if $(CONFIG_USE_APK),$(SCRIPT_DIR)/elf-abi.py $(TOPDIR)/configs/elf-abi-policy.json $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key $(if $(QUILT)$(DUMP),,$(call find_private_library_dependencies,$(1))))
 	rm -rf $$@ $(PKG_BUILD_DIR)/.pkgdir/$(1)
 	mkdir -p $(PKG_BUILD_DIR)/.pkgdir/$(1)
 	$(call Native/RefreshOverlayForPack,$(1))
@@ -538,6 +539,8 @@ Provides: $$(call mergelist,$$(Package/$(1)/PROVIDES))
 Conflicts: $$(call mergelist,$(CONFLICTS))
 Alternatives: $$(call mergelist,$(ALTERNATIVES))
 Tags: $$(APK_TAGS_$(1))
+License: $(LICENSE)
+LicenseCommand: $(LICENSE_CMD)
 UseAPK: $(CONFIG_USE_APK)
 Systemd: $(CONFIG_OPENWRT_SYSTEMD)
 ConfigDepends: $(foreach v,$(sort $(PKG_CONFIG_DEPENDS)),$(v)=$($(v)))
@@ -545,26 +548,34 @@ $(_endef)
 
     $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key : export PACK_KEY=$$(Package/$(1)/PACK_KEY)
 ifneq ($(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),)
+    # Compare the common rules by content, so a checkout touching an unchanged
+    # file does not restage every payload. Optional license rules only affect
+    # the final package that uses them. Bootstrap and legacy paths keep their
+    # direct Make dependency.
     # Expanded commands capture the config values actually used at install time.
     $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key : private export PACK_INSTALL_KEY=$$(call Package/$(1)/install,/payload)$$(newline)$$(call Package/$(1)/install_lib,/payload)$$(newline)$$(call Package/$(1)/install-overlay,/payload/rootfs-overlay)
 endif
-    $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key: $(APK_ELF_REBUILD_LEDGER) $(DOTCONFIG) $(INCLUDE_DIR)/package.mk $(INCLUDE_DIR)/package-pack.mk $(if $(wildcard $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key),,FORCE)
+    $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key: $(APK_ELF_REBUILD_LEDGER) $(DOTCONFIG) $(INCLUDE_DIR)/package.mk $(INCLUDE_DIR)/package-defaults.mk $(INCLUDE_DIR)/package-pack.mk $(if $(wildcard $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key),,FORCE)
 	@mkdir -p $$(@D)
-	@tmp=$$$$(mktemp "$$@.XXXXXX"); \
-	printf '%s\n' "$$$$PACK_KEY" $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),"$$$$PACK_INSTALL_KEY") > "$$$$tmp"; \
+	@set -e; tmp=$$$$(mktemp "$$@.XXXXXX"); \
+	trap 'rm -f "$$$$tmp"' EXIT; \
+	{ printf '%s\n' "$$$$PACK_KEY" $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),"$$$$PACK_INSTALL_KEY"); \
+	  $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),sha256sum < "$(INCLUDE_DIR)/package-pack.mk";) \
+	} > "$$$$tmp"; \
 	if [ ! -f "$$@" ] || ! cmp -s "$$$$tmp" "$$@"; then \
 		mv "$$$$tmp" "$$@"; \
 	else \
 		rm -f "$$$$tmp"; \
 	fi
 
+    $$(PACK_TARGET_$(1)) : $(if $(LICENSE_CMD),$(INCLUDE_DIR)/package-license.mk $(LICENSE_DEPENDS))
     $$(PACK_TARGET_$(1)) : export CONTROL=$$(Package/$(1)/CONTROL)
     $$(PACK_TARGET_$(1)) : $(call shexport,Package/$(1)/description)
     $$(PACK_TARGET_$(1)) : export PATH=$$(TARGET_PATH_PKG)
     $$(PACK_TARGET_$(1)) : export SOURCE_DATE_EPOCH=$$(PKG_SOURCE_DATE_EPOCH)
     $(PKG_INFO_DIR)/$(1).provides: $$(PACK_TARGET_$(1))
 	@test -f $$@
-    $$(PACK_TARGET_$(1)): $(if $(wildcard $(PKG_INFO_DIR)/$(1).provides),,FORCE) $(STAMP_BUILT) $(INCLUDE_DIR)/package-pack.mk $(if $(CONFIG_USE_APK),$(SCRIPT_DIR)/ucode-abi.py $(SCRIPT_DIR)/elf-abi.py $(TOPDIR)/configs/elf-abi-policy.json $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key $(if $(QUILT)$(DUMP),,$(call find_private_library_dependencies,$(1)))) $(if $(CONFIG_OPENWRT_SYSTEMD),$(SCRIPT_DIR)/merge-usr.py)
+    $$(PACK_TARGET_$(1)): $(if $(wildcard $(PKG_INFO_DIR)/$(1).provides),,FORCE) $(STAMP_BUILT) $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),,$(INCLUDE_DIR)/package-pack.mk) $(if $(CONFIG_USE_APK),$(SCRIPT_DIR)/ucode-abi.py $(SCRIPT_DIR)/elf-abi.py $(TOPDIR)/configs/elf-abi-policy.json $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key $(if $(QUILT)$(DUMP),,$(call find_private_library_dependencies,$(1)))) $(if $(CONFIG_OPENWRT_SYSTEMD),$(SCRIPT_DIR)/merge-usr.py)
 	rm -rf $$(IDIR_$(1)) $$(ADIR_$(1))
 ifeq ($$(CONFIG_USE_APK),)
 	$$(call remove_ipkg_files,$(1),$$(call opkg_package_files,$(call gen_package_wildcard,$(1))))
@@ -576,6 +587,7 @@ endif
 	$(if $(Package/$(1)/install-overlay),mkdir -p $(PACKAGE_DIR) $$(IDIR_$(1))/rootfs-overlay)
 	$(call Package/$(1)/install-overlay,$$(IDIR_$(1))/rootfs-overlay)
 	-find $$(IDIR_$(1)) -name '.svn' -o -name '.#*' -o -name '*~'| $(XARGS) rm -rf
+	$(if $(LICENSE_CMD),$(call Package/GenerateLicense,$$(IDIR_$(1)),$(PKG_INFO_DIR)/$(1).license))
 	@set -e; tmp=$$$$(mktemp "$(PKG_INFO_DIR)/$(1).provides.XXXXXX"); \
 	trap 'rm -f "$$$$tmp"' EXIT; \
 	( \
@@ -739,7 +751,7 @@ else
 	  $$(APK_INFO_$(1)) \
 	  --info "description:$$(call description_escape,$$(strip $$(Package/$(1)/description)))" \
 	  $(if $(findstring all,$(PKGARCH)),--info "arch:noarch",--info "arch:$(PKGARCH)") \
-	  --info "license:$(LICENSE)" \
+	  --info "license:$(if $(LICENSE_CMD),$(call Package/ReadLicense,$(PKG_INFO_DIR)/$(1).license),$(LICENSE))" \
 	  --info "origin:$(patsubst $(realpath $(TOPDIR)/package)/%,package/%,$(SOURCE))" \
 	  --info "url:$(URL)" \
 	  --info "maintainer:$(MAINTAINER)" \

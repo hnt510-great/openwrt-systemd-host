@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Regress stale prompts and repeated askfirst activation after a guest reboot."""
+import hashlib
 import importlib.util
 from pathlib import Path
+import runpy
 import sys
+import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 SOURCE = Path(__file__).with_name('test-uci-history-vm.py')
 SPEC = importlib.util.spec_from_file_location('history_vm', SOURCE)
@@ -36,6 +39,28 @@ class Guest:
 
 
 class ConsoleTest(unittest.TestCase):
+    def test_pppoe_waits_for_new_kernel_before_accepting_failsafe_prompt(self):
+        driver = runpy.run_path(str(SOURCE.with_name('test-systemd-router-pppoe-vm.py')))
+        guest = Guest([b'root@stale:~# ', b'Linux version 7.3.9', b'root@OpenWrt-failsafe:/# '])
+        guest.prepare_console = Mock()
+        guest.run = Mock()
+        driver['VmGuest']._wait_prompt(guest, float('inf'), wait_ubus=False, reboot=True)
+        self.assertEqual(guest.socket.reads, 3)
+        guest.prepare_console.assert_called_once_with()
+
+    def test_corrupt_frame_rereads_output_without_reexecuting_command(self):
+        digest = hashlib.sha256(b'ok').hexdigest().encode()
+        frame = b'\nDATA_a:b2s=\nHASH_a:' + digest + b'\n\nEND_a:7\n'
+        guest = Guest([frame.replace(b'b2s=', b'b2s=[   1.0] interleaved'), frame])
+        guest.name = 'test'
+        sent = []
+        guest.send_wire = sent.append
+        with tempfile.TemporaryDirectory() as tmp, patch.object(VM.NET.secrets, 'token_hex', return_value='a'):
+            guest.work = Path(tmp)
+            self.assertEqual(VM.NET.Guest.run(guest, 'false', check=False), (7, 'ok'))
+        self.assertEqual(sum('/bin/sh -e' in chunk for chunk in sent), 1)
+        self.assertEqual(sum('HASH_a:' in chunk for chunk in sent), 2)
+
     def test_old_prompt_cannot_complete_reboot(self):
         guest = Guest([b'root@old:~# ', b'boot log', b'Please press Enter',
                        b'initializing', b'root@new:~# '])

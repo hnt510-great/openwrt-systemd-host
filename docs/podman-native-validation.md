@@ -121,3 +121,85 @@ publication was needed, and the kernel manifest hash is unchanged. No package
 upgrade or router reboot was performed during publication. Publication receipts
 and the router index-refresh log are retained under `publication/` in the
 evidence directory above.
+
+## Forwarded TCP downloads on the native router, 2026-12-18
+
+The router ran Linux 7.3.9-106-amd64, Podman 6.1.2-r2 and
+`passt-2026.12.04-r1`. Jenkins passed its static checks and stalled
+fetching a new packages revision via the Gitea SSH port forwarded by
+pasta. A fresh depth-one fetch timed out after 25 seconds. The same
+fetch over SSH to the router's loopback port took 0.76 seconds.
+Changing only the container MTU from 65520 to 1500 did not fix the
+stall. The original MTU was restored.
+
+In the container, TCP backed off to 120 seconds while the host TCP
+socket had no unacknowledged data. An isolated pasta namespace sending
+32 MiB to a LAN client reproduced the stall. A diagnostic build logged
+a 2,592-byte write for a 122,880-byte batch. The unwritten tail needed
+retransmission. [Upstream's duplicate-data ACK fix](https://passt.top/passt/commit/?id=352b1b3ed9204827fc8405144172416c40298860)
+alone still stalled. Patch 003 also limits the window advertised to the
+namespace on inbound pasta connections to a quarter of the scaled host
+send buffer. The limit trades some potential throughput on high-delay
+paths for headroom during bursts. High-delay paths were not tested.
+
+With both patches, seven 32 MiB transfers and one 256 MiB transfer
+passed SHA-256 verification. The signed r2 package passed another 32 MiB
+check before installation. Only passt was upgraded, APK world stayed
+unchanged and the Gitea user service was restarted. Its health endpoint
+and both database and cache checks passed.
+
+To repeat the application check, use a fresh bare repository for each
+fetch from a separate LAN machine. Fetch the exact revision from the
+feed's Gitea origin with `git fetch --depth=1 --no-tags` and compare
+`FETCH_HEAD^{tree}` with the recorded tree in
+`configs/feed-mirrors-snapshot.json`. Using an existing object cache can
+hide the failure. Six direct fetches passed. Packages took 0.66–0.74 s,
+LuCI took 1.12–1.20 s and PassWall LuCI took 0.31 s. The container
+reported zero TCP timeouts after these checks. This was a direct
+device hotfix with no feed publication.
+
+### Forwarded send windows in the OpenWrt VM
+
+Two KVM guests booted the same native desktop image on Linux
+`7.3.9-107-amd64`. Their private virtio LAN used a 1500-byte MTU.
+The router guest enrolled a disposable Podman user and started
+`pasta --config-net` with an inbound TCP port. A Python stream server in
+the namespace kept listening until the peer verified the size and SHA-256
+of every response. Stopping the namespace immediately after the last
+`sendall` can truncate data still queued for forwarding.
+
+The signed r2 build completed three 32 MiB downloads in 11.2–11.8 seconds
+each. A direct transfer took 0.038 seconds. On 8 MiB probes the sender's
+`TCP_INFO` showed a zero send window even with no retransmissions.
+Reducing the namespace MTU to 9000 or 1500 for separate test instances
+removed the slowdown. Disabling Nagle alone had no such effect.
+
+Experimental binaries built from the same sources on Fedora ran inside
+the OpenWrt guest. Each row used the default 65520-byte namespace MTU
+and an 8 MiB checked response.
+
+| Forwarding variation | Seconds |
+| --- | ---: |
+| r2 control | 2.955 |
+| Bound the SYN MSS only | 2.943 |
+| Bound the send queue estimate only | 0.046 |
+| Bound the small-window threshold only | 2.665 |
+| Bound both window calculations | 0.274 |
+| Bound both calculations and the SYN MSS | 0.016 |
+
+Patch 004 uses the accepted socket's send MSS as a ceiling for these
+three values on forwarded pasta connections. The large tap MSS could
+otherwise consume the entire estimated buffer in a single segment.
+Patch 003's headroom remains in place. These measurements isolate a VM
+performance issue. The physical router ran r2 and completed fresh direct
+Git fetches in 0.70 s (packages), 1.18 s (LuCI) and 0.33 s (PassWall LuCI)
+with matching Git trees. High-delay paths and the physical router with
+patch 004 require separate validation.
+
+The signed r3 image then completed three 32 MiB transfers in 0.036, 0.030
+and 0.234 seconds with matching digests. The automated paired regression
+in [pasta-forward-guest.py](../scripts/tests/pasta-forward-guest.py) rejected
+the signed r2 image with a sender MSS of 8576 on a 1500-byte LAN. The r3
+sender reported 1448 on all three connections with the same 65520-byte tap.
+The check uses fresh challenges, SHA-256, an application acknowledgement,
+byte counters and the negotiated MSS. The timings are diagnostic.

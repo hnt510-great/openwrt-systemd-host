@@ -104,7 +104,7 @@ define Package/uhttpd/install
 	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/config $(1)/usr/sbin
 	$(INSTALL_BIN) ./files/uhttpd.init $(1)/etc/init.d/uhttpd
 	$(INSTALL_CONF) ./files/uhttpd.config $(1)/etc/config/uhttpd
-	$(VERSION_SED_SCRIPT) $(1)/etc/config/uhttpd
+	$(SED) 's,%D,$(call sed_escape,$(VERSION_DIST)),g' $(1)/etc/config/uhttpd
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/uhttpd $(1)/usr/sbin/uhttpd
 endef
 

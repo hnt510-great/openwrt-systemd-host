@@ -239,6 +239,31 @@ class TestNativeM3Helpers(unittest.TestCase):
         self.assertNotEqual(res_shared.returncode, 0)
         self.assertIn('NATIVE_BUILD=1 must not run include/scan.mk', res_shared.stderr)
 
+    def test_native_scan_refreshes_gnome_metadata(self):
+        with tempfile.TemporaryDirectory() as td:
+            tree = Path(td)
+            inc = tree / 'include'
+            inc.mkdir()
+            (inc / 'verbose.mk').touch()
+            (tree / 'rules.mk').write_text('NO_TRACE_MAKE=$(MAKE)\n')
+            (tree / 'work/info').mkdir(parents=True)
+            pkg = tree / 'package/demo'
+            pkg.mkdir(parents=True)
+            (pkg / 'Makefile').write_text('# call BuildPackage\nall:\n\t@echo scan >> calls\n')
+            helpers = ['gnome-package.mk', 'gnome-rust.mk', 'gobject-introspection.mk']
+            for name in helpers:
+                (inc / name).touch()
+            shutil.copy(REPO_ROOT / 'include/scan.awk', inc)
+            cmd = ['make', '-rs', '-f', str(REPO_ROOT / 'include/scan.mk'),
+                   f'TOPDIR={tree}', f'TMP_DIR={tree}/work', 'NATIVE_BUILD=1',
+                   str(tree / 'work/info/.packageinfo-demo')]
+            for _ in range(2):
+                subprocess.run(cmd, cwd=tree, check=True)
+            self.assertEqual((pkg / 'calls').read_text(), 'scan\n')
+            for count, name in enumerate(helpers, 2):
+                subprocess.run([*cmd, '-W', str(inc / name)], cwd=tree, check=True)
+                self.assertEqual((pkg / 'calls').read_text(), 'scan\n' * count)
+
     def test_native_abi_replacement_keeps_indexed_consumers_installable(self):
         with tempfile.TemporaryDirectory() as td:
             repo = Path(td)

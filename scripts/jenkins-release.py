@@ -80,18 +80,27 @@ def check_vm_results(vm, required):
     if vm['status'] != 'PASS':
         raise RuntimeError('VM checks did not pass')
     seen = set()
+    passed = {}
     for row in vm['results']:
         name = row['name']
         if name in seen or row['status'] not in ('PASS', 'SKIP') or (
                 name in required and row['status'] != 'PASS'):
             raise RuntimeError('Unexpected or failed VM result')
+        if row['status'] == 'PASS':
+            vm_plan.check_network_links(name, row.get('network_links'))
+            passed[name] = row['network_links']
+            if name == vm_plan.PASTA:
+                vm_plan.check_pasta(row.get('transfers'), row['network_links'])
         seen.add(name)
     if not set(required) <= seen:
         raise RuntimeError('Missing required VM results: ' + ', '.join(sorted(set(required) - seen)))
+    for name, links in passed.items():
+        vm_plan.check_shared_peer(name, links, passed.get('network-smoke'))
 
 
 def run_vm(report):
-    # Test code sees read-only media, the public key, and a writable report directory.
+    # QEMU socket links and graphical control stay on private loopback. The
+    # checkout cannot join the host LAN or reach services on host loopback.
     baseline = active_target(ACTIVE.parent)
     if not baseline:
         raise ValueError('Missing active release for the VM fixture')
@@ -101,7 +110,7 @@ def run_vm(report):
     (SOURCE / 'logs').mkdir(exist_ok=True)
     scratch = Path.cwd() / 'scratch'
     scratch.mkdir(exist_ok=True)
-    cmd = ['bwrap', '--unshare-pid', '--die-with-parent', '--clearenv',
+    cmd = ['bwrap', '--unshare-pid', '--unshare-net', '--die-with-parent', '--clearenv',
            '--setenv', 'PATH', '/tools/bin:/usr/bin:/usr/sbin', '--setenv', 'HOME', '/tmp',
            '--setenv', 'LANG', 'C.UTF-8', '--ro-bind', '/usr', '/usr', '--ro-bind', '/etc', '/etc',
            '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/sbin', '/sbin',
@@ -116,7 +125,7 @@ def run_vm(report):
            '--ro-bind', '/opt/jenkins/vm-tools', '/tools', '--setenv', 'LD_LIBRARY_PATH', '/tools/lib64',
            '--dev-bind', '/dev/kvm', '/dev/kvm', '--ro-bind', ACTIVE.parent / baseline, '/feed',
            '--setenv', 'VM_FEED_ROOT', '/feed', '--setenv', 'VM_ACTIVE_TARGET', baseline]
-    args = ['python3', '-B', 'scripts/tests/run-host-tests.py', '--gate', 'vm', '--frozen', '/bundle']
+    args = ['python3', '-B', 'scripts/tests/run-host-tests.py', '--gate', 'vm', '--frozen', '/bundle', '-j', '3']
     if cases is None:
         args += ['--suite', 'all']
     else:

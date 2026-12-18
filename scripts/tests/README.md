@@ -76,6 +76,12 @@ Ruff undefined-name rules, shell syntax, ShellCheck errors, Node syntax, JSON pa
 LuaJIT loadfile and Ucode parsing. The host provides Ruff, ShellCheck and Ucode in
 `/opt/jenkins/checks`. Enable it once per checkout with `git config core.hooksPath .githooks`.
 The hook needs the local feed checkouts, Python, Node, Git, Make and OpenSSL.
+The libvirt audio checks need `getfacl`, `setfacl`, `virt-xml-validate` and the
+libvirt domain schemas. On Ubuntu 26.04 these come from `acl`, `libvirt-clients`
+and `libvirt-common`. The validator also uses `xmllint` from `libxml2-utils`.
+Running `test-libvirt-audio.py` directly reports missing ACL tools or the
+validator as skips for the affected cases. The commit gate requires those cases.
+
 Compiler-dependent fixtures stay available by running `test-luci-podman-runtime.py`
 and `test-parallel-build-staging.py` directly.
 
@@ -165,7 +171,7 @@ system `flash.js` and `openssh.js`. Add small Node fixtures when those views cha
 Run the Sunshine GPU matrix only in `test-sunshine-gnome.py`. Both checkout lock
 entry points are exercised by `test-native-run.py`. The component ISO driver
 includes the base ISO checks. Pass `--combined` to only one installer driver.
-The Plasma driver runs the Qt guest probe, and `scripts/test-image-network.py`
+The standalone Plasma driver without `--smoke` runs the Qt guest probe, and `scripts/test-image-network.py`
 with `--kernel-manifest` includes the kernel probe.
 
 ### Legacy Weston IME acceptance
@@ -205,24 +211,49 @@ plans and effective decisions.
 
 | Suite | Coverage |
 | --- | --- |
-| smoke | Two guests check systemd, WAN/LAN DHCP, DNS, NAT, LuCI and ubus. |
-| network | PPPoE redial, failsafe and daed core/client cases. |
-| systemd, virtualization | Share the smoke guests. Check services, boot readiness, libvirt, virt-manager, SPICE and nested KVM as applicable. |
-| desktop | Native Plasma apps, KDE ISO install, GNOME and session switching. |
-| upgrade | Interrupted APK transactions, kernel upgrade and rollback, UCI history. |
-| installer | Optical ISO, offline components and combined image. The components run already includes the full GNOME case. |
+| smoke | LAN client, router and private WAN VMs check DHCP, DNS, NAT, LuCI and ubus. With passt and openwrt-podman-rootless installed, test rootless TCP forwarding. With amd64 headers and build tools, build, check, load and unload an external kernel module. |
+| network | Smoke plus one PPPoE dial and a LAN DNS and forwarding check through the router to the access concentrator. |
+| systemd, virtualization | Share the smoke guests. Check services, boot readiness, libvirt, virt-manager, SPICE and nested KVM as applicable. Check SSH and, for libvirt, management port isolation once after the probes. |
+| desktop | Start native Plasma and verify one RDP session using received graphics updates and a clipboard marker. |
+| upgrade | Recover an interrupted APK transaction, switch kernels and roll back. Verify each recovered system from a separate LAN guest. |
+| installer | One BIOS optical install with static WAN (`b`) and one UEFI USB offline install with DHCP (`full_desktop`). Verify GNOME and Plasma switching on the latter. Both check remote access and forwarding with separate LAN and WAN guests. |
+
+The release catalog excludes daed, UCI history, separate KDE and GNOME installs,
+extra disk combinations, failsafe, redial and desktop application checks.
+Their standalone drivers remain available for targeted development work.
 
 Use Linux with writable `/dev/kvm`, QEMU x86_64, qemu-img, OVMF, Python 3.11+
 and scratch space in `/var/tmp`. The runner verifies the media against the native
-manifest in `NATIVE_IMAGES_DIR`. It runs drivers serially with private disposable
-disks and a per-driver timeout of 3600 seconds (override with `--timeout`).
+manifest in `NATIVE_IMAGES_DIR`. Local runs default to one driver. Use `-j2` or
+`-j3` with bubblewrap for isolated parallel drivers. Each has disposable
+disks and a timeout of 3600 seconds (override with `--timeout`).
+Jenkins requests three lanes in one job. Available memory, CPU affinity
+and load can reduce the lane count. Each lane runs one driver at a time.
+The two installation drivers never overlap. Parallel drivers have private
+loopback, PID and temporary namespaces and separate writable overlays.
+The verified disk image is unpacked once and mounted read-only for reuse.
+The runner records lanes, active drivers and start/end offsets in
+`summary.json`. A failure stops dispatch and cancels other drivers.
 Full runs report absent profile features as SKIP. Missing required inputs
 fail the selected driver. Only provision the inputs for the cases you run.
 
+Every driver and shared check has required network links in
+[`vm_plan.NETWORK_LINKS`](../native_build/vm_plan.py). Call `track_link` before
+an actual protocol exchange and its returned function afterward. Both guests
+must keep distinct, stable kernel boot IDs and show positive RX and TX deltas.
+Local probes share one `services` link record. The runner and installed Jenkins launcher check the records in
+`results[].network_links`. Protocol assertions still determine success.
+The graphical FreeRDP client runs under Xvfb on the host. Its only connection
+is to the LAN client VM, which checks X.224 and opens the desktop TCP connection.
+The standalone KDE ISO driver also checks LuCI and Sunshine from that guest.
+Jenkins isolates the entire VM runner in its own network namespace. QEMU
+uses private loopback sockets as dedicated point-to-point links.
+
 - PPPoE needs rp-pppoe-common and rp-pppoe-server APKs in `NATIVE_REPO_DIR`.
+  The standalone ISO driver also accepts both files via `--ac-apk` for case c.
 - Virtualization needs nested KVM. Plasma RDP uses FreeRDP 3, xvfb-run,
-  xclip, xdotool and ffmpeg. Set `VM_DESKTOP_FIXTURES` to a read-only ext4
-  fixture disk for AppImage and Flatpak or these two checks are skipped.
+  xclip and xdotool. The standalone Plasma driver additionally uses ffmpeg
+  and accepts a read-only ext4 disk via `--fixtures` for AppImage and Flatpak.
 - APK recovery uses pexpect and the matching signed `NATIVE_REPO_DIR`.
   Kernel rollback needs a second same-family release in
   `$VM_FEED_ROOT/kernel-upgrades/packages.adb` with its signed packages.
@@ -234,8 +265,10 @@ Keep the image's frozen `packages.adb` and its APKs together until the VM
 stage finishes. A later rebuild of the development index can change its
 digest. Use the frozen repository as `NATIVE_REPO_DIR` for the VM stage only.
 For kernel tests, point `VM_FEED_ROOT` at a fixed local snapshot containing
-the signed `kernel-upgrades` directory. No publication is needed. A second
-older kernel tests switching and rollback, not a forward upgrade.
+the signed `kernel-upgrades` directory. No publication is needed. The driver
+prefers the active kernel from the fixture manifest when it differs from
+the candidate and belongs to the same family. Otherwise it chooses the newest
+other generation of that family. An older kernel tests switching and rollback.
 
 Agents read `logs/vm-tests/summary.json` locally or `/var/lib/openwrt-ci/logs/<number>/vm/vm-tests/summary.json` on the Jenkins host for status, image digest, failed step,
 source location, exit code and log path. Jenkins archives that file,
@@ -262,7 +295,7 @@ A driver failure exits 1 and setup errors exit 2.
   The default profile enforces pure-router package isolation. Use `--desktop` for a
   desktop image and supply its signed `rp-pppoe-common` and `rp-pppoe-server` APKs.
   See the [native VM example](../../docs/archive/native/native-build-incremental-20261216.md).
-- `test-uci-history-vm.py`: exact-image KVM gate for `uci-history` rollback and reboot recovery.
+- `test-uci-history-vm.py`: standalone exact-image KVM check for `uci-history` rollback and reboot recovery.
 - `test-input-hotplug.py`: procd/libudev input hotplug probe against a running disposable QEMU VM (`--no-desktop` for non-desktop images; pairs with `input-hotplug-monitor.py`).
 - `spice-gl-reset.py`: SPICE pending-draw reset and input teardown check in a disposable VM.
 

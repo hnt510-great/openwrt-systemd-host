@@ -23,6 +23,15 @@ RELEASE = load_script('native-release')
 
 
 class JenkinsSelectionTests(unittest.TestCase):
+    def vm_result(self, name):
+        row = dict(name=name, status='PASS')
+        if name in ('network-smoke', 'systemd-guest-smoke.sh', 'boot-readiness-guest.py'):
+            row['network_links'] = {
+                link: [dict(boot_id=f'00000000-0000-4000-8000-{i:012d}', rx=121, tx=543) for i in (1, peer)]
+                for link, peer in ([('lan', 2), ('wan', 3)] if name == 'network-smoke' else [('services', 2)])
+            }
+        return row
+
     def test_vm_command_uses_pinned_fixture_and_read_only_plan(self):
         ci = load_script('jenkins-release')
         with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
@@ -46,15 +55,17 @@ class JenkinsSelectionTests(unittest.TestCase):
                     results = root / 'logs/vm/vm-tests'
                     results.mkdir()
                     ci.write_json(results / 'summary.json', dict(status='PASS', results=[
-                        dict(name='network-smoke', status='PASS')]))
+                        self.vm_result('network-smoke')]))
                     return 0
 
                 proc.wait.side_effect = finish
                 ci.run_vm(report)
             command = popen.call_args.args[0]
+            self.assertIn('--unshare-net', command)
             for source, target in ((root / baseline, '/feed'), (root / 'logs/vm-test-plan.json', '/plan/vm-test-plan.json')):
                 i = command.index(source)
                 self.assertEqual(command[i-1:i+2], ['--ro-bind', source, target])
+            self.assertEqual(report['vm_argv'][-4:-2], ['-j', '3'])
             self.assertEqual(report['vm_argv'][-2:], ['--plan', '/plan/vm-test-plan.json'])
             self.assertNotIn('--suite', report['vm_argv'])
 
@@ -67,26 +78,34 @@ class JenkinsSelectionTests(unittest.TestCase):
             report = dict(candidate='test', manifest_sha256='1' * 64)
             baseline = 'releases/native-first'
             ci.write_json(root / 'image-manifest.json', dict(installed_packages=[
-                dict(name='daed'), dict(name='systemd-hostnamed')]))
+                dict(name='ppp-mod-pppoe'), dict(name='systemd-hostnamed')]))
             plan = dict(schema=1, mode='selected', manifest_sha256=report['manifest_sha256'],
                         baseline=baseline, risk='low', summary='Boot readiness', cases=['services'],
-                        reasons={'services': 'Service ordering'}, excluded={'daed': 'Unchanged'})
+                        reasons={'services': 'Service ordering'}, excluded={'pppoe': 'Unchanged'})
             with patch.multiple(ci, CI=root, LOGS=root, BUNDLE=root):
                 self.assertIsNone(ci.vm_selection(report, baseline))
-                self.assertIn('daed', report['required_results'])
+                self.assertIn('pppoe', report['required_results'])
                 ci.write_json(sidecar, plan)
                 self.assertEqual(ci.vm_selection(report, baseline), {'services', 'network-smoke'})
                 self.assertEqual(ci.read_json(root / 'vm-test-plan.json'), plan)
                 required = report['required_results']
                 self.assertEqual(set(required), {'network-smoke', 'systemd-guest-smoke.sh', 'boot-readiness-guest.py'})
-                results = [dict(name=n, status='PASS') for n in required]
+                results = [self.vm_result(n) for n in required]
                 ci.check_vm_results(dict(status='PASS', results=results), required)
+                mixed = [self.vm_result(n) for n in reversed(required)]
+                next(r for r in mixed if r['name'] == 'network-smoke')['network_links']['lan'][1]['boot_id'] = (
+                    '00000000-0000-4000-8000-000000000004')
+                with self.assertRaisesRegex(ValueError, 'network-smoke LAN pair'):
+                    ci.check_vm_results(dict(status='PASS', results=mixed), required)
+                with self.assertRaisesRegex(ValueError, 'two-VM'):
+                    ci.check_vm_results(dict(status='PASS', results=[dict(name=n, status='PASS')
+                                                                    for n in required]), required)
                 for rows in ([], results[1:], results * 2, [*results[1:], dict(results[0], status='SKIP')]):
                     with self.assertRaises(RuntimeError):
                         ci.check_vm_results(dict(status='PASS', results=rows), required)
                 self.assertIsNone(ci.vm_selection(report, 'releases/native-new'))
                 self.assertEqual(report['vm_mode'], 'all')
-                self.assertIn('daed', report['required_results'])
+                self.assertIn('pppoe', report['required_results'])
                 for key in ('cases', 'reasons', 'excluded'):
                     del plan[key]
                 ci.write_json(sidecar, dict(plan, mode='all'))
@@ -187,6 +206,13 @@ class RetainedAPKTests(unittest.TestCase):
 
 
 class NativeReleaseTests(unittest.TestCase):
+    def test_publishers_share_script_instances(self):
+        self.assertIs(RELEASE.LAN.GUARD, RELEASE.GUARD)
+        self.assertIs(RELEASE.KERNEL.GUARD, RELEASE.GUARD)
+        self.assertIs(RELEASE.LAN.ELF, RELEASE.GUARD.ELF)
+        self.assertIs(RELEASE.LAN.DIAGNOSE, RELEASE.LAN.ALLOCATE.DIAGNOSE)
+        self.assertIs(RELEASE.GUARD.MIGRATIONS, load_script('apk-migrations'))
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory(prefix='native-release-test-')
         self.addCleanup(folder.cleanup)

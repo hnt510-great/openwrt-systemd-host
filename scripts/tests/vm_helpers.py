@@ -13,7 +13,8 @@ import threading
 import time
 
 
-GUEST_CHECKS = ('systemd-guest-smoke.sh', 'boot-readiness-guest.py', 'libvirt-guest-smoke.sh',
+GUEST_CHECKS = ('pasta-forward-guest.py', 'test-native-kernel-guest.sh', 'systemd-guest-smoke.sh',
+                'boot-readiness-guest.py', 'libvirt-guest-smoke.sh',
                 'test-libvirt-secondary-drivers.py',
                 'virt-manager-smoke.sh', 'virtio-spice-smoke.py', 'desktop-kernel-smoke.py')
 
@@ -23,6 +24,38 @@ def step(label):
     if output := os.environ.get('OPENWRT_VM_STEPS'):
         with open(output, 'a') as stream:
             stream.write(label + '\n')
+
+
+def track_link(label, server, peer, interface='eth0'):
+    """Sample both ends around the protocol assertions, using only guest serial consoles."""
+    def sample(guest, nic):
+        result = guest.run(
+            f'cd /sys/class/net/{nic}/statistics && cat /proc/sys/kernel/random/boot_id rx_bytes tx_bytes'
+        )
+        # The APK recovery controller returns (status, stdout) after checking status.
+        if isinstance(result, tuple):
+            _, result = result
+        boot, rx, tx = result.split()
+        return boot, int(rx), int(tx)
+
+    ends = [(server, interface), (peer, 'eth0')]
+    start = [sample(*end) for end in ends]
+    if start[0][0] == start[1][0]:
+        raise RuntimeError(f'{label} requires independent VM boots')
+
+    def finish():
+        pair = []
+        for end, (boot, rx, tx) in zip(ends, start):
+            after, received, sent = sample(*end)
+            if boot != after or received <= rx or sent <= tx:
+                raise RuntimeError(f'{label} failed to exchange traffic between the same two VMs')
+            pair.append(dict(boot_id=boot, rx=received - rx, tx=sent - tx))
+        if output := os.environ.get('OPENWRT_VM_LINKS'):
+            with open(output, 'a') as stream:
+                stream.write(json.dumps([label, pair]) + '\n')
+        return pair
+
+    return finish
 
 
 def send_keys(qmp, characters):
@@ -74,6 +107,34 @@ def free_port():
         return sock.getsockname()[1]
 
 
+def start_wan_http(guest, address, token):
+    guest.run('mkdir -p /tmp/ac-www && printf %s ' + shlex.quote(token) + ' > /tmp/ac-www/' + token)
+    guest.run(f'python3 -m http.server 8080 --bind {address} --directory /tmp/ac-www '
+              '>/tmp/ac-http.log 2>&1 < /dev/null &')
+
+
+def start_pppoe_ac(guest, username, password, token, executable='pppoe-server'):
+    guest.run(f"""mkdir -p /etc/ppp
+cat > /etc/ppp/pppoe-server-options <<'OPTS'
+require-pap
+lcp-echo-interval 3
+lcp-echo-failure 3
+ms-dns 198.51.100.1
+noipdefault
+default-asyncmap
+mtu 1492
+mru 1492
+OPTS
+cat > /etc/ppp/pap-secrets <<'PAP'
+"{username}" * "{password}" *
+PAP
+chmod 600 /etc/ppp/pap-secrets
+ip addr replace 198.51.100.1/32 dev lo""")
+    start_wan_http(guest, '198.51.100.1', token)
+    guest.run(f'{executable} -k -I eth0 -L 198.51.100.1 -R 198.51.100.10 -N 10 -C router-test-ac -S isp-test')
+    guest.run('pgrep -x pppoe-server')
+
+
 def start_http_server(docroot, port):
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(docroot))
     server = http.server.ThreadingHTTPServer(('127.0.0.1', port), handler)
@@ -83,6 +144,14 @@ def start_http_server(docroot, port):
 
 
 def extract_base(image: Path, base: Path):
+    shared = os.environ.get('OPENWRT_VM_SHARED_IMAGE')
+    if shared and image.resolve() == Path(shared):
+        base.symlink_to('/tmp/owrt-base.raw')
+        return
+    decompress_base(image, base)
+
+
+def decompress_base(image: Path, base: Path):
     opener = gzip.open if image.suffix == '.gz' else open
     with opener(image, 'rb') as source, base.open('wb') as target:
         zero = bytes(1024 * 1024)
@@ -108,11 +177,18 @@ def gql(router, query, variables=None, token=None):
     return value['data']
 
 
-def alternate_kernel(running, packages):
-    """Choose a second release from the same kernel family as the running VM."""
+def alternate_kernel(running, packages, preferred=None):
+    """Prefer the active release, then the newest other generation of this family."""
     family = running.rsplit('-', 1)[-1]
+    choices = []
     for package in packages.splitlines():
         match = re.fullmatch(r'linux-image-(\d+\.\d+\.\d+-\d+-(amd64|openwrt))', package.strip())
         if match and match[2] == family and match[1] != running:
-            return match[1]
+            choices.append(match[1])
+    if preferred and preferred != running and preferred.endswith('-' + family):
+        if preferred not in choices:
+            raise ValueError('Active kernel generation missing from the signed upgrade fixture')
+        return preferred
+    if choices:
+        return max(choices, key=lambda release: int(release.split('-')[1]))
     raise ValueError(f'Upgrade fixture needs a second kernel generation for {running}')

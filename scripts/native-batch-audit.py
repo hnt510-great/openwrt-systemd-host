@@ -187,7 +187,7 @@ def audit(repo, m2_dir, repo_dir, root_manifest):
     if not core_filenames.issubset({path.name for path in m3_files}):
         raise RuntimeError('Signed userspace repository is missing M3 core packages')
     tokens = (os.fsencode(repo), os.fsencode(m2_dir), b'/work/host-gcc', b'/work/gcc-stage1',
-              b'/host-ld.so', b'/bootstrap/sysroot', b'/bootstrap/wrappers/', b'/bootstrap/startup/')
+              b'/host-ld.so', b'/host-lib', b'/bootstrap/sysroot', b'/bootstrap/wrappers/', b'/bootstrap/startup/')
     m2_result, m2_provides, m2_needs, m2_versions, m2_version_needs = scan_batch(
         apk, keys, [m2_repo / filename for filename in sorted(m2_manifest['apks'])], tokens,
         check_hardening='relro')
