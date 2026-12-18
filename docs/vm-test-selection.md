@@ -42,6 +42,20 @@ PPPoE 重拨和桌面应用细节保留在独立脚本中，发布计划不接�
 旧计划如包含已移除的名称，需按新目录重新选测。详见[运行环境及数据要求](../scripts/tests/README.md#run-vm-tests)
 和[用例注册表](../scripts/native_build/vm_plan.py)。
 
+## 发布并行度
+
+Jenkins 在同一个任务内使用 `-j3`，本地默认 `-j1`。并发只改变调度，选测范围和
+网络凭证要求保持不变。两种并行配置都给宿主机预留 6 GiB 内存。
+
+| 队列数 | 启动要求 | 同时运行上限 | 队列顺序 |
+| --- | --- | --- | --- |
+| 3 | 16 线程、可用 24 GiB、1 分钟负载不超过线程数减 12 | 16 vCPU、18 GiB、8 台 | kernel → apk，components → pppoe，network-smoke → plasma → iso |
+| 2 | 12 线程、可用 20 GiB、1 分钟负载不超过线程数减 8 | 12 vCPU、14 GiB、6 台 | kernel → apk → components，network-smoke → iso → plasma → pppoe |
+
+启动时逐级降到可用的并发数，必要时串行。每次接续任务前复核内存和并发上限，
+两种安装互斥。查看 `vm/vm-tests/summary.json` 中的 `lanes`、`running`、`timings`
+可核对实际并发。任一驱动或必需凭证失败时停止派发，取消在跑的其他组并阻止发布。
+
 ## 网络测试的双机要求
 
 每条网络链路至少连接两台独立启动的 VM。路由转发采用独立的 LAN 客户端、路由器和

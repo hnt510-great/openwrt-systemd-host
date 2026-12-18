@@ -218,8 +218,16 @@ Their standalone drivers remain available for targeted development work.
 
 Use Linux with writable `/dev/kvm`, QEMU x86_64, qemu-img, OVMF, Python 3.11+
 and scratch space in `/var/tmp`. The runner verifies the media against the native
-manifest in `NATIVE_IMAGES_DIR`. It runs drivers serially with private disposable
-disks and a per-driver timeout of 3600 seconds (override with `--timeout`).
+manifest in `NATIVE_IMAGES_DIR`. Local runs default to one driver. Use `-j2` or
+`-j3` with bubblewrap for isolated parallel drivers. Each has disposable
+disks and a timeout of 3600 seconds (override with `--timeout`).
+Jenkins requests three lanes in one job. Available memory, CPU affinity
+and load can reduce the lane count. Each lane runs one driver at a time.
+The two installation drivers never overlap. Parallel drivers have private
+loopback, PID and temporary namespaces and separate writable overlays.
+The verified disk image is unpacked once and mounted read-only for reuse.
+The runner records lanes, active drivers and start/end offsets in
+`summary.json`. A failure stops dispatch and cancels other drivers.
 Full runs report absent profile features as SKIP. Missing required inputs
 fail the selected driver. Only provision the inputs for the cases you run.
 
@@ -233,7 +241,7 @@ The graphical FreeRDP client runs under Xvfb on the host. Its only connection
 is to the LAN client VM, which checks X.224 and opens the desktop TCP connection.
 The standalone KDE ISO driver also checks LuCI and Sunshine from that guest.
 Jenkins isolates the entire VM runner in its own network namespace. QEMU
-uses that namespace's loopback sockets as dedicated point-to-point links.
+uses private loopback sockets as dedicated point-to-point links.
 
 - PPPoE needs rp-pppoe-common and rp-pppoe-server APKs in `NATIVE_REPO_DIR`.
   The standalone ISO driver also accepts both files via `--ac-apk` for case c.

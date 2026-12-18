@@ -11,10 +11,12 @@ from pathlib import Path
 import runpy
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 from xml.etree import ElementTree
 
+import vm_parallel as parallel
 import vm_tests as vm
 from vm_helpers import track_link
 
@@ -225,6 +227,49 @@ class PlanTests(unittest.TestCase):
             self.assertFalse(sidecar.exists())
 
 
+class Scheduling(unittest.TestCase):
+    def test_host_limits_and_coverage(self):
+        self.assertEqual(set(vm.DRIVERS), set(parallel.COST))
+        for jobs, gib, cpus, load, expected in ((1, 25, 16, 0, 1), (8, 24, 16, 0, 3),
+                (3, 23, 16, 0, 2), (3, 20, 12, 0, 2), (3, 19, 16, 0, 1),
+                (3, 25, 16, 7, 2), (3, 25, 16, 15, 1)):
+            self.assertEqual(parallel.capacity(jobs, gib * 1024, cpus, load), expected)
+        for count, lanes in parallel.LANES.items():
+            self.assertEqual(sorted(n for lane in lanes for n in lane), sorted(vm.DRIVERS))
+            with patch.object(parallel, 'capacity', return_value=count):
+                selected = parallel.lanes_for(['kernel', 'network-smoke'], count)
+                self.assertEqual(sorted(n for lane in selected for n in lane), ['kernel', 'network-smoke'])
+
+    def test_phase_changes(self):
+        self.assertTrue(parallel.fits(3, ['kernel', 'components'], 'network-smoke', 12000))
+        self.assertTrue(parallel.fits(3, ['kernel', 'components'], 'plasma', 30000))
+        self.assertFalse(parallel.fits(3, ['kernel', 'pppoe'], 'iso', 30000))
+        self.assertFalse(parallel.fits(3, ['components'], 'iso', 30000))
+        self.assertFalse(parallel.fits(2, ['kernel'], 'network-smoke', 9000))
+        self.assertTrue(parallel.fits(2, [], 'kernel', 9000))
+
+    def test_failure_cancels_peers_and_pending_work(self):
+        barrier = threading.Barrier(3, timeout=5)
+        completed = {}
+
+        def worker(name, directory, stop):
+            barrier.wait()
+            if name == 'kernel':
+                return 1
+            self.assertTrue(stop.wait(5))
+            return 130
+
+        def finish(name, start, directory, result):
+            completed[name] = result
+            return False
+
+        with patch.object(parallel, 'available_mib', return_value=25000):
+            remaining = parallel.schedule([list(lane) for lane in parallel.LANES[3]],
+                                          lambda name, running: None, worker, finish)
+        self.assertEqual(completed, {'kernel': 1, 'components': 130, 'network-smoke': 130})
+        self.assertCountEqual(remaining, ('apk', 'pppoe', 'plasma', 'iso'))
+
+
 class Reports(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -246,6 +291,35 @@ class Reports(unittest.TestCase):
             self.assertEqual(vm.run(self.args, write_junit), status)
         self.xml = ElementTree.parse(vm.REPORTS / 'junit.xml')
         return json.loads((vm.REPORTS / 'summary.json').read_text())
+
+    def test_parallel_receipts_and_shared_base(self):
+        self.args.jobs = 3
+        self.args.suite = ['smoke', 'upgrade']
+        self.media['installed_packages'] = [{'name': vm.REQUIRES[n]} for n in ('kernel', 'apk')]
+        (vm.ROOT / vm.MANIFEST).write_text(json.dumps(self.media))
+        barrier = threading.Barrier(2, timeout=5)
+        directories = set()
+
+        def execute(cmd, directory, timeout, stop):
+            self.assertIn('--unshare-net', cmd)
+            self.assertIn('--unshare-pid', cmd)
+            self.assertIn(directory.parent / 'base.raw', cmd)
+            directories.add(directory)
+            if directory.name != 'apk':
+                barrier.wait()
+            lines = [json.dumps(item) for item in link_evidence(directory.name).items()]
+            (directory / 'links.jsonl').write_text(chr(10).join(lines))
+            return 0, 'complete', ''
+
+        with patch.object(parallel, 'capacity', return_value=3), \
+                patch.object(parallel, 'available_mib', return_value=25000), \
+                patch.object(vm, 'execute', execute), patch.object(vm, 'decompress_base') as extract:
+            summary = self.run_vm('pass', 0)
+        extract.assert_called_once()
+        self.assertEqual(summary['running'], [])
+        self.assertEqual({r['name'] for r in summary['results']}, {'kernel', 'apk', 'network-smoke'})
+        self.assertEqual(len(directories), 3)
+        self.assertFalse(any(d.exists() for d in directories))
 
     def test_failure_redaction_and_cleanup(self):
         summary = self.run_vm("""import os

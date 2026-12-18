@@ -125,7 +125,7 @@ def run_vm(report):
            '--ro-bind', '/opt/jenkins/vm-tools', '/tools', '--setenv', 'LD_LIBRARY_PATH', '/tools/lib64',
            '--dev-bind', '/dev/kvm', '/dev/kvm', '--ro-bind', ACTIVE.parent / baseline, '/feed',
            '--setenv', 'VM_FEED_ROOT', '/feed', '--setenv', 'VM_ACTIVE_TARGET', baseline]
-    args = ['python3', '-B', 'scripts/tests/run-host-tests.py', '--gate', 'vm', '--frozen', '/bundle']
+    args = ['python3', '-B', 'scripts/tests/run-host-tests.py', '--gate', 'vm', '--frozen', '/bundle', '-j', '3']
     if cases is None:
         args += ['--suite', 'all']
     else:

@@ -12,7 +12,8 @@ import tempfile
 import time
 
 from native_test import ROOT, IMAGES, REPO
-from vm_helpers import GUEST_CHECKS, ovmf_files
+import vm_parallel
+from vm_helpers import GUEST_CHECKS, decompress_base, ovmf_files
 
 sys.path.insert(0, str(ROOT / 'scripts'))
 from native_build import vm_plan
@@ -100,19 +101,45 @@ def diagnostic(log, step):
     return '\n'.join([step, *frames[-6:], *types[-2:]])
 
 
-def execute(cmd, directory, timeout):
+def isolated(cmd, directory, shared, image):
+    # Each driver gets its own loopback ports, X11 sockets and PID namespace.
+    wrapper = ['bwrap', '--unshare-net', '--unshare-pid', '--die-with-parent',
+               '--ro-bind', '/', '/', '--dev-bind', '/dev', '/dev', '--proc', '/proc',
+               '--tmpfs', '/tmp', '--tmpfs', directory.parent, '--bind', directory, directory,
+               '--setenv', 'HOME', '/tmp']
+    for path in (ROOT, IMAGES, REPO, Path(os.getenv('VM_FEED_ROOT', '/'))):
+        if path.is_relative_to('/tmp'):
+            wrapper += ['--ro-bind', path, path]
+    if shared:
+        wrapper += ['--ro-bind', shared, '/tmp/owrt-base.raw',
+                    '--setenv', 'OPENWRT_VM_SHARED_IMAGE', image.resolve()]
+    return wrapper + ['--chdir', ROOT, '--', *cmd]
+
+
+def execute(cmd, directory, timeout, stop):
     log = directory / 'driver.log'
     trace = directory / 'steps'
     env = dict(os.environ, OPENWRT_VM_STEPS=str(trace), TMPDIR=str(directory),
                OPENWRT_VM_LINKS=str(directory / 'links.jsonl'))
     env.pop('PYTHONOPTIMIZE', None)
+    env.pop('OPENWRT_VM_SHARED_IMAGE', None)
     with log.open('wb') as output:
         proc = subprocess.Popen(cmd, cwd=ROOT, start_new_session=True, env=env,
                                 stdout=output, stderr=subprocess.STDOUT)
         try:
-            code = proc.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            code = 124
+            deadline = time.monotonic() + timeout
+            while not stop.is_set():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    code = 124
+                    break
+                try:
+                    code = proc.wait(timeout=min(0.5, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    pass
+            else:
+                code = 130
         finally:
             # The entire driver group belongs to this run, including its QEMU children.
             try:
@@ -131,6 +158,8 @@ def execute(cmd, directory, timeout):
     phases = [item for item in steps if not re.search(r'\.py:\d+ |^guest exit ', item)]
     step = phases[-1] if phases else steps[-1] if steps else 'driver startup'
     details = diagnostic(log, '\n'.join(steps[-8:])) if code else ''
+    if code == 130:
+        return code, 'cancelled', 'VM run interrupted'
     if code == 124:
         details = f'TIMEOUT after {timeout}s\n' + details
     if code:
@@ -263,69 +292,106 @@ def run(args, write_junit, inventory_errors=()):
             record('setup', 'FAIL', 2, 'VM prerequisites', str(exc))
         return 2
 
+    names = []
     for name, reason in plan.items():
         if reason:
             record(name, 'SKIP', 0, 'selection', reason)
-            continue
-        if name in ('services', 'virtualization'):
-            continue  # Already part of the router VM.
-        start = time.monotonic()
-        summary['current'] = name
+        elif name not in ('services', 'virtualization'):
+            names.append(name)
+
+    def launch(name, running):
+        directory = scratch / name
+        directory.mkdir()
+        summary.update(current=running[0], running=running)
+        summary.setdefault('timings', {})[name] = dict(start=round(time.monotonic() - started, 3))
+        summary.setdefault('reproduce', {})[name] = dict(
+            driver=DRIVERS[name], image=summary['image'], guest_checks=probes if name == 'network-smoke' else [],
+            timeout=args.timeout)
         save()
         print(f'[RUN] vm {name}', flush=True)
+        return directory
+
+    def worker(name, directory, stop):
+        try:
+            cmd = command(name, directory / 'work', media, probes)
+            if len(lanes) > 1:
+                cmd = isolated(cmd, directory, shared if name not in ISO_CASES else None, image)
+            return execute(cmd, directory, args.timeout, stop)
+        except (OSError, ValueError, KeyError) as exc:
+            return 2, 'driver inputs', str(exc)
+
+    def collect(name, start, directory, result):
+        code, step, detail = result
         links = {}
         try:
-            with tempfile.TemporaryDirectory(prefix='owrt-vm-', dir='/var/tmp') as tmp:
-                directory = Path(tmp)
-                cmd = command(name, directory / 'work', media, probes)
-                summary.setdefault('reproduce', {})[name] = dict(
-                    driver=DRIVERS[name], image=summary['image'], guest_checks=probes if name == 'network-smoke' else [],
-                    timeout=args.timeout)
-                code, step, detail = execute(cmd, directory, args.timeout)
-                evidence = directory / 'links.jsonl'
-                if evidence.exists():
-                    for line in evidence.read_text().splitlines():
-                        item = json.loads(line, object_pairs_hook=vm_plan.unique_fields)
-                        if not isinstance(item, list) or len(item) != 2 or not isinstance(item[0], str):
-                            raise ValueError('Malformed VM network result')
-                        label, pair = item
-                        if label in links:
-                            raise ValueError('Duplicate VM network result')
-                        links[label] = pair
-                receipt = directory / 'work/validation.json'
-                if name == 'network-smoke' and probes and not code and not receipt.exists():
-                    raise ValueError('Missing guest test results')
-                if name == 'network-smoke' and probes and receipt.exists():
-                    data = json.loads(receipt.read_text(), object_pairs_hook=vm_plan.unique_fields)
-                    checks = data.get('guest_checks', {}) if isinstance(data, dict) else {}
-                    if not isinstance(checks, dict) or (not code and set(checks) != set(probes)):
-                        raise ValueError('Incomplete guest test results')
-                    if not isinstance(data, dict) or any(not isinstance(c, dict) or
-                            c.get('status') not in ('FAIL', 'PASS') for c in checks.values()):
-                        raise ValueError('Malformed guest test results')
-                    if not code and not data.get('network_passed'):
-                        raise ValueError('Missing network test result')
-                    if data.get('network_passed') and set(checks) == set(probes) and (not code or (
-                            code == 1 and any(c['status'] == 'FAIL' for c in checks.values()))):
-                        probe_time = sum(c.get('duration', 0) for c in checks.values())
-                        record(name, 'PASS', 0, 'network complete', '', time.monotonic() - start - probe_time, links)
-                        for probe in probes:
-                            check = checks[probe]
-                            failed = check['status'] != 'PASS'
-                            location = probe + (f":{check['line']}" if check.get('line') else '')
-                            record(probe, 'FAIL' if failed else 'PASS', int(failed), location,
-                                   f'Guest assertion failed at {location}\n{detail}' if failed else '',
-                                   check.get('duration', 0), links, data.get('pasta_transfers'))
-                        continue
+            evidence = directory / 'links.jsonl'
+            if evidence.exists():
+                for line in evidence.read_text().splitlines():
+                    item = json.loads(line, object_pairs_hook=vm_plan.unique_fields)
+                    if not isinstance(item, list) or len(item) != 2 or not isinstance(item[0], str):
+                        raise ValueError('Malformed VM network result')
+                    label, pair = item
+                    if label in links:
+                        raise ValueError('Duplicate VM network result')
+                    links[label] = pair
+            receipt = directory / 'work/validation.json'
+            if name == 'network-smoke' and probes and not code and not receipt.exists():
+                raise ValueError('Missing guest test results')
+            if name == 'network-smoke' and probes and receipt.exists():
+                data = json.loads(receipt.read_text(), object_pairs_hook=vm_plan.unique_fields)
+                checks = data.get('guest_checks', {}) if isinstance(data, dict) else {}
+                if not isinstance(checks, dict) or (not code and set(checks) != set(probes)):
+                    raise ValueError('Incomplete guest test results')
+                if not isinstance(data, dict) or any(not isinstance(c, dict) or
+                        c.get('status') not in ('FAIL', 'PASS') for c in checks.values()):
+                    raise ValueError('Malformed guest test results')
+                if not code and not data.get('network_passed'):
+                    raise ValueError('Missing network test result')
+                if data.get('network_passed') and set(checks) == set(probes) and (not code or (
+                        code == 1 and any(c['status'] == 'FAIL' for c in checks.values()))):
+                    probe_time = sum(c.get('duration', 0) for c in checks.values())
+                    record(name, 'PASS', 0, 'network complete', '', time.monotonic() - start - probe_time, links)
+                    for probe in probes:
+                        check = checks[probe]
+                        failed = check['status'] != 'PASS'
+                        location = probe + (f":{check['line']}" if check.get('line') else '')
+                        record(probe, 'FAIL' if failed else 'PASS', int(failed), location,
+                               f'Guest assertion failed at {location}\n{detail}' if failed else '',
+                               check.get('duration', 0), links, data.get('pasta_transfers'))
+                    return
         except (OSError, ValueError, KeyError) as exc:
             code, step, detail = 2, 'driver inputs', str(exc)
-        except KeyboardInterrupt:
-            record(name, 'FAIL', 130, 'cancelled', 'VM run interrupted', time.monotonic() - start)
-            break
         record(name, 'FAIL' if code else 'PASS', code, step, detail, time.monotonic() - start, links)
         if name == 'network-smoke' and code:
             for probe in probes:
                 record(probe, 'SKIP', 0, 'network-smoke', 'Shared VM failed before probe results were available')
+
+    def finish(name, start, directory, result):
+        summary['timings'][name]['end'] = round(time.monotonic() - started, 3)
+        summary['running'].remove(name)
+        summary['current'] = next(iter(summary['running']), None)
+        collect(name, start, directory, result)
+        shutil.rmtree(directory)
+        return not any(r['status'] == 'FAIL' for r in results)
+
+    try:
+        lanes = vm_parallel.lanes_for(names, getattr(args, 'jobs', 1))
+        summary.update(parallelism=len(lanes), lanes=lanes, running=[])
+        print(f'[vm] lanes: {lanes}', flush=True)
+        with tempfile.TemporaryDirectory(prefix='owrt-vm-', dir='/var/tmp') as tmp:
+            scratch = Path(tmp)
+            shared = None
+            if len(lanes) > 1 and len(set(names) - set(ISO_CASES)) > 1:
+                shared = scratch / 'base.raw'
+                decompress_base(image, shared)
+                summary['shared_base'] = True
+            for name in vm_parallel.schedule(lanes, launch, worker, finish):
+                record(name, 'SKIP', 0, 'cancelled', 'Stopped after VM failure')
+    except KeyboardInterrupt:
+        record('setup', 'FAIL', 130, 'cancelled', 'VM run interrupted')
+    except (OSError, EOFError, ValueError, KeyError) as exc:
+        record('setup', 'FAIL', 2, 'VM scheduling', str(exc))
+    summary['running'] = []
     summary.pop('current', None)
     summary['status'] = 'FAIL' if any(r['status'] == 'FAIL' for r in results) else 'PASS'
     if all(r['status'] == 'SKIP' for r in results):

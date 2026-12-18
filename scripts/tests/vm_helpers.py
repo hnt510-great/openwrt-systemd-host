@@ -144,6 +144,14 @@ def start_http_server(docroot, port):
 
 
 def extract_base(image: Path, base: Path):
+    shared = os.environ.get('OPENWRT_VM_SHARED_IMAGE')
+    if shared and image.resolve() == Path(shared):
+        base.symlink_to('/tmp/owrt-base.raw')
+        return
+    decompress_base(image, base)
+
+
+def decompress_base(image: Path, base: Path):
     opener = gzip.open if image.suffix == '.gz' else open
     with opener(image, 'rb') as source, base.open('wb') as target:
         zero = bytes(1024 * 1024)

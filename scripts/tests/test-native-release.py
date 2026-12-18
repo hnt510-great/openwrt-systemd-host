@@ -65,6 +65,7 @@ class JenkinsSelectionTests(unittest.TestCase):
             for source, target in ((root / baseline, '/feed'), (root / 'logs/vm-test-plan.json', '/plan/vm-test-plan.json')):
                 i = command.index(source)
                 self.assertEqual(command[i-1:i+2], ['--ro-bind', source, target])
+            self.assertEqual(report['vm_argv'][-4:-2], ['-j', '3'])
             self.assertEqual(report['vm_argv'][-2:], ['--plan', '/plan/vm-test-plan.json'])
             self.assertNotIn('--suite', report['vm_argv'])
 
