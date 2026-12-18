@@ -1,6 +1,7 @@
 """Decisions about same-version APKs using temporary local diagnostics."""
 from contextlib import contextmanager
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -56,7 +57,7 @@ def evidence(entry):
 
 
 def verify_rebuild(paths, candidate, rebuilt, name, versions):
-    """Bind a rebuilt file to the approved candidate, allowing only the exact batch pins."""
+    """Bind a rebuilt file to the reviewed payload, package aliases and batch pins."""
     from native_build.release.common import LAN
 
     diagnose = LAN.ALLOCATE.DIAGNOSE
@@ -87,8 +88,22 @@ def verify_rebuild(paths, candidate, rebuilt, name, versions):
         remaining.remove(expected)
     if remaining:
         raise ValueError(f'{name}: unexpected post-allocation dependencies: {remaining}')
+
+    # FormatProvides gives ordinary package aliases the producer's exact
+    # version. Virtual names, ELF capabilities and unrelated pins stay fixed.
+    def alias(value):
+        package, _, version = value.partition('=')
+        if version == before and re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9+._-]*', package):
+            return f'{package}={after}'
+        return value
+
+    provides = old['info'].get('provides', [])
+    actual = new['info'].get('provides', [])
+    if provides != actual and sorted(map(alias, provides)) != sorted(actual):
+        raise ValueError(f'{name}: unexpected post-allocation provides: {provides} -> {actual}')
     for meta in (old, new):
         meta['info'].pop('depends', None)
+        meta['info'].pop('provides', None)
         meta['info'].pop('version')
     findings, changed = diagnose.compare_metadata(old, new)
     unexpected = [f'{f.path}: {f.detail}' for f in findings if f.code != 'mtime_changed']
