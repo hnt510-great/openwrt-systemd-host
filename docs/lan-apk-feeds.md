@@ -64,6 +64,19 @@ selection decision, stages and commands. Compare the submitted
 `vm-test-plan.json` when present with `vm/vm-tests/summary.json` for actual
 coverage. See `environment.json`, the stage logs and JUnit XML for failures.
 
+### Controller job definitions
+
+The controller loads [release.groovy](../scripts/jenkins-release.groovy) and
+[push.groovy](../scripts/jenkins-push.groovy) from `$JENKINS_HOME/init.groovy.d`.
+Keep one copy of each job definition there. The host's account bootstrap is
+separate. Both definitions read their sandboxed pipelines from
+`/opt/jenkins/openwrt` and replace the parameter definitions in one save.
+The release job has one `CANDIDATE` field. The source job has `CI_REF` and
+`CI_SHA`. Check the job configurations after updating the controller. Each
+should have one `ParametersDefinitionProperty` and disallow concurrent builds.
+The push script also registers the polling timer at startup. Replaying that
+timer block on a running controller would add a second poller.
+
 ## Choose an operation
 
 | Goal | Entry point | Effect |
