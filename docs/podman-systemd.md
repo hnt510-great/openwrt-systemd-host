@@ -203,7 +203,10 @@ manager stops, this system service submits a single stop transaction directly
 to the running user manager. Quadlets stop first, then `podman-restart.service`
 stops the remaining containers and preserves their restart policies.
 During host shutdown GNOME skips its logout-time user bus restart so Podman
-can still release cgroups. Package upgrades arm the service for active users.
+can still release cgroups. The GNOME condition checks both PID 1 and logind's
+`PreparingForShutdown`. While logind waits for delay inhibitors, PID 1 may
+still report `running`. If the logind query fails, the user bus stays up.
+Package upgrades arm the service for active users.
 
 The system service stops before the OpenWrt network services, the libvirt
 guest shutdown helper, and `podman-rootless-storage.target`. Mount units below

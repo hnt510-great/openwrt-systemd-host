@@ -183,3 +183,36 @@ See the [2026-10-13 validation record](podman-rootless-validation.md) for
 fresh-image, VM reboot and physical-router results.
 The [2026-10-21 native storage/network validation](podman-native-validation.md)
 records the optimized image, benchmarks and router cutover.
+
+## Separate desktop and service accounts
+
+On a native systemd host, run `podman-service-setup` once as root to create
+`containers` with a private home, a locked password and a nologin shell. The
+helper refuses to take over an existing account or directory. It uses the
+ordinary rootless enrollment path, including subordinate IDs, TUN access,
+linger and the ordered shutdown service. Installing the package alone does
+not create users or move data. If enrollment fails after account creation,
+inspect the account and retry with `podman-rootless-setup containers`.
+
+The service account has its own user manager and D-Bus. Desktop logout can
+restart the desktop bus without disconnecting service containers. Keep
+interactive tools and development containers on the desktop account.
+Allow the new account in LuCI only for administrators who should control
+its workload. Grant device and share access only to the workloads that
+need them. Restart the new user manager after adding groups, before starting
+any workloads.
+
+For migration, inventory bind mounts, volumes, secrets, user namespaces,
+host timers and external storage first. Save the original Quadlets and keep
+the original image store. Transfer images through Podman and verify image
+IDs. Copy application data to separate directories, mapping host owners
+and subordinate IDs by offset in each namespace. Never share a writable
+graphroot. Stop the old Quadlets, move their definitions out of the search
+path, reload the old manager and finish the offline data copy before enabling
+the new definitions. Keep remote shares mounted until all users finish.
+A mount path must be checked for readiness separately from network-online.
+
+Check `loginctl show-user containers -p Linger`, `systemctl --user -M
+containers@.host --failed`, and the LuCI inventory. For rollback, stop and
+disable the new definitions first. Reconcile any data written since cutover
+before restoring the old configuration and starting the old services.

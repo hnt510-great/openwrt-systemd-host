@@ -71,6 +71,7 @@ COMMIT = {
         'test-flatpak-user-link.py',
         'test-libvirt-audio.py',
         'test-podman-native-storage.py',
+        'test-podman-service-setup.py',
         'test-polkit-rules.js',
         'test-rtkit-desktop.py',
         'test-sunshine-gnome.py',

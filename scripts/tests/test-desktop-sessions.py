@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import socket
 import subprocess
@@ -50,6 +51,23 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         path.write_text('#!/bin/sh\n' + body + '\n')
         path.chmod(0o755)
         return path
+
+    def test_gnome_bus_restart_conditions(self):
+        dropin = (FILES.parents[1] / 'openwrt-podman-rootless/files/gnome-session-restart-dbus.conf')
+        commands = [shlex.split(line.split('=', 1)[1].replace('$$', '$'))
+                    for line in dropin.read_text().splitlines() if line.startswith('ExecCondition=')]
+        self.tool('systemctl', 'echo "$STATE"; [ "$STATE" = running ]')
+        self.tool('busctl', '[ "$7" = org.freedesktop.login1.Manager ] && '
+                  '[ "$8" = PreparingForShutdown ] && [ -n "$PREPARING" ] || exit 1; '
+                  'echo "b $PREPARING"')
+        for state, preparing, allowed in (
+                ('running', 'false', True), ('degraded', 'false', True),
+                ('running', 'true', False), ('degraded', 'true', False),
+                ('stopping', 'false', False), ('running', '', False)):
+            with self.subTest(state=state, preparing=preparing):
+                env = dict(self.env, STATE=state, PREPARING=preparing)
+                self.assertEqual(all(subprocess.run(cmd, env=env).returncode == 0
+                                     for cmd in commands), allowed)
 
     def write_common(self, extra=''):
         src = (FILES / 'desktop-common.sh').read_text()
@@ -197,6 +215,7 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         self.assertFalse((self.path / 'systemd-run.args').exists())
         self.assertTrue((self.run_dir / 'manual-stop').exists())
 
+        self.tool('busctl', 'echo "b $PREPARING"')
         # Explicit start clears manual-stop so subsequent autostart works
         res = subprocess.run(['sh', str(harness), str(init_file), 'start_service'],
                              env=dict(self.env, TARGET_SESSION='dummy'),
@@ -204,8 +223,14 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertFalse((self.run_dir / 'manual-stop').exists())
         (self.path / 'systemd-run.args').unlink(missing_ok=True)
+        # GNOME has released DRM while logind is still waiting for a delay lock.
+        auto = dict(self.env, TARGET_SESSION='dummy', DESKTOP_AUTOSTART='1')
         res = subprocess.run(['sh', str(harness), str(init_file), 'start_service'],
-                             env=dict(self.env, TARGET_SESSION='dummy', DESKTOP_AUTOSTART='1'),
+                             env=dict(auto, PREPARING='true'), capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse((self.path / 'systemd-run.args').exists())
+        res = subprocess.run(['sh', str(harness), str(init_file), 'start_service'],
+                             env=dict(auto, PREPARING='false'),
                              capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertTrue((self.path / 'systemd-run.args').exists())

@@ -115,3 +115,10 @@ sudo apk add luci-app-podman luci-i18n-podman-zh-cn
 ```
 
 实际验证结果见 [验证记录](luci-podman-validation.md)。
+
+## 桌面与常驻服务分离
+
+使用 [专用服务账户](podman-rootless.md#separate-desktop-and-service-accounts)
+时，将 `containers` 添加到已有白名单。该账户由 linger 在开机时启动，无需
+SSH 登录。切换管理账户会更换当前查看的容器和镜像仓库。桌面账户仍可保留
+自己的开发容器。白名单只控制 LuCI 的管理入口，不执行数据迁移。

@@ -1,0 +1,23 @@
+#!/bin/sh
+# Explicit enrollment only. Never repurpose an existing login or home.
+set -eu
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || fail 'Run podman-service-setup as root'
+[ "$#" = 0 ] || fail 'Usage: podman-service-setup'
+[ -d /run/systemd/system ] || fail 'A running systemd host is required'
+user=containers
+home=/home/$user
+[ -x /usr/sbin/nologin ] || fail 'Missing nologin'
+if id "$user" >/dev/null 2>&1 || [ -e "$home" ] || [ -L "$home" ]; then
+	fail 'Account or home exists. Review it before using podman-rootless-setup containers.'
+fi
+# Use a normal UID for the rootless stop hook and LuCI. Shadow locks the
+# password by default. Create the private home before enabling linger.
+umask 077
+/usr/sbin/useradd -U -m -d "$home" -s /usr/sbin/nologin "$user"
+chmod 0700 "$home"
+/usr/sbin/podman-rootless-setup "$user"
+uid=$(id -u "$user")
+[ "$(loginctl show-user "$user" -p Linger --value)" = yes ] || fail 'Linger was not enabled'
+systemctl start "user@$uid.service" "podman-rootless-stop@$uid.service"
+printf 'Dedicated rootless account %s (UID %s) ready. Install Quadlets under %s/.config/containers/systemd/ as that user.\n' "$user" "$uid" "$home"
