@@ -58,6 +58,10 @@ Run RDP setup for Plasma even when GNOME RDP already works for the same
 account. Each backend stores its own RDP password. LuCI shows the Plasma setup
 command when RDP is enabled and KRdp has no configured user.
 
+KRdp starts the user PipeWire socket and WirePlumber for KWin screen capture even when
+desktop audio is disabled. This does not grant access to speakers or
+microphones. Use `desktop-audio-setup USER` separately for device audio.
+
 Sunshine waits for the Wayland socket and, in portal mode, the ScreenCast
 portal. GNOME and Plasma save separate portal restore tokens. If prompted on
 first use in either desktop after upgrading, approve Sunshine capture in that

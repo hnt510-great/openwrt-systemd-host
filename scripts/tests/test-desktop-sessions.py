@@ -614,6 +614,7 @@ class DesktopSessionPluginsTest(unittest.TestCase):
         dropin_src = ROOT / 'package/custom/openwrt-desktop-plasma/files/krdp-openwrt.conf'
         dropin_text = dropin_src.read_text()
         self.assertIn('PartOf=graphical-session.target', dropin_text)
+        self.assertIn('Requires=pipewire.socket wireplumber.service', dropin_text.splitlines())
         after_line = next(
             (line for line in dropin_text.splitlines() if line.startswith('After=')),
             '',
@@ -622,6 +623,8 @@ class DesktopSessionPluginsTest(unittest.TestCase):
             'plasma-workspace.target',
             'graphical-session.target',
             'xdg-desktop-portal.service',
+            'pipewire.socket',
+            'wireplumber.service',
         ):
             self.assertIn(dep, after_line)
 
@@ -638,6 +641,8 @@ class DesktopSessionPluginsTest(unittest.TestCase):
 
         for rel in (
             'usr/bin/krdpserver',
+            'usr/bin/pipewire',
+            'usr/bin/wireplumber',
             'usr/libexec/xdg-desktop-portal',
             'usr/lib/libexec/xdg-desktop-portal-kde',
             'usr/libexec/desktop-krdp-wrapper',
@@ -675,6 +680,17 @@ class DesktopSessionPluginsTest(unittest.TestCase):
             'After=plasma-core.target\n'
             '[Service]\n'
             'ExecStart=/usr/lib/libexec/xdg-desktop-portal-kde\n'
+        )
+        (unit_dir / 'pipewire.socket').write_text(
+            '[Unit]\nDescription=PipeWire socket\nDefaultDependencies=no\n'
+            '[Socket]\nListenStream=/run/pipewire-0\n'
+        )
+        (unit_dir / 'pipewire.service').write_text(
+            '[Unit]\nDescription=PipeWire\n[Service]\nExecStart=/usr/bin/pipewire\n'
+        )
+        (unit_dir / 'wireplumber.service').write_text(
+            '[Unit]\nDescription=WirePlumber\nAfter=pipewire.service\n'
+            '[Service]\nExecStart=/usr/bin/wireplumber\n'
         )
         krdp_unit = unit_dir / 'app-org.kde.krdpserver.service'
         krdp_unit.write_text(

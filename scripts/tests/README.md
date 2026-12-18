@@ -208,7 +208,7 @@ plans and effective decisions.
 | smoke | LAN client, router and private WAN VMs check DHCP, DNS, NAT, LuCI and ubus. With passt and openwrt-podman-rootless installed, test rootless TCP forwarding. With amd64 headers and build tools, build, check, load and unload an external kernel module. |
 | network | Smoke plus one PPPoE dial and a LAN DNS and forwarding check through the router to the access concentrator. |
 | systemd, virtualization | Share the smoke guests. Check services, boot readiness, libvirt, virt-manager, SPICE and nested KVM as applicable. Check SSH and, for libvirt, management port isolation once after the probes. |
-| desktop | Start native Plasma and verify one RDP session using a clipboard marker. |
+| desktop | Start native Plasma and verify one RDP session using received graphics updates and a clipboard marker. |
 | upgrade | Recover an interrupted APK transaction, switch kernels and roll back. Verify each recovered system from a separate LAN guest. |
 | installer | One BIOS optical install with static WAN (`b`) and one UEFI USB offline install with DHCP (`full_desktop`). Verify GNOME and Plasma switching on the latter. Both check remote access and forwarding with separate LAN and WAN guests. |
 

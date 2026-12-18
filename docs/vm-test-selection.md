@@ -31,7 +31,7 @@
 | `pppoe` | 三机验证拨号、LAN 客户端通过 DNS 访问接入端及 NAT。需要 PPPoE 模块及测试端 APK |
 | `apk` | 中断 APK 事务后离线恢复，从另一台 VM 确认管理服务可用。需要 apk-transaction-guard |
 | `kernel` | 切换和回滚内核，每次启动后从另一台 VM 验证 DHCP、SSH、LuCI。需要 openwrt-kernel-upgrade 和另一套签名内核 |
-| `plasma` | 原生 Plasma 启动，独立客户端建立一次 RDP 会话并收到桌面剪贴板标记 |
+| `plasma` | 原生 Plasma 启动，独立客户端建立一次 RDP 会话并收到图像更新和桌面剪贴板标记 |
 | `iso` | 光盘安装一次，使用 BIOS、SATA、Btrfs 和静态 WAN，检查首次启动、管理和转发 |
 | `components` | USB 离线安装一次，使用 UEFI、VirtIO、XFS 和 DHCP，检查完整桌面、GNOME 与 Plasma 切换、管理和转发 |
 

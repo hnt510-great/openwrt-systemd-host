@@ -181,8 +181,10 @@ def smoke_rdp(guest, work, peer):
     password, marker = start_rdp(guest)
     finish = track_link('rdp', guest, peer)
     result = PLASMA['test_freerdp_client'](work, peer, password, marker)
-    if not result['connected'] or not result['clipboard_match']:
-        raise RuntimeError('KRdp session did not deliver the desktop clipboard')
+    for field in ('connected', 'graphics_received', 'clipboard_match'):
+        if not result[field]:
+            step('KRdp failed ' + field)
+            raise RuntimeError(f'KRdp session missing {field}')
     finish()
     return result
 

@@ -311,6 +311,8 @@ wait $RDP_PID 2>/dev/null || true
     return {
         'client_version': ver,
         'connected': connected,
+        # A client can negotiate graphics and receive clipboard data without a video stream.
+        'graphics_received': 'Got GFX RDPGFX_CODECID_' in log_text,
         'rdpsnd_activity': rdpsnd_joined,
         'clipboard_received': clip_text,
         'clipboard_match': (expected_clipboard in clip_text),
