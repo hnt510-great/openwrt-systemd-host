@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 import time
 
-from vm_helpers import extract_base, send_keys, step
+from vm_helpers import extract_base, send_keys, step, track_link
 
 HERE = Path(__file__).resolve().parent
 PLASMA = runpy.run_path(str(HERE / 'test-kde-plasma-vm.py'))
@@ -163,7 +163,7 @@ def test_flatpak_portal(guest):
     return {'service': service, 'output': output}
 
 
-def test_audio_and_rdp(guest, work, rdp_port):
+def test_audio_and_rdp(guest, work, peer):
     run_as_user = PLASMA['run_as_alice']
     guest.run('desktop-audio-setup alice')
     tone = (
@@ -198,7 +198,9 @@ def test_audio_and_rdp(guest, work, rdp_port):
         # Keep the Wayland selection unchanged across connections.
         run_as_user(guest, f'test "$(wl-paste -n)" = {shlex.quote(marker)} || exit 1; '
                     'nohup pw-play /tmp/m8-tone.wav >/tmp/m8-rdp-audio.log 2>&1 &')
-        result = PLASMA['test_freerdp_client'](attempt_dir, rdp_port, password, marker, input_text)
+        finish_rdp = track_link('rdp' if attempt == 'initial' else 'rdp-reconnect', guest, peer)
+        result = PLASMA['test_freerdp_client'](attempt_dir, peer, password, marker, input_text)
+        finish_rdp()
         log = (attempt_dir / 'xfreerdp3.log').read_text(errors='replace').lower()
         if not (result['connected'] and result['screenshot'] and result['clipboard_match']
                 and 'rdpsnd_recv_wave' in log):
@@ -209,16 +211,18 @@ def test_audio_and_rdp(guest, work, rdp_port):
     return results
 
 
-def test_luci_restart(guest, https_port, password):
+def test_luci_restart(guest, peer, password):
     login = PLASMA['luci_login']
     rpc = PLASMA['luci_rpc']
-    session = login(https_port, password)
-    status = rpc(https_port, session, 'luci.desktop', 'status', {})['result']
+    finish_luci = track_link('luci', guest, peer)
+    session = login(peer, password)
+    status = rpc(peer, session, 'luci.desktop', 'status', {})['result']
     if status[0] != 0 or status[1]['active']['session'] != 'plasma' or not status[1]['runtime']['session_ready']:
         raise RuntimeError('LuCI did not report a running Plasma session')
-    restart = rpc(https_port, session, 'luci.desktop', 'action', {'verb': 'restart'})['result']
+    restart = rpc(peer, session, 'luci.desktop', 'action', {'verb': 'restart'})['result']
     if restart[0] != 0 or not restart[1]['ok']:
         raise RuntimeError(f'LuCI failed to restart Plasma: {restart}')
+    finish_luci()
     return PLASMA['wait_desktop_ready'](guest, 'plasma')
 
 
@@ -233,8 +237,7 @@ def main():
     work.mkdir(parents=True)
     fixture_disk = args.fixtures or work.parent / 'm8-application-fixtures' / 'fixtures.ext4'
     password = 'plasmatest' + secrets.token_hex(8)
-    https_port = PLASMA['free_port']()
-    rdp_port = PLASMA['free_port']()
+    lan_port = PLASMA['free_port']()
     with tempfile.TemporaryDirectory(prefix='openwrt-m8-') as path:
         runtime = Path(path)
         backing = runtime / 'openwrt.img'
@@ -244,13 +247,7 @@ def main():
             'qemu-img', 'create', '-q', '-f', 'qcow2', '-F', 'raw',
             '-b', str(backing), str(disk),
         ], check=True)
-        netargs = [
-            '-netdev', 'user,id=lan,net=192.168.1.0/24,host=192.168.1.254,restrict=on,'
-            f'hostfwd=tcp:127.0.0.1:{https_port}-192.168.1.1:443,'
-            f'hostfwd=tcp:127.0.0.1:{rdp_port}-192.168.1.1:3389',
-            '-device', 'virtio-net-pci,netdev=lan',
-            '-netdev', 'user,id=wan,restrict=on', '-device', 'virtio-net-pci,netdev=wan',
-        ]
+        netargs = PLASMA['desktop_network'](lan_port)
         extra = [
             '-device', 'qemu-xhci', '-device', 'usb-kbd', '-device', 'usb-tablet',
             '-audiodev', 'driver=none,id=testaudio', '-device', 'intel-hda',
@@ -264,7 +261,9 @@ def main():
             ])
             fixture_tests = (('appimage', test_appimage, ()), ('flatpak_portal', test_flatpak_portal, ()))
         guest = PLASMA['DesktopGuest']('m8-plasma', work, runtime, disk, None, netargs, extra, virgl=False)
+        peer = None
         try:
+            peer = PLASMA['desktop_peer'](work, runtime, lan_port, base=backing)
             guest.run('useradd -U -u 1000 -m alice && '
                       f'printf "%s\\n" {shlex.quote("alice:" + password)} | chpasswd && '
                       f'printf "%s\\n" {shlex.quote("root:" + password)} | chpasswd && '
@@ -280,8 +279,8 @@ def main():
                 ('chinese_input', test_chinese_input, ()),
                 ('virt_manager', test_virt_manager, ()),
                 *fixture_tests,
-                ('rdp', test_audio_and_rdp, (work, rdp_port)),
-                ('luci_restart', test_luci_restart, (https_port, password)),
+                ('rdp', test_audio_and_rdp, (work, peer)),
+                ('luci_restart', test_luci_restart, (peer, password)),
             ):
                 try:
                     step('Plasma ' + name)
@@ -300,6 +299,8 @@ def main():
             (work / 'desktop-failure.log').write_text(diagnostics + '\n')
             raise
         finally:
+            if peer:
+                peer.close()
             guest.close()
     (work / 'results.json').write_text(json.dumps(results, indent=2, ensure_ascii=False) + '\n')
     if failed:

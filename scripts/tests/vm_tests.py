@@ -52,16 +52,18 @@ def command(name, work, media, probes):
         cmd += ['--image', str(image)]
     cmd += ['--work' if name in ISO_CASES or name in ('plasma', 'kernel') else '--work-dir', str(work)]
     if name == 'network-smoke':
+        if vm_plan.KBUILD in probes:
+            cmd += ['--kernel-manifest', str(IMAGES / ('image-manifest.json' if os.getenv('OPENWRT_FROZEN') else MANIFEST))]
         for probe in probes:
             cmd.extend(['--guest-check', probe])
-    if name == 'pppoe':
+    if name in ('pppoe', 'iso'):
         cmd.append('--ac-apk')
         for pkg in ('common', 'server'):
             files = list(REPO.glob(f'rp-pppoe-{pkg}-[0-9]*.apk'))
             if len(files) != 1:
                 raise ValueError(f'Expected one rp-pppoe-{pkg} APK in NATIVE_REPO_DIR')
             cmd.append(str(files[0]))
-        if 'openwrt-desktop' in {p['name'] for p in media['installed_packages']}:
+        if name == 'pppoe' and 'openwrt-desktop' in {p['name'] for p in media['installed_packages']}:
             cmd.append('--desktop')
     if name == 'apk':
         with (REPO / 'packages.adb').open('rb') as stream:
@@ -111,7 +113,8 @@ def diagnostic(log, step):
 def execute(cmd, directory, timeout):
     log = directory / 'driver.log'
     trace = directory / 'steps'
-    env = dict(os.environ, OPENWRT_VM_STEPS=str(trace), TMPDIR=str(directory))
+    env = dict(os.environ, OPENWRT_VM_STEPS=str(trace), TMPDIR=str(directory),
+               OPENWRT_VM_LINKS=str(directory / 'links.jsonl'))
     env.pop('PYTHONOPTIMIZE', None)
     with log.open('wb') as output:
         proc = subprocess.Popen(cmd, cwd=ROOT, start_new_session=True, env=env,
@@ -200,9 +203,24 @@ def run(args, write_junit, inventory_errors=()):
         report.with_suffix('.tmp').replace(report)
         write_junit(junit, results, time.monotonic() - started)
 
-    def record(name, status, code, step, detail, duration=0):
+    def record(name, status, code, step, detail, duration=0, links=None, transfers=None):
         row = dict(suite='vm', name=name, status=status, returncode=code, step=step,
                    output=detail, duration=round(duration, 3))
+        if status == 'PASS':
+            try:
+                vm_plan.check_network_links(name, links)
+                smoke = next((r.get('network_links') for r in results if r['name'] == 'network-smoke'), None)
+                vm_plan.check_shared_peer(name, links, smoke)
+                row['network_links'] = {k: links[k] for k in vm_plan.NETWORK_LINKS[name]}
+                detail = 'two-VM traffic verified (' + ', '.join(row['network_links']) + ')'
+                if name == vm_plan.PASTA:
+                    vm_plan.check_pasta(transfers, links)
+                    row['transfers'] = transfers
+                    detail += ' 3 x 32 MiB SHA-256, MSS ' + ', '.join(str(t['mss']) for t in transfers)
+                row['output'] = detail
+            except ValueError as exc:
+                status, code, detail = 'FAIL', 2, str(exc)
+                row.update(status=status, returncode=code, output=detail)
         if status == 'FAIL':
             path = REPORTS / (name + '.log')
             path.write_text(f'{name}: {step} (exit {code})\n{detail}\n')
@@ -220,9 +238,9 @@ def run(args, write_junit, inventory_errors=()):
             raise ValueError('Test inventory: ' + ', '.join(inventory_errors))
         media, packages, has_iso = metadata(args.profile, args.list)
         plan = planned_cases(args, packages, has_iso, summary)
-        probes = guest_checks(plan, packages)
-        if probes:
+        if any(plan.get(case) == '' for case in ('services', 'virtualization')):
             plan = {'network-smoke': '', **plan}
+        probes = guest_checks(plan, packages)
         summary.update(image=Path(media.get('image_path', '')).name,
                        image_sha256=media.get('image_sha256'), selected=list(plan), guest_checks=probes)
         for name, reason in plan.items():
@@ -265,6 +283,7 @@ def run(args, write_junit, inventory_errors=()):
         summary['current'] = name
         save()
         print(f'[RUN] vm {name}', flush=True)
+        links = {}
         try:
             with tempfile.TemporaryDirectory(prefix='owrt-vm-', dir='/var/tmp') as tmp:
                 directory = Path(tmp)
@@ -273,31 +292,47 @@ def run(args, write_junit, inventory_errors=()):
                     driver=DRIVERS[name], image=summary['image'], guest_checks=probes if name == 'network-smoke' else [],
                     timeout=args.timeout)
                 code, step, detail = execute(cmd, directory, args.timeout)
+                evidence = directory / 'links.jsonl'
+                if evidence.exists():
+                    for line in evidence.read_text().splitlines():
+                        item = json.loads(line, object_pairs_hook=vm_plan.unique_fields)
+                        if not isinstance(item, list) or len(item) != 2 or not isinstance(item[0], str):
+                            raise ValueError('Malformed VM network result')
+                        label, pair = item
+                        if label in links:
+                            raise ValueError('Duplicate VM network result')
+                        links[label] = pair
                 receipt = directory / 'work/validation.json'
                 if name == 'network-smoke' and probes and not code and not receipt.exists():
                     raise ValueError('Missing guest test results')
                 if name == 'network-smoke' and probes and receipt.exists():
-                    data = json.loads(receipt.read_text())
-                    checks = data.get('guest_checks', {})
+                    data = json.loads(receipt.read_text(), object_pairs_hook=vm_plan.unique_fields)
+                    checks = data.get('guest_checks', {}) if isinstance(data, dict) else {}
+                    if not isinstance(checks, dict) or (not code and set(checks) != set(probes)):
+                        raise ValueError('Incomplete guest test results')
+                    if not isinstance(data, dict) or any(not isinstance(c, dict) or
+                            c.get('status') not in ('FAIL', 'PASS') for c in checks.values()):
+                        raise ValueError('Malformed guest test results')
                     if not code and not data.get('network_passed'):
                         raise ValueError('Missing network test result')
-                    if data.get('network_passed') and (not code or (
+                    if data.get('network_passed') and set(checks) == set(probes) and (not code or (
                             code == 1 and any(c['status'] == 'FAIL' for c in checks.values()))):
                         probe_time = sum(c.get('duration', 0) for c in checks.values())
-                        record(name, 'PASS', 0, 'network complete', '', time.monotonic() - start - probe_time)
+                        record(name, 'PASS', 0, 'network complete', '', time.monotonic() - start - probe_time, links)
                         for probe in probes:
                             check = checks[probe]
                             failed = check['status'] != 'PASS'
                             location = probe + (f":{check['line']}" if check.get('line') else '')
                             record(probe, 'FAIL' if failed else 'PASS', int(failed), location,
-                                   f'Guest assertion failed at {location}\n{detail}' if failed else '', check.get('duration', 0))
+                                   f'Guest assertion failed at {location}\n{detail}' if failed else '',
+                                   check.get('duration', 0), links, data.get('pasta_transfers'))
                         continue
         except (OSError, ValueError, KeyError) as exc:
             code, step, detail = 2, 'driver inputs', str(exc)
         except KeyboardInterrupt:
             record(name, 'FAIL', 130, 'cancelled', 'VM run interrupted', time.monotonic() - start)
             break
-        record(name, 'FAIL' if code else 'PASS', code, step, detail, time.monotonic() - start)
+        record(name, 'FAIL' if code else 'PASS', code, step, detail, time.monotonic() - start, links)
         if name == 'network-smoke' and code:
             for probe in probes:
                 record(probe, 'SKIP', 0, 'network-smoke', 'Shared VM failed before probe results were available')

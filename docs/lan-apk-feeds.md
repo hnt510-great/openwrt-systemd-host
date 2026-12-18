@@ -53,7 +53,9 @@ workspace and checks out the candidate commit for the test runner.
 Jenkins rejects invalid plans. A missing plan, stale candidate digest or
 changed baseline at selection time triggers all applicable cases. Every run
 includes `network-smoke`. The gate blocks publication if a required result is
-missing, skipped or failed. For a selected run the coordinator also verifies
+missing, skipped or failed. The launcher checks the [network evidence](vm-test-selection.md#网络测试的双机要求)
+from the required guest pairs, including the forwarded TCP transfers when
+the image enables rootless pasta. For a selected run the coordinator also verifies
 that the active release still matches the tested baseline before publication.
 The active release supplies the kernel upgrade fixture. Router builds do not
 need an ISO. M16 verifies the same frozen batch and checks

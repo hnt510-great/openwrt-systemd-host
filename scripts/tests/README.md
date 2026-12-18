@@ -205,12 +205,12 @@ plans and effective decisions.
 
 | Suite | Coverage |
 | --- | --- |
-| smoke | Two guests check systemd, WAN/LAN DHCP, DNS, NAT, LuCI and ubus. |
-| network | PPPoE redial, failsafe and daed core/client cases. |
-| systemd, virtualization | Share the smoke guests. Check services, boot readiness, libvirt, virt-manager, SPICE and nested KVM as applicable. |
+| smoke | LAN client, router and private WAN VMs check DHCP, DNS, NAT, LuCI and ubus. With passt and openwrt-podman-rootless installed, test rootless TCP forwarding. With amd64 headers and build tools, build, check, load and unload an external kernel module. |
+| network | Smoke plus PPPoE redial, failsafe and daed core/client cases. |
+| systemd, virtualization | Share the smoke guests. Check services, boot readiness, libvirt, virt-manager, SPICE and nested KVM as applicable. Check forwarding and SSH or management port isolation from the client after each probe. |
 | desktop | Native Plasma apps, KDE ISO install, GNOME and session switching. |
-| upgrade | Interrupted APK transactions, kernel upgrade and rollback, UCI history. |
-| installer | Optical ISO, offline components and combined image. The components run already includes the full GNOME case. |
+| upgrade | Interrupted APK transactions, kernel switching and rollback, UCI history. Check recovery from a separate LAN guest. |
+| installer | Optical ISO, offline components and combined image. After installation, a LAN client verifies remote access and forwarding to a private WAN VM. The components run includes the full GNOME case. |
 
 Use Linux with writable `/dev/kvm`, QEMU x86_64, qemu-img, OVMF, Python 3.11+
 and scratch space in `/var/tmp`. The runner verifies the media against the native
@@ -219,7 +219,21 @@ disks and a per-driver timeout of 3600 seconds (override with `--timeout`).
 Full runs report absent profile features as SKIP. Missing required inputs
 fail the selected driver. Only provision the inputs for the cases you run.
 
-- PPPoE needs rp-pppoe-common and rp-pppoe-server APKs in `NATIVE_REPO_DIR`.
+Every driver and shared check has required network links in
+[`vm_plan.NETWORK_LINKS`](../native_build/vm_plan.py). Call `track_link` before
+an actual protocol exchange and its returned function afterward. Both guests
+must keep distinct, stable kernel boot IDs and show positive RX and TX deltas.
+The runner and installed Jenkins launcher check the per-link records in
+`results[].network_links`. Protocol assertions still determine success.
+The graphical FreeRDP client runs under Xvfb on the host. Its only connection
+is to the LAN client VM, which checks X.224 and opens the desktop TCP connection.
+LuCI and Sunshine HTTPS requests originate directly on that LAN guest.
+Jenkins isolates the entire VM runner in its own network namespace. QEMU
+uses that namespace's loopback sockets as dedicated point-to-point links.
+
+- PPPoE and the optical ISO test need rp-pppoe-common and rp-pppoe-server
+  APKs in `NATIVE_REPO_DIR`. For standalone ISO runs pass both files to
+  `--ac-apk` to exercise PPPoE forwarding in case c. The gate always does this.
 - Virtualization needs nested KVM. Plasma RDP uses FreeRDP 3, xvfb-run,
   xclip, xdotool and ffmpeg. Set `VM_DESKTOP_FIXTURES` to a read-only ext4
   fixture disk for AppImage and Flatpak or these two checks are skipped.
@@ -234,8 +248,10 @@ Keep the image's frozen `packages.adb` and its APKs together until the VM
 stage finishes. A later rebuild of the development index can change its
 digest. Use the frozen repository as `NATIVE_REPO_DIR` for the VM stage only.
 For kernel tests, point `VM_FEED_ROOT` at a fixed local snapshot containing
-the signed `kernel-upgrades` directory. No publication is needed. A second
-older kernel tests switching and rollback, not a forward upgrade.
+the signed `kernel-upgrades` directory. No publication is needed. The driver
+prefers the active kernel from the fixture manifest when it differs from
+the candidate and belongs to the same family. Otherwise it chooses the newest
+other generation of that family. An older kernel tests switching and rollback.
 
 Agents read `logs/vm-tests/summary.json` locally or `/var/lib/openwrt-ci/logs/<number>/vm/vm-tests/summary.json` on the Jenkins host for status, image digest, failed step,
 source location, exit code and log path. Jenkins archives that file,

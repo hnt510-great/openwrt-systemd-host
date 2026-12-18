@@ -326,6 +326,8 @@ def write_junit(path, results, elapsed):
         output = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]', '', result['output'])
         if status == 'FAIL':
             ET.SubElement(case, 'failure', message=f"exit {result['returncode']}").text = output
+        elif status == 'PASS' and result.get('network_links'):
+            ET.SubElement(case, 'system-out').text = output
         elif status in ('PARTIAL', 'SKIP'):
             if status == 'PARTIAL':
                 case = ET.SubElement(suite, 'testcase', classname=result['suite'],

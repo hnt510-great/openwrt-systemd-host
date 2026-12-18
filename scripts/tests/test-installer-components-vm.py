@@ -165,6 +165,10 @@ def test_kernel_upgrade_and_rollback(disk, work, firmware, bus, password, netarg
     step('install alternate kernel')
     extra = []
     if repo:
+        port = free_port()
+        netargs = ['-netdev', f'socket,id=lan,listen=127.0.0.1:{port}',
+                   '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:e3:01:01',
+                   '-netdev', 'user,id=wan,restrict=on', '-device', 'virtio-net-pci,netdev=wan']
         source = work / 'kernel-feed.raw'
         repository_disk(repo, source)
         extra = ['-drive', f'if=virtio,format=raw,readonly=on,file={source}']
@@ -179,7 +183,10 @@ def test_kernel_upgrade_and_rollback(disk, work, firmware, bus, password, netarg
             else:
                 g.run('apk update', timeout=60)
             step('select second kernel generation')
-            target_k = alternate_kernel(running, g.run(apk + " search -q 'linux-image-*'"))
+            preferred = None
+            if repo and (repo.parent / 'kernel-manifest.json').is_file():
+                preferred = json.loads((repo.parent / 'kernel-manifest.json').read_text())['kernel_release']
+            target_k = alternate_kernel(running, g.run(apk + " search -q 'linux-image-*'"), preferred)
             step('install and select kernel')
             g.run(f'mkdir -p /tmp/apk-cache && {apk} --cache-dir /tmp/apk-cache add linux-image-{shlex.quote(target_k)} && kernelctl list && kernelctl set-default {shlex.quote(target_k)} && sync')
         finally:
@@ -190,14 +197,18 @@ def test_kernel_upgrade_and_rollback(disk, work, firmware, bus, password, netarg
         try:
             g.run(f'test "$(uname -r)" = {shlex.quote(target_k)}')
             g.run('for i in $(seq 1 30); do systemctl is-active openwrt-kernel-boot.service && break; sleep 1; done; kernelctl check')
+            if repo:
+                network.recovery_lan('alternate-kernel', g, work, work / 'base.img', port)
             g.run('kernelctl rollback && sync')
         finally:
             g.close()
-    step('verify restored kernel')
+    step(f'verify rollback from {target_k} to {running}')
     with tempfile.TemporaryDirectory(prefix='owrt-kctl-3-') as runtime:
         g = iso_vm.Guest('kctl-rollback', work, Path(runtime), disk, firmware=firmware, bus=bus, password=password, netargs=netargs)
         try:
             g.run(f'test "$(uname -r)" = {shlex.quote(running)} && kernelctl check')
+            if repo:
+                network.recovery_lan('rollback', g, work, work / 'base.img', port)
         finally:
             g.close()
     return f'pass ({running} -> {target_k} -> rollback {running})'
@@ -229,7 +240,7 @@ def main():
         extract_base(a.image, raw)
         subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', '-F', 'raw', '-b', raw, disk], check=True)
         outcome = test_kernel_upgrade_and_rollback(disk, a.work, 'ovmf', 'virtio', None,
-                                                   ['-nic', 'user,restrict=on'], a.feed_root / 'kernel-upgrades')
+                                                   [], a.feed_root / 'kernel-upgrades')
         (a.work / 'receipt.json').write_text(json.dumps({'kernel_upgrade_rollback': outcome}))
         return
     a.iso = a.iso.resolve()
@@ -306,9 +317,11 @@ def main():
                     live.close()
 
             # 2. Cold boot target disk alone (media removed)
-            with tempfile.TemporaryDirectory(prefix='owrt-comp-disk-') as runtime:
+            with (tempfile.TemporaryDirectory(prefix='owrt-comp-disk-') as runtime,
+                  iso_vm.installer_wan(work, runtime, a.iso, net, proto, host_feed=server is not None)
+                  as (wan, boot_net)):
                 installed = iso_vm.Guest('installed', work, Path(runtime), disk, firmware=firmware,
-                                         bus=bus, password=password, netargs=net,
+                                         bus=bus, password=password, netargs=boot_net,
                                          video='virtio' if autostart else 'std')
                 client = None
                 client_runtime = tempfile.TemporaryDirectory(prefix='owrt-comp-client-')
@@ -393,7 +406,7 @@ def main():
 
                     receipt['cases'][name]['installed_package_count'] = pkg_count
                     receipt['cases'][name]['offline_package_versions'] = 'pass'
-                    receipt['cases'][name]['lan_client'] = iso_vm.check_lan_client(client, password)
+                    receipt['cases'][name]['lan_client'] = iso_vm.check_lan_client(name, installed, client, password, wan)
                     if server is not None:
                         receipt['cases'][name]['rolling_upgrade'] = test_rolling_upgrade(installed, feed_port, forb)
                 finally:

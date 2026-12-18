@@ -25,15 +25,15 @@
 
 | 用例名 | 覆盖行为及适用条件 |
 | --- | --- |
-| `network-smoke` | 必跑。启动、WAN/LAN DHCP、DNS、NAT、LuCI 和 ubus |
+| `network-smoke` | 必跑。客户端、路由器、WAN 端分别启动，检查 DHCP、DNS、NAT、LuCI 和 ubus。装有 passt 与 openwrt-podman-rootless 时另测 rootless pasta。装有 amd64 头文件、gcc、binutils、make 和 kmod 时编译、检查、加载并卸载外部模块 |
 | `services` | 共用基础 VM，检查 systemd 服务，有 hostnamed 时检查启动就绪 |
 | `virtualization` | 共用基础 VM，检查 libvirt，并按安装情况检查驱动、virt-manager、SPICE 和嵌套虚拟化 |
 | `pppoe` | PPPoE 拨号、重连和救援路径，需要 PPPoE 模块及测试端 APK |
 | `daed` | daed 核心、路由及 LAN 客户端行为 |
 | `daed-client` | daed 客户端策略及订阅功能，真实 VLESS 另行验收 |
-| `apk` | 中断 APK 事务后恢复，需要 apk-transaction-guard |
-| `kernel` | 内核升级及回滚，需要 openwrt-kernel-upgrade 和另一套签名内核 |
-| `uci-history` | UCI 回滚和重启恢复 |
+| `apk` | 中断 APK 事务后离线恢复，从另一台 VM 确认管理服务可用。需要 apk-transaction-guard |
+| `kernel` | 切换和回滚内核，每次启动后从另一台 VM 验证 DHCP、SSH、LuCI。需要 openwrt-kernel-upgrade 和另一套签名内核 |
+| `uci-history` | 从客户端确认 UCI 回滚、重启恢复和新盘恢复后可再次访问 LuCI |
 | `plasma` | 原生 Plasma 桌面应用和远程会话，AppImage 与 Flatpak 另需测试盘 |
 | `kde-iso` | 从 ISO 安装并验证 KDE |
 | `gnome` | 从 ISO 安装完整桌面并切换会话 |
@@ -43,6 +43,28 @@
 全量模式下 `components` 包含 `gnome`，只执行前者。精确选测会逐项执行显式请求，
 通常无需同时指定这两项。详见[运行环境及数据要求](../scripts/tests/README.md#run-vm-tests)
 和[用例注册表](../scripts/native_build/vm_plan.py)。
+
+## 网络测试的双机要求
+
+每条网络链路至少连接两台独立启动的 VM。路由转发采用独立的 LAN 客户端、路由器和
+WAN 服务端，PPPoE 使用独立接入服务器。宿主机只提供隔离的虚拟网线和测试控制。
+Jenkins 在独立网络命名空间中运行所有驱动，只有命名空间内部的回环接口可用。
+安装盘及组件测试从 LAN 客户端访问新装系统，再经该系统访问第三台 VM，
+由对端核对 NAT 后的来源地址。光盘安装的三个场景分别使用 DHCP、静态地址和 PPPoE。
+桌面测试中，LuCI 和 Sunshine 由客户端 VM 直接访问。宿主机上的 Xvfb 和 FreeRDP
+负责图形交互，客户端 VM 通过独立接口接收会话，发起到桌面的 TCP 连接并校验 X.224 握手。
+
+用例在协议断言前后采集两端内核启动 ID 和网卡计数。结果保存在
+`vm/vm-tests/summary.json` 的 `results[].network_links` 中。
+每个已选择的用例必须交齐注册表中的链路记录。两端同源、任一端在测试时重启、
+没有双向流量或缺少记录都会失败。同一次转发的 LAN 和 WAN 必须连接同一路由器和不同对端。
+共享探针复用基础网络检查中的路由器和客户端，回滚及重启阶段须提供新启动记录。
+新增用例时同步更新 `NETWORK_LINKS`、驱动和测试。
+修改规则后需同步主机的 Jenkins 启动器及 `native_build/vm_plan.py`。
+
+`pasta-forward-guest.py` 由冻结镜像中的已安装包决定，跟随必跑的网络检查。
+独立 LAN 客户端建立三次连接，每次接收并校验 32 MiB 数据，核对命名空间内的 TCP MSS、
+路径 MTU 和 LAN 实际收发量。用时只作诊断。Jenkins 会独立核验该结果和所有链路记录。
 
 ## 写出计划
 

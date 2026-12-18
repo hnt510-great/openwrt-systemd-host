@@ -5,10 +5,9 @@ Topologies:
 1. Isolated multi-identity KVM testbed (V01-V09):
    - Router VM (OpenWrt final image)
    - LAN Client VM with two independent MAC/IP identities (eth0 + macvlan/second NIC)
-   - Host-side controllable WAN endpoints (QEMU guestfwd / local SOCKS5+HTTP+UDP servers):
+   - Independent WAN VM serving DHCP, HTTP and SOCKS5 fixtures:
      - Direct target (10.203.0.100:8080)
-     - Proxy 1 (10.203.0.101:1080) and Proxy 2 (10.203.0.102:1080) — real forwarding SOCKS5
-       servers that record next-hop + request tokens and can independently toggle TCP/UDP
+     - Proxy 1 (10.203.0.101:1080) and Proxy 2 (10.203.0.102:1080) with distinct SOCKS5 responses
      - Subscription & rule-list HTTP mock server (10.203.0.103:8080) validating UA, headers,
        Clash YAML / SIP008 / Base64, rename, credential rotation, HTML error & empty responses
 2. Real VLESS acceptance (V10):
@@ -20,17 +19,12 @@ Topologies:
      and recovery after unblock.
 """
 import argparse
-import base64
 import importlib.util
 import json
 from pathlib import Path
 import secrets
 import shlex
-import socket
-import subprocess
-import sys
 import tempfile
-import threading
 import time
 
 from vm_helpers import extract_base, free_port, gql
@@ -57,127 +51,6 @@ def wait(guest, command, timeout=90, interval=2):
     script = (f'for n in $(seq 1 {max(1, timeout // interval)}); do '
               f'if {command}; then exit 0; fi; sleep {interval}; done; exit 1')
     return guest.run(script, timeout=timeout + 30)
-
-
-def socks_forwarder(label, forward_to=None):
-    """SOCKS5 responder/forwarder for QEMU guestfwd."""
-    stream_in, stream_out = sys.stdin.buffer, sys.stdout.buffer
-
-    def read(count):
-        data = stream_in.read(count)
-        if len(data) != count:
-            raise SystemExit(0)
-        return data
-
-    version, methods = read(2)
-    read(methods)
-    if version != 5:
-        return
-    stream_out.write(b'\x05\x00')
-    stream_out.flush()
-    _, command, _, kind = read(4)
-    if kind == 1:
-        target = socket.inet_ntoa(read(4))
-    elif kind == 3:
-        target = read(read(1)[0]).decode(errors='replace')
-    elif kind == 4:
-        target = socket.inet_ntop(socket.AF_INET6, read(16))
-    else:
-        return
-    port = int.from_bytes(read(2), 'big')
-    if command != 1:
-        stream_out.write(b'\x05\x07\x00\x01\x00\x00\x00\x00\x00\x00')
-        stream_out.flush()
-        return
-    stream_out.write(b'\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00')
-    stream_out.flush()
-
-    if forward_to:
-        # Real TCP forwarding for 2-hop chain verification!
-        host, fport = forward_to.rsplit(':', 1)
-        with socket.create_connection((host, int(fport)), timeout=10) as upstream:
-            def pump(src, dst):
-                try:
-                    while True:
-                        chunk = src.recv(4096) if hasattr(src, 'recv') else src.read(4096)
-                        if not chunk:
-                            break
-                        dst.sendall(chunk) if hasattr(dst, 'sendall') else (dst.write(chunk), dst.flush())
-                except Exception:
-                    pass
-            t = threading.Thread(target=pump, args=(upstream, stream_out), daemon=True)
-            t.start()
-            pump(stream_in, upstream)
-        return
-
-    first = stream_in.readline(8192).decode('ascii', errors='replace').split()
-    while True:
-        line = stream_in.readline(8192)
-        if line in (b'\r\n', b'\n', b''):
-            break
-    path = first[1] if len(first) == 3 else ''
-    body = f'{label}:{target}:{port}{path}'.encode()
-    stream_out.write((f'HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n'
-                      'Connection: close\r\n\r\n').encode() + body)
-    stream_out.flush()
-
-
-def mock_http_cmd(state_file: Path):
-    """One HTTP request per QEMU guestfwd connection, driven by state_file."""
-    req_line = sys.stdin.buffer.readline(8192).decode('ascii', errors='replace').split()
-    path = req_line[1] if len(req_line) >= 2 else '/'
-    ua = ''
-    while True:
-        line = sys.stdin.buffer.readline(8192)
-        if line in (b'\r\n', b'\n', b''):
-            break
-        decoded = line.decode('ascii', errors='replace').strip()
-        if decoded.lower().startswith('user-agent:'):
-            ua = decoded.split(':', 1)[1].strip()
-    state = json.loads(state_file.read_text()) if state_file.exists() else {'mode': 'v1'}
-    state['last_ua'] = ua
-    state.setdefault('requests', []).append([path, ua])
-    state_file.write_text(json.dumps(state))
-    mode = state.get('mode', 'v1')
-
-    extra_headers = ''
-    status = '200 OK'
-    if path == '/sub-yaml':
-        extra_headers = 'Subscription-Userinfo: upload=100; download=200; total=10000; expire=1900000000\r\n'
-        if mode == 'init-b64':
-            body = base64.b64encode(f'socks5://{PROXY1}:1080#P1-Primary\n'.encode())
-        elif mode == 'html':
-            body = b'<!DOCTYPE html><html><title>502</title></html>'
-        elif mode == 'empty':
-            body = b''
-        elif mode == 'v2-rename':
-            body = (
-                f"proxies:\n"
-                f"  - name: 'P1-Renamed'\n    type: socks5\n    server: {PROXY1}\n    port: 1080\n"
-                f"  - name: 'P2-Backup'\n    type: socks5\n    server: {PROXY2}\n    port: 1080\n"
-            ).encode()
-        else:
-            body = (
-                f"proxies:\n"
-                f"  - name: 'P1-Primary'\n    type: socks5\n    server: {PROXY1}\n    port: 1080\n"
-                f"  - name: 'Bad-XHTTP'\n    type: vless\n    server: 1.2.3.4\n    port: 443\n"
-                f"    uuid: 11111111-1111-1111-1111-111111111111\n    network: xhttp\n"
-                f"  - name: 'Trial-Excluded'\n    type: socks5\n    server: {PROXY2}\n    port: 1080\n"
-            ).encode()
-    elif path == '/rulelist':
-        if mode == 'bad-list':
-            body = b'<!DOCTYPE html><html><title>Error</title></html>'
-        else:
-            body = f'{TARGET_ONLY_PROXY}/32\n||proxy.example.test\n'.encode()
-    elif path == '/generate_204':
-        status = '204 No Content'
-        body = b''
-    else:
-        body = b'ok'
-    resp = (f'HTTP/1.1 {status}\r\n{extra_headers}Content-Length: {len(body)}\r\n'
-            'Connection: close\r\n\r\n').encode() + body
-    sys.stdout.buffer.write(resp)
-    sys.stdout.buffer.flush()
 
 
 def run_v10_real_vless(base: Path, work: Path, vless_file: Path, receipt: dict):
@@ -333,25 +206,12 @@ def run_isolated_suite(image: Path, work: Path, vless_file: Path | None):
         extract_base(image, base)
         with tempfile.TemporaryDirectory(prefix='owrt-daed-cf-') as tmp:
             runtime = Path(tmp)
-            mock_state_file = runtime / 'mock-http-state.json'
+            peer, wan = NET.boot_wan(guests, work, runtime, base, 'direct-ok', 'daed-client')
 
-            def set_mock_mode(mode: str):
-                st = json.loads(mock_state_file.read_text()) if mock_state_file.exists() else {}
-                st['mode'] = mode
-                mock_state_file.write_text(json.dumps(st))
+            def set_mock_mode(mode):
+                peer.run('printf %s ' + shlex.quote(mode) + ' > /tmp/mock-mode')
 
-            set_mock_mode('v1')
             lan_port = free_port()
-
-            direct_cmd = shlex.join([sys.executable, str(HERE.parents[1] / 'test-image-network.py'), '--wan-response', 'direct-ok'])
-            p1_cmd = shlex.join([sys.executable, str(HERE), '--socks-label', 'proxy1'])
-            p2_cmd = shlex.join([sys.executable, str(HERE), '--socks-label', 'proxy2'])
-            mock_cmd = shlex.join([sys.executable, str(HERE), '--mock-http', str(mock_state_file)])
-            wan = (f'user,id=wan,net=10.203.0.0/24,host=10.203.0.2,dns=10.203.0.3,ipv6=off,restrict=on,'
-                   f'guestfwd=tcp:{DIRECT}:8080-cmd:{direct_cmd},'
-                   f'guestfwd=tcp:{PROXY1}:1080-cmd:{p1_cmd},'
-                   f'guestfwd=tcp:{PROXY2}:1080-cmd:{p2_cmd},'
-                   f'guestfwd=tcp:{MOCK_HTTP}:8080-cmd:{mock_cmd}')
             router_net = [
                 '-netdev', f'socket,id=lan,listen=127.0.0.1:{lan_port}',
                 '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:ed:01:01',
@@ -366,6 +226,7 @@ def run_isolated_suite(image: Path, work: Path, vless_file: Path | None):
             router.run('dmesg -n 1')
             receipt['daed_version'] = router.run('daed --version')
             NET.disable_external_integrations(router)
+            finish_wan = NET.track_link('wan', router, peer, 'eth1')
             router.run(NET.network_config())
             router.run("for n in $(seq 1 40); do ubus call network.interface.wan status | grep -q '\"up\": true' "
                        "&& ip -4 addr show dev br-lan | grep -q '192.0.2.1/24' && exit 0; sleep 2; done; exit 1", timeout=100)
@@ -383,6 +244,7 @@ def run_isolated_suite(image: Path, work: Path, vless_file: Path | None):
             NET.disable_external_integrations(client)
             client.run('for s in daed passwall passwall_server dnsmasq odhcpd firewall; do '
                        '[ ! -x /etc/init.d/$s ] || /etc/init.d/$s stop; done; true')
+            finish_lan = NET.track_link('lan', router, client)
             client.run(NET.network_config(client=True))
             client.run("for n in $(seq 1 40); do ip -4 route | grep -q 'default via 192.0.2.1' && exit 0; sleep 2; done; exit 1", timeout=100)
             # Create second LAN identity in its own netns (MAC 52:54:00:ed:02:02, IP 192.0.2.150/24)
@@ -497,7 +359,7 @@ def run_isolated_suite(image: Path, work: Path, vless_file: Path | None):
                 gql(router, 'mutation($i:ID!){refreshSubscriptionEnhanced(id:$i){changed}}', {'i': sub_res}, tok)
             except RuntimeError:
                 sub_html_rejected = True
-            last_ua = json.loads(mock_state_file.read_text()).get('last_ua', '')
+            last_ua = peer.run('cat /tmp/last-ua')
             checks['V05_subscription_stable_id'] = (
                 last_ua == 'CustomUA/1.0' and
                 sr1['enhanced']['trafficTotal'] == '10000' and
@@ -535,6 +397,9 @@ def run_isolated_suite(image: Path, work: Path, vless_file: Path | None):
             dash_html = client.run('curl --noproxy "*" -fsS --max-time 15 http://192.0.2.1:2023/')
             checks['V09_dashboard_served'] = '<html' in dash_html.lower()
 
+            finish_lan()
+            finish_wan()
+
         # V10: Real VLESS acceptance (separate disposable VM with secret virtio disk)
         if vless_file:
             run_v10_real_vless(base, work, vless_file, receipt)
@@ -564,15 +429,8 @@ if __name__ == '__main__':
     parser.add_argument('--image', type=Path)
     parser.add_argument('--work-dir', type=Path)
     parser.add_argument('--vless-file', type=Path, default=None)
-    parser.add_argument('--socks-label', help=argparse.SUPPRESS)
-    parser.add_argument('--socks-forward', help=argparse.SUPPRESS)
-    parser.add_argument('--mock-http', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.socks_label:
-        socks_forwarder(args.socks_label, args.socks_forward)
-    elif args.mock_http:
-        mock_http_cmd(args.mock_http)
-    elif not args.image or not args.work_dir:
+    if not args.image or not args.work_dir:
         parser.error('--image and --work-dir are required')
     else:
         print(json.dumps(run_isolated_suite(args.image, args.work_dir.resolve(), args.vless_file), indent=2))

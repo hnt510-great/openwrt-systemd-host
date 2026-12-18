@@ -24,7 +24,9 @@ parser.add_argument('--raw', type=Path, required=True)
 parser.add_argument('--out', type=Path, required=True)
 parser.add_argument('--bios', action='store_true')
 parser.add_argument('--share', type=Path)
-parser.add_argument('--ssh-port', type=int, default=22295)
+lan = parser.add_mutually_exclusive_group()
+lan.add_argument('--ssh-port', type=int, default=22295)
+lan.add_argument('--lan-port', type=int, help='Private QEMU Ethernet socket for a second guest')
 args = parser.parse_args()
 args.out.mkdir(parents=True, exist_ok=True)
 disk = args.out / 'system.qcow2'
@@ -38,6 +40,9 @@ for path, creation in [(disk, ['-F', 'raw', '-b', str(args.raw.resolve())]),
         else:
             command += [str(path), '8G']
         subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+lan = (f'socket,id=lan,listen=127.0.0.1:{args.lan_port}' if args.lan_port else
+       'user,id=lan,net=192.0.2.0/24,host=192.0.2.254,dhcpstart=192.0.2.240,restrict=on,'
+       f'hostfwd=tcp:127.0.0.1:{args.ssh_port}-192.0.2.1:22')
 options = ['-name', 'openwrt-kernel-upgrade-test', '-enable-kvm', '-cpu', 'host',
            '-smp', '2', '-m', '2048', '-display', 'none', '-monitor', 'none',
            '-qmp', 'unix:' + str(args.out / 'qmp.sock') + ',server=on,wait=off',
@@ -45,8 +50,7 @@ options = ['-name', 'openwrt-kernel-upgrade-test', '-enable-kvm', '-cpu', 'host'
            '-device', 'virtio-blk-pci,drive=system,bootindex=1',
            '-drive', f'if=none,id=extroot,format=qcow2,file={extroot}',
            '-device', 'nvme,drive=extroot,serial=kernel-upgrade-test',
-           '-netdev', 'user,id=lan,net=192.0.2.0/24,host=192.0.2.254,dhcpstart=192.0.2.240,restrict=on,' +
-           f'hostfwd=tcp:127.0.0.1:{args.ssh_port}-192.0.2.1:22',
+           '-netdev', lan,
            '-device', 'virtio-net-pci,netdev=lan',
            '-netdev', 'user,id=wan,net=192.0.2.0/24,host=192.0.2.2,restrict=on',
            '-device', 'virtio-net-pci,netdev=wan', '-device', 'virtio-vga']

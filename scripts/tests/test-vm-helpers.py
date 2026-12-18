@@ -17,6 +17,16 @@ class VmHelpers(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'second kernel'):
             alternate_kernel('7.3.5-70-openwrt', names)
 
+    def test_kernel_fixture_prefers_active_generation_then_newest(self):
+        names = ('linux-image-7.3.8-99-amd64\nlinux-image-7.3.9-107-amd64\n'
+                 'linux-image-7.3.8-105-amd64\nlinux-image-7.3.9-106-amd64\n')
+        running = '7.3.9-107-amd64'
+        self.assertEqual(alternate_kernel(running, names, '7.3.8-105-amd64'), '7.3.8-105-amd64')
+        for preferred in (None, running, '7.3.9-108-openwrt'):
+            self.assertEqual(alternate_kernel(running, names, preferred), '7.3.9-106-amd64')
+        with self.assertRaisesRegex(ValueError, 'Active kernel'):
+            alternate_kernel(running, names, '7.3.8-104-amd64')
+
     def test_apk_replay_uses_a_range_of_sizes(self):
         packages = runpy.run_path(str(Path(__file__).with_name('test-apk-transaction-vm.py')))['packages']
         with tempfile.TemporaryDirectory() as tmp:

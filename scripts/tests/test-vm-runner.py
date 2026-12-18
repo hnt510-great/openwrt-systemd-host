@@ -16,11 +16,101 @@ from unittest.mock import patch
 from xml.etree import ElementTree
 
 import vm_tests as vm
+from vm_helpers import track_link
 
 write_junit = runpy.run_path(str(vm.TESTS / 'run-host-tests.py'))['write_junit']
 
 
+def endpoint(number):
+    return dict(boot_id=f'00000000-0000-4000-8000-{number:012d}', rx=104857600, tx=104857600)
+
+
+def link_evidence(case):
+    links = {}
+    for i, label in enumerate(vm.vm_plan.NETWORK_LINKS[case]):
+        if label in ('wan', 'ac') or label.endswith('-wan'):
+            links[label] = [endpoint((i-1)*3 + 1), endpoint(i*3)]
+        elif case in ('kde-iso', 'plasma'):
+            links[label] = [endpoint(1), endpoint(2)]
+        else:
+            links[label] = [endpoint(i*3 + 1), endpoint(i*3 + 2)]
+    return links
+
+
+def smoke_evidence():
+    lines = ''.join(json.dumps(item) + '\n' for item in link_evidence('network-smoke').items())
+    return f"import os\nopen(os.environ['OPENWRT_VM_LINKS'], 'w').write({lines!r})\n"
+
+
 class Selection(unittest.TestCase):
+    def test_network_coverage_and_pasta_selection(self):
+        packages = {'passt', 'openwrt-podman-rootless'}
+        plan = vm.select(['network'], packages, False)
+        self.assertIn('network-smoke', plan)
+        self.assertEqual(vm.guest_checks(plan, packages), ['pasta-forward-guest.py'])
+        self.assertIn(vm.vm_plan.PASTA, vm.vm_plan.required_results(plan, packages))
+        for pkg in packages:
+            self.assertNotIn(vm.vm_plan.PASTA, vm.guest_checks(plan, {pkg}))
+        self.assertTrue(set(vm.vm_plan.GROUPS['network']) <= vm.vm_plan.NETWORK_LINKS.keys())
+        self.assertEqual(set(vm.GUEST_CHECKS), {vm.vm_plan.PASTA, *vm.vm_plan.SERVICE_CHECKS})
+        self.assertEqual(set(vm.DRIVERS) | set(vm.GUEST_CHECKS), vm.vm_plan.NETWORK_LINKS.keys())
+
+    def test_module_probe_needs_headers_and_build_tools(self):
+        packages = {'gcc', 'binutils', 'make', 'linux-headers-amd64', 'kmod'}
+        plan = vm.select(['smoke'], packages, False)
+        self.assertIn(vm.vm_plan.KBUILD, vm.vm_plan.required_results(plan, packages))
+        for missing in packages:
+            self.assertNotIn(vm.vm_plan.KBUILD, vm.guest_checks(plan, packages - {missing}))
+
+    def test_pasta_requires_all_bytes_and_bounded_segments(self):
+        links = {'pasta': [endpoint(1), endpoint(2)]}
+        row = dict(bytes=32 << 20, seconds=0.25, lan_mtu=1500, tap_mtu=65520, mss=1448)
+        vm.vm_plan.check_pasta([row] * 3, links)
+        for invalid in (None, [row], [dict(row, bytes=1)] * 3, [dict(row, mss=65360)] * 3,
+                        [dict(row, tap_mtu=1500)] * 3):
+            with self.assertRaises(ValueError):
+                vm.vm_plan.check_pasta(invalid, links)
+        links['pasta'][1]['rx'] = 1
+        with self.assertRaises(ValueError):
+            vm.vm_plan.check_pasta([row] * 3, links)
+
+    def test_network_requires_distinct_kernels_and_both_directions(self):
+        for case, labels in vm.vm_plan.NETWORK_LINKS.items():
+            links = link_evidence(case)
+            vm.vm_plan.check_network_links(case, links)
+            for invalid in (None, [], [endpoint(1)] * 2, [endpoint(1), dict(endpoint(2), tx=0)],
+                            [endpoint(1), dict(endpoint(2), rx=True)]):
+                with self.subTest(case=case, invalid=invalid), self.assertRaises(ValueError):
+                    vm.vm_plan.check_network_links(case, dict(links, **{labels[0]: invalid}))
+
+    def test_reject_wrong_roles_or_reused_boot(self):
+        for case, label, pair in [('network-smoke', 'wan', [endpoint(1), endpoint(2)]),
+                                  ('pppoe', 'ac', [endpoint(4), endpoint(3)]),
+                                  ('iso', 'c-wan', [endpoint(1), endpoint(3)]),
+                                  ('kernel', 'rollback', [endpoint(1), endpoint(4)]),
+                                  ('plasma', 'luci', [endpoint(3), endpoint(4)])]:
+            links = link_evidence(case)
+            links[label] = pair
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                vm.vm_plan.check_network_links(case, links)
+
+    def test_guest_link_measures_deltas(self):
+        class Guest:
+            def __init__(self, number, values):
+                self.boot = endpoint(number)['boot_id']
+                self.values = iter(values)
+
+            def run(self, command):
+                return self.boot + ' ' + next(self.values)
+
+        with patch.dict(os.environ, {'OPENWRT_VM_LINKS': ''}):
+            finish = track_link('lan', Guest(1, ['10 11', '15 17']), Guest(2, ['12 13', '18 18']))
+            self.assertEqual(finish()[0], dict(endpoint(1), rx=5, tx=6))
+            with self.assertRaises(RuntimeError):
+                track_link('lan', Guest(1, ['0 1', '1 2']), Guest(2, ['1 1', '1 2']))()
+            with self.assertRaises(RuntimeError):
+                track_link('lan', Guest(1, ['0 1']), Guest(1, ['2 3']))
+
     def test_default_runs_all_applicable_cases(self):
         packages = {'ppp-mod-pppoe', 'openwrt-kernel-upgrade'}
         plan = vm.select([], packages, False)
@@ -169,12 +259,23 @@ raise ValueError('private-data')""", 1)
         self.assertTrue((vm.ROOT / summary['results'][0]['log']).exists())
         for file in vm.REPORTS.iterdir():
             self.assertNotIn('private-data', file.read_text())
-        self.assertEqual(self.run_vm('pass', 0)['status'], 'PASS')
+        self.assertEqual(self.run_vm(smoke_evidence(), 0)['status'], 'PASS')
+        self.assertIn('two-VM', self.xml.find('testcase/system-out').text)
         self.assertFalse(list(vm.REPORTS.glob('*.log')))
+
+    def test_empty_success_cannot_pass_network_driver(self):
+        summary = self.run_vm('pass', 1)
+        self.assertEqual(summary['status'], 'FAIL')
+        self.assertIn('two-VM', self.xml.find('testcase/failure').text)
+
+    def test_invalid_evidence_fails_cleanly(self):
+        for evidence in ('[[], []]', 'null', '["lan", []]'):
+            script = smoke_evidence() + f"open(os.environ['OPENWRT_VM_LINKS'], 'a').write({evidence!r})"
+            self.assertEqual(self.run_vm(script, 1)['status'], 'FAIL')
 
     def test_probe_failure_separate_from_network(self):
         self.args.suite = ['systemd']
-        summary = self.run_vm("""from pathlib import Path
+        summary = self.run_vm(smoke_evidence() + """from pathlib import Path
 import os, json
 work = Path(os.environ['TMPDIR']) / 'work'
 work.mkdir()
@@ -208,6 +309,8 @@ raise SystemExit(1)""", 1)
                     self.assertTrue(Path(cmd[2]).is_file())
                     self.assertIn('--iso' if name in vm.ISO_CASES else '--image', cmd)
                     self.assertEqual('--desktop' in cmd, name == 'pppoe')
+                    self.assertEqual('--ac-apk' in cmd, name in ('pppoe', 'iso'))
+                    self.assertEqual('--kernel-manifest' in cmd, name == 'network-smoke')
                     self.assertEqual('--combined' in cmd, name == 'components')
                     self.assertEqual('--feed-root' in cmd, name == 'kernel')
                     self.assertNotIn('--vless-file', cmd)

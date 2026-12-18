@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-from vm_helpers import extract_base, free_port
+from vm_helpers import extract_base, free_port, start_pppoe_ac, track_link
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from native_build.compat import load_script
@@ -88,7 +88,7 @@ class VmGuest(network.Guest):
             self.close()
             raise
 
-    def _wait_prompt(self, deadline, wait_ubus=True):
+    def _wait_prompt(self, deadline, wait_ubus=True, *, reboot=False):
         data = b''
         activated = False
         while time.monotonic() < deadline:
@@ -96,9 +96,15 @@ class VmGuest(network.Guest):
             try:
                 data += self.socket.recv(65536)
             except socket.timeout:
-                if activated:
-                    self.socket.sendall(b'\n')
                 continue
+            if reboot:
+                # The previous shell can print a final prompt after systemctl
+                # returns. Wait for the new kernel before accepting any prompt.
+                marker = re.search(rb'Linux version |Kernel command line:', data)
+                if not marker:
+                    continue
+                data = data[marker.end():]
+                reboot = False
             if b'Please press Enter' in data and not activated:
                 self.socket.sendall(b'\n')
                 activated = True
@@ -107,19 +113,14 @@ class VmGuest(network.Guest):
         else:
             raise TimeoutError(f'{self.name}: console did not reach prompt: '
                                + data[-2000:].decode(errors='replace'))
-        self.send_wire(
-            "PS1=''; python3 -c 'import termios; a=termios.tcgetattr(0); a[3]&=~termios.ECHO; "
-            "termios.tcsetattr(0,0,a)' 2>/dev/null || stty -echo 2>/dev/null || :\n"
-        )
-        time.sleep(0.2)
+        self.prepare_console()
         self.run('test "$(id -u)" = 0', timeout=30)
         if wait_ubus:
             self.run('for n in $(seq 1 60); do ubus call system board >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1', timeout=150)
 
     def reconnect_after_reboot(self, wait_ubus=True, timeout=240):
         deadline = time.monotonic() + timeout
-        time.sleep(4)
-        self._wait_prompt(deadline=deadline, wait_ubus=wait_ubus)
+        self._wait_prompt(deadline=deadline, wait_ubus=wait_ubus, reboot=True)
 
     def send_raw(self, text):
         self.socket.sendall(text.encode())
@@ -138,18 +139,6 @@ class VmGuest(network.Guest):
                         raise RuntimeError(str(reply['error']))
                     if 'return' in reply:
                         break
-
-    def upload_file(self, src_path, dest_path):
-        b64 = base64.b64encode(Path(src_path).read_bytes()).decode()
-        tmp = dest_path + '.b64'
-        self.run(f'rm -f {shlex.quote(tmp)} {shlex.quote(dest_path)}')
-        for i in range(0, len(b64), 2400):
-            chunk = b64[i:i + 2400]
-            self.run(f'printf %s {shlex.quote(chunk)} >> {shlex.quote(tmp)}')
-        self.run(
-            f"python3 -c \"import base64,pathlib;pathlib.Path({dest_path!r}).write_bytes(base64.b64decode(pathlib.Path({tmp!r}).read_text()))\" && rm -f {shlex.quote(tmp)}"
-        )
-        assert self.run(f'sha256sum {shlex.quote(dest_path)}').split()[0] == network.sha256(Path(src_path))
 
     def close(self):
         if self.process and self.process.poll() is None:
@@ -265,22 +254,7 @@ config interface 'acnet'
  option proto 'none'
 """)
         ac.run('/etc/init.d/network restart; sleep 2; ip link set eth0 up; modprobe pppoe || true')
-        write_guest_text(ac, '/etc/ppp/pppoe-server-options', """require-pap
-lcp-echo-interval 3
-lcp-echo-failure 3
-ms-dns 198.51.100.1
-noipdefault
-default-asyncmap
-mtu 1492
-mru 1492
-""")
-        write_guest_text(ac, '/etc/ppp/pap-secrets', '"vm-pppoe-user" * "vm-pppoe-secret" *\n')
-        ac.run('chmod 600 /etc/ppp/pap-secrets')
-        ac.run('mkdir -p /tmp/ac-www && printf %s ' + shlex.quote(token) + ' > /tmp/ac-www/' + token)
-        ac.run('ip addr add 198.51.100.1/32 dev lo 2>/dev/null || true')
-        ac.run('python3 -m http.server 8080 --bind 198.51.100.1 --directory /tmp/ac-www >/tmp/ac-http.log 2>&1 < /dev/null &')
-        ac.run('pppoe-server -k -I eth0 -L 198.51.100.1 -R 198.51.100.10 -N 10 -C router-test-ac -S isp-test')
-        ac.run('pgrep -x pppoe-server')
+        start_pppoe_ac(ac, 'vm-pppoe-user', 'vm-pppoe-secret', token)
 
         router = VmGuest(
             'pppoe-router', work, runtime, base,
@@ -294,6 +268,7 @@ mru 1492
         if desktop:
             network.disable_external_integrations(router)
         assert router.run('cat /proc/1/comm') == 'systemd'
+        finish_wan = track_link('ac', router, ac, 'eth1')
         write_guest_text(router, '/etc/config/network', """config interface 'loopback'
  option device 'lo'
  option proto 'static'
@@ -343,6 +318,7 @@ config interface 'wan'
         if desktop:
             network.disable_external_integrations(client)
         client.run('for s in dnsmasq odhcpd firewall; do [ ! -x /etc/init.d/$s ] || /etc/init.d/$s stop; done; true')
+        finish_lan = track_link('lan', router, client)
         write_guest_text(client, '/etc/config/network', """config interface 'loopback'
  option device 'lo'
  option proto 'static'
@@ -400,6 +376,8 @@ config interface 'probe'
         assert parent_exe_after == '/usr/sbin/ujail', f'Expected ujail parent after redial, got {parent_exe_after}'
         assert client.run('curl -4 --noproxy "*" -fsS --max-time 20 http://pppoe.test:8080/' + token) == token
         router.run('nft list chain inet fw4 srcnat_wan | grep -q masquerade')
+        finish_lan()
+        finish_wan()
         return {
             'status': 'passed',
             'pppoe_redial': True,

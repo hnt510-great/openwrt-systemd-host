@@ -6,6 +6,7 @@ runner only attaches newly created guest disks; it never accepts a host device.
 """
 import argparse
 import base64
+from contextlib import contextmanager
 import importlib.util
 import json
 from pathlib import Path
@@ -19,7 +20,7 @@ import tempfile
 import time
 
 from installer_media import check_iso as static_checks
-from vm_helpers import extract_base, free_port, ovmf_files, step
+from vm_helpers import extract_base, free_port, ovmf_files, start_pppoe_ac, start_wan_http, step, track_link
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('network_vm', ROOT / 'scripts/test-image-network.py')
@@ -76,18 +77,8 @@ class Guest(network.Guest):
                 if re.search(rb'(root@[^\r\n]*[#%] |/ # )', data): break
             else:
                 raise TimeoutError('No guest shell: ' + data[-1500:].decode(errors='replace'))
-            # The live ash line editor truncates long framed commands at 512 bytes.
-            self.socket.sendall(b'stty -echo; dmesg -n 1; exec /bin/sh +i\n')
-            # Let the login terminal reset and live coldplug finish before framing.
-            time.sleep(10)
-            for attempt in range(3):
-                try:
-                    self.run('test "$(id -u)" = 0')
-                    break
-                except RuntimeError as error:
-                    if 'corrupted on the console' not in str(error) or attempt == 2:
-                        raise
-                    time.sleep(2)
+            self.prepare_console()
+            self.run('test "$(id -u)" = 0')
         except BaseException:
             self.close(); raise
 
@@ -153,7 +144,50 @@ def extroot_regression(work, installed_disk, netargs, password):
     return 'pass'
 
 
-def check_lan_client(client, password):
+@contextmanager
+def installer_wan(work, runtime, iso, net, proto, ac_apks=(), *, host_feed=False):
+    """Boot an isolated ISP before first boot, leaving the installer's settings intact."""
+    # Standalone offline runs can omit the PPPoE fixture. The Jenkins gate
+    # supplies it and requires WAN traffic for every installation.
+    if host_feed or (proto == 'pppoe' and not ac_apks):
+        yield None, net
+        return
+    step('installer WAN ' + proto)
+    port = free_port()
+    peer_net = ['-netdev', f'socket,id=isp,listen=127.0.0.1:{port}',
+                '-device', 'e1000,netdev=isp,mac=52:54:00:10:00:03']
+    boot_net = list(net)
+    boot_net[boot_net.index('user,id=wan,restrict=on')] = f'socket,id=wan,connect=127.0.0.1:{port}'
+    token = secrets.token_hex(20)
+    peer = Guest('isp', work, Path(runtime), None, iso, 'bios', netargs=peer_net)
+    try:
+        peer.run('ip link set eth0 up')
+        if proto == 'pppoe':
+            # The live installer is not an installed kernel generation. Unpack
+            # the signed test server into tmpfs without changing its APK world.
+            address = '198.51.100.1'
+            peer.run('modprobe pppoe; mkdir -p /tmp/ac')
+            for idx, apk in enumerate(ac_apks):
+                dest = f'/tmp/ac-{idx}.apk'
+                peer.upload_file(apk, dest)
+                peer.run(f'apk extract --no-chown --destination /tmp/ac {dest}')
+            start_pppoe_ac(peer, 'vm-test', 'vm-only-secret', token, '/tmp/ac/usr/sbin/pppoe-server')
+        else:
+            address = '10.0.2.2'
+            peer.run('ip addr add 10.0.2.2/24 dev eth0')
+            if proto == 'dhcp':
+                peer.run('dnsmasq --conf-file=/dev/null --no-resolv --no-hosts --interface=eth0 '
+                         '--bind-interfaces --dhcp-range=10.0.2.15,10.0.2.15,255.255.255.0,1h '
+                         '--dhcp-authoritative --dhcp-option=3,10.0.2.2 --dhcp-option=6,10.0.2.2 '
+                         '--dhcp-leasefile=/tmp/wan.leases --pid-file=/tmp/wan.pid')
+            start_wan_http(peer, address, token)
+        yield (peer, address, token), boot_net
+    finally:
+        peer.close()
+
+
+def check_lan_client(name, installed, client, password, wan):
+    finish_lan = track_link(name, installed, client)
     script = '#!/bin/sh\nif [ "$1" = bound ] || [ "$1" = renew ]; then ip addr flush dev eth0; ip addr add "$ip/24" dev eth0; echo "$ip" > /tmp/lease; fi\n'
     encoded = base64.b64encode(script.encode()).decode()
     client.run('echo ' + encoded + ' | base64 -d > /tmp/dhcp-script; chmod 700 /tmp/dhcp-script; ip link set eth0 up; udhcpc -i eth0 -n -q -t 10 -T 3 -s /tmp/dhcp-script', timeout=60)
@@ -171,13 +205,30 @@ def check_lan_client(client, password):
                'SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=/tmp/askpass DISPLAY=:0 '
                'ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null '
                '-o PreferredAuthentications=password -n root@192.168.71.1 true')
-    return {'dhcp': lease, 'luci_https': 200, 'ssh_password': 'pass'}
+    result = {'dhcp': lease, 'luci_https': 200, 'ssh_password': 'pass'}
+    if wan:
+        step('installed LAN to WAN forwarding')
+        peer, address, token = wan
+        finish_wan = track_link(name + '-wan', installed, peer, 'eth1')
+        status = json.loads(installed.run('ubus call network.interface.wan status'))
+        source = status['ipv4-address'][0]['address']
+        if not status['up'] or not re.fullmatch(r'(?:10\.0\.2\.(?:15|20)|198\.51\.100\.1[0-9])', source):
+            raise RuntimeError('Unexpected installer WAN address')
+        client.run('ip route replace default via 192.168.71.1 dev eth0')
+        if client.run(f'curl --noproxy "*" -fsS --max-time 15 http://{address}:8080/{token}') != token:
+            raise RuntimeError('Installed system did not forward the client request')
+        peer.run(f'grep -F "GET /{token} " /tmp/ac-http.log | grep -F "{source} - -"')
+        finish_wan()
+        result['wan_nat'] = 'pass'
+    finish_lan()
+    return result
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--iso', required=True, type=Path)
     p.add_argument('--work', required=True, type=Path)
+    p.add_argument('--ac-apk', type=Path, nargs='+', help='Signed rp-pppoe common/server APKs for case c')
     p.add_argument('--case', choices=['a', 'b', 'c', 'all'], default='all')
     p.add_argument('--boot-only', action='store_true')
     p.add_argument('--media', choices=['usb', 'cdrom'], default='usb')
@@ -225,8 +276,9 @@ def main():
                     receipt['cases'][name]['installation'] = 'pass'
                 finally: live.close()
             if a.boot_only: continue
-            with tempfile.TemporaryDirectory(prefix='owrt-disk-') as runtime:
-                installed = Guest('installed', work, Path(runtime), disk, firmware=firmware, bus=bus, password=password, netargs=net)
+            with (tempfile.TemporaryDirectory(prefix='owrt-disk-') as runtime,
+                  installer_wan(work, runtime, a.iso, net, proto, a.ac_apk) as (wan, boot_net)):
+                installed = Guest('installed', work, Path(runtime), disk, firmware=firmware, bus=bus, password=password, netargs=boot_net)
                 client = None
                 client_runtime = tempfile.TemporaryDirectory(prefix='owrt-client-')
                 try:
@@ -266,7 +318,7 @@ p.unlink()
                         installed.run('python3 -c ' + shlex.quote(probe), timeout=180)
                         receipt['cases'][name]['bootstrap_modules'] = 'pass'
                     installed.run('test "$(uci get network.wan.proto)" = ' + proto)
-                    if proto == 'dhcp':
+                    if wan:
                         installed.run('for i in $(seq 1 30); do test "$(ubus call network.interface.wan status | jsonfilter -e @.up)" = true && exit 0; sleep 1; done; exit 1')
                     if proto == 'pppoe':
                         installed.run('test "$(uci get network.wan.username)" = vm-test; test "$(uci get network.wan.ipv6)" = auto')
@@ -277,7 +329,7 @@ p.unlink()
                     if not fullcone and 'masquerade fullcone' in rules: raise RuntimeError('Unexpected full-cone NAT')
                     if 'Accept lan to wan forwarding' not in rules: raise RuntimeError('Missing LAN to WAN forwarding')
                     receipt['cases'][name]['installed_boot'] = 'pass'
-                    receipt['cases'][name]['lan_client'] = check_lan_client(client, password)
+                    receipt['cases'][name]['lan_client'] = check_lan_client(name, installed, client, password, wan)
                 finally:
                     if client is not None:
                         client.close()

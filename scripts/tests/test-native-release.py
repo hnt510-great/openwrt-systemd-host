@@ -23,6 +23,15 @@ RELEASE = load_script('native-release')
 
 
 class JenkinsSelectionTests(unittest.TestCase):
+    def vm_result(self, name):
+        row = dict(name=name, status='PASS')
+        if name in ('network-smoke', 'systemd-guest-smoke.sh', 'boot-readiness-guest.py'):
+            row['network_links'] = {
+                link: [dict(boot_id=f'00000000-0000-4000-8000-{i:012d}', rx=121, tx=543) for i in (1, peer)]
+                for link, peer in ([('lan', 2), ('wan', 3)] if name == 'network-smoke' else [(name, 2)])
+            }
+        return row
+
     def test_vm_command_uses_pinned_fixture_and_read_only_plan(self):
         ci = load_script('jenkins-release')
         with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
@@ -46,12 +55,13 @@ class JenkinsSelectionTests(unittest.TestCase):
                     results = root / 'logs/vm/vm-tests'
                     results.mkdir()
                     ci.write_json(results / 'summary.json', dict(status='PASS', results=[
-                        dict(name='network-smoke', status='PASS')]))
+                        self.vm_result('network-smoke')]))
                     return 0
 
                 proc.wait.side_effect = finish
                 ci.run_vm(report)
             command = popen.call_args.args[0]
+            self.assertIn('--unshare-net', command)
             for source, target in ((root / baseline, '/feed'), (root / 'logs/vm-test-plan.json', '/plan/vm-test-plan.json')):
                 i = command.index(source)
                 self.assertEqual(command[i-1:i+2], ['--ro-bind', source, target])
@@ -79,8 +89,16 @@ class JenkinsSelectionTests(unittest.TestCase):
                 self.assertEqual(ci.read_json(root / 'vm-test-plan.json'), plan)
                 required = report['required_results']
                 self.assertEqual(set(required), {'network-smoke', 'systemd-guest-smoke.sh', 'boot-readiness-guest.py'})
-                results = [dict(name=n, status='PASS') for n in required]
+                results = [self.vm_result(n) for n in required]
                 ci.check_vm_results(dict(status='PASS', results=results), required)
+                mixed = [self.vm_result(n) for n in reversed(required)]
+                next(r for r in mixed if r['name'] == 'network-smoke')['network_links']['lan'][1]['boot_id'] = (
+                    '00000000-0000-4000-8000-000000000004')
+                with self.assertRaisesRegex(ValueError, 'network-smoke LAN pair'):
+                    ci.check_vm_results(dict(status='PASS', results=mixed), required)
+                with self.assertRaisesRegex(ValueError, 'two-VM'):
+                    ci.check_vm_results(dict(status='PASS', results=[dict(name=n, status='PASS')
+                                                                    for n in required]), required)
                 for rows in ([], results[1:], results * 2, [*results[1:], dict(results[0], status='SKIP')]):
                     with self.assertRaises(RuntimeError):
                         ci.check_vm_results(dict(status='PASS', results=rows), required)

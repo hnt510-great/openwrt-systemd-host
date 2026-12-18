@@ -195,3 +195,11 @@ performance issue. The physical router ran r2 and completed fresh direct
 Git fetches in 0.70 s (packages), 1.18 s (LuCI) and 0.33 s (PassWall LuCI)
 with matching Git trees. High-delay paths and the physical router with
 patch 004 require separate validation.
+
+The signed r3 image then completed three 32 MiB transfers in 0.036, 0.030
+and 0.234 seconds with matching digests. The automated paired regression
+in [pasta-forward-guest.py](../scripts/tests/pasta-forward-guest.py) rejected
+the signed r2 image with a sender MSS of 8576 on a 1500-byte LAN. The r3
+sender reported 1448 on all three connections with the same 65520-byte tap.
+The check uses fresh challenges, SHA-256, an application acknowledgement,
+byte counters and the negotiated MSS. The timings are diagnostic.
