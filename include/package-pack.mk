@@ -576,6 +576,7 @@ endif
 	$(if $(Package/$(1)/install-overlay),mkdir -p $(PACKAGE_DIR) $$(IDIR_$(1))/rootfs-overlay)
 	$(call Package/$(1)/install-overlay,$$(IDIR_$(1))/rootfs-overlay)
 	-find $$(IDIR_$(1)) -name '.svn' -o -name '.#*' -o -name '*~'| $(XARGS) rm -rf
+	$(if $(LICENSE_CMD),$(LICENSE_CMD) $$(IDIR_$(1)) > $(PKG_INFO_DIR)/$(1).license)
 	@set -e; tmp=$$$$(mktemp "$(PKG_INFO_DIR)/$(1).provides.XXXXXX"); \
 	trap 'rm -f "$$$$tmp"' EXIT; \
 	( \
@@ -739,7 +740,7 @@ else
 	  $$(APK_INFO_$(1)) \
 	  --info "description:$$(call description_escape,$$(strip $$(Package/$(1)/description)))" \
 	  $(if $(findstring all,$(PKGARCH)),--info "arch:noarch",--info "arch:$(PKGARCH)") \
-	  --info "license:$(LICENSE)" \
+	  --info "license:$(if $(LICENSE_CMD),$$$$(sed -n 's/^License: //p' $(PKG_INFO_DIR)/$(1).license),$(LICENSE))" \
 	  --info "origin:$(patsubst $(realpath $(TOPDIR)/package)/%,package/%,$(SOURCE))" \
 	  --info "url:$(URL)" \
 	  --info "maintainer:$(MAINTAINER)" \
