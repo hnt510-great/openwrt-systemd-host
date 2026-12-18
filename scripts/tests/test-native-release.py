@@ -28,7 +28,7 @@ class JenkinsSelectionTests(unittest.TestCase):
         if name in ('network-smoke', 'systemd-guest-smoke.sh', 'boot-readiness-guest.py'):
             row['network_links'] = {
                 link: [dict(boot_id=f'00000000-0000-4000-8000-{i:012d}', rx=121, tx=543) for i in (1, peer)]
-                for link, peer in ([('lan', 2), ('wan', 3)] if name == 'network-smoke' else [(name, 2)])
+                for link, peer in ([('lan', 2), ('wan', 3)] if name == 'network-smoke' else [('services', 2)])
             }
         return row
 
@@ -77,13 +77,13 @@ class JenkinsSelectionTests(unittest.TestCase):
             report = dict(candidate='test', manifest_sha256='1' * 64)
             baseline = 'releases/native-first'
             ci.write_json(root / 'image-manifest.json', dict(installed_packages=[
-                dict(name='daed'), dict(name='systemd-hostnamed')]))
+                dict(name='ppp-mod-pppoe'), dict(name='systemd-hostnamed')]))
             plan = dict(schema=1, mode='selected', manifest_sha256=report['manifest_sha256'],
                         baseline=baseline, risk='low', summary='Boot readiness', cases=['services'],
-                        reasons={'services': 'Service ordering'}, excluded={'daed': 'Unchanged'})
+                        reasons={'services': 'Service ordering'}, excluded={'pppoe': 'Unchanged'})
             with patch.multiple(ci, CI=root, LOGS=root, BUNDLE=root):
                 self.assertIsNone(ci.vm_selection(report, baseline))
-                self.assertIn('daed', report['required_results'])
+                self.assertIn('pppoe', report['required_results'])
                 ci.write_json(sidecar, plan)
                 self.assertEqual(ci.vm_selection(report, baseline), {'services', 'network-smoke'})
                 self.assertEqual(ci.read_json(root / 'vm-test-plan.json'), plan)
@@ -104,7 +104,7 @@ class JenkinsSelectionTests(unittest.TestCase):
                         ci.check_vm_results(dict(status='PASS', results=rows), required)
                 self.assertIsNone(ci.vm_selection(report, 'releases/native-new'))
                 self.assertEqual(report['vm_mode'], 'all')
-                self.assertIn('daed', report['required_results'])
+                self.assertIn('pppoe', report['required_results'])
                 for key in ('cases', 'reasons', 'excluded'):
                     del plan[key]
                 ci.write_json(sidecar, dict(plan, mode='all'))

@@ -411,7 +411,7 @@ def main():
                         receipt['cases'][name]['rolling_upgrade'] = test_rolling_upgrade(installed, feed_port, forb)
                 finally:
                     if client is not None:
-                        client.close()
+                        client.close(discard=True)
                     client_runtime.cleanup()
                     installed.close()
 

@@ -165,7 +165,7 @@ system `flash.js` and `openssh.js`. Add small Node fixtures when those views cha
 Run the Sunshine GPU matrix only in `test-sunshine-gnome.py`. Both checkout lock
 entry points are exercised by `test-native-run.py`. The component ISO driver
 includes the base ISO checks. Pass `--combined` to only one installer driver.
-The Plasma driver runs the Qt guest probe, and `scripts/test-image-network.py`
+The standalone Plasma driver without `--smoke` runs the Qt guest probe, and `scripts/test-image-network.py`
 with `--kernel-manifest` includes the kernel probe.
 
 ### Legacy Weston IME acceptance
@@ -206,11 +206,15 @@ plans and effective decisions.
 | Suite | Coverage |
 | --- | --- |
 | smoke | LAN client, router and private WAN VMs check DHCP, DNS, NAT, LuCI and ubus. With passt and openwrt-podman-rootless installed, test rootless TCP forwarding. With amd64 headers and build tools, build, check, load and unload an external kernel module. |
-| network | Smoke plus PPPoE redial, failsafe and daed core/client cases. |
-| systemd, virtualization | Share the smoke guests. Check services, boot readiness, libvirt, virt-manager, SPICE and nested KVM as applicable. Check forwarding and SSH or management port isolation from the client after each probe. |
-| desktop | Native Plasma apps, KDE ISO install, GNOME and session switching. |
-| upgrade | Interrupted APK transactions, kernel switching and rollback, UCI history. Check recovery from a separate LAN guest. |
-| installer | Optical ISO, offline components and combined image. After installation, a LAN client verifies remote access and forwarding to a private WAN VM. The components run includes the full GNOME case. |
+| network | Smoke plus one PPPoE dial and a LAN DNS and forwarding check through the router to the access concentrator. |
+| systemd, virtualization | Share the smoke guests. Check services, boot readiness, libvirt, virt-manager, SPICE and nested KVM as applicable. Check SSH and, for libvirt, management port isolation once after the probes. |
+| desktop | Start native Plasma and verify one RDP session using a clipboard marker. |
+| upgrade | Recover an interrupted APK transaction, switch kernels and roll back. Verify each recovered system from a separate LAN guest. |
+| installer | One BIOS optical install with static WAN (`b`) and one UEFI USB offline install with DHCP (`full_desktop`). Verify GNOME and Plasma switching on the latter. Both check remote access and forwarding with separate LAN and WAN guests. |
+
+The release catalog excludes daed, UCI history, separate KDE and GNOME installs,
+extra disk combinations, failsafe, redial and desktop application checks.
+Their standalone drivers remain available for targeted development work.
 
 Use Linux with writable `/dev/kvm`, QEMU x86_64, qemu-img, OVMF, Python 3.11+
 and scratch space in `/var/tmp`. The runner verifies the media against the native
@@ -223,20 +227,19 @@ Every driver and shared check has required network links in
 [`vm_plan.NETWORK_LINKS`](../native_build/vm_plan.py). Call `track_link` before
 an actual protocol exchange and its returned function afterward. Both guests
 must keep distinct, stable kernel boot IDs and show positive RX and TX deltas.
-The runner and installed Jenkins launcher check the per-link records in
+Local probes share one `services` link record. The runner and installed Jenkins launcher check the records in
 `results[].network_links`. Protocol assertions still determine success.
 The graphical FreeRDP client runs under Xvfb on the host. Its only connection
 is to the LAN client VM, which checks X.224 and opens the desktop TCP connection.
-LuCI and Sunshine HTTPS requests originate directly on that LAN guest.
+The standalone KDE ISO driver also checks LuCI and Sunshine from that guest.
 Jenkins isolates the entire VM runner in its own network namespace. QEMU
 uses that namespace's loopback sockets as dedicated point-to-point links.
 
-- PPPoE and the optical ISO test need rp-pppoe-common and rp-pppoe-server
-  APKs in `NATIVE_REPO_DIR`. For standalone ISO runs pass both files to
-  `--ac-apk` to exercise PPPoE forwarding in case c. The gate always does this.
+- PPPoE needs rp-pppoe-common and rp-pppoe-server APKs in `NATIVE_REPO_DIR`.
+  The standalone ISO driver also accepts both files via `--ac-apk` for case c.
 - Virtualization needs nested KVM. Plasma RDP uses FreeRDP 3, xvfb-run,
-  xclip, xdotool and ffmpeg. Set `VM_DESKTOP_FIXTURES` to a read-only ext4
-  fixture disk for AppImage and Flatpak or these two checks are skipped.
+  xclip and xdotool. The standalone Plasma driver additionally uses ffmpeg
+  and accepts a read-only ext4 disk via `--fixtures` for AppImage and Flatpak.
 - APK recovery uses pexpect and the matching signed `NATIVE_REPO_DIR`.
   Kernel rollback needs a second same-family release in
   `$VM_FEED_ROOT/kernel-upgrades/packages.adb` with its signed packages.
@@ -278,7 +281,7 @@ A driver failure exits 1 and setup errors exit 2.
   The default profile enforces pure-router package isolation. Use `--desktop` for a
   desktop image and supply its signed `rp-pppoe-common` and `rp-pppoe-server` APKs.
   See the [native VM example](../../docs/archive/native/native-build-incremental-20261216.md).
-- `test-uci-history-vm.py`: exact-image KVM gate for `uci-history` rollback and reboot recovery.
+- `test-uci-history-vm.py`: standalone exact-image KVM check for `uci-history` rollback and reboot recovery.
 - `test-input-hotplug.py`: procd/libudev input hotplug probe against a running disposable QEMU VM (`--no-desktop` for non-desktop images; pairs with `input-hotplug-monitor.py`).
 - `spice-gl-reset.py`: SPICE pending-draw reset and input teardown check in a disposable VM.
 

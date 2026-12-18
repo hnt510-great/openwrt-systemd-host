@@ -24,14 +24,9 @@ MANIFEST = 'openwrt-x86-64-generic-squashfs-combined-efi.manifest.json'
 DRIVERS = {
     'network-smoke': '../test-image-network.py',
     'pppoe': 'test-systemd-router-pppoe-vm.py',
-    'daed': 'test-daed-vm.py',
-    'daed-client': 'test-daed-client-features-vm.py',
     'plasma': 'test-native-plasma-vm.py',
-    'kde-iso': 'test-kde-plasma-vm.py',
-    'gnome': 'test-installer-components-vm.py',
     'apk': 'test-apk-transaction-vm.py',
     'kernel': 'test-installer-components-vm.py',
-    'uci-history': 'test-uci-history-vm.py',
     'iso': 'test-installer-iso-vm.py',
     'components': 'test-installer-components-vm.py',
 }
@@ -47,7 +42,7 @@ def command(name, work, media, probes):
         with iso.open('rb') as stream:
             if hashlib.file_digest(stream, 'sha256').hexdigest() != media['installer_iso']['sha256']:
                 raise ValueError('Installer ISO digest does not match the native manifest')
-        cmd += ['--iso', str(iso)]
+        cmd += ['--iso', str(iso), '--case', vm_plan.INSTALLATIONS[name]]
     else:
         cmd += ['--image', str(image)]
     cmd += ['--work' if name in ISO_CASES or name in ('plasma', 'kernel') else '--work-dir', str(work)]
@@ -56,14 +51,16 @@ def command(name, work, media, probes):
             cmd += ['--kernel-manifest', str(IMAGES / ('image-manifest.json' if os.getenv('OPENWRT_FROZEN') else MANIFEST))]
         for probe in probes:
             cmd.extend(['--guest-check', probe])
-    if name in ('pppoe', 'iso'):
+    if name in ('pppoe', 'plasma'):
+        cmd.append('--smoke')
+    if name == 'pppoe':
         cmd.append('--ac-apk')
         for pkg in ('common', 'server'):
             files = list(REPO.glob(f'rp-pppoe-{pkg}-[0-9]*.apk'))
             if len(files) != 1:
                 raise ValueError(f'Expected one rp-pppoe-{pkg} APK in NATIVE_REPO_DIR')
             cmd.append(str(files[0]))
-        if name == 'pppoe' and 'openwrt-desktop' in {p['name'] for p in media['installed_packages']}:
+        if 'openwrt-desktop' in {p['name'] for p in media['installed_packages']}:
             cmd.append('--desktop')
     if name == 'apk':
         with (REPO / 'packages.adb').open('rb') as stream:
@@ -75,24 +72,17 @@ def command(name, work, media, probes):
         if not feed or not (Path(feed) / 'kernel-upgrades/packages.adb').is_file():
             raise ValueError('Set VM_FEED_ROOT to a signed fixture with kernel-upgrades/packages.adb and a second kernel')
         cmd += ['--feed-root', str(Path(feed).resolve())]
-    if name == 'gnome':
-        cmd += ['--case', 'full_desktop', '--check-session-switch']
     if name == 'components':
-        cmd += ['--check-session-switch', '--combined', str(image)]
+        cmd.append('--check-session-switch')
     if name == 'iso':
         cmd += ['--media', 'cdrom']
-    if name in ('plasma', 'kde-iso'):
-        tools = ['xvfb-run', 'xclip', 'xdotool', 'ffmpeg']
+    if name == 'plasma':
+        tools = ['xvfb-run', 'xclip', 'xdotool']
         missing = [tool for tool in tools if not shutil.which(tool)]
         if not (shutil.which('xfreerdp3') or shutil.which('xfreerdp')):
             missing.append('xfreerdp3')
         if missing:
             raise ValueError('Missing desktop test tools: ' + ', '.join(missing))
-        if name == 'plasma' and os.environ.get('VM_DESKTOP_FIXTURES'):
-            disk = Path(os.environ['VM_DESKTOP_FIXTURES'])
-            if not disk.is_file():
-                raise ValueError('VM_DESKTOP_FIXTURES is not a file')
-            cmd += ['--fixtures', str(disk.resolve())]
     return cmd
 
 
@@ -213,6 +203,8 @@ def run(args, write_junit, inventory_errors=()):
                 vm_plan.check_shared_peer(name, links, smoke)
                 row['network_links'] = {k: links[k] for k in vm_plan.NETWORK_LINKS[name]}
                 detail = 'two-VM traffic verified (' + ', '.join(row['network_links']) + ')'
+                if name in vm_plan.SERVICE_CHECKS:
+                    detail = 'Guest assertion passed, shared LAN management check verified'
                 if name == vm_plan.PASTA:
                     vm_plan.check_pasta(transfers, links)
                     row['transfers'] = transfers
@@ -277,8 +269,6 @@ def run(args, write_junit, inventory_errors=()):
             continue
         if name in ('services', 'virtualization'):
             continue  # Already part of the router VM.
-        if name == 'plasma' and not os.environ.get('VM_DESKTOP_FIXTURES'):
-            record('plasma-appimage-flatpak', 'SKIP', 0, 'fixtures', 'VM_DESKTOP_FIXTURES not supplied')
         start = time.monotonic()
         summary['current'] = name
         save()

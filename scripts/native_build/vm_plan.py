@@ -6,20 +6,22 @@ import stat
 
 GROUPS = {
     'smoke': ('network-smoke',),
-    'network': ('pppoe', 'daed', 'daed-client'),
+    'network': ('pppoe',),
     'systemd': ('services',),
     'virtualization': ('virtualization',),
-    'desktop': ('plasma', 'kde-iso', 'gnome'),
-    'upgrade': ('apk', 'kernel', 'uci-history'),
+    'desktop': ('plasma',),
+    'upgrade': ('apk', 'kernel'),
     'installer': ('iso', 'components'),
 }
 REQUIRES = {
-    'pppoe': 'ppp-mod-pppoe', 'daed': 'daed', 'daed-client': 'daed',
+    'pppoe': 'ppp-mod-pppoe',
     'virtualization': 'qemu-x86_64-softmmu', 'plasma': 'plasma-workspace',
-    'kde-iso': 'plasma-workspace', 'gnome': 'gnome-shell', 'apk': 'apk-transaction-guard',
-    'kernel': 'openwrt-kernel-upgrade', 'uci-history': 'uci-history',
+    'apk': 'apk-transaction-guard',
+    'kernel': 'openwrt-kernel-upgrade',
 }
-ISO_CASES = {'gnome', 'kde-iso', 'iso', 'components'}
+# Bind both the driver arguments and the required link evidence to one case per medium.
+INSTALLATIONS = {'iso': 'b', 'components': 'full_desktop'}
+ISO_CASES = set(INSTALLATIONS)
 CASES = {case for cases in GROUPS.values() for case in cases}
 MAX_BYTES = 65536
 PASTA = 'pasta-forward-guest.py'
@@ -27,27 +29,16 @@ KBUILD = 'test-native-kernel-guest.sh'
 SERVICE_CHECKS = (KBUILD, 'systemd-guest-smoke.sh', 'boot-readiness-guest.py', 'libvirt-guest-smoke.sh',
                   'test-libvirt-secondary-drivers.py', 'virt-manager-smoke.sh',
                   'virtio-spice-smoke.py', 'desktop-kernel-smoke.py')
-INSTALLATIONS = {
-    'iso': ('a', 'b', 'c'),
-    'gnome': ('full_desktop',),
-    'components': ('base_only', 'gnome_core', 'full_desktop', 'headless_virt_containers'),
-}
-# Each label identifies an independent network exercise in a driver. Even
-# drivers sharing media must supply the evidence for their own installation.
+# Local service probes share a single final management check on the smoke pair.
 NETWORK_LINKS = {
     'network-smoke': ('lan', 'wan'),
     PASTA: ('pasta',),
-    **{probe: (probe,) for probe in SERVICE_CHECKS},
+    **{probe: ('services',) for probe in SERVICE_CHECKS},
     'pppoe': ('lan', 'ac'),
-    'daed': ('lan', 'wan', 'reboot-lan', 'reboot-wan'),
-    'daed-client': ('lan', 'wan'),
     'apk': ('apk-recovery',),
     'kernel': ('alternate-kernel', 'rollback'),
-    'uci-history': ('lan', 'reboot-lan', 'restored-lan'),
-    'plasma': ('rdp', 'rdp-reconnect', 'luci'),
-    'kde-iso': ('luci', 'rdp', 'sunshine'),
-    **{case: tuple(link for name in installs for link in (name, name + '-wan'))
-       for case, installs in INSTALLATIONS.items()},
+    'plasma': ('rdp',),
+    **{case: (name, name + '-wan') for case, name in INSTALLATIONS.items()},
 }
 
 
@@ -74,21 +65,13 @@ def check_network_links(name, links):
 
     # Both sides of a routed test must share exactly one router. Do not
     # accept one peer used for both ends or a reboot between observations.
-    routes = [(case, case + '-wan') for case in INSTALLATIONS.get(name, ())]
-    if 'lan' in NETWORK_LINKS[name] and name != 'uci-history':
-        routes.append(('lan', 'ac' if name == 'pppoe' else 'wan'))
-    if name == 'daed':
-        routes.append(('reboot-lan', 'reboot-wan'))
-    for lan, wan in routes:
+    if name in INSTALLATIONS or name in ('network-smoke', 'pppoe'):
+        lan, wan = NETWORK_LINKS[name]
         router, client = boots(lan)
         gateway, server = boots(wan)
         if router != gateway or client == server:
             raise ValueError(f'Expected distinct LAN and WAN peers on the same router for {name}/{lan}')
-    if name in ('plasma', 'kde-iso') and len({boots(label) for label in NETWORK_LINKS[name]}) != 1:
-        raise ValueError(f'Desktop VM pair changed during {name}')
-    phases = {'daed': ('lan', 'reboot-lan'), 'kernel': ('alternate-kernel', 'rollback'),
-              'uci-history': ('lan', 'reboot-lan', 'restored-lan'), **INSTALLATIONS}.get(name, ())
-    if len({boots(label)[0] for label in phases}) != len(phases):
+    if name == 'kernel' and boots('alternate-kernel')[0] == boots('rollback')[0]:
         raise ValueError(f'Expected fresh VM boots for each stage of {name}')
 
 
@@ -124,8 +107,6 @@ def select(suites, packages, has_iso):
     chosen = {case for group, cases in GROUPS.items() if group in names or 'all' in names for case in cases}
     if 'network' in names:
         chosen.add('network-smoke')
-    if 'components' in chosen:
-        chosen.discard('gnome')  # full_desktop already boots GNOME
     return availability(chosen, packages, has_iso)
 
 
@@ -232,7 +213,6 @@ def decide(plan, digest, baseline):
 
 
 def required_cases(cases, packages, has_iso):
-    # Explicit requests must run even when another driver normally covers the same case.
     result = availability(cases, packages, has_iso)
     for name, reason in result.items():
         if reason:

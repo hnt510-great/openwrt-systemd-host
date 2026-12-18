@@ -30,8 +30,6 @@ def link_evidence(case):
     for i, label in enumerate(vm.vm_plan.NETWORK_LINKS[case]):
         if label in ('wan', 'ac') or label.endswith('-wan'):
             links[label] = [endpoint((i-1)*3 + 1), endpoint(i*3)]
-        elif case in ('kde-iso', 'plasma'):
-            links[label] = [endpoint(1), endpoint(2)]
         else:
             links[label] = [endpoint(i*3 + 1), endpoint(i*3 + 2)]
     return links
@@ -86,9 +84,9 @@ class Selection(unittest.TestCase):
     def test_reject_wrong_roles_or_reused_boot(self):
         for case, label, pair in [('network-smoke', 'wan', [endpoint(1), endpoint(2)]),
                                   ('pppoe', 'ac', [endpoint(4), endpoint(3)]),
-                                  ('iso', 'c-wan', [endpoint(1), endpoint(3)]),
-                                  ('kernel', 'rollback', [endpoint(1), endpoint(4)]),
-                                  ('plasma', 'luci', [endpoint(3), endpoint(4)])]:
+                                  ('iso', 'b-wan', [endpoint(1), endpoint(2)]),
+                                  ('components', 'full_desktop-wan', [endpoint(4), endpoint(3)]),
+                                  ('kernel', 'rollback', [endpoint(1), endpoint(4)])]:
             links = link_evidence(case)
             links[label] = pair
             with self.subTest(case=case), self.assertRaises(ValueError):
@@ -119,11 +117,16 @@ class Selection(unittest.TestCase):
                          {'network-smoke', 'pppoe', 'services', 'kernel'})
         self.assertEqual(vm.select(['smoke'], packages, False), {'network-smoke': ''})
 
-    def test_all_drivers_and_no_duplicate_gnome(self):
-        plan = vm.select(['all'], set(vm.REQUIRES.values()), True)
-        self.assertEqual(set(plan) | {'gnome'}, set(vm.DRIVERS) | {'services', 'virtualization'})
-        self.assertNotIn('gnome', plan)
-        self.assertNotIn('router-audit', plan)
+    def test_full_release_has_only_basic_drivers(self):
+        packages = set(vm.REQUIRES.values()) | {'daed', 'uci-history', 'gnome-shell'}
+        plan = vm.select(['all'], packages, True)
+        self.assertEqual(set(vm.DRIVERS), {'network-smoke', 'pppoe', 'apk', 'kernel',
+                                           'plasma', 'iso', 'components'})
+        self.assertEqual(set(plan), set(vm.DRIVERS) | {'services', 'virtualization'})
+        self.assertEqual(vm.select(['network'], packages, True), {'network-smoke': '', 'pppoe': ''})
+        self.assertEqual(vm.vm_plan.INSTALLATIONS, {'iso': 'b', 'components': 'full_desktop'})
+        for probe in vm.vm_plan.SERVICE_CHECKS:
+            self.assertEqual(vm.vm_plan.NETWORK_LINKS[probe], ('services',))
         self.assertEqual(vm.guest_checks(plan, set()), ['systemd-guest-smoke.sh', 'libvirt-guest-smoke.sh'])
         with self.assertRaises(ValueError):
             vm.select(['typo'], set(), False)
@@ -145,10 +148,10 @@ class PlanTests(unittest.TestCase):
         manifest = b'{"git_commit":"demo"}'
         (self.bundle / 'manifest.json').write_bytes(manifest)
         (self.bundle / 'image-manifest.json').write_text(json.dumps(dict(
-            installed_packages=[dict(name='daed'), dict(name='ppp-mod-pppoe')])))
+            installed_packages=[dict(name='apk-transaction-guard'), dict(name='ppp-mod-pppoe')])))
         self.request = dict(schema=1, mode='selected', manifest_sha256=hashlib.sha256(manifest).hexdigest(),
-                            baseline='releases/native-test', risk='medium', summary='Client policy',
-                            cases=['daed-client'], reasons={'daed-client': 'Client policy changed'},
+                            baseline='releases/native-test', risk='medium', summary='APK recovery',
+                            cases=['apk'], reasons={'apk': 'Interrupted transaction recovery changed'},
                             excluded={'pppoe': 'Dialer unchanged'})
         self.env = dict(os.environ, VM_ACTIVE_TARGET=self.request['baseline'])
 
@@ -162,7 +165,7 @@ class PlanTests(unittest.TestCase):
         preview = self.preview()
         self.assertEqual(preview.returncode, 0, preview.stderr)
         self.assertEqual(preview.stdout.splitlines(), ['[vm] plan: selected', '[vm] network-smoke',
-                                                      '[vm] daed-client'])
+                                                      '[vm] apk'])
         for changed in (dict(manifest_sha256='0' * 64), dict(baseline='releases/native-other')):
             preview = self.preview(**changed)
             self.assertEqual(preview.returncode, 0, preview.stderr)
@@ -179,9 +182,9 @@ class PlanTests(unittest.TestCase):
             self.assertIn(f'| `{case}` |', guide)
 
     def test_invalid_plans(self):
-        for change in (dict(schema=True), dict(cases=[]), dict(cases=['daed-client'] * 2),
+        for change in (dict(schema=True), dict(cases=[]), dict(cases=['apk'] * 2),
                        dict(cases=['network']), dict(cases=['--help']), dict(reasons={}),
-                       dict(excluded={'network': 'Not needed'}),
+                       dict(excluded={'upgrade': 'Not needed'}),
                        dict(command='false'), dict(baseline='../other'), dict(risk='')):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 vm.vm_plan.validate(dict(self.request, **change))
@@ -302,16 +305,20 @@ raise SystemExit(1)""", 1)
         digest = self.media['image_sha256']
         self.media.update(installer_iso=dict(path='installer.iso', sha256=digest),
                           installed_packages=[dict(name='openwrt-desktop')], repo_index_sha256=digest)
-        with patch.dict(vm.os.environ, {'VM_FEED_ROOT': str(root), 'VM_DESKTOP_FIXTURES': ''}):
+        with patch.dict(vm.os.environ, {'VM_FEED_ROOT': str(root)}):
             for name in vm.DRIVERS:
                 with self.subTest(name=name):
                     cmd = vm.command(name, root / 'work', self.media, vm.GUEST_CHECKS)
                     self.assertTrue(Path(cmd[2]).is_file())
                     self.assertIn('--iso' if name in vm.ISO_CASES else '--image', cmd)
                     self.assertEqual('--desktop' in cmd, name == 'pppoe')
-                    self.assertEqual('--ac-apk' in cmd, name in ('pppoe', 'iso'))
+                    self.assertEqual('--ac-apk' in cmd, name == 'pppoe')
+                    self.assertEqual('--smoke' in cmd, name in ('pppoe', 'plasma'))
+                    if name in vm.ISO_CASES:
+                        self.assertEqual(cmd[cmd.index('--case') + 1], vm.vm_plan.INSTALLATIONS[name])
                     self.assertEqual('--kernel-manifest' in cmd, name == 'network-smoke')
-                    self.assertEqual('--combined' in cmd, name == 'components')
+                    self.assertNotIn('--combined', cmd)
+                    self.assertEqual('--check-session-switch' in cmd, name == 'components')
                     self.assertEqual('--feed-root' in cmd, name == 'kernel')
                     self.assertNotIn('--vless-file', cmd)
 

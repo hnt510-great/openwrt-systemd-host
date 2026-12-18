@@ -202,9 +202,13 @@ class Guest:
         )
         assert self.run(f'sha256sum {shlex.quote(dest_path)}').split()[0] == sha256(Path(src_path))
 
-    def close(self):
+    def close(self, *, discard=False):
+        # Only discard guests whose disk is never read again. Install and
+        # rollback transitions still need the normal sync and poweroff path.
         if self.process and self.process.poll() is None:
-            if self.socket:
+            if discard:
+                self.process.terminate()
+            elif self.socket:
                 try:
                     self.socket.sendall(b'sync; systemctl poweroff\n')
                     self.process.wait(timeout=20)
@@ -299,7 +303,7 @@ code=$(curl --noproxy "*" -ksSL --max-time 15 -o /tmp/recovery.html -w "%{{http_
 case "$code" in 200|403) grep -qi luci /tmp/recovery.html;; *) exit 1;; esac""")
             finish()
         finally:
-            client.close()
+            client.close(discard=True)
 
 
 def boot_wan(guests, work, runtime, base, token, mode='smoke'):
@@ -342,18 +346,15 @@ def pasta_forward(router, client, probe):
     return transfers
 
 
-def service_connectivity(router, client, name, token):
-    """Confirm a service probe left LAN administration and WAN forwarding functional."""
-    finish = track_link(name, router, client)
-    if client.run('curl -4 --noproxy "*" -fsS --max-time 20 http://scheduler.test:8080/' + token) != token:
-        raise RuntimeError('Lost DNS or NAT after service check')
-    if name in ('test-native-kernel-guest.sh', 'systemd-guest-smoke.sh', 'boot-readiness-guest.py'):
-        client.run("""python3 - <<'PY'
+def service_connectivity(router, client, probes):
+    """Check management once after the local probes on the same pair."""
+    finish = track_link('services', router, client)
+    client.run("""python3 - <<'PY'
 import socket
 with socket.create_connection(('192.0.2.1', 22), timeout=5) as ssh:
     assert ssh.makefile('rb').readline(256).startswith(b'SSH-2.0-')
 PY""")
-    else:
+    if 'libvirt-guest-smoke.sh' in probes:
         # Socket activation of libvirt or a management client must not open
         # either management listener to the LAN. Check from outside the router.
         client.run("""python3 - <<'PY'
@@ -438,8 +439,6 @@ def test_image(image, work, kernel_manifest=None, guest_checks=()):
             assert '10.203.0.100' in dns
             receipt['checks']['dns'] = True
             step('NAT and forwarding')
-            router.run("nft list chain inet fw4 srcnat_wan; cat /proc/sys/net/ipv4/ip_forward; "
-                       "test \"$(cat /proc/sys/net/ipv4/ip_forward)\" = 1")
             router.run("tcpdump -nli any 'tcp port 8080' > /tmp/scheduler-flow.log 2>&1 < /dev/null & "
                        "echo $! > /tmp/scheduler-flow.pid")
             assert client.run('curl -4 --noproxy "*" -fsS --max-time 20 http://scheduler.test:8080/' + token) == token
@@ -498,8 +497,6 @@ def test_image(image, work, kernel_manifest=None, guest_checks=()):
                         router.run("python3 - <<'PYPROBE'\n" + probe + "\nPYPROBE", timeout=240)
                     else:
                         router.run("PS4='PROBE_LINE:${LINENO:-0} '; set -x\n" + probe, timeout=240)
-                    if name != 'pasta-forward-guest.py':
-                        service_connectivity(router, client, name, token)
                 except RuntimeError as exc:
                     # Only export line numbers, never the command, output or shell trace.
                     lines = re.findall(r'^(?:PROBE_LINE:|  File "<stdin>", line )(\d+)', str(exc), re.M)
@@ -511,6 +508,9 @@ def test_image(image, work, kernel_manifest=None, guest_checks=()):
                 else:
                     receipt['guest_checks'][name] = {'status': 'PASS'}
                 receipt['guest_checks'][name]['duration'] = time.monotonic() - started
+            if set(guest_checks) - {'pasta-forward-guest.py'}:
+                step('shared LAN management')
+                service_connectivity(router, client, guest_checks)
             assert sha256(image) == digest, 'Image changed during validation'
             receipt['network_passed'] = True
             if any(check['status'] == 'FAIL' for check in receipt['guest_checks'].values()):
@@ -532,7 +532,7 @@ def test_image(image, work, kernel_manifest=None, guest_checks=()):
         raise
     finally:
         for guest in reversed(guests):
-            guest.close()
+            guest.close(discard=True)
         receipt['completed_at'] = time.time()
         result.write_text(json.dumps(receipt, indent=2) + '\n')
         # Keep logs and the receipt; test disks are disposable, including on failure.

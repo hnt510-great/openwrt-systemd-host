@@ -183,7 +183,7 @@ def installer_wan(work, runtime, iso, net, proto, ac_apks=(), *, host_feed=False
             start_wan_http(peer, address, token)
         yield (peer, address, token), boot_net
     finally:
-        peer.close()
+        peer.close(discard=True)
 
 
 def check_lan_client(name, installed, client, password, wan):
@@ -332,7 +332,7 @@ p.unlink()
                     receipt['cases'][name]['lan_client'] = check_lan_client(name, installed, client, password, wan)
                 finally:
                     if client is not None:
-                        client.close()
+                        client.close(discard=True)
                     client_runtime.cleanup()
                     installed.close()
             if name == 'a':

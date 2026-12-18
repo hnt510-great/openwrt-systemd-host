@@ -28,20 +28,18 @@
 | `network-smoke` | 必跑。客户端、路由器、WAN 端分别启动，检查 DHCP、DNS、NAT、LuCI 和 ubus。装有 passt 与 openwrt-podman-rootless 时另测 rootless pasta。装有 amd64 头文件、gcc、binutils、make 和 kmod 时编译、检查、加载并卸载外部模块 |
 | `services` | 共用基础 VM，检查 systemd 服务，有 hostnamed 时检查启动就绪 |
 | `virtualization` | 共用基础 VM，检查 libvirt，并按安装情况检查驱动、virt-manager、SPICE 和嵌套虚拟化 |
-| `pppoe` | PPPoE 拨号、重连和救援路径，需要 PPPoE 模块及测试端 APK |
-| `daed` | daed 核心、路由及 LAN 客户端行为 |
-| `daed-client` | daed 客户端策略及订阅功能，真实 VLESS 另行验收 |
+| `pppoe` | 三机验证拨号、LAN 客户端通过 DNS 访问接入端及 NAT。需要 PPPoE 模块及测试端 APK |
 | `apk` | 中断 APK 事务后离线恢复，从另一台 VM 确认管理服务可用。需要 apk-transaction-guard |
 | `kernel` | 切换和回滚内核，每次启动后从另一台 VM 验证 DHCP、SSH、LuCI。需要 openwrt-kernel-upgrade 和另一套签名内核 |
-| `uci-history` | 从客户端确认 UCI 回滚、重启恢复和新盘恢复后可再次访问 LuCI |
-| `plasma` | 原生 Plasma 桌面应用和远程会话，AppImage 与 Flatpak 另需测试盘 |
-| `kde-iso` | 从 ISO 安装并验证 KDE |
-| `gnome` | 从 ISO 安装完整桌面并切换会话 |
-| `iso` | 光驱启动和安装介质 |
-| `components` | ISO 离线组件组合、完整桌面和组合镜像 |
+| `plasma` | 原生 Plasma 启动，独立客户端建立一次 RDP 会话并收到桌面剪贴板标记 |
+| `iso` | 光盘安装一次，使用 BIOS、SATA、Btrfs 和静态 WAN，检查首次启动、管理和转发 |
+| `components` | USB 离线安装一次，使用 UEFI、VirtIO、XFS 和 DHCP，检查完整桌面、GNOME 与 Plasma 切换、管理和转发 |
 
-全量模式下 `components` 包含 `gnome`，只执行前者。精确选测会逐项执行显式请求，
-通常无需同时指定这两项。详见[运行环境及数据要求](../scripts/tests/README.md#run-vm-tests)
+全量发布最多执行 7 个独立驱动，`services` 和 `virtualization` 复用基础 VM。
+安装只跑 `iso/b` 和 `components/full_desktop`。需要验证 GNOME 或会话切换时选择
+`components`。daed 专项、UCI 多轮恢复、独立 KDE 安装、其余安装组合、救援重启、
+PPPoE 重拨和桌面应用细节保留在独立脚本中，发布计划不接受这些专项。
+旧计划如包含已移除的名称，需按新目录重新选测。详见[运行环境及数据要求](../scripts/tests/README.md#run-vm-tests)
 和[用例注册表](../scripts/native_build/vm_plan.py)。
 
 ## 网络测试的双机要求
@@ -50,15 +48,15 @@
 WAN 服务端，PPPoE 使用独立接入服务器。宿主机只提供隔离的虚拟网线和测试控制。
 Jenkins 在独立网络命名空间中运行所有驱动，只有命名空间内部的回环接口可用。
 安装盘及组件测试从 LAN 客户端访问新装系统，再经该系统访问第三台 VM，
-由对端核对 NAT 后的来源地址。光盘安装的三个场景分别使用 DHCP、静态地址和 PPPoE。
-桌面测试中，LuCI 和 Sunshine 由客户端 VM 直接访问。宿主机上的 Xvfb 和 FreeRDP
+由对端核对 NAT 后的来源地址。桌面测试中，宿主机上的 Xvfb 和 FreeRDP
 负责图形交互，客户端 VM 通过独立接口接收会话，发起到桌面的 TCP 连接并校验 X.224 握手。
 
 用例在协议断言前后采集两端内核启动 ID 和网卡计数。结果保存在
 `vm/vm-tests/summary.json` 的 `results[].network_links` 中。
 每个已选择的用例必须交齐注册表中的链路记录。两端同源、任一端在测试时重启、
 没有双向流量或缺少记录都会失败。同一次转发的 LAN 和 WAN 必须连接同一路由器和不同对端。
-共享探针复用基础网络检查中的路由器和客户端，回滚及重启阶段须提供新启动记录。
+本地探针分别报告结果，完成后共用一次 `services` 链路检查。客户端检查 SSH，
+有 libvirt 探针时同时确认管理端口未开放。内核切换和回滚须提供不同的启动记录。
 新增用例时同步更新 `NETWORK_LINKS`、驱动和测试。
 修改规则后需同步主机的 Jenkins 启动器及 `native_build/vm_plan.py`。
 
@@ -77,7 +75,7 @@ python3 -B scripts/tests/run-host-tests.py --gate vm --frozen "$candidate" --sui
 ```
 
 将 JSON 保存到冻结目录之外，例如 `plan=$(mktemp)` 创建的文件。使用 UTF-8，最大 64 KiB。
-下面假设只有客户端策略解析发生变化，提交前应替换摘要、批次名和判断内容。
+下面假设只改变了拨号配置，提交前应替换摘要、批次名和判断内容。
 
 ```json
 {
@@ -86,15 +84,14 @@ python3 -B scripts/tests/run-host-tests.py --gate vm --frozen "$candidate" --sui
   "manifest_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "baseline": "releases/native-example",
   "risk": "medium",
-  "summary": "只改变 daed 客户端策略解析，核心转发和拨号配置保持原样",
-  "cases": ["network-smoke", "daed-client"],
+  "summary": "只调整 PPPoE 拨号配置",
+  "cases": ["network-smoke", "pppoe"],
   "reasons": {
     "network-smoke": "确认路由器启动和基础转发正常",
-    "daed-client": "验证客户端策略解析后能正确应用"
+    "pppoe": "确认拨号成功且客户端能访问接入端"
   },
   "excluded": {
-    "daed": "核心转发逻辑及其依赖没有变化",
-    "pppoe": "拨号组件与服务依赖没有变化",
+    "upgrade": "升级工具和内核没有变化",
     "desktop": "本批次为路由镜像，没有桌面组件"
   }
 }

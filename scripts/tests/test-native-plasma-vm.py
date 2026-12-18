@@ -163,6 +163,30 @@ def test_flatpak_portal(guest):
     return {'service': service, 'output': output}
 
 
+def start_rdp(guest):
+    run_as_user = PLASMA['run_as_alice']
+    password = 'RdpTest-' + secrets.token_hex(8)
+    guest.run(f'printf "%s\\n" {shlex.quote(password)} | desktop-rdp-setup alice --session plasma --password-stdin')
+    PLASMA['wait_desktop_ready'](guest, 'plasma')
+    run_as_user(guest, 'systemctl --user restart app-org.kde.krdpserver.service')
+    guest.run('for attempt in $(seq 1 35); do '
+              'if ss -ltnp | grep -E ":3389 .*krdpserver"; then exit 0; fi; sleep 1; done; '
+              'ss -ltnp; journalctl --no-pager -b _UID=1000 -n 100; exit 1', timeout=60)
+    marker = 'OpenWrt Plasma 剪贴板 ' + secrets.token_hex(6)
+    run_as_user(guest, f'printf %s {shlex.quote(marker)} | wl-copy')
+    return password, marker
+
+
+def smoke_rdp(guest, work, peer):
+    password, marker = start_rdp(guest)
+    finish = track_link('rdp', guest, peer)
+    result = PLASMA['test_freerdp_client'](work, peer, password, marker)
+    if not result['connected'] or not result['clipboard_match']:
+        raise RuntimeError('KRdp session did not deliver the desktop clipboard')
+    finish()
+    return result
+
+
 def test_audio_and_rdp(guest, work, peer):
     run_as_user = PLASMA['run_as_alice']
     guest.run('desktop-audio-setup alice')
@@ -177,15 +201,7 @@ def test_audio_and_rdp(guest, work, peer):
     output = run_as_user(guest, 'python3 -c ' + shlex.quote(tone)
                          + ' && wpctl status && timeout 30 pw-play /tmp/m8-tone.wav', timeout=45)
     (work / 'pipewire.log').write_text(output + '\n')
-    password = 'RdpTest-' + secrets.token_hex(8)
-    guest.run(f'printf "%s\\n" {shlex.quote(password)} | desktop-rdp-setup alice --session plasma --password-stdin')
-    PLASMA['wait_desktop_ready'](guest, 'plasma')
-    run_as_user(guest, 'systemctl --user restart app-org.kde.krdpserver.service')
-    guest.run('for attempt in $(seq 1 35); do '
-              'if ss -ltnp | grep -E ":3389 .*krdpserver"; then exit 0; fi; sleep 1; done; '
-              'ss -ltnp; journalctl --no-pager -b _UID=1000 -n 100; exit 1', timeout=60)
-    marker = 'OpenWrt Plasma 剪贴板 ' + secrets.token_hex(6)
-    run_as_user(guest, f'printf %s {shlex.quote(marker)} | wl-copy')
+    password, marker = start_rdp(guest)
     results = {}
     for attempt in ('initial', 'reconnect'):
         attempt_dir = work / ('rdp-' + attempt)
@@ -230,6 +246,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--image', required=True, type=Path)
     parser.add_argument('--work', required=True, type=Path)
+    parser.add_argument('--smoke', action='store_true', help='Check Plasma startup and one remote session')
     parser.add_argument('--fixtures', type=Path, help='read-only ext4 disk with graphical test fixtures')
     args = parser.parse_args()
     image = args.image.resolve(strict=True)
@@ -254,7 +271,7 @@ def main():
             '-device', 'hda-duplex,audiodev=testaudio',
         ]
         fixture_tests = ()
-        if fixture_disk.is_file():
+        if not args.smoke and fixture_disk.is_file():
             extra.extend([
                 '-drive', f'if=none,id=fixtures,format=raw,readonly=on,file={fixture_disk.resolve()}',
                 '-device', 'virtio-blk-pci,drive=fixtures',
@@ -268,6 +285,12 @@ def main():
                       f'printf "%s\\n" {shlex.quote("alice:" + password)} | chpasswd && '
                       f'printf "%s\\n" {shlex.quote("root:" + password)} | chpasswd && '
                       'virt-manager-setup alice && uci set desktop.main.session=plasma && desktop-setup alice', timeout=90)
+            if args.smoke:
+                step('Plasma startup and RDP')
+                PLASMA['wait_desktop_ready'](guest, 'plasma')
+                results = {'rdp': smoke_rdp(guest, work, peer)}
+                (work / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
+                return
             results = {'desktop': test_desktop(guest, work)}
             failed = []
             if fixture_tests:
@@ -300,8 +323,8 @@ def main():
             raise
         finally:
             if peer:
-                peer.close()
-            guest.close()
+                peer.close(discard=True)
+            guest.close(discard=True)
     (work / 'results.json').write_text(json.dumps(results, indent=2, ensure_ascii=False) + '\n')
     if failed:
         step('Plasma failed: ' + ', '.join(failed))

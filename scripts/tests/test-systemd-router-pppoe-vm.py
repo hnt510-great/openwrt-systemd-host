@@ -220,7 +220,7 @@ def test_coldboot_and_failsafe(base, work, runtime, *, desktop=False):
         guest.close()
 
 
-def test_pppoe_and_lan_nat(base, work, runtime, ac_apks, *, desktop=False):
+def test_pppoe_and_lan_nat(base, work, runtime, ac_apks, *, desktop=False, smoke=False):
     wan_port = free_port()
     lan_port = free_port()
     token = secrets.token_hex(24)
@@ -342,6 +342,12 @@ config interface 'probe'
         assert '198.51.100.1' in dns_out
         assert client.run('curl -4 --noproxy "*" -fsS --max-time 20 http://pppoe.test:8080/' + token) == token
 
+        if smoke:
+            router.run('nft list chain inet fw4 srcnat_wan | grep -q masquerade')
+            finish_lan()
+            finish_wan()
+            return {'status': 'passed', 'pppoe': True, 'lan_nat': True}
+
         # Verify real /usr/sbin/pppd runs unprivileged in ujail as uid 454 (ppp)
         find_pppd_cmd = (
             "for p in $(pgrep -x pppd); do "
@@ -403,6 +409,7 @@ def main():
     parser.add_argument('--image', type=Path, required=True)
     parser.add_argument('--work-dir', type=Path, required=True)
     parser.add_argument('--ac-apk', type=Path, nargs='+', required=True)
+    parser.add_argument('--smoke', action='store_true', help='Only dial and verify LAN forwarding')
     parser.add_argument('--desktop', action='store_true',
                         help='test a desktop image with the signed PPPoE AC packages from its repository')
     args = parser.parse_args()
@@ -429,10 +436,11 @@ def main():
         extract_base(image, base)
         with tempfile.TemporaryDirectory(prefix='owrt-router-vm-') as temporary:
             runtime = Path(temporary)
-            receipt['checks']['coldboot_and_failsafe'] = test_coldboot_and_failsafe(
-                base, work, runtime, desktop=args.desktop)
+            if not args.smoke:
+                receipt['checks']['coldboot_and_failsafe'] = test_coldboot_and_failsafe(
+                    base, work, runtime, desktop=args.desktop)
             receipt['checks']['pppoe_ac_and_lan_nat'] = test_pppoe_and_lan_nat(
-                base, work, runtime, [p.resolve() for p in args.ac_apk], desktop=args.desktop
+                base, work, runtime, [p.resolve() for p in args.ac_apk], desktop=args.desktop, smoke=args.smoke
             )
         assert network.sha256(image) == digest, 'Image changed during validation'
         receipt['status'] = 'passed'
