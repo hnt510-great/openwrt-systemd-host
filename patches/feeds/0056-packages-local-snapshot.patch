@@ -14948,7 +14948,7 @@ index 464a7739141fec3b770c052be0eda3aa2bec13df..304c8bd81cfff83e3b484ff1cd8454de
  include $(INCLUDE_DIR)/nls.mk
  
 diff --git a/net/uwsgi/Makefile b/net/uwsgi/Makefile
-index ad03af9eaba052c5a265d6b4c3700022fa88ef35..d4b4b7a274264377a9f3722e783a833620d37891 100644
+index ad03af9eaba052c5a265d6b4c3700022fa88ef35..e63a74cadb483971d732e010d44b2578583ffffe 100644
 --- a/net/uwsgi/Makefile
 +++ b/net/uwsgi/Makefile
 @@ -13,7 +13,8 @@ PKG_LICENSE_FILES:=LICENSE
@@ -14961,6 +14961,15 @@ index ad03af9eaba052c5a265d6b4c3700022fa88ef35..d4b4b7a274264377a9f3722e783a8336
  PYTHON3_PKG_BUILD:=0
  
  PKG_CONFIG_DEPENDS:= \
+@@ -26,7 +27,7 @@ PKG_CONFIG_DEPENDS:= \
+ include ../../lang/python/pypi.mk
+ include $(INCLUDE_DIR)/package.mk
+ include ../../lang/python/python3-package.mk
+-#for LINUX_UNAME_VERSION:
++# The Linux probes in uwsgiconfig.py only need the upstream kernel version.
+ include $(INCLUDE_DIR)/kernel.mk
+ 
+ define Package/uwsgi
 @@ -67,7 +68,7 @@ define Package/uwsgi-python3-plugin
    CATEGORY:=Network
    SUBMENU:=Web Servers/Proxies
@@ -14979,7 +14988,7 @@ index ad03af9eaba052c5a265d6b4c3700022fa88ef35..d4b4b7a274264377a9f3722e783a8336
 -	LINUX_UNAME_VERSION=$(LINUX_UNAME_VERSION)
 -
 -MAKE_FLAGS+= PROFILE=openwrt
-+NATIVE_MAKE_FLAGS += CPP=cpp LINUX_UNAME_VERSION=$(LINUX_UNAME_VERSION) PROFILE=openwrt
++NATIVE_MAKE_FLAGS += CPP=cpp LINUX_UNAME_VERSION=$(LINUX_VERSION) PROFILE=openwrt
  
  define Build/Compile
  	$(call Build/Compile/Default)
@@ -14993,7 +15002,7 @@ index ad03af9eaba052c5a265d6b4c3700022fa88ef35..d4b4b7a274264377a9f3722e783a8336
 -		$(MAKE_VARS) \
 -		CFLAGS="$(TARGET_CPPFLAGS) -I$(PYTHON3_INC_DIR) $(TARGET_CFLAGS)" \
 -	)
-+	$(NATIVE_PKG_RUN) --env CPP=cpp --env LINUX_UNAME_VERSION=$(LINUX_UNAME_VERSION) \
++	$(NATIVE_PKG_RUN) --env CPP=cpp --env LINUX_UNAME_VERSION=$(LINUX_VERSION) \
 +		-- /usr/bin/python3 uwsgiconfig.py --plugin plugins/python openwrt
    endif
  endef
