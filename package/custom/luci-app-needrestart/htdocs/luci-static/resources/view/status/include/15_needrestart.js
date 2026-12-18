@@ -13,10 +13,9 @@ return baseclass.extend({
 		if (data.error) text = _('Restart report unavailable');
 		else if (data.running || data.pending) text = _('Restart check pending');
 		else if (!r) text = _('No restart report yet');
+		else if (r.scan_status == 'stale') text = _('This report is from a previous boot. Scan again.');
 		else {
-			var changed = (r.containers || []).filter(function(c) { return c.image_status == 'changed'; }).length;
 			text = _('Affected services/process groups:') + ' ' + (r.services || []).length +
-				' · ' + _('Changed local container images:') + ' ' + changed +
 				' · ' + _('Kernel:') + ' ' + ((r.kernel || {}).status || 'unknown') +
 				(!r.complete ? ' · ' + _('Incomplete coverage') : '') +
 				' · ' + new Date(r.timestamp * 1000).toLocaleString();

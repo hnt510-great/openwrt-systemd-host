@@ -10,6 +10,20 @@ var callScan = rpc.declare({ object: 'luci.needrestart', method: 'scan', expect:
 
 function cell(value) { return E('td', {}, [ String(value == null ? '' : value) ]); }
 
+function reportStatus(r) {
+	if (!r) return _('No report yet. Select Scan now.');
+	if (r.scan_status == 'stale') return _('This report is from a previous boot. Scan again.');
+	if (r.complete) return _('Scan complete');
+	var checks = r.checks || {};
+	if (checks.host && checks.kernel) {
+		if (checks.host.status == 'complete' && checks.kernel.status == 'partial')
+			return _('Host process scan complete. Kernel check incomplete.');
+		if (checks.kernel.status == 'complete' && checks.host.status == 'partial')
+			return _('Host process scan incomplete. Kernel check complete.');
+	}
+	return _('Host restart check incomplete. Review the warnings below.');
+}
+
 function table(headings, rows, empty) {
 	return E('table', { 'class': 'table cbi-section-table' }, [
 		E('tr', { 'class': 'tr table-titles' }, headings.map(function(h) { return E('th', {}, [ h ]); }))
@@ -26,9 +40,8 @@ return view.extend({
 				(!r || !r.complete || data.pending || data.running ? 'warning' : 'notice'));
 			this.status.textContent = data.error || (data.running ? _('Scan running…') :
 				data.pending ? _('Scan queued; waiting for the package transaction or current scan.') :
-				r ? (r.complete ? _('Scan complete') : _('Coverage incomplete — this report cannot establish that everything is current.')) :
-				_('No report yet. Select Scan now.'));
-			if (!r) {
+				reportStatus(r));
+			if (!r || r.scan_status == 'stale') {
 				this.reportKey = null;
 				this.content.replaceChildren();
 				return;
@@ -38,7 +51,8 @@ return view.extend({
 			this.reportKey = key;
 			this.content.replaceChildren();
 			this.content.appendChild(E('p', {}, [ _('Report time:') + ' ' +
-				new Date(r.timestamp * 1000).toLocaleString() + ' · ' + _('Processes scanned:') + ' ' + r.processes_scanned ]));
+				new Date(r.timestamp * 1000).toLocaleString() + ' · ' + _('Processes scanned:') + ' ' + r.processes_scanned +
+				' · ' + _('Excluded processes:') + ' ' + (r.processes_excluded || 0) ]));
 			var rows = (r.services || []).map(function(s) {
 				var details = E('details', {}, [ E('summary', {}, [ _('Affected processes and files') ]) ]);
 				(s.processes || []).forEach(function(p) {
@@ -47,7 +61,7 @@ return view.extend({
 							(f.package ? ' · ' + f.package.name + ' ' + f.package.installed_version : '') ]));
 					});
 				});
-				return E('tr', { 'class': 'tr' }, [ cell(s.container ? s.container.name + ' (' + s.name.substring(0, 12) + ')' : s.name),
+				return E('tr', { 'class': 'tr' }, [ cell(s.name),
 					cell(s.kind), cell(s.disruptive ? _('Potentially disruptive / maintenance review') : _('Restart advised')),
 					E('td', {}, [ E('code', {}, [ s.recommended_action ]), details ]) ]);
 			});
@@ -59,15 +73,6 @@ return view.extend({
 			this.content.appendChild(E('p', {}, [ (k.running_release || '') + ' · ' + (k.status || 'unknown') ]));
 			if (k.recommended_action || k.detail)
 				this.content.appendChild(E('p', {}, [ k.recommended_action || k.detail ]));
-			this.content.appendChild(E('h3', {}, [ _('Containers') ]));
-			rows = (r.containers || []).map(function(c) {
-				return E('tr', {}, [ cell(c.name + ' (' + c.id.substring(0, 12) + ')'),
-					cell(c.account + ' / UID ' + c.uid), cell(c.image_reference),
-					cell(c.image_status == 'changed' ? _('Local image changed — recreation needed through the deployment controller') : c.image_status),
-					cell(c.controller || _('Deployment controller not verified')) ]);
-			});
-			this.content.appendChild(table([ _('Container'), _('Account'), _('Image'), _('Local image status'), _('Controller') ], rows,
-				_('No inventoried running Podman containers.')));
 			(r.warnings || []).forEach(L.bind(function(w) {
 				this.content.appendChild(E('p', { 'class': 'alert-message warning' }, [ w ]));
 			}, this));
@@ -95,7 +100,7 @@ return view.extend({
 		poll.add(L.bind(this.refresh, this), 3);
 		this.refresh();
 		return E('div', {}, [ E('h2', {}, [ _('Restart Needed') ]),
-			E('p', {}, [ _('Reports replaced executable code, pending kernel activation, and local container image changes. No services are restarted. Script and module source changes and registry updates are not assessed.') ]),
+			E('p', {}, [ _('Checks host processes for replaced or removed executables and libraries, and checks whether a kernel reboot is pending. Excludes independent environments and script source changes. No services are restarted.') ]),
 			this.scanButton, this.status, this.content ]);
 	},
 

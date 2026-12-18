@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openwrt-needrestart
-PKG_VERSION:=1.0.0
+PKG_VERSION:=1.1.0
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-only
 NATIVE_DEV_DEPENDS:=libubus-dev libubox-dev systemd-dev libjson-c-dev
@@ -16,8 +16,8 @@ define Package/openwrt-needrestart
 endef
 
 define Package/openwrt-needrestart/description
-  Read-only restart advice for native and procd services, kernel trials, and
-  rootful/rootless Podman containers. No automatic restarts or registry access.
+  Report host processes using replaced code after APK transactions and
+  pending kernel activation. No automatic restarts.
 endef
 
 define Build/Prepare
@@ -27,7 +27,7 @@ endef
 
 define Build/Compile
 	$(NATIVE_PKG_RUN) --script 'gcc $$$${CPPFLAGS-} $$$${CFLAGS-} -Wall -Wextra -Werror \
-		-o /work/src/needrestart /work/src/needrestart.c \
+		-o /work/src/needrestart /work/src/*.c \
 		$$$${LDFLAGS-} -lubus -lubox -lblobmsg_json -ljson-c -lsystemd'
 endef
 

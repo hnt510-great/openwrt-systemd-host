@@ -2,18 +2,14 @@ msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
 #: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
-msgid "Account"
-msgstr ""
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:55
 msgid "Advice"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:43
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:57
 msgid "Affected processes and files"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:54
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:68
 msgid "Affected services and processes"
 msgstr ""
 
@@ -21,74 +17,54 @@ msgstr ""
 msgid "Affected services/process groups:"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/include/15_needrestart.js:19
-msgid "Changed local container images:"
-msgstr ""
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
-msgid "Container"
-msgstr ""
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:62
-msgid "Containers"
-msgstr ""
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
-msgid "Controller"
-msgstr ""
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:29
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:103
 msgid ""
-"Coverage incomplete — this report cannot establish that everything is "
-"current."
+"Checks host processes for replaced or removed executables and libraries, and "
+"checks whether a kernel reboot is pending. Excludes independent environments "
+"and script source changes. No services are restarted."
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:67
-msgid "Deployment controller not verified"
-msgstr ""
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:55
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
 msgid "Evidence and action"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
-msgid "Image"
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:55
+msgid "Excluded processes:"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/include/15_needrestart.js:21
-msgid "Incomplete coverage"
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:20
+msgid "Host process scan complete. Kernel check incomplete."
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:58
-msgid "Kernel"
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:22
+msgid "Host process scan incomplete. Kernel check complete."
+msgstr ""
+
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:24
+msgid "Host restart check incomplete. Review the warnings below."
 msgstr ""
 
 #: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/include/15_needrestart.js:20
+msgid "Incomplete coverage"
+msgstr ""
+
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:72
+msgid "Kernel"
+msgstr ""
+
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/include/15_needrestart.js:19
 msgid "Kernel:"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:83
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:88
 msgid "Loading restart advice…"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:66
-msgid ""
-"Local image changed — recreation needed through the deployment controller"
-msgstr ""
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
-msgid "Local image status"
-msgstr ""
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:56
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:70
 msgid "No affected processes detected within assessed coverage."
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:70
-msgid "No inventoried running Podman containers."
-msgstr ""
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:30
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:14
 msgid "No report yet. Select Scan now."
 msgstr ""
 
@@ -96,15 +72,15 @@ msgstr ""
 msgid "No restart report yet"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:55
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
 msgid "Owner type"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:51
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:65
 msgid "Potentially disruptive / maintenance review"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:41
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:54
 msgid "Processes scanned:"
 msgstr ""
 
@@ -112,18 +88,11 @@ msgstr ""
 msgid "Read restart advice and request read-only process scans"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:40
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:53
 msgid "Report time:"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:98
-msgid ""
-"Reports replaced executable code, pending kernel activation, and local "
-"container image changes. No services are restarted. Script and module source "
-"changes and registry updates are not assessed."
-msgstr ""
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:97
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:102
 #: package/custom/luci-app-needrestart/root/usr/share/luci/menu.d/luci-app-needrestart.json:3
 msgid "Restart Needed"
 msgstr ""
@@ -132,7 +101,7 @@ msgstr ""
 msgid "Restart advice"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:51
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:65
 msgid "Restart advised"
 msgstr ""
 
@@ -144,26 +113,31 @@ msgstr ""
 msgid "Restart report unavailable"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:29
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:16
 msgid "Scan complete"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:94
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:99
 msgid "Scan now"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:28
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:42
 msgid "Scan queued; waiting for the package transaction or current scan."
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:27
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:41
 msgid "Scan running…"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:55
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
 msgid "Service"
 msgstr ""
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:88
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/include/15_needrestart.js:16
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:15
+msgid "This report is from a previous boot. Scan again."
+msgstr ""
+
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:93
 msgid "Unable to queue scan"
 msgstr ""
