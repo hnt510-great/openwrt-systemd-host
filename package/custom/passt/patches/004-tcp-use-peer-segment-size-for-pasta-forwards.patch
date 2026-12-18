@@ -1,0 +1,89 @@
+Subject: [PATCH] tcp: use socket segment size for forwarded pasta connections
+
+On a 65520-byte namespace interface, the MSS reported by the tap can
+exceed the host TCP send buffer available after a write. Counting that
+buffer in tap-sized segments repeatedly gives zero usable segments even
+though the peer is acknowledging data on the 1500-byte LAN.
+
+Limit the segment used for socket accounting and the small-window test
+to the accepted socket's send MSS. Advertise the same ceiling in the
+SYN to the namespace. Keep the window headroom for short writes and
+leave outgoing flows, passt and the namespace MTU unchanged.
+
+Upstream-Status: Pending
+---
+--- a/tcp.c
++++ b/tcp.c
+@@ -1028,20 +1028,44 @@ size_t tcp_fill_headers(const struct ctx
+ }
+ 
+ /**
++ * tcp_forward_mss() - Bound namespace bursts by the socket segment size
++ * @c:		Execution context
++ * @conn:	Connection pointer
++ * @tinfo:	tcp_info from the accepted socket
++ * @mss:	Segment size on the tap side
++ *
++ * Return: MSS for the forwarded stream, or the original limit
++ */
++static int tcp_forward_mss(const struct ctx *c, const struct tcp_tap_conn *conn,
++			   const struct tcp_info_linux *tinfo, int mss)
++{
++	/* A jumbo tap segment can exceed all remaining socket space.
++	 * Account for the segments actually sent on the external link
++	 * and offer the same bound to the namespace at the handshake.
++	 */
++	if (c->mode == MODE_PASTA && TAPSIDE(conn) && tinfo->tcpi_snd_mss)
++		return MIN(mss, (int)tinfo->tcpi_snd_mss);
++
++	return mss;
++}
++
++/**
+  * tcp_wnd_from_sndbuf() - Calculate window from available send buffer space
++ * @c:		Execution context
+  * @s:		Socket file descriptor
+  * @conn:	Connection pointer
+  * @tinfo:	tcp_info from kernel
+  *
+  * Return: window value to advertise, not scaled
+  */
+-static uint32_t tcp_wnd_from_sndbuf(int s, struct tcp_tap_conn *conn,
++static uint32_t tcp_wnd_from_sndbuf(const struct ctx *c, int s,
++				     struct tcp_tap_conn *conn,
+ 				     const struct tcp_info_linux *tinfo)
+ {
+ 	uint32_t rtt_ms_ceiling = DIV_ROUND_UP(tinfo->tcpi_rtt, 1000);
+ 	uint32_t mem[SK_MEMINFO_VARS];
+ 	socklen_t mem_sl = sizeof(mem);
+-	int mss = MSS_GET(conn);
++	int mss = tcp_forward_mss(c, conn, tinfo, MSS_GET(conn));
+ 	uint32_t limit, sendq;
+ 
+ 	if (ioctl(s, SIOCOUTQ, &sendq)) {
+@@ -1104,7 +1128,7 @@ static uint32_t tcp_wnd_from_sndbuf(int
+ 	 *   but we won't send enough to fill one because we're stuck
+ 	 *   with pending data in the outbound queue
+ 	 */
+-	if (limit < (uint32_t)MSS_GET(conn) && sendq &&
++	if (limit < (uint32_t)mss && sendq &&
+ 	    tinfo->tcpi_last_data_sent < rtt_ms_ceiling * 10)
+ 		limit = 0;
+ 
+@@ -1223,7 +1247,7 @@ int tcp_update_seqack_wnd(const struct c
+ 	if ((conn->flags & LOCAL) || tcp_rtt_dst_low(conn))
+ 		new_wnd_to_tap = tinfo->tcpi_snd_wnd;
+ 	else
+-		new_wnd_to_tap = tcp_wnd_from_sndbuf(s, conn, tinfo);
++		new_wnd_to_tap = tcp_wnd_from_sndbuf(c, s, conn, tinfo);
+ 
+ 	/* On a forwarded port the namespace can send several batches
+ 	 * before the host socket drains. Leave headroom for queued
+@@ -1363,6 +1387,7 @@ int tcp_prepare_flags(const struct ctx *
+ 				mss = ROUND_DOWN(mss, PAGE_SIZE);
+ 		}
+ 
++		mss = tcp_forward_mss(c, conn, &tinfo, mss);
+ 		conn->ws_to_tap = MIN(MAX_WS, tinfo.tcpi_snd_wscale);
+ 
+ 		*opts = TCP_SYN_OPTS(mss, conn->ws_to_tap);
