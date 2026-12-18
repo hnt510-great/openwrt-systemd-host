@@ -45,7 +45,7 @@ def recipe_roots(repo, selection):
     if repo / 'package/firmware/intel-microcode' in roots:
         roots.add(repo / 'package/system/iucode-tool')
     if repo / 'package/firmware/linux-firmware' in roots:
-        roots.add(repo / 'scripts/whence-licenses.sh')
+        roots.update((repo / 'scripts/whence-licenses.sh', repo / 'include/package-license.mk'))
     return roots
 
 
@@ -206,7 +206,7 @@ def linux_object_inputs(inputs: dict) -> str:
     still invalidate the batch. Make checks the actual Kbuild command as well.
     """
     packaging = {'include/package.mk', 'include/package-pack.mk', 'include/package-defaults.mk',
-                 'scripts/apk-index.py', 'scripts/whence-licenses.sh'}
+                 'scripts/apk-index.py', 'scripts/whence-licenses.sh', 'include/package-license.mk'}
     files = {name: value for name, value in inputs['files'].items()
              if name not in packaging and not name.startswith((
                  'package/firmware/', 'package/system/iucode-tool/', 'package/boot/grub2/'))}

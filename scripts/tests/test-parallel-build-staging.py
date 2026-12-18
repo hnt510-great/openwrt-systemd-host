@@ -563,6 +563,70 @@ class ParallelBuildStagingTests(unittest.TestCase):
         self.assertEqual(run('m', 'before'), ['install'])
         self.assertEqual(run('m', 'after'), ['install', 'install'])
 
+    def test_daily_pack_rules_track_content_and_only_selected_license_inputs(self):
+        source = (ROOT / 'include/package-pack.mk').read_text()
+        block = source[source.index('$(_define) Package/$(1)/PACK_KEY'):
+                       source.index('    $$(PACK_TARGET_$(1)) : export CONTROL')]
+        block = block.replace('$(_define)', 'define').replace('$(_endef)', 'endef')
+        installed, package, generate, license_arg = [
+            next(line for line in source.splitlines() if marker in line) for marker in (
+                '.installed: $(STAMP_BUILT)', '$$(PACK_TARGET_$(1)): $(if $(wildcard',
+                '$(call Package/GenerateLicense,', '--info "license:')]
+        for f in ('include/package.mk', 'include/package-pack.mk', 'include/package-defaults.mk',
+                  'include/package-license.mk', 'scripts/elf-abi.py', 'scripts/ucode-abi.py',
+                  'configs/elf-abi-policy.json'):
+            dest = self.tmp / f
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / f, dest)
+        (self.tmp / 'build/.pkgdir').mkdir(parents=True)
+        (self.tmp / 'info').mkdir()
+        for name in ('app', 'firmware'):
+            (self.tmp / f'build/.pkgdir/{name}.sibling-abi').touch()
+            (self.tmp / f'info/{name}.provides').touch()
+        config = self.tmp / '.config'
+        config.write_text('LICENSE := MIT\n')
+        helper = self.tmp / 'license.sh'
+        helper.write_text("echo 'License: TEST-1'\n")
+        (self.tmp / 'Makefile').write_text(
+            '.DEFAULT_GOAL := all\nNATIVE_DAILY_USERSPACE := 1\nCONFIG_USE_APK := y\n'
+            'TOPDIR := .\nINCLUDE_DIR := include\nSCRIPT_DIR := scripts\nPKG_INFO_DIR := info\n'
+            'PKG_BUILD_DIR := build\nDOTCONFIG := .config\ninclude .config include/package-license.mk\n'
+            'PACK_TARGET_app := app.apk\nPACK_TARGET_firmware := firmware.apk\n'
+            'define Rules\n' + block + installed + '\n'
+            '\t@echo stage-$(1) >> events; touch $$@\n' + package + '\n' + generate + '\n'
+            '\t@printf "%s " ' + license_arg.strip().removesuffix('\\') + '> $$@\n'
+            '\t@echo pack-$(1) >> events\nendef\n'
+            '$(eval $(call Rules,app))\nLICENSE :=\nLICENSE_CMD := sh license.sh\nLICENSE_DEPENDS := license.sh\n'
+            '$(eval $(call Rules,firmware))\n.PHONY: FORCE\nFORCE:\n'
+            'all: app.apk firmware.apk build/.pkgdir/app.installed build/.pkgdir/firmware.installed\n')
+
+        def run(expected):
+            events = self.tmp / 'events'
+            events.write_text('')
+            subprocess.run(['make', '-s', '-j4'], cwd=self.tmp, check=True)
+            self.assertCountEqual(events.read_text().splitlines(), expected)
+
+        both = ['stage-app', 'pack-app', 'stage-firmware', 'pack-firmware']
+        run(both)
+        self.assertIn('license:MIT', (self.tmp / 'app.apk').read_text())
+        self.assertIn('license:TEST-1', (self.tmp / 'firmware.apk').read_text())
+        run([])
+        common = self.tmp / 'include/package-pack.mk'
+        common.touch()
+        run([])
+        config.write_text('LICENSE := ISC\n')
+        run(['stage-app', 'pack-app'])
+        self.assertIn('license:ISC', (self.tmp / 'app.apk').read_text())
+        helper.write_text("echo 'License: TEST-2'\n")
+        run(['pack-firmware'])
+        self.assertIn('license:TEST-2', (self.tmp / 'firmware.apk').read_text())
+        rules = self.tmp / 'include/package-license.mk'
+        rules.write_text(rules.read_text() + '\n# license implementation\n')
+        run(['pack-firmware'])
+        common.write_text(source + '\n# shared implementation\n')
+        run(both)
+        run([])
+
     def test_native_cmake_autorebuild_ignores_only_known_bookkeeping_outputs(self):
         source = (ROOT / 'include/package.mk').read_text()
         start = source.index('    define Build/Autoclean\n')

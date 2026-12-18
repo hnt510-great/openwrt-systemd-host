@@ -351,7 +351,8 @@ class ElfAbiTests(unittest.TestCase):
                           .replace('$(_endef)', 'endef')
                           .replace('$(1)', 'library')
                           .replace('$$', '$'))
-        for relative in ('built', '.config', 'include/package.mk', 'include/package-pack.mk', 'scripts/elf-abi.py',
+        for relative in ('built', '.config', 'include/package.mk', 'include/package-pack.mk', 'include/package-defaults.mk',
+                         'scripts/elf-abi.py',
                          'scripts/ucode-abi.py', 'configs/elf-abi-policy.json'):
             target = self.work / relative
             target.parent.mkdir(parents=True, exist_ok=True)

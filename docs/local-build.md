@@ -107,6 +107,18 @@ work=$(mktemp -d) &&
 发布流程不连接路由器，设备检查和安装需分别授权。[原生 APK 发布](lan-apk-feeds.md) ·
 [在 OpenWrt 上构建 OpenWrt](openwrt-self-host.md) · [可复用的设备配置](openwrt-runtime-settings.md)
 
+## 判断增量构建范围
+
+日志里的 `package/…/compile` 表示 Make 进入配方。判断是否重编要结合编译命令和
+`.built` 戳。查看 `.pkgdir/*.installed` 和 `apk mkpkg` 可以区分重新安装到打包目录
+与生成 APK。两个步骤都可能复用原有编译产物。
+
+日常原生 APK 构建用 `.pkgdir/*.pack-key` 记录公共打包规则的内容摘要、安装命令和
+包元数据。单纯刷新 `include/package-pack.mk` 的时间戳不会重打所有包。公共规则的
+实际内容变化仍会触发一次全量重新打包。只有使用 `LICENSE_CMD` 的包依赖
+`include/package-license.mk`，配方用 `LICENSE_DEPENDS` 声明生成许可证所需的脚本。
+此类脚本变化只需重新生成相应 APK。工具链自举和传统构建保留原来的规则文件依赖。
+
 ## 内核准备与空间回收
 
 `make native-kernel` 和 `make kernel-tree` 使用同一入口，`make kernel-tools` 只准备工具。

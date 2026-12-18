@@ -99,18 +99,23 @@ class Fingerprints(Scratch):
     def test_firmware_license_helper(self):
         baseline = self.fields()
         helper = self.write('scripts/whence-licenses.sh', 'first')
+        rules = self.write('include/package-license.mk', 'first')
         self.assertEqual(baseline, self.fields())
         self.selection['i915-firmware-dmc'] = dict(source_path='firmware/linux-firmware')
         selected = self.fields()
-        helper.write_text('second')
-        changed = self.fields()
-        self.assertEqual({k for k in selected if selected[k] != changed[k]}, {'support_inputs_sha256'})
+        for f in (helper, rules):
+            f.write_text('second')
+            changed = self.fields()
+            self.assertEqual({k for k in selected if selected[k] != changed[k]}, {'support_inputs_sha256'})
+            selected = changed
 
         self.config.write_text(self.config.read_text().replace('CONFIG_NATIVE_AMD64_KERNEL=y', ''))
         legacy = self.details()
-        helper.write_text('third')
-        self.assertNotEqual(inputs.manifest_inputs(legacy), self.fields())
-        self.assertEqual(inputs.linux_object_inputs(legacy), inputs.linux_object_inputs(self.details()))
+        for f in (helper, rules):
+            f.write_text('third')
+            self.assertNotEqual(inputs.manifest_inputs(legacy), self.fields())
+            self.assertEqual(inputs.linux_object_inputs(legacy), inputs.linux_object_inputs(self.details()))
+            legacy = self.details()
 
     def test_effective_arguments_and_payload_graph(self):
         baseline = self.fields()
