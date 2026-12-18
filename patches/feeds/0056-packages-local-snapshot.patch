@@ -6552,7 +6552,7 @@ index 0000000000000000000000000000000000000000..9be09e629e51b407fae1a37914642db1
 +done
 +exit 0
 diff --git a/libs/gnutls/Makefile b/libs/gnutls/Makefile
-index d6674ca3813b9b62ff4e81bf6b8eda78315cae02..2b067578ca525de459892e08c3aa5302caad4e16 100644
+index d6674ca3813b9b62ff4e81bf6b8eda78315cae02..b9fb2e758f2a875d4ebf8f20364b55f5bef75965 100644
 --- a/libs/gnutls/Makefile
 +++ b/libs/gnutls/Makefile
 @@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
@@ -6584,7 +6584,7 @@ index d6674ca3813b9b62ff4e81bf6b8eda78315cae02..2b067578ca525de459892e08c3aa5302
  include $(INCLUDE_DIR)/package.mk
  
  
-@@ -116,7 +117,14 @@ endef
+@@ -116,7 +117,16 @@ endef
  # the use of configuration increases the non-shared memory used by
  # the library and we don't provide an openwrt-specific configuration
  # anyway.
@@ -6594,13 +6594,15 @@ index d6674ca3813b9b62ff4e81bf6b8eda78315cae02..2b067578ca525de459892e08c3aa5302
 +	# The bundled macro handles the disabled-doc options without running gtkdocize.
 +	$(SED) 's/GTK_DOC_CHECK/GNUTLS_GTK_DOC_CHECK/g' $(PKG_BUILD_DIR)/configure.ac $(PKG_BUILD_DIR)/m4/gtk-doc.m4
 +	$(SED) '/gl_LIBUNISTRING_OPTIONAL/d' $(PKG_BUILD_DIR)/configure.ac
++	# Bundled gettext defines the macro. Autopoint counts its guard as a second call.
++	$(SED) '/^m4_ifdef(\[AM_GNU_GETTEXT_REQUIRE_VERSION\],\[/,+2{ /^AM_GNU_GETTEXT_REQUIRE_VERSION(/!d; }' $(PKG_BUILD_DIR)/configure.ac
 +endef
 +
 +NATIVE_CONFIGURE_ARGS+= \
  	--enable-shared \
  	--enable-static \
  	--disable-doc \
-@@ -133,7 +141,6 @@ CONFIGURE_ARGS+= \
+@@ -133,7 +143,6 @@ CONFIGURE_ARGS+= \
  	--with-default-trust-store-dir=/etc/ssl/certs/ \
  	--with-included-unistring \
  	--with-included-libunistring \
@@ -6608,7 +6610,7 @@ index d6674ca3813b9b62ff4e81bf6b8eda78315cae02..2b067578ca525de459892e08c3aa5302
  	--with-pic \
  	--with-system-priority-file="" \
  	--without-brotli \
-@@ -141,71 +148,57 @@ CONFIGURE_ARGS+= \
+@@ -141,71 +150,57 @@ CONFIGURE_ARGS+= \
  	--without-zstd
  
  ifneq ($(CONFIG_GNUTLS_EXT_LIBTASN1),y)
@@ -6693,7 +6695,7 @@ index d6674ca3813b9b62ff4e81bf6b8eda78315cae02..2b067578ca525de459892e08c3aa5302
  define Package/certtool/conffiles
  /etc/gnutls/certtool.cfg
  endef
-@@ -266,5 +259,21 @@ endef
+@@ -266,5 +261,21 @@ endef
  
  $(eval $(call BuildPackage,certtool))
  $(eval $(call BuildPackage,gnutls-utils))
@@ -20101,6 +20103,30 @@ index d47c48376eb87a083e4cf37a3956450dc05a254f..4ef2028083c95f94054553d54d758bdc
  	$(CP) $(PKG_INSTALL_DIR)/$(CONFIGURE_PREFIX)/lib/zsh/$(PKG_VERSION)/zsh/* $(1)/$(CONFIGURE_PREFIX)/lib/zsh/$(PKG_VERSION)/zsh/
  	$(CP) $(PKG_INSTALL_DIR)/$(CONFIGURE_PREFIX)/lib/zsh/$(PKG_VERSION)/zsh/net/* $(1)/$(CONFIGURE_PREFIX)/lib/zsh/$(PKG_VERSION)/zsh/net/
  	$(CP) $(PKG_INSTALL_DIR)/$(CONFIGURE_PREFIX)/lib/zsh/$(PKG_VERSION)/zsh/param/* $(1)/$(CONFIGURE_PREFIX)/lib/zsh/$(PKG_VERSION)/zsh/param/
+diff --git a/utils/zsh/patches/011-pcre2-avoid-terminfo-newline.patch b/utils/zsh/patches/011-pcre2-avoid-terminfo-newline.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..f81fc71aa5b0d55086339ba3b933c6c22918b5a0
+--- /dev/null
++++ b/utils/zsh/patches/011-pcre2-avoid-terminfo-newline.patch
+@@ -0,0 +1,18 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: hnt510 <hnt510@gmail.com>
++Date: Fri, 18 Dec 2026 19:51:26 +0800
++Subject: [PATCH] pcre: avoid a terminfo macro collision with PCRE2
++
++PCRE2 10.50 names the newline parameter in its prototypes. Undefine
++the terminfo macro in the PCRE module before including pcre2.h.
++
++Upstream-Status: Pending
++
++---
++--- a/Src/Modules/pcre.c
+++++ b/Src/Modules/pcre.c
++@@ -38,2 +38,4 @@
++ #define PCRE2_CODE_UNIT_WIDTH 8
+++/* term.h defines newline as a macro, but PCRE2 uses it as a parameter. */
+++#undef newline
++ #include <pcre2.h>
 diff --git a/utils/zstd/Makefile b/utils/zstd/Makefile
 index c839ac299155ce46b34428e6cf04a187577134ac..944a095c3a127f417170ba3be48ab12f20be828f 100644
 --- a/utils/zstd/Makefile
