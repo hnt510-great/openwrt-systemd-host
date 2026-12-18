@@ -20,7 +20,7 @@ import tempfile
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from native_build.apk import compare_apk_versions
+from native_build.apk import compare_apk_versions, verify_apk_batches
 from native_build.compat import load_script
 from native_build.release.abi import DIAGNOSE, ELF, inspect_symbols, validate_symbols
 from native_build.release.diagnosis import reusable_apk
@@ -121,9 +121,11 @@ def same_version_rebuild_error(apk, previous, payload, paths, keys_dir=None,
 
 
 def verify(apk, keys, files):
-    if files:
-        subprocess.run([str(apk), 'verify', '--keys-dir', str(keys), *map(str, files)],
+    def check(batch):
+        subprocess.run([str(apk), 'verify', '--keys-dir', str(keys), *map(str, batch)],
                        check=True, capture_output=True)
+
+    verify_apk_batches(files, check)
 
 
 def index_repository(apk, tree, keys, repo, changed=None, allow_empty=False):

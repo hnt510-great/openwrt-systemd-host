@@ -19,6 +19,7 @@ import uuid
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / 'scripts'))
 from apk_world import finalize_world
+from native_build.apk import verify_apk_batches
 from native_build.hashing import sha256_file
 from native_build.image import audit, common, disk, repository, selection
 from native_build.image.rootfs import check_amd64_modules, copy_installer_overlay, prepare_rootfs
@@ -26,6 +27,32 @@ from native_build.kernel import verification
 
 
 class NativeImageTest(unittest.TestCase):
+    def test_verify_batches_preserve_every_path_and_propagate_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = [root / f'{i}.apk' for i in range(425)]
+            for i, path in enumerate(files):
+                path.write_bytes(b'x' * i)
+            batches = []
+            with mock.patch('native_build.apk.os.cpu_count', return_value=2):
+                verify_apk_batches(files, batches.append)
+            self.assertCountEqual([p for group in batches for p in group], files)
+            self.assertTrue(all(0 < len(group) <= 200 for group in batches))
+            self.assertFalse(any(files[-1] in group and files[-2] in group for group in batches))
+
+            def reject(batch):
+                if files[0] in batch:
+                    raise RuntimeError('bad signature')
+
+            with self.assertRaisesRegex(RuntimeError, 'bad signature'):
+                verify_apk_batches(files, reject)
+            with mock.patch('native_build.apk.ThreadPoolExecutor') as pool:
+                batches.clear()
+                verify_apk_batches([], batches.append)
+                verify_apk_batches(files[:1], batches.append)
+                self.assertEqual(batches, [files[:1]])
+                pool.assert_not_called()
+
     def test_installer_overlay_excludes_untracked_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
