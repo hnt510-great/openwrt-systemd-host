@@ -121,6 +121,15 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def offline_resume(vm):
+    # apk-resume logs the source before reinstalling packages. Even a successful
+    # replay can push that message far out of the journal's last few lines.
+    status, log = vm.run("journalctl -b -u apk-resume.service --no-pager -o cat "
+                         "--grep='finishing the interrupted transaction'", check=False)
+    marker = 'finishing the interrupted transaction offline from the journal'
+    return status == 0 and marker in log, log.strip()[-800:]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--image', type=Path, required=True, help='exact *-combined-efi.img.gz')
@@ -235,8 +244,7 @@ def main():
         check('resume finished before openwrt-services started',
               resume_done and services_start and resume_done <= services_start,
               f'resume exited at {resume_done}us, services started at {services_start}us')
-        _, log = vm.run('journalctl -b -u apk-resume.service --no-pager | tail -n 20', check=False)
-        check('resume ran offline from the journal', 'offline from the journal' in log, log.strip()[-800:])
+        check('resume ran offline from the journal', *offline_resume(vm))
         status, status_out = vm.run('apk-resume --status', check=False)
         _, listing = vm.run('ls /lib/apk/db/transaction 2>&1', check=False)
         check('no journal remains', status == 0 and 'No such file' in listing, (status_out + listing).strip())

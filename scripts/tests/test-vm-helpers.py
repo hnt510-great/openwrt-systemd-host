@@ -5,6 +5,7 @@ from pathlib import Path
 import runpy
 import tempfile
 import unittest
+from unittest.mock import Mock
 
 from vm_helpers import alternate_kernel, extract_base
 
@@ -36,6 +37,21 @@ class VmHelpers(unittest.TestCase):
                 (repo / f'{name}-{version}.apk').write_bytes(bytes(size))
             self.assertEqual(packages(installed, repo, 4), ['tool8', 'tool6', 'tool4', 'tool2', 'rpcd'])
             self.assertEqual(len(packages(installed, repo, 80)), 9)
+
+    def test_apk_replay_requires_offline_evidence_from_this_boot(self):
+        probe = runpy.run_path(str(Path(__file__).with_name('test-apk-transaction-vm.py')))['offline_resume']
+        vm = Mock()
+        offline = 'apk-resume: finishing the interrupted transaction offline from the journal\n'
+        online = 'apk-resume: finishing the interrupted transaction from the configured repositories\n'
+        progress = ''.join(f'({i}/81) Reinstalling tool{i}\n' for i in range(1, 82))
+        vm.run.return_value = (0, offline + progress)
+        self.assertTrue(probe(vm)[0])
+        command = vm.run.call_args.args[0]
+        self.assertIn('journalctl -b -u apk-resume.service', command)
+        self.assertNotIn('tail', command)
+        for result in [(0, online + progress), (0, progress), (1, offline)]:
+            vm.run.return_value = result
+            self.assertFalse(probe(vm)[0])
 
     def test_sparse_image_preserves_trailing_zeros(self):
         content = bytes(1024 * 1024) + b'data' + bytes(1024 * 1024 + 33)
