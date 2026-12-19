@@ -3,7 +3,6 @@
 import hashlib
 import importlib.util
 from pathlib import Path
-import runpy
 import sys
 import tempfile
 import unittest
@@ -39,14 +38,26 @@ class Guest:
 
 
 class ConsoleTest(unittest.TestCase):
-    def test_pppoe_waits_for_new_kernel_before_accepting_failsafe_prompt(self):
-        driver = runpy.run_path(str(SOURCE.with_name('test-systemd-router-pppoe-vm.py')))
-        guest = Guest([b'root@stale:~# ', b'Linux version 7.3.9', b'root@OpenWrt-failsafe:/# '])
+    def test_reset_ignores_old_shell_and_activates_new_console_once(self):
+        guest = Guest([b'root@stale:~# Linux ver', b'sion 7.3.9', b'Please press Enter',
+                       b'Please press Enter', b'root@OpenWrt-failsafe:/# '])
         guest.prepare_console = Mock()
         guest.run = Mock()
-        driver['VmGuest']._wait_prompt(guest, float('inf'), wait_ubus=False, reboot=True)
-        self.assertEqual(guest.socket.reads, 3)
+        VM.NET.Guest._wait_prompt(guest, float('inf'), wait_ubus=False, reboot=True)
+        self.assertEqual(guest.socket.reads, 5)
+        self.assertEqual(guest.socket.sent, [b'\n'])
         guest.prepare_console.assert_called_once_with()
+        guest.run.assert_called_once()
+
+    def test_split_exit_status_needs_no_prompt(self):
+        digest = hashlib.sha256(b'').hexdigest().encode()
+        guest = Guest([b'root@stale:~# \nEND_old:0\nHASH_a:' + digest + b'\r\n\nEND_a:1', b'27\r', b'\n'])
+        guest.name = 'test'
+        guest.send_wire = Mock()
+        with tempfile.TemporaryDirectory() as tmp, patch.object(VM.NET.secrets, 'token_hex', return_value='a'):
+            guest.work = Path(tmp)
+            self.assertEqual(VM.NET.Guest.run(guest, 'exit 127', check=False), (127, ''))
+        self.assertEqual(guest.socket.reads, 3)
 
     def test_corrupt_frame_rereads_output_without_reexecuting_command(self):
         digest = hashlib.sha256(b'ok').hexdigest().encode()

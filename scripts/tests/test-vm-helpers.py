@@ -76,9 +76,10 @@ class VmHelpers(unittest.TestCase):
         command = vm.run.call_args.args[0]
         self.assertIn('journalctl -b -u apk-resume.service', command)
         self.assertNotIn('tail', command)
-        for result in [(0, online + progress), (0, progress), (1, offline)]:
-            vm.run.return_value = result
-            self.assertFalse(probe(vm)[0])
+        for result in [(0, online + progress), (0, offline + online), (0, progress), (1, offline)]:
+            with self.subTest(result=result):
+                vm.run.return_value = result
+                self.assertFalse(probe(vm)[0])
 
     def test_sparse_image_preserves_trailing_zeros(self):
         content = bytes(1024 * 1024) + b'data' + bytes(1024 * 1024 + 33)

@@ -42,9 +42,6 @@ def track_link(label, server, peer, interface='eth0'):
         result = guest.run(
             f'cd /sys/class/net/{nic}/statistics && cat /proc/sys/kernel/random/boot_id rx_bytes tx_bytes'
         )
-        # The APK recovery controller returns (status, stdout) after checking status.
-        if isinstance(result, tuple):
-            _, result = result
         boot, rx, tx = result.split()
         return boot, int(rx), int(tx)
 
