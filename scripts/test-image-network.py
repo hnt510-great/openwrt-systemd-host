@@ -369,6 +369,19 @@ def boot_wan(guests, work, runtime, base, token, mode='smoke'):
 
 
 def pasta_forward(router, client, probe):
+    # Set this in the disposable router VM, outside pasta's network namespace.
+    # A large SO_SNDBUF alone does not guarantee a whole batch can be written.
+    setting = '/proc/sys/net/ipv4/tcp_notsent_lowat'
+    original = int(router.run('cat ' + setting))
+    lowat = 32768
+    try:
+        router.run(f'echo {lowat} > {setting}')
+        return pasta_transfers(router, client, probe, lowat)
+    finally:
+        router.run(f'echo {original} > {setting}')
+
+
+def pasta_transfers(router, client, probe, lowat):
     router.run("useradd -U -m pastatest; podman-rootless-setup pastatest; "
                "cat > /tmp/pasta-probe.py <<'PYPROBE'\n" + probe + "\nPYPROBE\n"
                "chmod 644 /tmp/pasta-probe.py\n"
@@ -378,7 +391,7 @@ def pasta_forward(router, client, probe):
                "for n in $(seq 1 30); do test -e /tmp/pasta-ready && exit 0; sleep 1; done; "
                "cat /tmp/pasta.log; exit 1", timeout=90)
     finish = track_link('pasta', router, client)
-    transfers = json.loads(client.run("python3 - client <<'PYPROBE'\n" + probe + "\nPYPROBE", timeout=150))
+    transfers = json.loads(client.run(f"python3 - client {lowat} <<'PYPROBE'\n" + probe + "\nPYPROBE", timeout=150))
     router.run("for n in $(seq 1 10); do test -e /tmp/pasta-done && exit 0; sleep 1; done; exit 1")
     finish()
     return transfers

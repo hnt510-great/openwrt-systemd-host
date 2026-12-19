@@ -203,3 +203,78 @@ the signed r2 image with a sender MSS of 8576 on a 1500-byte LAN. The r3
 sender reported 1448 on all three connections with the same 65520-byte tap.
 The check uses fresh challenges, SHA-256, an application acknowledgement,
 byte counters and the negotiated MSS. The timings are diagnostic.
+
+## Forwarded TCP with a host unsent limit
+
+On 2026-12-19, the physical router ran `7.3.9-107-amd64`, Podman
+`6.1.2-r2` and the installed `passt-2026.12.04-r3` AVX2 binary. HTTP and SSH
+shared one rootless pasta process. The host used BBR and
+`net.ipv4.tcp_notsent_lowat=131072`. The sender namespace used the default
+4294967295. Its 65520-byte tap and the 1500-byte LAN negotiated a 1448-byte
+MSS, so the segment-size correction in r3 was active.
+
+A wired client retrieved 64 small HTTP responses totalling 33.78 MiB in
+0.31 s. A single Git response stalled at 19.03 MiB in 75 s. The LAN receiver
+had acknowledged all 20,006,924 bytes sent on the host socket. The namespace
+sender had retransmitted 4,223,799 bytes and backed off to a 51.456 s timeout.
+The same 170.49 MiB pack took 1.45 s over SSH via the router's loopback
+listener. Fresh depth-one SSH fetches of packages, LuCI and the main tree
+each hit a 50 s timeout on the direct path.
+
+An instrumented build in an isolated pasta namespace reproduced a short
+write of 65,160 out of 71,176 bytes with 264,224 bytes of a 1,963,008-byte
+socket buffer in use. The first gap on the next batch was exactly 6,016
+bytes. Linux can stop a nonblocking write at the unsent threshold even when
+the socket still has memory. Removing only that threshold on the test socket
+also produced a short write under memory pressure.
+
+Patch 005 budgets both remaining socket memory and remaining unsent bytes,
+including when an ACK rides on data. The small-window check sees the scaled
+window. Otherwise a nominal full segment could be rounded down to 1280 bytes
+without triggering a window update. With the unsent limit disabled only on
+the test socket, five 256 MiB transfers took 0.92–0.98 s after this correction.
+
+### Signed r4 checks
+
+The [paired probe](../scripts/tests/pasta-forward-guest.py) now samples
+`tcpi_snd_wnd` inside the namespace. The [driver](../scripts/test-image-network.py)
+sets the disposable router VM's unsent limit to 32768 before starting pasta
+and restores it on exit. The client checks the maximum observed window
+against that limit in addition to the MSS, MTUs and payload digest. Two
+private KVM guests booted the existing desktop image. The r3 sender timed
+out and the peer detected a truncated stream. After an offline upgrade
+to the signed r4 APK in the router guest, the three 32 MiB transfers took
+0.159, 0.161 and 0.160 s. The original setting was restored in both cases.
+The signed downgrade restored the original r3 AVX2 binary.
+
+On the physical router, an isolated port using the unpacked signed r4
+binary passed all 27 digest checks (4352 MiB), including four concurrent
+connections, a paused receiver, a rate-limited reader and a CUBIC sender.
+Two single 1 GiB transfers took 3.662 and 3.664 s with no sender retransmits.
+The host sysctl remained at 131072.
+
+### Direct Git checks after deployment
+
+The offline APK transaction upgraded only `passt`. The running binary
+matched the signed r4 payload after restarting the Gitea user service.
+Its image ID, published endpoints and mounts stayed the same. The system
+boot ID, kernel selections, APK world and host sysctl configuration were
+unchanged. Gitea, database and cache checks passed. No feed was published.
+
+A wired LAN client seeded each temporary repository with only the previous
+revision. It pulled the same 170.49 MiB increment over the normal Gitea
+ports without a jump host. All 12 pulls passed `git fsck --full`.
+
+| Test | Elapsed time |
+| --- | --- |
+| Four individual HTTP pulls | 1.559–1.592 s |
+| Four individual SSH pulls | 1.621–4.727 s |
+| Two pairs of simultaneous HTTP and SSH pulls | 2.030–2.068 s per pull |
+
+Fresh depth-one fetches also matched all expected trees. While another
+task was writing heavily to the router's storage, some SSH commands took
+up to 7.32 s. The final repeat took 0.58 s for packages, 1.72 s for LuCI,
+1.94 s for the main tree and 0.26 s for PassWall LuCI. Across these checks
+the Gitea network namespace recorded 265 retransmitted segments out of
+about 1.90 million outgoing segments and **zero TCP timeouts**. The client
+was connected at 2.5 GbE. Wireless throughput was not measured.

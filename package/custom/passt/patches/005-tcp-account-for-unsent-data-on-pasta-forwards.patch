@@ -1,0 +1,167 @@
+Subject: [PATCH] tcp: respect the host unsent limit on pasta forwarded ports
+
+With tcp_notsent_lowat=131072, a nonblocking sendmsg() can stop even
+with over a megabyte of free SO_SNDBUF space. On a 2.5 GbE link this
+left a hole in the tap stream. Later batches could not be forwarded
+until the namespace retransmitted, with exponential timeout backoff.
+
+Use the host setting at startup and subtract tcpi_notsent_bytes from
+the available window. Reserve headroom against remaining socket memory.
+Recheck on piggybacked ACKs and fast local paths too. Apply the existing
+small-window test after scaling so a 1448-byte MSS never gets stuck
+waiting for an update to a 1280-byte window.
+
+Only inbound, non-spliced pasta connections need this accounting.
+Keep the host policy, passt and outbound flows unchanged.
+
+Upstream-Status: Pending
+---
+--- a/tcp.c
++++ b/tcp.c
+@@ -375,6 +375,7 @@ static uint8_t tcp_migrate_rcv_queue	[TC
+ 
+ #define TCP_MIGRATE_RESTORE_CHUNK_MIN	1024 /* Try smaller when above this */
+ 
++#define NOTSENT_LOWAT		"/proc/sys/net/ipv4/tcp_notsent_lowat"
+ #define SYN_RETRIES		"/proc/sys/net/ipv4/tcp_syn_retries"
+ #define SYN_LINEAR_TIMEOUTS	"/proc/sys/net/ipv4/tcp_syn_linear_timeouts"
+ #define RTO_MAX_MS		"/proc/sys/net/ipv4/tcp_rto_max_ms"
+@@ -1066,7 +1067,7 @@ static uint32_t tcp_wnd_from_sndbuf(cons
+ 	uint32_t mem[SK_MEMINFO_VARS];
+ 	socklen_t mem_sl = sizeof(mem);
+ 	int mss = tcp_forward_mss(c, conn, tinfo, MSS_GET(conn));
+-	uint32_t limit, sendq;
++	uint32_t limit, sendq, used;
+ 
+ 	if (ioctl(s, SIOCOUTQ, &sendq)) {
+ 		debug_perror("SIOCOUTQ on socket %i, assuming 0", s);
+@@ -1080,6 +1081,7 @@ static uint32_t tcp_wnd_from_sndbuf(cons
+ 			limit = 0;
+ 		else
+ 			limit = SNDBUF_GET(conn) - sendq;
++		used = sendq;
+ 	} else {
+ 		uint32_t sndbuf = mem[SK_MEMINFO_SNDBUF];
+ 		uint32_t wmemq = mem[SK_MEMINFO_WMEM_QUEUED];
+@@ -1088,6 +1090,7 @@ static uint32_t tcp_wnd_from_sndbuf(cons
+ 
+ 		SNDBUF_SET(conn, MIN(INT_MAX, scaled));
+ 
++		used = wmemq;
+ 		if (wmemq > sndbuf) {
+ 			limit = 0;
+ 		} else if (!sendq || !mss || wmemq <= sendq) {
+@@ -1102,6 +1105,33 @@ static uint32_t tcp_wnd_from_sndbuf(cons
+ 		}
+ 	}
+ 
++	if (c->mode == MODE_PASTA && TAPSIDE(conn)) {
++		uint32_t unsent = tinfo->tcpi_notsent_bytes;
++		uint32_t lowat = c->tcp.notsent_lowat;
++		uint32_t buf = SNDBUF_GET(conn);
++
++		/* The tap can send a full window before the socket drains.
++		 * Reserve headroom against remaining space, not total size.
++		 * TCP_NOTSENT_LOWAT can stop sendmsg() independently of
++		 * SO_SNDBUF. Never grant the same unsent bytes twice.
++		 */
++		limit = MIN(limit, (buf - MIN(buf, used)) / 4);
++
++		/* A low-water mark smaller than a segment still allows a
++		 * fresh segment on an empty queue. Avoid rounding to zero.
++		 */
++		if (!unsent)
++			lowat = MAX(lowat, tinfo->tcpi_snd_mss);
++
++		limit = MIN(limit, lowat - MIN(lowat, unsent));
++
++		/* Apply the small-window test to the window the tap will
++		 * see. Scaling can turn a full segment into a partial one.
++		 */
++		limit = MIN(limit, tinfo->tcpi_snd_wnd);
++		limit = ROUND_DOWN(limit, 1U << conn->ws_to_tap);
++	}
++
+ 	/* If the sender uses mechanisms to prevent Silly Window
+ 	 * Syndrome (SWS, described in RFC 813 Section 3) it's critical
+ 	 * that, should the window ever become less than the MSS, we
+@@ -1157,6 +1187,7 @@ int tcp_update_seqack_wnd(const struct c
+ 	socklen_t sl = sizeof(*tinfo);
+ 	struct tcp_info_linux tinfo_new;
+ 	uint32_t new_wnd_to_tap = prev_wnd_to_tap;
++	bool forward = c->mode == MODE_PASTA && TAPSIDE(conn);
+ 	bool ack_everything = true;
+ 	int s = conn->sock;
+ 
+@@ -1235,31 +1266,31 @@ int tcp_update_seqack_wnd(const struct c
+ 	}
+ 
+ 	if (!tinfo) {
+-		if (prev_wnd_to_tap > WINDOW_DEFAULT) {
++		/* A piggybacked ACK also advances the window's right edge.
++		 * Recheck socket space even when the last window was large.
++		 */
++		if (!forward && prev_wnd_to_tap > WINDOW_DEFAULT)
+ 			goto out;
+-		}
++
+ 		tinfo = &tinfo_new;
+ 		if (getsockopt(s, SOL_TCP, TCP_INFO, tinfo, &sl)) {
+ 			goto out;
+ 		}
+ 	}
+ 
+-	if ((conn->flags & LOCAL) || tcp_rtt_dst_low(conn))
++	if (!forward && ((conn->flags & LOCAL) || tcp_rtt_dst_low(conn)))
+ 		new_wnd_to_tap = tinfo->tcpi_snd_wnd;
+ 	else
+ 		new_wnd_to_tap = tcp_wnd_from_sndbuf(c, s, conn, tinfo);
+ 
+-	/* On a forwarded port the namespace can send several batches
+-	 * before the host socket drains. Leave headroom for queued
+-	 * skbs and data sent against earlier window advertisements.
+-	 * A short sendmsg() here discards the tail of the batch.
+-	 */
+-	if (c->mode == MODE_PASTA && TAPSIDE(conn) && SNDBUF_GET(conn))
+-		new_wnd_to_tap = MIN(new_wnd_to_tap, SNDBUF_GET(conn) / 4);
+-
+ 	new_wnd_to_tap = MIN(new_wnd_to_tap, MAX_WINDOW);
+-	if (!(conn->events & ESTABLISHED))
+-		new_wnd_to_tap = MAX(new_wnd_to_tap, WINDOW_DEFAULT);
++	if (!(conn->events & ESTABLISHED)) {
++		uint32_t initial = WINDOW_DEFAULT;
++
++		if (forward)
++			initial = MIN(initial, c->tcp.notsent_lowat);
++		new_wnd_to_tap = MAX(new_wnd_to_tap, initial);
++	}
+ 
+ 	conn->wnd_to_tap = MIN(new_wnd_to_tap >> conn->ws_to_tap, USHRT_MAX);
+ 
+@@ -3007,6 +3038,8 @@ int tcp_init(struct ctx *c)
+ 	assert(!c->no_tcp);
+ 
+ 	tcp_get_rto_params(c);
++	if (c->mode == MODE_PASTA)
++		c->tcp.notsent_lowat = read_file_integer(NOTSENT_LOWAT, UINT_MAX);
+ 
+ 	if (!c->splice_only)
+ 		tcp_sock_iov_init(c);
+--- a/tcp.h
++++ b/tcp.h
+@@ -41,6 +41,7 @@ extern bool peek_offset_cap;
+  * @scan_out:		Port scanning state for outbound packets
+  * @timer_run:		Timestamp of most recent timer run
+  * @pipe_size:		Size of pipes for spliced connections
++ * @notsent_lowat:	Host TCP unsent data limit for forwarded ports
+  * @rto_max:		Maximum retry timeout (in s)
+  * @syn_retries:	SYN retries using exponential backoff timeout
+  * @syn_linear_timeouts: SYN retries before using exponential backoff timeout
+@@ -52,6 +53,7 @@ struct tcp_ctx {
+ 	struct fwd_scan scan_out;
+ 	struct timespec timer_run;
+ 	size_t pipe_size;
++	uint32_t notsent_lowat;
+ 	int rto_max;
+ 	uint8_t syn_retries;
+ 	uint8_t syn_linear_timeouts;
