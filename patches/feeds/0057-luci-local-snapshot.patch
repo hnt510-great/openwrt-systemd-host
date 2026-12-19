@@ -678,7 +678,7 @@ index d0ec4e31163b0dc7db5e459fd20c044539ab59c6..f3c86b98b72474d69e2b6914a83894e1
  msgid "CPU usage (%)"
  msgstr ""
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index c7f45771aa2ed9d44d764305660ef886388b5f11..fd99231aed363b99a0058cefbfca6cc1603bec64 100644
+index cc2e4a55d60c7c52ce1728fe96c6654aaebe0df2..67e3c66d0e677a19b8579f882180cfc84038c26b 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
 @@ -2241,6 +2241,14 @@ msgstr "CNAME"
