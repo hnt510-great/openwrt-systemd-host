@@ -26,6 +26,16 @@ def step(label):
             stream.write(label + '\n')
 
 
+def serial_command(console, command, timeout):
+    """Read one command's output and full exit status without waiting for a new shell prompt."""
+    # A prompt can be lost among boot messages. Never retry the command itself,
+    # since it may already have changed the guest's package database.
+    tag = os.urandom(8).hex()
+    console.sendline(f"printf '\\nBEGIN_{tag}\\n'; {command}; printf '\\nEND_{tag}:%s\\n' \"$?\"")
+    console.expect(rf'\nBEGIN_{tag}\r*\n(.*?)\r*\nEND_{tag}:(\d+)\r*\n', timeout=timeout)
+    return console.match[1], int(console.match[2])
+
+
 def track_link(label, server, peer, interface='eth0'):
     """Sample both ends around the protocol assertions, using only guest serial consoles."""
     def sample(guest, nic):
