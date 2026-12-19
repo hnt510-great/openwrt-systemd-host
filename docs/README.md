@@ -34,4 +34,5 @@
 - [测试索引](../scripts/tests/README.md)区分主机、来宾和实机检查，并列出仍依赖旧目录的测试。
   功能指南对应的 `*-validation.md` 记录特定批次的结果。复用测试思路前，先核对该批次的构建方式、输入和产物。
 - 在已安装的 OpenWrt 上开发程序见[设备原生开发](native-development.md)，在该设备构建发行版见[自托管构建](openwrt-self-host.md)。
+- [M17 实施方案](native-build-m17-plan.md)区分现行配置和历史输入。[来源盘点](native-build-m17-baseline.md)列出 M1、M4 的配置与 feed 摘要，以及正式候选清理后还能找回哪些证据。
 - [历史归档](archive/README.md)保留早期构建里程碑、分仓发布和迁移证据。日常操作以本页链接的现行指南为准。

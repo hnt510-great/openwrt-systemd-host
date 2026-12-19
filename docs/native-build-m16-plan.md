@@ -8,7 +8,7 @@
 
 默认链路是两个 shell wrapper → `scripts/build-and-publish.py` → `scripts/native-release.py`。M16 不重写 `--legacy`、不改仓库格式、不降低验签/历史身份/人工审批要求，不替换现有 `public/active` 原子提交，不启用自动维护。
 
-[M13](native-build-m13.md) 拆分构建根，[M14](native-build-m14-plan.md) 和 [M15](native-build-m15-plan.md) 解释工具链和内核复用。M16 只处理已有产物的发布决策，不改变编译输入、内核代次规则或设备升级策略。历史配置与复现入口留给 M17。
+[M13](native-build-m13.md) 拆分构建根，[M14](native-build-m14-plan.md) 和 [M15](native-build-m15-plan.md) 解释工具链和内核复用。M16 只处理已有产物的发布决策，不改变编译输入、内核代次规则或设备升级策略。历史配置与复现入口见 [M17 方案](native-build-m17-plan.md)，冻结候选与发布回执的留存范围见[来源盘点](native-build-m17-baseline.md#正式构建留下了什么)。
 
 ## 发布与设备升级分开验证
 
