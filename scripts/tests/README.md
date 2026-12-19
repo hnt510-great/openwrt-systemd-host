@@ -234,6 +234,8 @@ loopback, PID and temporary namespaces and separate writable overlays.
 The verified disk image is unpacked once and mounted read-only for reuse.
 The runner records lanes, active drivers and start/end offsets in
 `summary.json`. A failure stops dispatch and cancels other drivers.
+Cancelled work is `SKIP` with step `cancelled`, not a second failure. A driver
+that exits 130 on its own still fails. The first failure always blocks publication.
 Full runs report absent profile features as SKIP. Missing required inputs
 fail the selected driver. Only provision the inputs for the cases you run.
 
@@ -254,7 +256,11 @@ uses private loopback sockets as dedicated point-to-point links.
 - Virtualization needs nested KVM. Plasma RDP uses FreeRDP 3, xvfb-run,
   xclip and xdotool. The standalone Plasma driver additionally uses ffmpeg
   and accepts a read-only ext4 disk via `--fixtures` for AppImage and Flatpak.
-- APK recovery uses pexpect and the matching signed `NATIVE_REPO_DIR`.
+- APK recovery attaches the matching signed `NATIVE_REPO_DIR` as a read-only
+  virtio disk. Like PPPoE, it uses the shared `Guest` serial protocol in
+  `scripts/test-image-network.py`. A reset must reach a new kernel and a new
+  boot ID. Console corruption can trigger a reread of saved output, never a
+  replay of the command.
   Kernel rollback needs a second same-family release in
   `$VM_FEED_ROOT/kernel-upgrades/packages.adb` with its signed packages.
   These tests and the KDE ISO case use mkfs.ext4 to attach read-only data.
@@ -278,7 +284,7 @@ A driver failure exits 1 and setup errors exit 2.
 
 ### KVM / VM Drivers (Host-driven QEMU, disposable disks only)
 
-- `kernel-upgrade/vm-console.py`: JSON-line serial controller for disposable EFI/BIOS OpenWrt VMs (also used by `test-apk-transaction-vm.py`).
+- `kernel-upgrade/vm-console.py`: standalone JSON-line serial controller for disposable EFI/BIOS OpenWrt VMs (requires pexpect).
 - `gnome-desktop-vm.py`: JSON-line serial controller for disposable Q35 GNOME desktop VMs.
 - `test-apk-transaction-vm.py`: interrupted APK transaction recovery in a disposable VM.
 - `test-daed-vm.py`: core 28-check router + LAN client KVM validation for `daed`.

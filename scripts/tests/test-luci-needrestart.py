@@ -48,10 +48,18 @@ class BackendTests(unittest.TestCase):
         self.assertIsNone(self.call()['report'])
 
     def test_report_and_stale_boot(self):
-        self.write('report.json', {'schema_version': 1, 'boot_id': 'test-boot', 'complete': True})
+        self.write('report.json', {'schema_version': 1, 'scope': 'host', 'boot_id': 'test-boot',
+                                   'checks': {'host': {'status': 'complete'}}, 'complete': True})
         self.assertTrue(self.call()['report']['complete'])
         self.boot.write_text('new-boot\n')
-        self.assertEqual(self.call()['report']['scan_status'], 'stale')
+        stale = self.call()['report']
+        self.assertEqual(stale['scan_status'], 'stale')
+        self.assertNotIn('checks', stale)
+        self.assertFalse(stale['complete'])
+
+    def test_previous_scope_is_not_a_host_report(self):
+        self.write('report.json', {'schema_version': 1, 'boot_id': 'test-boot', 'complete': True})
+        self.assertIsNone(self.call()['report'])
 
     def test_bad_version_or_json_is_visible(self):
         self.write('report.json', {'schema_version': 5})

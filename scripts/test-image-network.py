@@ -48,7 +48,7 @@ def sha256(path):
 
 
 class Guest:
-    def __init__(self, name, work, runtime, base, netargs, memory):
+    def __init__(self, name, work, runtime, base, netargs, memory, *, rebootable=False):
         self.name, self.work = name, work
         self.socket = None
         self.process = None
@@ -69,6 +69,12 @@ class Guest:
             '-display', 'none', '-vga', 'std', '-monitor', 'none',
             '-chardev', f'socket,id=serial,path={serial},server=on,wait=off,logfile={work / (name + ".serial.log")},logappend=on',
             '-serial', 'chardev:serial', *netargs]
+        if rebootable:
+            self.qmp = runtime / (name + '.qmp')
+            # Some OVMF builds stall on warm reset without a debug port.
+            args += ['-debugcon', f'file:{work / (name + ".firmware.log")}',
+                     '-global', 'isa-debugcon.iobase=0x402',
+                     '-qmp', f'unix:{self.qmp},server=on,wait=off']
         try:
             self.process = subprocess.Popen(args, stdout=self.output, stderr=subprocess.STDOUT)
             deadline = time.monotonic() + 240
@@ -80,27 +86,59 @@ class Guest:
             self.socket = socket.socket(socket.AF_UNIX)
             self.socket.connect(str(serial))
             self.socket.settimeout(1)
-            data = b''
-            activated = False
-            while time.monotonic() < deadline:
-                self.alive()
-                try:
-                    data += self.socket.recv(65536)
-                except socket.timeout:
-                    continue
-                if b'Please press Enter' in data and not activated:
-                    self.socket.sendall(b'\n')
-                    activated = True
-                if re.search(rb'root@[^\r\n]*[#%] ', data):
-                    break
-            else:
-                raise TimeoutError('Guest console did not reach login: ' + data[-2000:].decode(errors='replace'))
-            self.prepare_console()
-            self.run('test "$(id -u)" = 0', timeout=30)
-            self.run('for n in $(seq 1 60); do ubus call system board >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1', timeout=150)
+            self._wait_prompt(deadline)
         except BaseException:
             self.close()
             raise
+
+    def _wait_prompt(self, deadline, wait_ubus=True, *, reboot=False):
+        data = b''
+        activated = False
+        while time.monotonic() < deadline:
+            self.alive()
+            try:
+                data += self.socket.recv(65536)
+            except socket.timeout:
+                continue
+            if reboot:
+                # The previous shell can print a final prompt after systemctl
+                # returns. Wait for the new kernel before accepting any prompt.
+                marker = re.search(rb'Linux version |Kernel command line:', data)
+                if not marker:
+                    continue
+                data = data[marker.end():]
+                reboot = False
+            if b'Please press Enter' in data and not activated:
+                self.socket.sendall(b'\n')
+                activated = True
+            if re.search(rb'root@[^\r\n]*[#%] ', data) or re.search(rb'\r?\n/# ', data):
+                break
+        else:
+            raise TimeoutError(f'{self.name}: console did not reach prompt: '
+                               + data[-2000:].decode(errors='replace'))
+        self.prepare_console()
+        self.run('test "$(id -u)" = 0', timeout=30)
+        if wait_ubus:
+            self.run('for n in $(seq 1 60); do ubus call system board >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1', timeout=150)
+
+    def reconnect_after_reboot(self, wait_ubus=True, timeout=240):
+        deadline = time.monotonic() + timeout
+        self._wait_prompt(deadline=deadline, wait_ubus=wait_ubus, reboot=True)
+
+    def qmp_reset(self):
+        with socket.socket(socket.AF_UNIX) as ctrl:
+            ctrl.settimeout(10)
+            ctrl.connect(str(self.qmp))
+            with ctrl.makefile('rwb', buffering=0) as stream:
+                json.loads(stream.readline())
+                for cmd in ('qmp_capabilities', 'system_reset'):
+                    stream.write(json.dumps({'execute': cmd}).encode() + b'\n')
+                    while True:
+                        reply = json.loads(stream.readline())
+                        if 'error' in reply:
+                            raise RuntimeError(str(reply['error']))
+                        if 'return' in reply:
+                            break
 
     def alive(self):
         if self.process and self.process.poll() is not None:

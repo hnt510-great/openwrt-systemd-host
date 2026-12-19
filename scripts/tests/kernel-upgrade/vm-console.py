@@ -16,7 +16,7 @@ import time
 import pexpect
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from vm_helpers import ovmf_files
+from vm_helpers import ovmf_files, serial_command
 
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -150,17 +150,13 @@ try:
             child.send(request['keys'])
             print(json.dumps({'keys_sent': True}), flush=True)
             continue
-        command = request['command']
-        child.sendline(command + "; test_rc=$?; printf '\\nKERNEL_TEST_RC=%s\\n' \"$test_rc\"")
         try:
-            child.expect(r'KERNEL_TEST_RC=(\d+)', timeout=request.get('timeout', 120))
+            output, status = serial_command(child, request['command'], request.get('timeout', 120))
         except pexpect.EOF:
             if 'Power down' not in child.before:
                 raise
             print(json.dumps({'status': 0, 'powered_off': True, 'output': child.before}), flush=True)
             break
-        output, status = child.before, int(child.match[1])
-        child.expect('KERNEL_TEST# ')
         print(json.dumps({'status': status, 'output': output}), flush=True)
 finally:
     try:

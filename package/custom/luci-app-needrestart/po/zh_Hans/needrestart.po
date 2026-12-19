@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: luci-app-needrestart\n"
-"PO-Revision-Date: 2026-10-21 00:00+0800\n"
+"PO-Revision-Date: 2026-12-19 00:00+0800\n"
 "Last-Translator: OpenWrt\n"
 "Language-Team: Simplified Chinese\n"
 "Language: zh_Hans\n"
@@ -11,18 +11,14 @@ msgstr ""
 "Plural-Forms: nplurals=1; plural=0;\n"
 
 #: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
-msgid "Account"
-msgstr "账户"
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:55
 msgid "Advice"
 msgstr "建议"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:43
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:57
 msgid "Affected processes and files"
 msgstr "受影响的进程和文件"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:54
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:68
 msgid "Affected services and processes"
 msgstr "受影响的服务和进程"
 
@@ -30,74 +26,51 @@ msgstr "受影响的服务和进程"
 msgid "Affected services/process groups:"
 msgstr "受影响的服务/进程组："
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/include/15_needrestart.js:19
-msgid "Changed local container images:"
-msgstr "已变更的本地容器镜像："
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:103
+msgid "Checks host processes for replaced or removed executables and libraries, and checks whether a kernel reboot is pending. Excludes independent environments and script source changes. No services are restarted."
+msgstr "检查宿主机进程是否仍在使用已替换或删除的可执行文件和共享库，以及是否需要重启以启用内核。跳过独立隔离环境，不检查脚本源码变更，也不会重启服务。"
 
 #: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
-msgid "Container"
-msgstr "容器"
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:62
-msgid "Containers"
-msgstr "容器"
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
-msgid "Controller"
-msgstr "控制器"
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:29
-msgid ""
-"Coverage incomplete — this report cannot establish that everything is "
-"current."
-msgstr "检查范围不完整，无法根据此报告确认所有组件均已更新生效。"
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:67
-msgid "Deployment controller not verified"
-msgstr "部署控制器未经验证"
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:55
 msgid "Evidence and action"
 msgstr "依据与操作"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
-msgid "Image"
-msgstr "镜像"
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:55
+msgid "Excluded processes:"
+msgstr "已排除进程数："
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/include/15_needrestart.js:21
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:20
+msgid "Host process scan complete. Kernel check incomplete."
+msgstr "宿主机进程检查已完成，内核检查不完整。"
+
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:22
+msgid "Host process scan incomplete. Kernel check complete."
+msgstr "宿主机进程检查不完整，内核检查已完成。"
+
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:24
+msgid "Host restart check incomplete. Review the warnings below."
+msgstr "宿主机重启检查不完整，请查看下方警告。"
+
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/include/15_needrestart.js:20
 msgid "Incomplete coverage"
 msgstr "检查范围不完整"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:58
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:72
 msgid "Kernel"
 msgstr "内核"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/include/15_needrestart.js:20
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/include/15_needrestart.js:19
 msgid "Kernel:"
 msgstr "内核："
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:83
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:88
 msgid "Loading restart advice…"
 msgstr "正在加载重启建议…"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:66
-msgid ""
-"Local image changed — recreation needed through the deployment controller"
-msgstr "本地镜像已变更，需要通过部署控制器重新创建容器"
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
-msgid "Local image status"
-msgstr "本地镜像状态"
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:56
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:70
 msgid "No affected processes detected within assessed coverage."
 msgstr "在已检查的范围内未发现受影响的进程。"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:70
-msgid "No inventoried running Podman containers."
-msgstr "清单中没有正在运行的 Podman 容器。"
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:30
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:14
 msgid "No report yet. Select Scan now."
 msgstr "暂无报告，请点击“立即扫描”。"
 
@@ -105,15 +78,15 @@ msgstr "暂无报告，请点击“立即扫描”。"
 msgid "No restart report yet"
 msgstr "暂无重启检查报告"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:55
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
 msgid "Owner type"
 msgstr "归属类型"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:51
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:65
 msgid "Potentially disruptive / maintenance review"
 msgstr "可能中断服务，需在维护前评估"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:41
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:54
 msgid "Processes scanned:"
 msgstr "已扫描进程数："
 
@@ -121,18 +94,11 @@ msgstr "已扫描进程数："
 msgid "Read restart advice and request read-only process scans"
 msgstr "读取重启建议并请求只读进程扫描"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:40
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:53
 msgid "Report time:"
 msgstr "报告时间："
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:98
-msgid ""
-"Reports replaced executable code, pending kernel activation, and local "
-"container image changes. No services are restarted. Script and module source "
-"changes and registry updates are not assessed."
-msgstr "报告已被替换的可执行代码、待激活的内核及本地容器镜像变更。不会重启任何服务。不检查脚本和模块源代码的变更，也不检查镜像仓库中的更新。"
-
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:97
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:102
 #: package/custom/luci-app-needrestart/root/usr/share/luci/menu.d/luci-app-needrestart.json:3
 msgid "Restart Needed"
 msgstr "重启检查"
@@ -141,7 +107,7 @@ msgstr "重启检查"
 msgid "Restart advice"
 msgstr "重启建议"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:51
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:65
 msgid "Restart advised"
 msgstr "建议重启"
 
@@ -153,26 +119,31 @@ msgstr "重启检查待处理"
 msgid "Restart report unavailable"
 msgstr "重启检查报告不可用"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:29
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:16
 msgid "Scan complete"
 msgstr "扫描完成"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:94
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:99
 msgid "Scan now"
 msgstr "立即扫描"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:28
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:42
 msgid "Scan queued; waiting for the package transaction or current scan."
 msgstr "扫描已排队，正在等待软件包事务或当前扫描完成。"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:27
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:41
 msgid "Scan running…"
 msgstr "正在扫描…"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:55
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:69
 msgid "Service"
 msgstr "服务"
 
-#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:88
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/include/15_needrestart.js:16
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:15
+msgid "This report is from a previous boot. Scan again."
+msgstr "报告来自上次启动，请重新检查。"
+
+#: package/custom/luci-app-needrestart/htdocs/luci-static/resources/view/status/needrestart.js:93
 msgid "Unable to queue scan"
 msgstr "无法将扫描加入队列"

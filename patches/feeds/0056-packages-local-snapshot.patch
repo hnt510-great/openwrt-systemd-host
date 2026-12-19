@@ -17793,18 +17793,9 @@ index fd8c438135381e95d976c59951f8459b56fdc0de..3c0cba1413d17d34b095bf4822d1f3f7
  
  define Package/moreutils/description
 diff --git a/utils/nano/Makefile b/utils/nano/Makefile
-index 06878e306291e6a490111dbc13de829fa67da6c3..40961f4218a053400860a6bed56437160320fcf1 100644
+index 149902b787fad20150027d413750844b3abfb32a..ba978291084896d6d104b615a02294b6a10270f1 100644
 --- a/utils/nano/Makefile
 +++ b/utils/nano/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=nano
- PKG_VERSION:=9.3
--PKG_RELEASE:=4
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=@GNU/nano
 @@ -23,6 +23,8 @@ PKG_CPE_ID:=cpe:/a:gnu:nano
  PKG_INSTALL:=1
  PKG_BUILD_PARALLEL:=1

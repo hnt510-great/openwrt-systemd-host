@@ -2,14 +2,42 @@
 """Check host-side VM helpers without starting a guest."""
 import gzip
 from pathlib import Path
+import re
 import runpy
+import subprocess
 import tempfile
 import unittest
+from unittest.mock import Mock
 
-from vm_helpers import alternate_kernel, extract_base
+from vm_helpers import alternate_kernel, extract_base, serial_command
 
 
 class VmHelpers(unittest.TestCase):
+    def test_serial_command_without_a_following_prompt(self):
+        console = Mock()
+
+        def expect(pattern, timeout):
+            self.assertEqual(timeout, 5)
+            line = console.sendline.call_args.args[0]
+            output = subprocess.check_output(['/bin/sh', '-c', line], text=True)
+            data = 'KERNEL_TEST# old prompt\nboot noise\n' + output.replace('\n', '\r\r\n')
+            self.assertIsNone(re.search(pattern, data.rstrip()[:-1], re.DOTALL))
+            console.match = re.search(pattern, data, re.DOTALL)
+            self.assertIsNotNone(console.match)
+
+        console.expect.side_effect = expect
+        output, status = serial_command(console, "printf 'one\\ntwo'; (exit 127)", 5)
+        self.assertEqual((output.replace('\r', ''), status), ('one\ntwo', 127))
+        console.sendline.assert_called_once()
+        console.expect.assert_called_once()
+
+    def test_serial_timeout_never_replays_a_command(self):
+        console = Mock()
+        console.expect.side_effect = TimeoutError
+        with self.assertRaises(TimeoutError):
+            serial_command(console, 'echo once', 5)
+        console.sendline.assert_called_once()
+
     def test_same_kernel_family(self):
         names = ('linux-image-amd64\nlinux-image-7.3.5-70-openwrt\n'
                  'linux-image-7.3.9-106-amd64\nlinux-image-7.3.9-107-amd64\n')
@@ -36,6 +64,22 @@ class VmHelpers(unittest.TestCase):
                 (repo / f'{name}-{version}.apk').write_bytes(bytes(size))
             self.assertEqual(packages(installed, repo, 4), ['tool8', 'tool6', 'tool4', 'tool2', 'rpcd'])
             self.assertEqual(len(packages(installed, repo, 80)), 9)
+
+    def test_apk_replay_requires_offline_evidence_from_this_boot(self):
+        probe = runpy.run_path(str(Path(__file__).with_name('test-apk-transaction-vm.py')))['offline_resume']
+        vm = Mock()
+        offline = 'apk-resume: finishing the interrupted transaction offline from the journal\n'
+        online = 'apk-resume: finishing the interrupted transaction from the configured repositories\n'
+        progress = ''.join(f'({i}/81) Reinstalling tool{i}\n' for i in range(1, 82))
+        vm.run.return_value = (0, offline + progress)
+        self.assertTrue(probe(vm)[0])
+        command = vm.run.call_args.args[0]
+        self.assertIn('journalctl -b -u apk-resume.service', command)
+        self.assertNotIn('tail', command)
+        for result in [(0, online + progress), (0, offline + online), (0, progress), (1, offline)]:
+            with self.subTest(result=result):
+                vm.run.return_value = result
+                self.assertFalse(probe(vm)[0])
 
     def test_sparse_image_preserves_trailing_zeros(self):
         content = bytes(1024 * 1024) + b'data' + bytes(1024 * 1024 + 33)

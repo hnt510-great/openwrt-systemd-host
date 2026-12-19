@@ -48,22 +48,31 @@ async function main() {
 	status = { running: true, report: null };
 	await view.refresh();
 	assert.match(view.status.textContent, /running/);
-	status = { report: { complete: false, timestamp: 100, processes_scanned: 5,
+	status = { report: { complete: false, timestamp: 100, processes_scanned: 5, processes_excluded: 8,
+		checks: { host: { status: 'partial' }, kernel: { status: 'complete' } },
 		kernel: { status: 'optional-same-abi-trial', recommended_action: 'No required reboot' },
-		warnings: ['inaccessible container'], services: [{ name: '<img src=x onerror=alert(1)>',
+		warnings: ['inaccessible process'], services: [{ name: '<img src=x onerror=alert(1)>',
 			kind: 'systemd', disruptive: true, recommended_action: 'Maintenance review',
-			processes: [{ pid: 1, files: [{ path: '<script>test</script>', reason: 'replaced' }] }] }],
-		containers: [{ id: 'a'.repeat(64), name: 'test', uid: 1000, account: 'test', image_reference: 'example:v1', image_status: 'changed' }] } };
+			processes: [{ pid: 1, files: [{ path: '<script>test</script>', reason: 'replaced' }] }] }] } };
 	await view.refresh();
 	assert.equal(view.scanButton.disabled, false);
 	assert.match(view.status.textContent, /incomplete/);
 	assert.match(view.content.text(), /<script>test<\/script>/);
-	assert.match(view.content.text(), /recreation needed/);
+	assert.match(view.content.text(), /Excluded processes: 8/);
+	assert.match(view.status.textContent, /Kernel check complete/);
+	assert.doesNotMatch(view.content.text(), /container|image status/i);
 	assert.match(view.content.text(), /No required reboot/);
 	const tags = [];
 	function walk(e) { if (!(e instanceof Element)) return; tags.push(e.tag); e.children.forEach(walk); }
 	walk(view.content);
 	assert(!tags.includes('script') && !tags.includes('img'), 'untrusted evidence must be rendered as text');
+	status.report.checks = { host: { status: 'complete' }, kernel: { status: 'partial' } };
+	await view.refresh();
+	assert.match(view.status.textContent, /Host process scan complete. Kernel check incomplete/);
+	status.report.scan_status = 'stale';
+	await view.refresh();
+	assert.match(view.status.textContent, /previous boot/);
+	assert.equal(view.content.text(), '');
 	status = new Error('RPC unavailable');
 	await view.refresh();
 	assert.match(view.status.textContent, /RPC unavailable/);
@@ -73,7 +82,7 @@ async function main() {
 	assert.match(summary.render({ report: null }).text(), /No restart report/);
 	assert.match(summary.render({ error: true }).text(), /unavailable/);
 	assert.match(summary.render({ pending: true }).text(), /pending/);
-	assert.match(summary.render({ report: { complete: false, services: [], containers: [], kernel: {}, timestamp: 1 } }).text(), /Incomplete coverage/);
-	console.log('PASS: LuCI loading, queue, running, evidence, kernel/container advice, text escaping, RPC errors, overview');
+	assert.match(summary.render({ report: { complete: false, services: [], kernel: {}, timestamp: 1 } }).text(), /Incomplete coverage/);
+	console.log('PASS: LuCI loading, queue, running, evidence, host and kernel advice, text escaping, RPC errors, overview');
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });

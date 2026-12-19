@@ -94,4 +94,4 @@ seed、prune、state-migration、image、amd64、kernel-layout、kernel-build-in
 | [M15 内核与制镜](native-build-m15-plan.md) | 隔离升代 | 已迁移 runner、内核及制镜调用方，见[两种内核布局验收](native-build-m15-validation.md) |
 
 旧清单继续支持历史验证，不改写摘要以跨格式复用。
-[M16](native-build-m16-plan.md) 分离 APK 诊断、发行号分配与发布事务。M17 梳理历史配置和复现入口，保留已发布版本记录。
+[M16](native-build-m16-plan.md) 分离 APK 诊断、发行号分配与发布事务。[M17](native-build-m17-plan.md) 梳理历史配置和复现入口，保留已发布版本记录。

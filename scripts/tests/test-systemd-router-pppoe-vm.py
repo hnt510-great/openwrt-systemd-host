@@ -5,12 +5,8 @@ import base64
 import gzip
 import json
 from pathlib import Path
-import re
 import secrets
 import shlex
-import shutil
-import socket
-import subprocess
 import sys
 import tempfile
 import time
@@ -32,130 +28,8 @@ UNWANTED_PACKAGES = (
 )
 
 
-class VmGuest(network.Guest):
-    def __init__(self, name, work, runtime, base, netargs, *, desktop=False):
-        self.name = name
-        self.work = work
-        self.runtime = runtime
-        self.socket = None
-        self.process = None
-        self.disk = work / f'{name}.qcow2'
-        self.variables = work / f'{name}.vars.fd'
-        self.qmp = runtime / f'{name}.qmp'
-        if not self.disk.exists():
-            subprocess.run(
-                ['/usr/bin/qemu-img', 'create', '-q', '-f', 'qcow2', '-F', 'raw',
-                 '-b', str(base), str(self.disk)],
-                check=True,
-            )
-        code, template = network.ovmf_files()
-        if not self.variables.exists():
-            shutil.copyfile(template, self.variables)
-        memory = 2304 if desktop else 1024
-        serial = runtime / f'{name}.serial'
-        self.output = (work / f'{name}.qemu.log').open('ab')
-        args = [
-            '/usr/bin/qemu-system-x86_64', '-name', f'openwrt-router-{name}',
-            '-machine', 'q35,accel=kvm', '-cpu', 'host', '-m', str(memory), '-smp', '2',
-            '-drive', f'if=pflash,format=raw,readonly=on,file={code}',
-            '-drive', f'if=pflash,format=raw,file={self.variables}',
-            '-drive', f'if=virtio,format=qcow2,file={self.disk}',
-            '-display', 'none', '-vga', 'std',
-            # Capture firmware progress separately from the guest serial
-            # console. Some OVMF builds stall on warm reset without this port.
-            '-debugcon', f'file:{work / (name + ".firmware.log")}',
-            '-global', 'isa-debugcon.iobase=0x402',
-            '-qmp', f'unix:{self.qmp},server=on,wait=off',
-            '-chardev', f'socket,id=serial,path={serial},server=on,wait=off,logfile={work / (name + ".serial.log")},logappend=on',
-            '-serial', 'chardev:serial',
-            *netargs,
-        ]
-        try:
-            self.process = subprocess.Popen(
-                args, stdout=self.output, stderr=subprocess.STDOUT
-            )
-            deadline = time.monotonic() + 240
-            while not serial.exists():
-                self.alive()
-                if time.monotonic() > deadline:
-                    raise TimeoutError(f'{name}: serial socket did not appear')
-                time.sleep(0.2)
-            self.socket = socket.socket(socket.AF_UNIX)
-            self.socket.connect(str(serial))
-            self.socket.settimeout(1)
-            self._wait_prompt(deadline=deadline, wait_ubus=True)
-        except BaseException:
-            self.close()
-            raise
-
-    def _wait_prompt(self, deadline, wait_ubus=True, *, reboot=False):
-        data = b''
-        activated = False
-        while time.monotonic() < deadline:
-            self.alive()
-            try:
-                data += self.socket.recv(65536)
-            except socket.timeout:
-                continue
-            if reboot:
-                # The previous shell can print a final prompt after systemctl
-                # returns. Wait for the new kernel before accepting any prompt.
-                marker = re.search(rb'Linux version |Kernel command line:', data)
-                if not marker:
-                    continue
-                data = data[marker.end():]
-                reboot = False
-            if b'Please press Enter' in data and not activated:
-                self.socket.sendall(b'\n')
-                activated = True
-            if re.search(rb'root@[^\r\n]*[#%] ', data) or re.search(rb'\r?\n/# ', data):
-                break
-        else:
-            raise TimeoutError(f'{self.name}: console did not reach prompt: '
-                               + data[-2000:].decode(errors='replace'))
-        self.prepare_console()
-        self.run('test "$(id -u)" = 0', timeout=30)
-        if wait_ubus:
-            self.run('for n in $(seq 1 60); do ubus call system board >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1', timeout=150)
-
-    def reconnect_after_reboot(self, wait_ubus=True, timeout=240):
-        deadline = time.monotonic() + timeout
-        self._wait_prompt(deadline=deadline, wait_ubus=wait_ubus, reboot=True)
-
-    def send_raw(self, text):
-        self.socket.sendall(text.encode())
-
-    def qmp_reset(self):
-        with socket.socket(socket.AF_UNIX) as ctrl:
-            ctrl.settimeout(10)
-            ctrl.connect(str(self.qmp))
-            stream = ctrl.makefile('rwb', buffering=0)
-            json.loads(stream.readline())
-            for cmd in ({'execute': 'qmp_capabilities'}, {'execute': 'system_reset'}):
-                stream.write(json.dumps(cmd).encode() + b'\n')
-                while True:
-                    reply = json.loads(stream.readline())
-                    if 'error' in reply:
-                        raise RuntimeError(str(reply['error']))
-                    if 'return' in reply:
-                        break
-
-    def close(self):
-        if self.process and self.process.poll() is None:
-            if self.socket:
-                try:
-                    self.socket.sendall(b'sync; /bin/busybox poweroff -f || systemctl poweroff\n')
-                    self.process.wait(timeout=15)
-                except (OSError, subprocess.TimeoutExpired):
-                    self.process.terminate()
-            try:
-                self.process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
-        if self.socket:
-            self.socket.close()
-        self.output.close()
+def boot_guest(name, work, runtime, base, netargs, *, desktop=False):
+    return network.Guest(name, work, runtime, base, netargs, 2304 if desktop else 1024, rebootable=True)
 
 
 def write_guest_text(guest, path, content):
@@ -167,7 +41,7 @@ def write_guest_text(guest, path, content):
 
 def test_coldboot_and_failsafe(base, work, runtime, *, desktop=False):
     # Kernel adoption checks the LAN carrier. Keep a NIC but prevent external traffic.
-    guest = VmGuest('coldboot', work, runtime, base, ['-nic', 'user,restrict=on'], desktop=desktop)
+    guest = boot_guest('coldboot', work, runtime, base, ['-nic', 'user,restrict=on'], desktop=desktop)
     try:
         assert guest.run('cat /proc/1/comm') == 'systemd'
         guest.run('findmnt /overlay && touch /etc/router-overlay-write-test && rm /etc/router-overlay-write-test')
@@ -194,13 +68,13 @@ def test_coldboot_and_failsafe(base, work, runtime, *, desktop=False):
         # Test native failsafe recovery entry
         guest.run('kernelctl migrate')
         guest.run('grub-editenv /boot/grub/grubenv set next_entry=owrt-rescue-failsafe && sync')
-        guest.send_raw('systemctl reboot\n')
+        guest.send_wire('systemctl reboot\n')
         guest.reconnect_after_reboot(wait_ubus=False, timeout=240)
         cmdline = guest.run('cat /proc/cmdline')
         assert 'failsafe=true' in cmdline, cmdline
         assert guest.run('cat /proc/1/comm') == 'init'
         guest.run('mount_root && findmnt /overlay && echo router-failsafe-ok > /etc/failsafe-check && sync')
-        guest.send_raw('reboot\n')
+        guest.send_wire('reboot\n')
         try:
             guest.reconnect_after_reboot(wait_ubus=True, timeout=90)
             failsafe_reboot = 'plain_reboot'
@@ -226,7 +100,7 @@ def test_pppoe_and_lan_nat(base, work, runtime, ac_apks, *, desktop=False, smoke
     token = secrets.token_hex(24)
     guests = []
     try:
-        ac = VmGuest(
+        ac = boot_guest(
             'pppoe-ac', work, runtime, base,
             ['-netdev', f'socket,id=wan,listen=127.0.0.1:{wan_port}',
              '-device', 'virtio-net-pci,netdev=wan,mac=52:54:00:ac:01:01'],
@@ -256,7 +130,7 @@ config interface 'acnet'
         ac.run('/etc/init.d/network restart; sleep 2; ip link set eth0 up; modprobe pppoe || true')
         start_pppoe_ac(ac, 'vm-pppoe-user', 'vm-pppoe-secret', token)
 
-        router = VmGuest(
+        router = boot_guest(
             'pppoe-router', work, runtime, base,
             ['-netdev', f'socket,id=lan,listen=127.0.0.1:{lan_port}',
              '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:aa:01:01',
@@ -308,7 +182,7 @@ config interface 'wan'
         )
         assert router.run('curl -4 --noproxy "*" -fsS --max-time 15 http://198.51.100.1:8080/' + token) == token
 
-        client = VmGuest(
+        client = boot_guest(
             'pppoe-client', work, runtime, base,
             ['-netdev', f'socket,id=lan,connect=127.0.0.1:{lan_port}',
              '-device', 'virtio-net-pci,netdev=lan,mac=52:54:00:aa:02:01'],
@@ -401,7 +275,7 @@ config interface 'probe'
         raise
     finally:
         for guest in reversed(guests):
-            guest.close()
+            guest.close(discard=True)
 
 
 def main():

@@ -6,10 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
-import shlex
 import subprocess
-import re
-import tarfile
 import time
 
 
@@ -43,251 +40,11 @@ def replace(source, destination):
     tmp.replace(destination)
 
 
-def container_checks(root, network_backend='slirp4netns'):
-    image = 'localhost/needrestart-fixture:latest'
-    image_root = root / 'image-root'
-    for directory in ('bin', 'tmp', 'proc', 'sys', 'dev', 'etc', 'root'):
-        (image_root / directory).mkdir(parents=True, exist_ok=True)
-    (image_root / 'tmp').chmod(0o1777)
-    binary = shutil.which('sleep')
-    shutil.copy2(binary, image_root / 'bin/sleep')
-    for name in set(re.findall(r'/[^\s()]+', run('ldd', binary).stdout)):
-        source = Path(name)
-        if source.is_file():
-            dest = image_root / name.lstrip('/')
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, dest)
-    (image_root / 'etc/passwd').write_text('root:x:0:0:root:/root:/bin/sleep\n')
-    (image_root / 'etc/group').write_text('root:x:0:\n')
-    archive = root / 'container.tar'
-
-    def tar(version):
-        (image_root / 'etc/fixture-version').write_text(version)
-        with tarfile.open(archive, 'w') as f:
-            for p in image_root.iterdir():
-                f.add(p, arcname=p.name)
-        archive.chmod(0o644)
-
-    user = 'needrestart-test'
-    if subprocess.run(['id', user], capture_output=True).returncode:
-        run('useradd', '-m', '-s', '/bin/sh', user)
-    run('podman-rootless-setup', user)
-    uid = int(run('id', '-u', user).stdout)
-    wait(lambda: Path(f'/run/user/{uid}/bus').exists(), 'rootless user manager')
-
-    def as_user(*args, **kwargs):
-        command = ['env', 'HOME=/home/' + user, f'XDG_RUNTIME_DIR=/run/user/{uid}',
-                   f'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus', *args]
-        return run('su', '-s', '/bin/sh', user, '-c', shlex.join(command), **kwargs)
-
-    tar('one')
-    for invoke in (run, as_user):
-        invoke('podman', 'import', str(archive), image)
-    container_ids = []
-    split_unit = 'needrestart-split-fixture-' + str(os.getpid())
-    bridge = 'needrestart-bridge-fixture'
-    as_user('podman', 'network', 'create', bridge)
-    try:
-        for label, invoke in [('rootful', run), ('rootless', as_user),
-                              ('rootless-split', as_user), ('rootless-bridge', as_user)]:
-            directory = root / label
-            directory.mkdir()
-            shutil.copy2(binary, directory / 'worker')
-            argv = ['podman', 'run', '-d', '--name', 'needrestart-' + label,
-                    '--network=none', '-v', str(directory) + ':/fixtures:ro']
-            if label == 'rootless-split':
-                argv[argv.index('--network=none')] = '--network=' + network_backend
-                argv += ['--cgroups=split']
-                as_user('systemd-run', '--user', '--collect', '--unit=' + split_unit,
-                        '--property=Type=oneshot', '--property=RemainAfterExit=yes',
-                        '--property=Delegate=yes', '/usr/bin/' + argv[0],
-                        *argv[1:], image, '/fixtures/worker', '600')
-                wait(lambda: as_user('podman', 'container', 'exists',
-                                     'needrestart-' + label, ok=(0, 1)).returncode == 0,
-                     'rootless split container')
-                result = as_user('podman', 'inspect', '--format', '{{.Id}}',
-                                 'needrestart-' + label)
-                pid = as_user('podman', 'inspect', '--format', '{{.State.Pid}}',
-                              'needrestart-' + label).stdout.strip()
-                assert '/libpod-payload-' in Path(f'/proc/{pid}/cgroup').read_text()
-                helpers = []
-                for proc in Path('/proc').iterdir():
-                    try:
-                        if (proc.name.isdecimal() and
-                            (proc / 'comm').read_text().strip() in
-                            ('slirp4netns', 'pasta', 'passt', 'pasta.avx2', 'passt.avx2') and
-                            '/' + split_unit + '.service/runtime' in (proc / 'cgroup').read_text()):
-                            helpers.append(proc.name)
-                    except OSError:
-                        pass
-                assert helpers, 'split container did not exercise the sandboxed network helper'
-            else:
-                if label == 'rootless-bridge':
-                    argv[argv.index('--network=none')] = '--network=' + bridge
-                result = invoke(*argv, image, '/fixtures/worker', '600')
-                if label == 'rootless-bridge':
-                    record = Path(f'/run/user/{uid}/containers/networks/rootless-netns/'
-                                  'rootless-netns-conn.pid')
-                    helper = record.read_text().strip()
-                    assert '/rootless-netns-' in Path(f'/proc/{helper}/cgroup').read_text()
-                    assert Path(f'/proc/{helper}/root').stat().st_dev != Path('/').stat().st_dev
-            container_ids.append(result.stdout.strip())
-        first = report()
-        assert not first['warnings'], first['warnings']
-        # Probe children can exit while the next probe is waiting. Exercise
-        # repeated untraced scans to catch false denials after SIGCHLD/EINTR.
-        for _ in range(5):
-            repeated = report()
-            assert not repeated['warnings'], repeated['warnings']
-        for cid in container_ids:
-            c = next(c for c in first['containers'] if c['id'] == cid)
-            assert c['image_status'] == 'current', c
-        tar('two')
-        run('podman', 'import', str(archive), image)
-        second = report()
-        rootful = next(c for c in second['containers'] if c['id'] == container_ids[0])
-        rootless = next(c for c in second['containers'] if c['id'] == container_ids[1])
-        assert rootful['image_status'] == 'changed', rootful
-        assert rootless['image_status'] == 'current', rootless
-        assert rootless['uid'] == uid
-        for label in ('rootful', 'rootless', 'rootless-split', 'rootless-bridge'):
-            replace(shutil.which('true'), root / label / 'worker')
-        stale = report()
-        for cid in container_ids:
-            found = subject(stale, cid)
-            assert found and found['kind'] == 'container', (cid, stale)
-            assert any(f['path'] == '/fixtures/worker' for p in found['processes'] for f in p['files'])
-        print('PASS: rootful/rootless stale container code, local-image changes and separate user stores', flush=True)
-    finally:
-        run('podman', 'rm', '-f', 'needrestart-rootful', ok=(0, 1))
-        as_user('podman', 'rm', '-f', 'needrestart-rootless', ok=(0, 1))
-        as_user('podman', 'rm', '-f', 'needrestart-rootless-split', ok=(0, 1))
-        as_user('podman', 'rm', '-f', 'needrestart-rootless-bridge', ok=(0, 1))
-        as_user('podman', 'network', 'rm', bridge, ok=(0, 1))
-        as_user('systemctl', '--user', 'stop', split_unit + '.service', ok=(0, 5))
-
-
-def browser_checks():
-    user = 'needrestart-test'
-    uid = int(run('id', '-u', user).stdout)
-    unit = 'needrestart-firefox-' + str(os.getpid())
-    profile = '/tmp/' + unit
-
-    def as_user(*args, **kwargs):
-        argv = ['env', 'HOME=/home/' + user, f'XDG_RUNTIME_DIR=/run/user/{uid}',
-                f'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus', *args]
-        return run('su', '-s', '/bin/sh', user, '-c', shlex.join(argv), **kwargs)
-
-    def children():
-        result = []
-        for proc in Path('/proc').iterdir():
-            try:
-                if (proc.name.isdecimal() and '/' + unit + '.service' in
-                    (proc / 'cgroup').read_text() and
-                    re.fullmatch(r'/proc/[0-9]+/fdinfo', os.readlink(proc / 'root'))):
-                    result.append(int(proc.name))
-            except OSError:
-                pass
-        return result
-
-    as_user('mkdir', '-m', '700', profile)
-    try:
-        as_user('systemd-run', '--user', '--collect', '--unit=' + unit,
-                '/usr/bin/firefox-esr', '--headless', '--no-remote', '--profile', profile,
-                'data:text/html,<title>needrestart fixture</title>Browser sandbox fixture')
-        wait(lambda: len(children()) > 0, 'real Firefox proc-fdinfo sandbox children', timeout=50)
-        for _ in range(3):
-            pids = children()
-            r = report()
-            assert r['complete'] and not r['warnings'], r
-            assert not any(s['kind'] == 'isolated' and
-                           any(p['pid'] in pids for p in s['processes']) for s in r['services'])
-        print('PASS: real sandboxed Firefox children inspected without disabling sandboxing', flush=True)
-    finally:
-        as_user('systemctl', '--user', 'stop', unit + '.service', ok=(0, 5))
-        shutil.rmtree(profile, ignore_errors=True)
-
-
-def flatpak_checks(root, fixtures):
-    user = 'needrestart-test'
-    uid = int(run('id', '-u', user).stdout)
-    app = 'org.openwrt.NeedrestartTest'
-    runtime = 'org.openwrt.NeedrestartRuntime'
-    repo = root / 'flatpak-repo'
-    build = root / 'flatpak-app'
-    platform = root / 'flatpak-runtime'
-    remote = 'needrestart-fixture'
-    for p in (build / 'files/bin', build / 'export', platform / 'usr/share', platform / 'files'):
-        p.mkdir(parents=True)
-    shutil.copy2(fixtures / 'flatpak-worker', build / 'files/bin/probe')
-    (build / 'metadata').write_text(f'[Application]\nname={app}\n'
-        f'runtime={runtime}/x86_64/1.0\nsdk={runtime}/x86_64/1.0\ncommand=probe\n'
-        '[Session Bus Policy]\norg.freedesktop.Notifications=talk\n')
-    (platform / 'metadata').write_text(f'[Runtime]\nname={runtime}\n')
-    (platform / 'usr/share/fixture').write_text('minimal offline runtime\n')
-
-    def as_user(*args, **kwargs):
-        argv = ['env', 'HOME=/home/' + user, f'XDG_RUNTIME_DIR=/run/user/{uid}',
-                f'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus', *args]
-        return run('su', '-s', '/bin/sh', user, '-c', shlex.join(argv), **kwargs)
-
-    def exported():
-        run('flatpak', 'build-export', '--arch=x86_64', str(repo), str(build), 'stable')
-
-    def application(r):
-        return next((a for a in r.get('applications', []) if a['name'] == app), None)
-
-    run('flatpak', 'build-export', '--runtime', '--arch=x86_64', str(repo), str(platform), '1.0')
-    exported()
-    as_user('flatpak', 'remote-add', '--user', '--no-gpg-verify', remote, repo.as_uri())
-    try:
-        for ref in (f'runtime/{runtime}/x86_64/1.0', f'app/{app}/x86_64/stable'):
-            as_user('flatpak', 'install', '--user', '--assumeyes', '--no-deps', remote, ref)
-        as_user('systemd-run', '--user', '--collect', '--unit=needrestart-flatpak-fixture',
-                f'--setenv=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus',
-                '/usr/bin/flatpak', 'run', '--user', app)
-        wait(lambda: application(report()) is not None, 'real Flatpak instance', timeout=50)
-        proxies = []
-        for proc in Path('/proc').iterdir():
-            try:
-                if (proc.name.isdecimal() and (proc / 'comm').read_text().strip() == 'xdg-dbus-proxy'
-                    and app in (proc / 'cgroup').read_text()):
-                    proxies.append(proc.name)
-            except OSError:
-                pass
-        assert proxies, 'Flatpak fixture did not exercise its isolated D-Bus proxy'
-        current = report()
-        assert current['complete'] and not current['warnings'], current
-        assert application(current)['deployment_status'] == 'current', current
-        (build / 'files/share').mkdir(exist_ok=True)
-        (build / 'files/share/version').write_text('new local deployment\n')
-        exported()
-        as_user('flatpak', 'update', '--user', '--assumeyes', '--no-deps', app)
-        changed = report()
-        assert changed['complete'] and not changed['warnings'], changed
-        assert application(changed)['deployment_status'] == 'changed', changed
-        s = subject(changed, app)
-        assert s and s['kind'] == 'flatpak' and 'Close and relaunch' in s['recommended_action'], changed
-        print('PASS: real offline Flatpak identity, current deployment and update/relaunch advice', flush=True)
-    finally:
-        as_user('flatpak', 'kill', app, ok=(0, 1))
-        as_user('systemctl', '--user', 'stop', 'needrestart-flatpak-fixture.service', ok=(0, 5))
-        as_user('flatpak', 'uninstall', '--user', '--assumeyes', app, runtime, ok=(0, 1))
-        as_user('flatpak', 'remote-delete', '--user', '--force', remote, ok=(0, 1))
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--disposable-vm', action='store_true', required=True)
     parser.add_argument('--fixtures', type=Path, required=True,
                         help='Directory containing cross-built dl-worker, libprobe-v1.so and libprobe-v2.so')
-    parser.add_argument('--containers', action='store_true', help='Also exercise rootful/rootless Podman')
-    parser.add_argument('--network-backend', choices=('slirp4netns', 'pasta'),
-                        default='slirp4netns', help='Split-container network helper to validate')
-    parser.add_argument('--browser', action='store_true',
-                        help='Also validate real Firefox proc-fdinfo sandbox children (requires --containers)')
-    parser.add_argument('--flatpak', action='store_true',
-                        help='Build and exercise an offline Flatpak (requires --containers)')
     args = parser.parse_args()
     assert os.geteuid() == 0 and Path('/run/systemd/system').is_dir()
     root = Path('/tmp/needrestart-live')
@@ -303,7 +60,8 @@ def main():
             file.truncate(300 * 1024 * 1024)
         shutil.copy2(args.fixtures / 'libprobe-v1.so', library)
         run('systemd-run', '--collect', '--unit=needrestart-native', '--', str(native), '600')
-        run('systemd-run', '--collect', '--unit=needrestart-library', '--', str(args.fixtures / 'dl-worker'), str(library))
+        run('systemd-run', '--collect', '--unit=needrestart-library',
+            '--property=ProtectSystem=full', '--', str(args.fixtures / 'dl-worker'), str(library))
         init.write_text('''#!/bin/sh /etc/rc.common
 USE_PROCD=1
 start_service() {
@@ -316,6 +74,12 @@ start_service() {
         run(str(init), 'start')
         time.sleep(1)
         initial = report()
+        assert initial['scope'] == 'host'
+        assert set(initial['checks']) == {'host', 'kernel'}
+        library_pid = run('systemctl', 'show', '-p', 'MainPID', '--value',
+                          'needrestart-library.service').stdout.strip()
+        assert Path(f'/proc/{library_pid}/ns/pid').samefile('/proc/1/ns/pid')
+        assert not Path(f'/proc/{library_pid}/ns/mnt').samefile('/proc/1/ns/mnt')
         assert not subject(initial, 'needrestart-native.service')
         assert not subject(initial, 'needrestart-library.service')
         assert not subject(initial, 'needrestart-fixture')
@@ -373,19 +137,11 @@ start_service() {
         assert not Path('/run/openwrt-needrestart/running').exists()
         print('PASS: APK hook queues, waits for transaction lock release, publishes and acknowledges', flush=True)
         rpc = json.loads(run('ubus', 'call', 'luci.needrestart', 'status', '{}').stdout)
-        assert rpc['report']['schema_version'] == 1
+        assert rpc['report']['schema_version'] == 1 and rpc['report']['scope'] == 'host'
         assert not rpc.get('running') and not rpc.get('pending'), rpc
         assert json.loads(run('ubus', 'call', 'luci.needrestart', 'scan', '{}').stdout)['success']
         wait(lambda: not pending.exists(), 'RPC scan')
         print('PASS: LuCI RPC status and read-only scan queue', flush=True)
-        if args.containers:
-            container_checks(root, args.network_backend)
-        if args.browser:
-            assert args.containers, '--browser requires the prepared rootless test account'
-            browser_checks()
-        if args.flatpak:
-            assert args.containers, '--flatpak requires the prepared rootless test account'
-            flatpak_checks(root, args.fixtures)
         print(json.dumps({'coverage': refreshed['scan_status'], 'warnings': refreshed['warnings'],
                           'kernel': refreshed['kernel']['status']}, indent=2), flush=True)
     finally:

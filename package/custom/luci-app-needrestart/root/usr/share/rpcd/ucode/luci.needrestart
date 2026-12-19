@@ -29,10 +29,17 @@ function status() {
 			report = json(readfile(ROOT + 'report.json'));
 			if (report.schema_version != 1)
 				die('Unsupported restart report version');
-			let boot = trim(readfile('/proc/sys/kernel/random/boot_id') || '');
-			if (!boot || boot != report.boot_id) {
-				report.complete = false;
-				report.scan_status = 'stale';
+			// Earlier reports measured a different scope. Request a fresh scan
+			// instead of displaying stale evidence under the host-only heading.
+			if (report.scope != 'host') {
+				report = null;
+			} else {
+				let boot = trim(readfile('/proc/sys/kernel/random/boot_id') || '');
+				if (!boot || boot != report.boot_id) {
+					report.complete = false;
+					report.scan_status = 'stale';
+					delete report.checks;
+				}
 			}
 		} catch (e) {
 			error = 'Unable to read restart report';

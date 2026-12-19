@@ -1,4 +1,71 @@
-# needrestart validation — 2026-10-21
+# needrestart validation
+
+## Host-only scanner 1.1.0-r1 — 2026-12-19
+
+The [current scope](needrestart.md) replaces the earlier combined runtime
+audit. This round used the local x86/64 native build environment. The scanner,
+LuCI application and Simplified Chinese translation were built locally.
+No VM or router was used, no service was restarted on a device and no feed
+was published for this revision.
+
+The reference was the unpacked Debian 13 package
+`needrestart_3.11-1.1~deb13u2_all.deb`, including `usr/sbin/needrestart`,
+`NeedRestart/CONT.pm` and `NeedRestart/CONT/other.pm`. The upstream
+[fallback](https://raw.githubusercontent.com/liske/needrestart/v3.11/perl/lib/NeedRestart/CONT/other.pm)
+excludes processes in other PID namespaces. OpenWrt's procd source
+(`jail/jail.c`) also sets `CLONE_NEWPID` for ordinary service jails. The
+regression tests therefore distinguish managed host services from independent
+processes by ownership and filesystem evidence.
+
+| Check | Result |
+| --- | --- |
+| `python3 scripts/tests/test-needrestart.py` | 83 passed, no skips. Production and fixture builds use `-Wall -Wextra -Werror`. |
+| `python3 scripts/tests/test-luci-needrestart.py` | 8 passed, no skips, using native ucode. |
+| `node scripts/tests/test-luci-needrestart.js` | Passed against source and the JavaScript extracted from the APK. |
+| `python3 scripts/tests/test-custom-package-updates.py` | 68 passed, no skips. |
+| Catalog and syntax | 34 translated messages, regenerated template matched, hook and guest scripts passed syntax checks. |
+| C and patch checks | GCC `-fanalyzer` and `scripts/checkpatch.pl` reported no findings. `git diff --check` passed. |
+| Guest prerequisites | Built `dl-worker` and both shared libraries with `build-needrestart-fixtures.py`. Guest execution remains separate. |
+
+Two tests run live child processes inside the native build sandbox. One
+atomically replaces a running executable. The other replaces a shared library
+with the main interpreter unchanged. Both tests check the unaffected initial
+scan, the PID and file evidence after replacement, and that the child is still
+running. Synthetic fixtures exercise PID reuse, private mount and user
+namespaces, isolated workloads, service jails with pinned code, missing
+metadata, systemd refusals, ubus placement, package locks and worker races.
+These checks do not validate a live service manager or an actual boot.
+
+### Local APK build
+
+Used a copy of the active desktop configuration with
+`CONFIG_NATIVE_AMD64_KERNEL=y`. The development build reused the verified
+native root, signed dependencies and staged ABI providers in an isolated
+workspace. The full dependency graph was not rebuilt. The package commands
+used separate `NATIVE_CONFIG`, `NATIVE_WORK_DIR`, `NATIVE_REPO_DIR` and
+`NATIVE_IMAGES_DIR` paths.
+
+```sh
+make -j4 V=s NO_DEPS=1 package/custom/openwrt-needrestart/compile \
+  package/custom/luci-app-needrestart/compile
+```
+
+`apk verify` succeeded for all three packages and `packages.adb`. The prepared
+C sources and header matched the checkout. The scanner installed from the
+signed APK in a disposable native overlay matched the extracted executable.
+It rejected `--test-root` and `--restart`. The offline commit hook did not
+queue a request. The translation version came from the previous committed
+PO revision. These local artifacts are for development only. A release build
+must use the committed translation revision and normal release checks.
+
+## Historical results
+
+The records below concern older versions, including retired runtime checks.
+They do not establish VM, publication or device results for the host-only
+scanner.
+
+
+## 2026-10-21
 
 The feature was built and exercised in isolated disposable QEMU/KVM guests.
 The accepted packages were subsequently published and deployed to the physical

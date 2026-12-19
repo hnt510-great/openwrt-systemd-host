@@ -321,6 +321,39 @@ class Reports(unittest.TestCase):
         self.assertEqual(len(directories), 3)
         self.assertFalse(any(d.exists() for d in directories))
 
+    def test_cancelled_peer_ignores_partial_receipt(self):
+        self.args.jobs = 2
+        self.args.suite = ['systemd', 'upgrade']
+        self.media['installed_packages'] = [{'name': vm.REQUIRES[n]} for n in ('kernel', 'apk')]
+        (vm.ROOT / vm.MANIFEST).write_text(json.dumps(self.media))
+        execute = vm.execute
+
+        def worker(cmd, directory, timeout, stop):
+            if directory.name == 'kernel':
+                return 1, 'kernel rollback', 'failed'
+            self.assertEqual(directory.name, 'network-smoke')
+            (directory / 'links.jsonl').write_text('["lan",')
+            self.assertTrue(stop.wait(5))
+            return execute([sys.executable, '-c', 'import time; time.sleep(60)'], directory, timeout, stop)
+
+        with patch.object(parallel, 'capacity', return_value=2), \
+                patch.object(parallel, 'available_mib', return_value=25000), \
+                patch.object(vm, 'execute', worker), patch.object(vm, 'decompress_base'):
+            summary = self.run_vm('pass', 1)
+        rows = {row['name']: row for row in summary['results']}
+        self.assertEqual(summary['status'], 'FAIL')
+        self.assertEqual(rows['kernel']['status'], 'FAIL')
+        for name in ('network-smoke', 'systemd-guest-smoke.sh', 'apk'):
+            self.assertEqual((rows[name]['status'], rows[name]['step']), ('SKIP', 'cancelled'))
+        self.assertEqual(self.xml.getroot().get('failures'), '1')
+        self.assertEqual(self.xml.getroot().get('skipped'), '3')
+
+    def test_independent_exit_130_is_a_failure(self):
+        summary = self.run_vm('raise SystemExit(130)', 1)
+        row, = summary['results']
+        self.assertEqual((row['status'], row['returncode']), ('FAIL', 130))
+        self.assertNotEqual(row['step'], 'cancelled')
+
     def test_failure_redaction_and_cleanup(self):
         summary = self.run_vm("""import os
 open(os.environ['OPENWRT_VM_STEPS'], 'w').write('WAN DHCP\\nrouter driver.py:50 run\\nguest exit 1')

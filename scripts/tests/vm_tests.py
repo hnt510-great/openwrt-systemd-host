@@ -139,7 +139,10 @@ def execute(cmd, directory, timeout, stop):
                 except subprocess.TimeoutExpired:
                     pass
             else:
-                code = 130
+                # Only a still-running peer was cancelled. A driver can also exit 130 itself.
+                code = proc.poll()
+                if code is None:
+                    return None
         finally:
             # The entire driver group belongs to this run, including its QEMU children.
             try:
@@ -158,8 +161,6 @@ def execute(cmd, directory, timeout, stop):
     phases = [item for item in steps if not re.search(r'\.py:\d+ |^guest exit ', item)]
     step = phases[-1] if phases else steps[-1] if steps else 'driver startup'
     details = diagnostic(log, '\n'.join(steps[-8:])) if code else ''
-    if code == 130:
-        return code, 'cancelled', 'VM run interrupted'
     if code == 124:
         details = f'TIMEOUT after {timeout}s\n' + details
     if code:
@@ -321,6 +322,13 @@ def run(args, write_junit, inventory_errors=()):
             return 2, 'driver inputs', str(exc)
 
     def collect(name, start, directory, result):
+        if result is None:
+            # A peer failed. Its cancelled siblings may have half-written receipts.
+            record(name, 'SKIP', 130, 'cancelled', 'Stopped after VM failure', time.monotonic() - start)
+            if name == 'network-smoke':
+                for probe in probes:
+                    record(probe, 'SKIP', 0, 'cancelled', 'Shared VM cancelled')
+            return
         code, step, detail = result
         links = {}
         try:
