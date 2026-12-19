@@ -49,10 +49,14 @@ def prepare(name, report):
     revision = manifest['git_commit']
     if not re.fullmatch('[0-9a-f]{40}', revision):
         raise ValueError('Invalid Git commit')
-    report.update(commit=revision, manifest_sha256=LAN.sha256(BUNDLE / 'manifest.json'))
+    report.update(commit=revision, source_branch='main', manifest_sha256=LAN.sha256(BUNDLE / 'manifest.json'))
     mirror = CI / 'openwrt.git'
     subprocess.run(['git', '-c', f'safe.directory={mirror}', 'clone', '-q', '--no-local',
-                    '--no-checkout', '--single-branch', '--no-tags', mirror, SOURCE], check=True)
+                    '--no-checkout', '--single-branch', '--branch', 'main', '--no-tags', mirror, SOURCE], check=True)
+    ancestry = subprocess.run(['git', '-C', SOURCE, 'merge-base', '--is-ancestor', revision,
+                               'refs/remotes/origin/main'], stderr=subprocess.PIPE)
+    if ancestry.returncode:
+        raise ValueError('Candidate commit is not in the mirrored main history')
     subprocess.run(['git', '-C', SOURCE, 'checkout', '-q', '--detach', revision], check=True)
 
 

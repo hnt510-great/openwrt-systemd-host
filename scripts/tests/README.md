@@ -13,7 +13,7 @@ the Jenkins job environment and configure the `gt` client. Jenkins supplies
 `BUILD_URL` for console links. Without a repository setting the job records
 a reporting error and continues checking the candidate.
 
-In that installation, commit locally on the main repository's `openwrt_native_build`
+In that installation, commit locally on the main repository's `main`
 branch. The [pre-commit hook](#running-host-tests) checks the staged snapshot.
 Once authorized to push, run the repository-local alias for
 [`scripts/push-and-wait.py`](../push-and-wait.py).
@@ -22,12 +22,12 @@ Once authorized to push, run the repository-local alias for
 git push-and-wait
 ```
 
-The command sends the current commit to `ci/openwrt_native_build` on Gitea
+The command sends the current commit to `ci/main` on Gitea
 and waits for that exact SHA. Jenkins
 [polls](../jenkins-push.groovy) every 30 seconds for the latest candidate.
 [Source CI](../../Jenkinsfile.ci) reports `jenkins/openwrt-ci` on the Gitea
 commit, starting with `pending`. After static checks and the full commit suite
-pass, Jenkins fast-forwards the protected `openwrt_native_build` branch and
+pass, Jenkins fast-forwards the protected `main` branch and
 reports `success`. This job never builds or publishes APKs. See the separate
 [release workflow](../../docs/lan-apk-feeds.md#jenkins).
 
@@ -52,7 +52,7 @@ report=/var/lib/openwrt-ci/checks/$sha
 cat "$report/summary.json"
 ```
 
-Agents should match `commit` to the submitted SHA and require both
+Agents should match `commit` to the submitted SHA, check `target == "main"` and require both
 `status == "success"` and `merged == true` before reporting a merge.
 For `failure` or `error`, inspect `failed_stage`, `error`, `failed_tests`
 and `console_url`. Check `static.log` for source errors and `host-tests.log`
@@ -64,9 +64,13 @@ leave later reports absent. If Gitea feedback is missing, check
 
 With a push refspec targeting the candidate branch, `git push` returns immediately.
 From another checkout with Gitea as `origin`, the equivalent command is
-`git push origin HEAD:refs/heads/ci/openwrt_native_build`. Check the submitted
+`git push origin HEAD:refs/heads/ci/main`. Check the submitted
 SHA on Gitea or Jenkins to confirm the merge. The synchronous alias depends
-on this host's `ci` remote and local report directory.
+on this host's `ci` remote and local report directory. The checkout directory
+remains `~/openwrt_native_build`. Use the `main` branch there.
+The main repository uses `branch.main.pushRemote=ci` and
+`remote.ci.push=refs/heads/main:refs/heads/ci/main`. Keep the existing
+`openwrt_native_build` branch as a protected historical reference.
 
 ## Running Host Tests
 

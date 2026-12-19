@@ -12,7 +12,7 @@ import time
 import xml.etree.ElementTree as ET
 
 CACHE = Path.home() / 'gated.git'
-TARGET = 'openwrt_native_build'
+TARGET = 'main'
 LOGS = Path.cwd() / 'logs'
 CHECKS = Path('/var/lib/openwrt-ci/checks')
 
@@ -138,7 +138,7 @@ def main():
     number = int(os.environ['BUILD_NUMBER'])
     start = time.monotonic()
     build_url = os.environ.get('BUILD_URL') or f'http://127.0.0.1:8080/job/openwrt-ci/{number}/'
-    report = dict(commit=sha, build_number=number, status='pending', merged=False,
+    report = dict(commit=sha, target=TARGET, build_number=number, status='pending', merged=False,
                   stage='checkout', failed_stage=None, failed_tests=[],
                   console_url=build_url.rstrip('/') + '/console')
     save(report)

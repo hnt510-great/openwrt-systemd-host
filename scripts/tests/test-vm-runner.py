@@ -147,7 +147,7 @@ class PlanTests(unittest.TestCase):
         self.bundle = self.root / 'candidate'
         self.bundle.mkdir()
         self.plan = self.root / 'plan.json'
-        manifest = b'{"git_commit":"demo"}'
+        manifest = json.dumps({'git_commit': 'a' * 40}).encode()
         (self.bundle / 'manifest.json').write_bytes(manifest)
         (self.bundle / 'image-manifest.json').write_text(json.dumps(dict(
             installed_packages=[dict(name='apk-transaction-guard'), dict(name='ppp-mod-pppoe')])))

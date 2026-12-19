@@ -11,7 +11,7 @@ and rollback commands below apply only to a separate writable destination.
 Use `--explain-publish` for local inspection of the production repository.
 
 Before submitting a release candidate, confirm that its exact source commit
-has landed on the protected Gitea branch `openwrt_native_build`. For an
+has landed on the protected Gitea branch `main`. For an
 authorized source push on this host, run [`git push-and-wait`](../scripts/tests/README.md#daily-pushes).
 Only `openwrt-ci` advances the protected branch after checks pass. Plain
 `git push` returns before those checks finish. Source CI writes reports under
@@ -42,6 +42,9 @@ For a requested full run or uncertain coverage, submit with
 options also requests all applicable cases. The script refreshes the local
 Gitea mirror using your Git credentials and stages a supplied plan separately
 at `/srv/openwrt-ci/incoming/<name>.vm-test-plan.json`.
+The mirror fetches Gitea `main`. Submission and the installed launcher both
+require the candidate commit to be reachable from that branch. A commit
+found only on a feed, on `ci/main` or on the old native branch is ineligible.
 
 In [openwrt-release](http://127.0.0.1:8080/job/openwrt-release/), use **Build with
 Parameters** and enter the printed directory name as `CANDIDATE`. **Starting this

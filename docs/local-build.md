@@ -1,6 +1,6 @@
 # x86/64 原生构建
 
-`openwrt_native_build` 使用顶层 `Makefile` 构建 x86_64/glibc、APK 和原生 systemd
+主仓 `main` 使用顶层 `Makefile` 构建 x86_64/glibc、APK 和原生 systemd
 镜像。用户态在只读原生构建根中编译。配方通过 `NATIVE_DEV_DEPENDS` 和
 `NATIVE_TOOL_DEPENDS` 声明构建所需的签名 APK。内核、模块、固件和裸机 GRUB
 由主仓库内独立的 Track 1 阶段构建。系统使用 `failsafe=true` 进入原生预初始化控制台，
@@ -151,9 +151,9 @@ work=$(mktemp -d) &&
 ## 主仓提交与合入
 
 以下流程仅适用于配好 Jenkins、提交钩子和推送别名的 Gitea 工作区。GitHub 的 `main` 分支沿用常规 Git 推送流程。
-在 Gitea 主仓 `openwrt_native_build` 分支执行 `git commit` 时，提交钩子会检查暂存内容。
+在 Gitea 主仓 `main` 分支执行 `git commit` 时，提交钩子会检查暂存内容。
 本地构建无需推送。获准推送后执行 `git push-and-wait`，等待 Jenkins 确认该提交已合入正式分支。
-普通 `git push` 只异步推送到候选分支。失败或超时时，按[提交检查指南](../scripts/tests/README.md#daily-pushes)
+普通 `git push` 只异步推送到 `ci/main`。失败或超时时，按[提交检查指南](../scripts/tests/README.md#daily-pushes)
 核对完整 SHA 和日志。源码合入不会触发 [APK 发布](lan-apk-feeds.md#jenkins)。
 
 下文的独立 feed 使用各自的远端配置，即使分支同名也不套用主仓推送流程。

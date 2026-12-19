@@ -27,10 +27,14 @@ if [ -n "$plan" ]; then
     python3 -B "$(dirname "$0")/tests/run-host-tests.py" --gate vm --frozen "$candidate" --plan "$tmp" --list
     chmod 640 "$tmp"
 fi
-git -C "$root/openwrt.git" fetch --no-tags origin +refs/heads/openwrt_native_build:refs/heads/openwrt_native_build
-revision=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["git_commit"])' "$candidate/manifest.json")
-git -C "$root/openwrt.git" merge-base --is-ancestor "$revision" openwrt_native_build || {
-    echo 'Push the candidate commit to Gitea first' >&2
+revision=$(python3 -c 'import json, re, sys
+revision = json.load(open(sys.argv[1]))["git_commit"]
+if not isinstance(revision, str) or not re.fullmatch("[0-9a-f]{40}", revision):
+    sys.exit("Invalid candidate commit")
+print(revision)' "$candidate/manifest.json")
+git -C "$root/openwrt.git" fetch --no-tags origin refs/heads/main:refs/heads/main
+git -C "$root/openwrt.git" merge-base --is-ancestor "$revision" refs/heads/main || {
+    echo 'Wait for the candidate commit to land on Gitea main first' >&2
     exit 1
 }
 if [ "$(realpath "$candidate")" != "$dest" ]; then

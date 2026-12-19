@@ -41,6 +41,7 @@ COMMIT = {
         'test-kernel-build-inputs.py',
         'test-lan-apk-client.py',
         'test-lan-apk-publisher.py',
+        'test-main-branch-ci.py',
         'test-mainline-kernel-updates.py',
         'test-parallel-build-staging.py',
     ],
