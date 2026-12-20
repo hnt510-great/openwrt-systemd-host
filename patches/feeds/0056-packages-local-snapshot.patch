@@ -19964,7 +19964,7 @@ index 06efdac1134047d473963d5d2438e533cb51b293..02b2bfc1b20bfa075e6ad8b522e672c3
  
  define Package/zoneinfo-core/install
 diff --git a/utils/zsh/Makefile b/utils/zsh/Makefile
-index d47c48376eb87a083e4cf37a3956450dc05a254f..4ef2028083c95f94054553d54d758bdce7c71443 100644
+index 332f9fbdd1893dcaa82c14c8e1b83041f242a351..0192eb8987bf4d49a298bdc21b27f83ea96ab0d3 100644
 --- a/utils/zsh/Makefile
 +++ b/utils/zsh/Makefile
 @@ -33,6 +33,13 @@ PKG_BUILD_FLAGS:=gc-sections lto
