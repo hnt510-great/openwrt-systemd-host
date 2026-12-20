@@ -703,6 +703,41 @@ class Transactions(Scratch):
             self.assertEqual(manifest.read_text(), 'original')
             self.assertFalse((self.root / 'manifest.pending').exists())
 
+    def test_kernel_object_device_renumbering_requires_filesystem_and_inode(self):
+        linux = self.root / 'amd64-phase'
+        phase = self.root / 'cache'
+        for path in (linux, phase):
+            path.mkdir()
+        owner = dict(work=str(self.root), linux=str(linux), cache=str(phase))
+        prior = owner.copy()
+        with patch.object(cache.os, 'statvfs', return_value=Mock(f_fsid=123)):
+            cache.record_objects(prior, linux, phase)
+            for path in (linux, phase):
+                prior['inodes'][str(path)][0] += 1
+            cache.check_ownership(prior, owner)
+            with self.assertRaisesRegex(RuntimeError, 'Replaced'):
+                cache.check_ownership(dict(prior, fsids={}), owner)
+            prior['inodes'][str(linux)][1] += 1
+            with self.assertRaisesRegex(RuntimeError, 'Replaced'):
+                cache.check_ownership(prior, owner)
+            cache.record_objects(prior, linux, phase)
+        with patch.object(cache.os, 'statvfs', return_value=Mock(f_fsid=456)):
+            with self.assertRaisesRegex(RuntimeError, 'Replaced'):
+                cache.check_ownership(prior, owner)
+
+    def test_kernel_objects_without_filesystem_id_require_original_device(self):
+        linux = self.root / 'kernel-phase'
+        linux.mkdir()
+        owner = dict(work=str(self.root), linux=str(linux), cache=str(self.root / 'absent'))
+        prior = owner.copy()
+        with patch.object(cache.os, 'statvfs', return_value=Mock(f_fsid=0)):
+            cache.record_objects(prior, linux, self.root / 'absent')
+        self.assertEqual(prior['fsids'], {})
+        cache.check_ownership(prior, owner)
+        prior['inodes'][str(linux)][0] += 1
+        with self.assertRaisesRegex(RuntimeError, 'Replaced'):
+            cache.check_ownership(prior, owner)
+
     def test_replacement_and_corrupted_same_batch(self):
         phase = self.root / 'cache'
         linux = self.root / 'kernel-phase'

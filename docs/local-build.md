@@ -146,6 +146,11 @@ work=$(mktemp -d) &&
 `python3 scripts/build-and-publish.py build-only -j16 V=s native-kernel`。
 配置中的序号是下限。直接运行 Make 目标不会分配代次，已占用的身份不能重新签名。
 
+内核构建完成后，`objects.json` 记录 Linux 和支持包对象目录的路径、设备号、inode
+及可用的文件系统 ID。Btrfs 重新挂载后设备号可能变化。后续构建会核对原路径、
+文件系统 ID 和 inode。缺少文件系统 ID 的旧记录仍需设备号和 inode 都匹配。
+清理操作继续严格核对设备号和 inode。
+
 普通包成功归仓后自动释放依赖覆盖层。调试时传 `NATIVE_KEEP_OVERLAYS=1`。
 用 `make native-disk-usage` 统计，`make native-prune NATIVE_DRY_RUN=1` 预览。
 去掉预览参数后，`native-prune` 清理已核实的闲置层和过期对象，
