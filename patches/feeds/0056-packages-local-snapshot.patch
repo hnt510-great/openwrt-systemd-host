@@ -1711,7 +1711,7 @@ index ac7311acfdba8c1f2a04650e9e424ad30058550c..02a437a0ecf36e99bb327ac3cf5bc8ee
  
  define Package/lyaml/install
 diff --git a/lang/perl/Makefile b/lang/perl/Makefile
-index c7abfd4bc64d628d67904025cd466c4519840152..14fd26a7df9fb203a9548c27fac278308b8b3662 100644
+index c7abfd4bc64d628d67904025cd466c4519840152..3d3d59191a128595d3d1208f57eeb75f3db8395e 100644
 --- a/lang/perl/Makefile
 +++ b/lang/perl/Makefile
 @@ -11,7 +11,7 @@ include perlver.mk
@@ -1767,17 +1767,15 @@ index c7abfd4bc64d628d67904025cd466c4519840152..14fd26a7df9fb203a9548c27fac27830
  endef
  
  define Package/perl/description
-@@ -75,132 +79,56 @@ define Package/perl/config
+@@ -74,133 +78,53 @@ define Package/perl/config
+ 	source "$(SOURCE)/Config.in"
  endef
  
- # Static host perl
+-# Static host perl
 -define Host/Configure
 -	( cd $(HOST_BUILD_DIR); ./Configure -der -Uusedl -Duserelocatableinc -Dprefix=$(HOST_PERL_PREFIX) $(if $(CONFIG_PERL_THREADS),-Dusethreads,))
-+define Build/Prepare
-+	$(call Build/Prepare/Default)
-+	$(CP) ./files/native-config.over $(PKG_BUILD_DIR)/config.over
- endef
- 
+-endef
+-
 -define Host/Install
 -	( cd $(HOST_BUILD_DIR); ./miniperl installperl )
 -	$(INSTALL_DIR) $(HOST_PERL_PREFIX)/bin/
@@ -1792,6 +1790,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..14fd26a7df9fb203a9548c27fac27830
 +NATIVE_PERL_NOEXTENSIONS:=DB_File NDBM_File ODBM_File $(if $(NATIVE_BOOTSTRAP_PERL),GDBM_File)
  
 -# Target perl
++# Perl's distclean removes config.over on incremental reconfiguration.
  define Build/Configure
 -	# We don't want to pass -Ilib to host perl in the target build (as lib
 -	# contains the target libraries, and files may currently be written
@@ -1830,6 +1829,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..14fd26a7df9fb203a9548c27fac27830
 -	                                > $(PKG_BUILD_DIR)/config.sh
 -	(cd $(PKG_BUILD_DIR) && ./Configure -S)
 -	install -m 0644 $(PKG_BUILD_DIR)/config.h $(PKG_BUILD_DIR)/xconfig.h
++	$(CP) ./files/native-config.over $(PKG_BUILD_DIR)/config.over
 +	$(NATIVE_PKG_RUN) --script ' \
 +		./Configure -des \
 +			-Dprefix=/usr \
@@ -19778,9 +19778,18 @@ index dac86cc5ee27a972dfae0896c971ab6737fbb0ee..a53287ad995d80a6e5369275ec206157
  MESON_ARGS += \
  	-Dinstalled_tests=false \
 diff --git a/utils/xfsprogs/Makefile b/utils/xfsprogs/Makefile
-index e41372fa09c71c9ade871e5e62d364325b8be451..64e558a0b839857c9e3912e753746a7c147bd750 100644
+index e41372fa09c71c9ade871e5e62d364325b8be451..b216e2d0e6bd0c08da81b07a8d3c51b0a92babde 100644
 --- a/utils/xfsprogs/Makefile
 +++ b/utils/xfsprogs/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=xfsprogs
+ PKG_VERSION:=7.2.1
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
+ PKG_SOURCE_URL:=@KERNEL/linux/utils/fs/xfs/xfsprogs
 @@ -20,7 +20,7 @@ PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=LICENSES/GPL-2.0
  PKG_CPE_ID:=cpe:/a:sgi:xfsprogs
@@ -19790,7 +19799,17 @@ index e41372fa09c71c9ade871e5e62d364325b8be451..64e558a0b839857c9e3912e753746a7c
  PKG_BUILD_FLAGS:=no-mips16
  PKG_BUILD_PARALLEL:=1
  PKG_INSTALL:=1
-@@ -56,7 +56,7 @@ $(call Package/xfsprogs/default)
+@@ -37,7 +37,8 @@ endef
+ 
+ define Package/xfs-admin
+ $(call Package/xfsprogs/default)
+-  TITLE:=Utilities for changing parameters of an XFS filesystems
++  TITLE:=Utility for changing parameters of an XFS filesystem
++  DEPENDS+=+xfs-fsck
+ endef
+ 
+ define Package/xfs-mkfs
+@@ -56,7 +57,7 @@ $(call Package/xfsprogs/default)
    TITLE:=Utility for increasing the size of XFS filesystems
  endef
  
@@ -19799,6 +19818,18 @@ index e41372fa09c71c9ade871e5e62d364325b8be451..64e558a0b839857c9e3912e753746a7c
  	--enable-lto \
  	--disable-gettext \
  	--disable-lib64 \
+@@ -72,9 +73,8 @@ TARGET_CFLAGS += -DHAVE_MAP_SYNC $(if $(CONFIG_USE_MUSL),-D_LARGEFILE64_SOURCE)
+ TARGET_LDFLAGS += $(if $(CONFIG_USE_GLIBC),-lrt)
+ 
+ define Package/xfs-admin/install
+-	$(INSTALL_DIR) $(1)/sbin
+-	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/xfs_db $(1)/sbin
+-	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/xfs_admin $(1)/sbin
++	$(INSTALL_DIR) $(1)/usr/sbin
++	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/xfs_admin $(1)/usr/sbin
+ endef
+ 
+ define Package/xfs-mkfs/install
 diff --git a/utils/xxhash/Makefile b/utils/xxhash/Makefile
 index 21e22ec4ba1357fcf00306053e3384e8a282c56f..a5baa378f0e5df2fa4f1cc329aae360f1e72da02 100644
 --- a/utils/xxhash/Makefile
