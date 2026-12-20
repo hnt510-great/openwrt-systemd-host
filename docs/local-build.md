@@ -113,6 +113,11 @@ work=$(mktemp -d) &&
 `.built` 戳。查看 `.pkgdir/*.installed` 和 `apk mkpkg` 可以区分重新安装到打包目录
 与生成 APK。两个步骤都可能复用原有编译产物。
 
+同一变体的子包共用一次配置和编译。只要该变体选中了架构相关的子包，
+配置步骤就跟踪 `tmp/.compiler-inputs.stamp`，与子包声明顺序无关。例如
+`hardware-support` 选中 `video-support` 时，工具链输入变化会触发 `v4l-id` 重编。
+如果只选中 `PKGARCH:=all` 的子包，单独更新工具链不会触发重编。
+
 日常原生 APK 构建用 `.pkgdir/*.pack-key` 记录公共打包规则的内容摘要、安装命令和
 包元数据。单纯刷新 `include/package-pack.mk` 的时间戳不会重打所有包。公共规则的
 实际内容变化仍会触发一次全量重新打包。只有使用 `LICENSE_CMD` 的包依赖

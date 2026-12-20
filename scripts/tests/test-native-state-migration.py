@@ -33,6 +33,8 @@ STAMP_CONFIGURED:=$(PKG_BUILD_DIR)/.configured_abcd
 STAMP_BUILT:=$(PKG_BUILD_DIR)/.built
 include {ROOT}/include/native-package.mk
 include {ROOT}/include/native-package.mk
+IPKGS:=llvm
+$(eval $(call Native/CompilerDependency,llvm))
 $(eval $(call Native/CoreTargets))
 .PHONY: FORCE compile
 compile: $(STAMP_BUILT)

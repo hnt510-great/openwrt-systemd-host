@@ -347,6 +347,14 @@ define Native/MigrateFlags
 	fi;
 endef
 
+# A variant shares one configure step. BuildTarget/ipkg appends to IPKGS
+# only for selected outputs of this variant, after resolving PKGARCH.
+define Native/CompilerDependency
+  ifneq ($$(filter $(1),$$(IPKGS)),)
+    $$(STAMP_CONFIGURED): $(if $(filter all,$(PKGARCH)),,$(NATIVE_COMPILER_STAMP))
+  endif
+endef
+
 define Native/CoreTargets
   NATIVE_FLAGS_KEY_VALUE = profile=$$(NATIVE_FLAGS_PROFILE)|cflags=$$(NATIVE_EFFECTIVE_CFLAGS)|cxxflags=$$(NATIVE_EFFECTIVE_CXXFLAGS)|cppflags=$$(NATIVE_EFFECTIVE_CPPFLAGS)|ldflags=$$(NATIVE_EFFECTIVE_LDFLAGS)|configure=$$(NATIVE_CONFIGURE_ARGS)|make=$$(NATIVE_MAKE_FLAGS)|subdirs=$$(PKG_SUBDIRS)|gcfg=$$(foreach v,$$(NATIVE_GLOBAL_FLAG_CONFIG_VARS),$$(v)=$$($$(v)))|cfg=$$(foreach v,$$(sort $$(PKG_CONFIG_DEPENDS) $$(NATIVE_DEPENDENCY_CONFIG_VARS)),$$(v)=$$($$(v)))$$(if $$(NATIVE_EXTRA_ENV),|env=$$(NATIVE_EXTRA_ENV))$$(if $$(NATIVE_EXTRA_ENV_ARGS),|env_args=$$(NATIVE_EXTRA_ENV_ARGS))$$(if $$(NATIVE_MAKE_INSTALL_FLAGS),|install=$$(NATIVE_MAKE_INSTALL_FLAGS))$$(if $$(CMAKE_OPTIONS),|cmake=$$(CMAKE_OPTIONS))$$(if $$(MESON_ARGS),|meson=$$(MESON_ARGS))$$(if $$(MESON_VARS),|meson_vars=$$(MESON_VARS))$$(if $$(PYTHON3_PKG_BUILD_ARGS),|py3=$$(PYTHON3_PKG_BUILD_ARGS))$$(if $$(NATIVE_CARGO_FLAGS_KEY),|cargo=$$(NATIVE_CARGO_FLAGS_KEY))
 
@@ -363,7 +371,7 @@ define Native/CoreTargets
 		rm -f "$$$$tmp"; \
 	fi
 
-  $$(STAMP_CONFIGURED): $(NATIVE_FLAGS_STAMP) $(if $(filter all,$(PKGARCH)),,$(NATIVE_COMPILER_STAMP))
+  $$(STAMP_CONFIGURED): $(NATIVE_FLAGS_STAMP)
 
   ifeq ($(NATIVE_DAILY_USERSPACE),1)
     # A retry after a failed compile/install must configure against the

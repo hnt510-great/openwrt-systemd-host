@@ -443,6 +443,7 @@ endif
   # package target that may not have been available during the metadata scan.
   $(if $(CONFIG_PACKAGE_$(1))$(DEVELOPER), \
     $(STAMP_PREPARED): $$(if $(QUILT)$(DUMP),,$$(call find_library_dependencies,$(1))))
+  $(call Native/CompilerDependency,$(1))
   $(if $(PKG_HOST_ONLY),,$(call Build/DefaultTargets,$(1)))
 endef
 
