@@ -298,6 +298,32 @@ and v6.18.68 tags. All 359 patches applied with zero fuzz to the
 SHA-256-verified Linux 7.3.9 archive with the generic and x86 overlays.
 This sync covered static checks only.
 
+## OpenWrt upstream sync through `2d24f29baa`, 2026-12-20
+
+[OpenWrt main](https://github.com/openwrt/openwrt/compare/e6c2d4b406...2d24f29baa)
+kept 6.18.68 and the x86 tree unchanged. The three generic backports
+add Micron M68A SPI NAND support and fix W25Q64 locking and duplicate
+JEDEC ID matching. Linux 7.3.10 lacks these changes, but the amd64
+configuration disables MTD. The CAAM and SPE recipes target other
+platforms. GPIO latch (added since the previous review), ath10k-ct
+and AmneziaWG are absent from the native selections and the 390-module
+inventory for 7.3.9-107-amd64. No additional driver was selected.
+
+The [6.18.69 changelog](https://cdn.kernel.org/pub/linux/kernel/v6.x/ChangeLog-6.18.69)
+includes the Hygon XSAVES workaround and conntrack master depth limit
+from [7.3.9](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.9).
+[7.3.10](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.10)
+covers the x86 kprobe boundary check and KVM MMU reload. Source checks
+also confirmed the IPv6 header reload after proxy handling, the TDLS
+peer check, the BPF stack offset guard and subsystem ownership of NVMe
+command effects logs. No extra x86/64 backport was needed.
+
+The 7.3.10 ROX cache change renamed `use_cache` to `use_rox_cache`.
+Refreshing the context of `301-01` preserves the weak architecture hooks
+and the upstream allocation fallback. All 359 patches applied with zero
+fuzz after the generic and x86 overlays on the SHA-256-verified archive.
+Static checks only. No kernel generation was allocated.
+
 ## Known Optional-Config Issue
 
 - **MAP-E `ip6_tunnel.c` compilation error (`CONFIG_IPV6_TUNNEL=y`, unset in current configs)**: `target/linux/generic/pending-7.3/666-Add-support-for-MAP-E-FMRs-mesh-mode.patch` changes `HASH()` in `net/ipv6/ip6_tunnel.c` to take one argument (line 77), while two wildcard lookup calls at lines 155 and 168 still pass two arguments (`HASH(&any, local)` and `HASH(remote, &any)`). Zero-fuzz patch application does not catch this because `CONFIG_IPV6_TUNNEL` is unset.
