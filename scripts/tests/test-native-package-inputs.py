@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+"""Exercise daily toolchain dependencies through the real package makefiles."""
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+from native_build.root.metadata import write_dev_hash
+
+
+class PackageInputs(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = work = Path(tmp.name) / 'example'
+        work.mkdir()
+        self.config = work / 'config'
+        self.config.write_text('CONFIG_USE_APK=y\nCONFIG_TARGET_BOARD="x86"\nCONFIG_TARGET_SUBTARGET="64"\n')
+        self.compiler = work / 'tmp/.compiler-inputs.stamp'
+        self.compiler.parent.mkdir()
+        self.compiler.write_text('compiler\n')
+        self.state = work / 'pkg-state/example'
+        self.layer = self.state / 'overlay/tool-sources.json'
+        self.layer.parent.mkdir(parents=True)
+        self.info = work / 'staging_dir/pkginfo'
+        self.info.mkdir(parents=True)
+        self.objects = work / 'objects'
+        self.pack = self.objects / '.pkgdir'
+        self.pack.mkdir(parents=True)
+        self.deps = self.pack / 'payload.elf.depends'
+        self.deps.write_text('\n')
+        (self.pack / 'payload.installed').touch()
+        (self.pack / 'payload.sibling-abi').write_text('{"files":{},"depends":[]}\n')
+        (self.info / 'payload.provides').touch()
+        (self.pack / 'payload.elf.provides').write_text('\n')
+        (self.state / 'published.stamp').touch()
+        (work / 'prepared').touch()
+        self.recipe()
+
+    def recipe(self, extra=''):
+        (self.work / 'Makefile').write_text("""
+include $(TOPDIR)/rules.mk
+PKG_NAME:=example
+PKG_RELEASE:=1
+PKG_SKIP_DOWNLOAD:=1
+PKG_BUILD_DIR:=$(CURDIR)/objects
+include $(INCLUDE_DIR)/package.mk
+STAMP_PREPARED:=prepared
+STAMP_CONFIGURED:=configured
+STAMP_CONFIGURED_DEPENDS:=
+STAMP_BUILT:=built
+Native/RefreshOverlayForBuild:=
+NATIVE_PKG_RUN:=true native-pkg.py
+define Package/payload
+  TITLE:=Example
+  PKGARCH:=x86_64
+endef
+Package/payload/install:=true
+Build/Compile:=
+""" + extra + """
+ORDER?=payload
+$(foreach output,$(ORDER),$(eval $(call BuildPackage,$(output))))
+""")
+
+    def run_make(self, *args, prepare=False):
+        command = ['make', '-rs', '-C', self.work, f'TOPDIR={ROOT}', 'NATIVE_BUILD=1',
+                   f'NATIVE_WORK_DIR={self.work}', f'DOTCONFIG={self.config}',
+                   f'NATIVE_ROOT_MANIFEST={self.work}/root.json', f'NATIVE_REPO_DIR={self.work}',
+                   'NATIVE_SELECT_PACKAGES=payload']
+        if not prepare:
+            command.extend(['-o', 'prepared'])
+        return subprocess.run([*command, *args], check=True, capture_output=True, text=True)
+
+    def make(self, *args):
+        self.run_make(*args, 'built')
+        return tuple((self.work / name).stat().st_mtime_ns for name in ('configured', 'built'))
+
+    def test_payload_requires_proof_of_no_build(self):
+        for step in ('', 'Build/Configure:='):
+            self.recipe(step)
+            before = self.make()
+            self.assertEqual(self.make('-W', self.compiler), before)
+        self.recipe()
+        for stamp in (self.pack / 'payload.installed', self.state / 'published.stamp'):
+            stamp.unlink()
+            before = self.make()
+            self.assertGreater(self.make('-W', self.compiler), before)
+            stamp.touch()
+        (self.objects / 'configure').touch()
+        before = self.make()
+        self.assertGreater(self.make('-W', self.compiler), before)
+        (self.objects / 'configure').unlink()
+        self.deps.write_text('so:libexample.so.1\n')
+        before = self.make()
+        self.assertGreater(self.make('-W', self.compiler), before)
+        self.deps.unlink()
+        before = self.make()
+        self.assertGreater(self.make('-W', self.compiler), before)
+
+    def test_real_steps_and_pack_runner_still_invalidate(self):
+        for step in ('Build/Prepare:=true', 'Build/Prepare/Default:=true',
+                     'Build/Configure:=true', 'Build/Configure/Default:=true',
+                     'Build/Compile:=true', 'Build/Install:=true', 'PKG_INSTALL:=1',
+                     'Hooks/Configure/Pre+=probe\nprobe:=true', 'Hooks/Compile/Post+=probe\nprobe:=true',
+                     'Hooks/Install/Post+=probe\nprobe:=true',
+                     'Package/payload/install=cp $(NATIVE_M2_DIR)/lib.a $(1)',
+                     'Package/payload/install=$(NATIVE_PKG_RUN) -- generate'):
+            with self.subTest(step=step):
+                self.recipe(step)
+                before = self.make()
+                self.assertGreater(self.make('-W', self.compiler), before)
+                self.assertEqual(self.make(), self.make())
+
+    def test_prebuilt_tracks_abi_only_with_a_pinned_source_and_inventory(self):
+        self.deps.write_text('so:libexample.so.1\n')
+        abi = self.info / '.m2.sonames'
+        abi.write_text('so:libexample.so.1=0\n')
+        inventory = self.pack / 'payload/usr/lib/apk/packages/payload.elf.json'
+        inventory.parent.mkdir(parents=True)
+        self.recipe('Build/Configure:=')
+        args = ['PKG_SOURCE=example.tar.xz', 'PKG_HASH=' + 'a' * 64]
+        before = self.make(*args)
+        self.assertGreater(self.make(*args, '-W', self.compiler), before)
+        inventory.write_text('{"files":{"/usr/bin/example":{}}}\n')
+        before = self.make(*args)
+        self.assertEqual(self.make(*args, '-W', self.compiler), before)
+        self.assertGreater(self.make(*args, '-W', abi), before)
+        for override in ('PKG_HASH=skip', 'Build/Compile=true', 'Build/Configure=true'):
+            before = self.make(*args, override)
+            self.assertGreater(self.make(*args, override, '-W', self.compiler), before)
+        abi.unlink()
+        before = self.make(*args)
+        self.assertGreater(self.make(*args, '-W', self.compiler), before)
+
+    def test_split_pack_runner_only_counts_when_selected(self):
+        self.recipe("""
+define Package/generated
+  TITLE:=Generated
+  PKGARCH:=x86_64
+endef
+Package/generated/install=$(NATIVE_PKG_RUN) -- generate
+""")
+        for order in ('payload generated', 'generated payload'):
+            for selected in ('payload', 'generated', 'payload generated'):
+                with self.subTest(order=order, selected=selected):
+                    args = [f'ORDER={order}', f'NATIVE_SELECT_PACKAGES={selected}']
+                    before = self.make(*args)
+                    after = self.make(*args, '-W', self.compiler)
+                    self.assertEqual(after > before, 'generated' in selected)
+
+    def test_mixed_arch_explanation_matches_build(self):
+        self.recipe("""
+define Package/data
+  TITLE:=Data
+  PKGARCH:=all
+endef
+Package/data/install:=true
+Build/Compile:=true
+""")
+        output = self.work / 'inputs'
+        for order in ('data payload', 'payload data'):
+            for selection in ('data', 'data payload'):
+                args = [f'ORDER={order}', f'NATIVE_SELECT_PACKAGES={selection}']
+                before = self.make(*args)
+                self.run_make(*args, 'NATIVE_APK_REUSE_INPUTS=1', 'NATIVE_EXPLAIN_INPUTS=1',
+                              f'NATIVE_INPUT_OUTPUT={output}', 'native-build-inputs')
+                reasons = next(line for line in output.read_text().splitlines()
+                               if line.startswith('COMPILER_REASONS='))
+                expected = 'data=noarch' + (' payload=compile' if 'payload' in selection else '')
+                self.assertEqual(reasons, 'COMPILER_REASONS=' + expected)
+                self.assertEqual(self.make(*args, '-W', self.compiler) > before, 'payload' in selection)
+
+    def test_prepare_generator_runs_again(self):
+        for recipe in ('Build/Prepare=$(NATIVE_PKG_RUN) -- generate',
+                       'Hooks/Prepare/Pre+=probe\nprobe=$(NATIVE_PKG_RUN) -- generate'):
+            self.recipe('NATIVE_DEV_DEPENDS:=sdk-dev\n' + recipe)
+            stamp = self.info / 'sdk-dev.dev-hash'
+            stamp.write_text('a' * 64 + '\n')
+            prepared = self.work / 'prepared'
+            self.run_make('built', prepare=True)
+            for dependency in (stamp, self.compiler):
+                before = prepared.stat().st_mtime_ns
+                self.run_make('built', '-W', dependency, prepare=True)
+                self.assertGreater(prepared.stat().st_mtime_ns, before)
+                stable = prepared.stat().st_mtime_ns
+                self.run_make('built', prepare=True)
+                self.assertEqual(prepared.stat().st_mtime_ns, stable)
+
+    def test_host_check_keeps_prepared_sources(self):
+        self.recipe('Hooks/Prepare/Post+=check\ncheck:=true')
+        self.run_make('built', prepare=True)
+        prepared = self.work / 'prepared'
+        before = prepared.stat().st_mtime_ns
+        self.run_make('built', '-W', self.compiler, prepare=True)
+        self.assertEqual(prepared.stat().st_mtime_ns, before)
+
+    def test_development_payload_follows_selected_dependency(self):
+        self.recipe('NATIVE_DEV_DEPENDS:=OPTION:sdk-dev runtime-static')
+        for name in ('sdk-dev', 'runtime-static', 'other-dev'):
+            (self.info / f'{name}.dev-hash').write_text('a' * 64 + '\n')
+        before = self.make()
+        for name in ('sdk-dev', 'other-dev'):
+            self.assertEqual(self.make('-W', self.info / f'{name}.dev-hash'), before)
+        self.assertGreater(self.make('-W', self.info / 'runtime-static.dev-hash'), before)
+        before = self.make('CONFIG_OPTION=y')
+        self.assertGreater(self.make('CONFIG_OPTION=y', '-W', self.info / 'sdk-dev.dev-hash'), before)
+        (self.info / 'runtime-static.dev-hash').unlink()
+        self.assertGreater(self.make(), before)
+
+    def test_payload_content_not_repack_time(self):
+        self.recipe('NATIVE_DEV_DEPENDS:=sdk-dev\nBuild/Compile:=true')
+        sdk = self.work / 'sdk'
+        sdk.mkdir()
+        stamp = self.info / 'sdk-dev.dev-hash'
+        for name in ('sdk.h', 'libcore.a'):
+            (sdk / name).write_bytes(b'first')
+        write_dev_hash(sdk, stamp)
+        before = self.make()
+        for name in ('sdk.h', 'libcore.a'):
+            (sdk / name).touch()
+            write_dev_hash(sdk, stamp)
+            self.assertEqual(self.make(), before)
+            (sdk / name).write_bytes(b'changed')
+            write_dev_hash(sdk, stamp)
+            after = self.make()
+            self.assertGreater(after, before)
+            before = after
+
+    def test_failed_overlay_and_pack_only_generator(self):
+        self.recipe('NATIVE_TOOL_DEPENDS:=generator\nBuild/Configure:=\n'
+                    'Package/payload/install=$(NATIVE_PKG_RUN) -- generate')
+        owner = self.layer.parent / 'owner.json'
+        tool = dict(filename='generator-1.apk', sha256='a' * 64)
+        (self.work / 'root.json').write_text(json.dumps(dict(installed_apks={'generator': tool})))
+        self.layer.write_text(json.dumps(dict(root_generation_id='old',
+                                              root_tools={'generator': dict(apk=tool)})))
+        before = self.make()
+        for status, invalidated in [('complete', False), ('building', True), ('kept', False)]:
+            owner.write_text(json.dumps(dict(status=status, generation='old')))
+            out = self.work / 'explain'
+            db = self.run_make('-p', 'NATIVE_EXPLAIN_INPUTS=1', 'NATIVE_APK_REUSE_INPUTS=1',
+                               f'NATIVE_INPUT_OUTPUT={out}', 'native-build-inputs').stdout
+            lines = out.read_text().splitlines()
+            self.assertEqual('TOOL_REPACK=payload' in lines, invalidated)
+            for target in ('payload.installed:', '/payload-1.apk:'):
+                rules = [line for line in db.splitlines()
+                         if target in line and line.startswith(str(self.work))]
+                self.assertTrue(rules, target)
+                self.assertEqual(any('FORCE' in line.split() for line in rules), invalidated, rules)
+            self.assertEqual(self.make(), before)
+
+    def test_generator_tracks_actual_provider(self):
+        self.recipe('NATIVE_TOOL_DEPENDS:=generator\nBuild/Compile:=true')
+        (self.layer.parent / 'owner.json').write_text(json.dumps(dict(status='complete', generation='old')))
+        tool = dict(filename='generator-1.apk', sha256='a' * 64)
+        file = self.work / tool['filename']
+        file.write_bytes(b'updated')
+        other = dict(tool, sha256=hashlib.sha256(file.read_bytes()).hexdigest())
+        root = self.work / 'root.json'
+        repo = self.work / '.repo-producers.json'
+        root.write_text(json.dumps(dict(installed_apks={'generator': tool})))
+        repo.write_text(json.dumps(dict(packages={'generator': other})))
+        self.layer.write_text(json.dumps(dict(root_generation_id='old', overlay_packages={},
+                                              root_tools={'generator': dict(apk=tool)})))
+        before = self.make()
+        root.write_text(json.dumps(dict(generation_id='new', installed_apks={'generator': tool})))
+        self.assertEqual(self.make(), before)
+        root.write_text(json.dumps(dict(installed_apks={'generator': other})))
+        self.assertGreater(self.make(), before)
+        root.write_text(json.dumps(dict(installed_apks={})))
+        self.layer.write_text(json.dumps(dict(root_generation_id='old', root_tools={},
+                                              overlay_packages={'generator': other})))
+        before = self.make()
+        self.assertEqual(self.make(), before)
+        file.write_bytes(b'changed outside the ledger')
+        self.assertGreater(self.make(), before)
+        file.write_bytes(b'updated')
+        before = self.make()
+        repo.write_text(json.dumps(dict(packages={'generator': tool})))
+        self.assertGreater(self.make(), before)
+        self.layer.write_text('{')
+        before = self.make()
+        self.assertGreater(self.make(), before)
+
+
+if __name__ == '__main__':
+    unittest.main()

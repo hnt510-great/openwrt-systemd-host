@@ -113,10 +113,16 @@ work=$(mktemp -d) &&
 `.built` 戳。查看 `.pkgdir/*.installed` 和 `apk mkpkg` 可以区分重新安装到打包目录
 与生成 APK。两个步骤都可能复用原有编译产物。
 
-同一变体的子包共用一次配置和编译。只要该变体选中了架构相关的子包，
-配置步骤就跟踪 `tmp/.compiler-inputs.stamp`，与子包声明顺序无关。例如
-`hardware-support` 选中 `video-support` 时，工具链输入变化会触发 `v4l-id` 重编。
-如果只选中 `PKGARCH:=all` 的子包，单独更新工具链不会触发重编。
+同一变体的子包共用一次配置和编译。Make 只检查本变体实际选中的输出，
+与子包声明顺序无关。选中 `hardware-support` 的 `video-support` 时，
+`tmp/.compiler-inputs.stamp` 变化会触发 `v4l-id` 重编。只选 `PKGARCH:=all`
+的子包时不跟踪该戳。日常原生 APK 构建还允许经核对只安装现成文件的输出
+跳过这条依赖。符合条件的上游预编译 ELF 继续跟踪 M2 的 SONAME 清单。
+只要有一个选中的输出仍需编译器，整个变体就保留这条依赖。
+
+直接声明的开发包和工具另行判断。开发包跟踪 `.dev-hash`，工具按上次构建环境和
+当前选中的 APK 比较。仅分包时使用的生成器发生变化，重新暂存和打包相应输出。
+源码、编译参数、ABI、打包规则仍各自生效。详见[复用条件与只读检查](native-package-rebuild-plan.md)。
 
 日常原生 APK 构建用 `.pkgdir/*.pack-key` 记录公共打包规则的内容摘要、安装命令和
 包元数据。单纯刷新 `include/package-pack.mk` 的时间戳不会重打所有包。公共规则的

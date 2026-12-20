@@ -27,6 +27,7 @@ COMMIT = {
         'test-native-kernel-layout.py',
         'test-native-m14.py',
         'test-native-m15.py',
+        'test-native-package-inputs.py',
         'test-native-prune.py',
         'test-native-run.py',
         'test-native-state-migration.py',

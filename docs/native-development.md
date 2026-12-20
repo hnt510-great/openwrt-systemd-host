@@ -69,10 +69,11 @@ make -j6 package/custom/native-build-deps/compile package/custom/cockpit-runtime
 和 SONAME 已无消费者，才会从索引中淘汰旧 ABI。恢复构建元数据时，
 基础包名和开发链接使用较新的 ABI，旧运行库仍可通过其完整包名解析。
 
-普通开发包或构建工具升级后，已有 APK 可继续使用兼容的运行库。原生配方
-实际进入构建阶段时才从签名仓准备开发与工具环境。库的 ABI 版本或 SONAME
-变化继续使用 Make 的 ABI stamp 驱动重编。静态链接、内联、模板、生成代码
-或 Rust 工具链中需要传播的修复，按受影响的配方和变体显式清洁重编。
+日常构建按条件和变体展开 `NATIVE_DEV_DEPENDS` 和 `NATIVE_TOOL_DEPENDS`。
+直接开发依赖的头文件、静态库等内容变化会使消费方的配置失效。声明的生成器
+按实际提供工具的 APK 判断。进入相应步骤时才从签名仓准备环境。库的 ABI 版本
+和 SONAME 仍由原有 Make 规则检查。未声明或仅间接引入的构建输入要另外审核，
+必要时显式清洁重编受影响的变体。参见[工具链与普通包复用](native-package-rebuild-plan.md)。
 [M16 发布检查](lan-apk-feeds.md#native-publication)在主机本地逐包离线求解，并核验 ELF 和 ucode 合约。
 设备升级另行授权，届时按[设备预检](apk-upgrade-preflight.md)检查该设备的实际事务。
 

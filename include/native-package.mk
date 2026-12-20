@@ -248,8 +248,12 @@ endef
 # LuCI minification and translation run during split-package installation.
 # Inspect the same payload expansion as the pack key, defer installation until
 # an actual recipe runs, and share the build-phase guard across split packages.
+native_uses_root = $(strip $(foreach token,NATIVE_PKG_RUN native-pkg.py native-run.py \
+	NATIVE_M2_DIR NATIVE_ROOT_DIR $(NATIVE_M2_DIR) $(NATIVE_ROOT_DIR),$(findstring $(token),$(1))))
 define Native/RefreshOverlayForPack
-$(if $(and $(NATIVE_DAILY_USERSPACE),$(findstring native-pkg.py,$(call Package/$(1)/install,/payload) $(call Package/$(1)/install_lib,/payload) $(call Package/$(1)/install-overlay,/payload))),$(Native/RefreshOverlayForBuild))
+$(if $(and $(NATIVE_DAILY_USERSPACE),$(call native_uses_root,\
+	$(call Package/$(1)/install,/payload) $(call Package/$(1)/install_lib,/payload) $(call Package/$(1)/install-overlay,/payload))),\
+	$(eval native_pack_input/$(1) := 1)$(Native/RefreshOverlayForBuild))
 endef
 Hooks/Configure/Pre += Native/CleanBeforeReconfigure
 Hooks/Configure/Post += Native/MarkConfiguredOnce
@@ -283,6 +287,15 @@ native-build-inputs:
 	$(file >$(NATIVE_INPUT_OUTPUT),OpenWrt native Make inputs)
 	$(foreach v,$(native_input_vars),$(file >>$(NATIVE_INPUT_OUTPUT),$(v)=$($(v))))
 	$(foreach v,Build/Prepare Build/Configure Build/Compile Build/Install Download/gmp Download/mpfr Download/mpc,$(file >>$(NATIVE_INPUT_OUTPUT),$(v)=$(value $(v))))
+	$(if $(and $(native_daily_inputs),$(filter 1,$(NATIVE_EXPLAIN_INPUTS))),\
+		$(file >>$(NATIVE_INPUT_OUTPUT),COMPILER_INPUT=$(NATIVE_COMPILER_STAMP))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),COMPILER_REASONS=$(foreach p,$(sort $(IPKGS)),$(p)=$(native_compiler_reason/$(p))))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),COMPILER_DEPENDS=$(sort $(foreach p,$(IPKGS),$(native_compiler_input/$(p)))))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),DEVELOPMENT_INPUTS=$(strip $(NATIVE_DEV_INPUTS)))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),CHANGED_TOOLS=$(NATIVE_CHANGED_TOOLS))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),TOOL_REPACK=$(NATIVE_TOOL_REPACK))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),INPUT_STAMP=$(native_input_stamp))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),CONFIGURED_STAMP=$(STAMP_CONFIGURED)))
 	$(if $(filter 1,$(NATIVE_APK_REUSE_INPUTS)),\
 		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_MAKEFILES=$(filter-out $(DOTCONFIG) $(NATIVE_CONFIG) $(NATIVE_WORK_DIR)/%,$(sort $(MAKEFILE_LIST))) $(SCRIPT_DIR)/native-pkg.py $(SCRIPT_DIR)/native_flags.py $(SCRIPT_DIR)/native-root.py $(native_root_sources) $(SCRIPT_DIR)/merge-usr.py $(SCRIPT_DIR)/elf-abi.py $(SCRIPT_DIR)/rstrip.sh)\
 		$(file >>$(NATIVE_INPUT_OUTPUT),REUSE_FLAGS=$(NATIVE_FLAGS_KEY_VALUE))\
@@ -351,7 +364,38 @@ endef
 # only for selected outputs of this variant, after resolving PKGARCH.
 define Native/CompilerDependency
   ifneq ($$(filter $(1),$$(IPKGS)),)
-    $$(STAMP_CONFIGURED): $(if $(filter all,$(PKGARCH)),,$(NATIVE_COMPILER_STAMP))
+    native_compiler_reason/$(1) := $(if $(filter all,$(PKGARCH)),noarch,$$(call native_compiler_reason,$(1),$(PKG_BUILD_DIR)/.pkgdir/$(1)))
+    native_compiler_input/$(1) := $$(call native_compiler_input,$$(native_compiler_reason/$(1)))
+    $$(native_input_stamp): $$(native_compiler_input/$(1))
+
+    ifneq ($$(native_daily_inputs),)
+      # The build overlay is assembled after Make decides to build. Use the
+      # selected development payloads, even for packages without a SONAME.
+      ifndef native_inputs_checked
+        native_inputs_checked := 1
+        NATIVE_DEV_INPUTS := $$(foreach dep,$$(sort $$(NATIVE_RESOLVED_DEV_DEPENDS)),\
+		$$(or $$(wildcard $(PKG_INFO_DIR)/$$(dep).dev-hash),FORCE))
+        $$(native_input_stamp): $$(NATIVE_DEV_INPUTS)
+        ifneq ($$(and $$(strip $$(NATIVE_RESOLVED_TOOL_DEPENDS)),$$(wildcard $$(STAMP_BUILT))),)
+          # A newer compiler already forces this stage to load fresh tools.
+          # Still report every changed input in the diagnostic view.
+          NATIVE_CHANGED_TOOLS := $$(shell \
+		$$(if $$(NATIVE_EXPLAIN_INPUTS),,$$(if $$(native_compiler_input/$(1)),test "$$(native_compiler_input/$(1))" -nt "$$(native_input_stamp)" ||)) \
+		python3 -B "$(SCRIPT_DIR)/native_overlay.py" --changed-tools \
+		"$(NATIVE_OVERLAY_DIR)" "$(NATIVE_ROOT_MANIFEST)" "$(NATIVE_REPO_DIR)" $$(NATIVE_RESOLVED_TOOL_DEPENDS) || echo unknown)
+        endif
+      endif
+      ifneq ($$(strip $$(NATIVE_CHANGED_TOOLS)),)
+        # An install-time generator with no build steps only invalidates
+        # the staged payload and the signed package.
+        ifneq ($$(call native_pack_only,$(1)),)
+          NATIVE_TOOL_REPACK += $(1)
+          $$(PACK_TARGET_$(1)) $(PKG_BUILD_DIR)/.pkgdir/$(1).installed: FORCE
+        else
+          $$(native_input_stamp): FORCE
+        endif
+      endif
+    endif
   endif
 endef
 
@@ -445,6 +489,61 @@ endef
 Build/Configure=$(call Build/Configure/Default,)
 Build/Compile=$(call Build/Compile/Default,$(if $(PKG_SUBDIRS),SUBDIRS='$(PKG_SUBDIRS)'))
 Build/Install=$(if $(PKG_INSTALL),$(call Build/Install/Default,))
+
+# Compare the unexpanded adapters. Expanding an arbitrary recipe to decide
+# whether to run it can execute shell commands or modify Make state.
+native_daily_inputs = $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK),\
+	$(if $(NATIVE_KERNEL_TOOLS)$(NATIVE_KERNEL_PHASE)$(DUMP)$(QUILT)$(PKG_INPUTS_ONLY),,1))
+native_builtin/Build/Prepare := $(value Build/Prepare)
+native_builtin/Build/Prepare/Default := $(value Build/Prepare/Default)
+native_builtin/Build/Configure := $(value Build/Configure)
+native_builtin/Build/Configure/Default := $(value Build/Configure/Default)
+native_builtin/Build/Install := $(value Build/Install)
+native_custom_step = $(if $(strip $(value $(1))),$(if $(and \
+	$(findstring $(native_builtin/$(1)),$(value $(1))),\
+	$(findstring $(value $(1)),$(native_builtin/$(1)))),,1))
+
+# Invalidate the first stage that can use these inputs. Preparation normally
+# only unpacks the sources, but hooks and sandbox commands can generate files.
+native_prepare_inputs = $(strip $(foreach step,Build/Prepare Build/Prepare/Default PKG_UNPACK UNPACK_CMD \
+	$(Hooks/Prepare/Pre) $(Hooks/Prepare/Post),\
+		$(call native_uses_root,$(value $(step)))))
+native_input_stamp = $(if $(and $(native_daily_inputs),$(native_prepare_inputs)),$(STAMP_PREPARED),$(STAMP_CONFIGURED))
+
+native_build_step = $(or \
+	$(if $(native_prepare_inputs),prepare),\
+	$(if $(strip $(value Build/Compile)),compile),\
+	$(if $(strip $(PKG_INSTALL) $(call native_custom_step,Build/Install) $(value Build/InstallDev)),install),\
+	$(if $(strip $(Hooks/Prepare/Pre) $(Hooks/Prepare/Post) \
+		$(filter-out Native/CleanBeforeReconfigure,$(Hooks/Configure/Pre)) \
+		$(filter-out Native/MarkConfiguredOnce,$(Hooks/Configure/Post)) \
+		$(Hooks/Compile/Pre) $(Hooks/Compile/Post) $(Hooks/Install/Post)),hook),\
+	$(if $(or $(call native_custom_step,Build/Configure),$(call native_custom_step,Build/Configure/Default),\
+		$(wildcard $(PKG_BUILD_DIR)/configure $(PKG_BUILD_DIR)/Makefile)),configure))
+native_pack_only = $(if $(native_build_step),,$(native_pack_input/$(1)))
+native_compiler_input = $(if $(filter prebuilt,$(1)),$(PKG_INFO_DIR)/.m2.sonames,$(if \
+	$(filter-out noarch payload,$(1)),$(NATIVE_COMPILER_STAMP)))
+
+# A plain payload with no build steps cannot depend on the compiler. The
+# default configure command only runs a script when one exists in the source.
+# A hash-pinned archive with no configure or build command can also contain
+# upstream ELF files. Keep the M2 ABI input and package.mk's import checks.
+# Keep the full dependency for probes, generators, hooks and unknown state.
+native_compiler_reason = $(or \
+	$(if $(native_daily_inputs),,standard),\
+	$(native_build_step),\
+	$(if $(or $(call native_custom_step,Build/Prepare),$(call native_custom_step,Build/Prepare/Default)),prepare),\
+	$(if $(strip $(NATIVE_RESOLVED_DEV_DEPENDS) $(NATIVE_RESOLVED_TOOL_DEPENDS)),dependencies),\
+	$(if $(native_pack_input/$(1)),pack),\
+	$(if $(and $(wildcard $(STAMP_BUILT)),$(wildcard $(NATIVE_PUBLISH_STAMP)),\
+		$(wildcard $(2).installed),$(wildcard $(2).sibling-abi),\
+		$(wildcard $(2).elf.depends),$(wildcard $(2).elf.provides)),,incomplete),\
+	$(if $(strip $(file <$(2).elf.depends) $(file <$(2).elf.provides) \
+		$(wildcard $(2)/usr/lib/apk/packages/*.elf.json)),$(if $(and \
+			$(PKG_SOURCE),$(filter-out skip,$(PKG_HASH)),\
+			$(if $(strip $(value Build/Configure)),,1),\
+			$(strip $(file <$(2)/usr/lib/apk/packages/$(1).elf.json)),\
+			$(strip $(file <$(PKG_INFO_DIR)/.m2.sonames))),prebuilt,elf)),payload)
 
 .PHONY: native-pkg-clean
 native-pkg-clean:

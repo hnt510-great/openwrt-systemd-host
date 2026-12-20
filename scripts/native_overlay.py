@@ -134,6 +134,14 @@ def finish(ticket, keep):
 
 
 def main():
+    if sys.argv[1:2] == ['--changed-tools']:
+        from native_build.root.build_inputs import changed_tools
+        try:
+            print(*changed_tools(*map(Path, sys.argv[2:5]), sys.argv[5:]))
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError):
+            # Reconstruct missing or damaged evidence in a real build.
+            print(*sys.argv[5:])
+        return 0
     parser = argparse.ArgumentParser()
     parser.add_argument('work', type=Path)
     parser.add_argument('source')
