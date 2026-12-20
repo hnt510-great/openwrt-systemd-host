@@ -6,6 +6,7 @@ Run with sudo access. APK_TRANSACTION_APK selects the patched APK under test
 """
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -115,10 +116,23 @@ class JournalTests(unittest.TestCase):
     def base(self):
         return ['--root', str(self.root), '--keys-dir', str(self.work), '--no-logfile']
 
-    def apk(self, *args, code=0):
-        command = ['sudo', '-n', 'env', 'APK_OPENWRT_JOURNAL=1', APK, *self.base(),
-                   '--repositories-file', '/dev/null', '--repository', str(self.repo / 'packages.adb'),
-                   '--no-cache', *args]
+    def apk(self, *args, code=0, fail_sync=None, separate_share=False):
+        command = ['sudo', '-n', 'env', 'APK_OPENWRT_JOURNAL=1']
+        if separate_share:
+            if not shutil.which('bwrap'):
+                self.skipTest('bubblewrap required for a private second filesystem')
+            command += ['bwrap', '--unshare-net', '--unshare-pid', '--die-with-parent',
+                        '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc',
+                        '--bind', str(self.work), str(self.work),
+                        '--tmpfs', str(self.root / 'usr/share')]
+        if fail_sync is not None:
+            if not shutil.which('strace'):
+                self.skipTest('strace required for syncfs fault injection')
+            command += ['strace', '-qq', '-y', '-e', 'trace=syncfs',
+                        '-e', f'inject=syncfs:error=EIO:when={fail_sync}']
+        command += [APK, *self.base(),
+                    '--repositories-file', '/dev/null', '--repository', str(self.repo / 'packages.adb'),
+                    '--no-cache', *args]
         result = subprocess.run(command, capture_output=True, text=True)
         if code is not None:
             self.assertEqual(result.returncode, code, result.stdout + result.stderr)
@@ -162,6 +176,59 @@ class JournalTests(unittest.TestCase):
 
     def test_clean_upgrade_leaves_no_journal(self):
         self.apk('upgrade')
+        self.assert_upgraded()
+
+    def test_writeback_failure_stops_before_first_rename(self):
+        installed = self.installed()
+        result = self.apk('upgrade', fail_sync=1, code=None)
+        self.assertIn('INJECTED', result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.installed(), installed)
+        for name in ('alpha', 'beta', 'gamma'):
+            self.assertEqual(self.read('usr/share/' + name), 'one')
+        self.assertNotIn('post-upgrade', self.read('run/script-log'))
+        self.assertIn('payloads 1', self.journal())
+        self.assertFalse(self.exists('lib/apk/db/transaction/phase-database'))
+        self.assertNotEqual(self.apk('upgrade', code=None).returncode, 0)
+        self.resume()
+        self.assert_upgraded()
+
+    def test_each_staged_package_is_synced_on_resume(self):
+        self.mark('post-upgrade', 9)
+        self.apk('upgrade', code=None)
+        self.assertIn('payloads 1', self.journal())
+        result = self.apk('fix', '--openwrt-resume', fail_sync=2, code=None)
+        self.assertIn('INJECTED', result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('attempt 1', self.journal())
+        self.assertEqual(self.read('usr/share/alpha'), 'two')
+        for name in ('beta', 'gamma'):
+            self.assertEqual(self.read('usr/share/' + name), 'one')
+        self.assertFalse(self.exists('lib/apk/db/transaction/phase-database'))
+        self.resume()
+        self.assert_upgraded()
+
+    def test_separate_payload_mount_is_synced_before_rename(self):
+        installed = self.installed()
+        result = self.apk('upgrade', separate_share=True, fail_sync=1, code=None)
+        self.assertIn('INJECTED', result.stderr)
+        self.assertIn(f'<{self.root}/usr/share>', result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.installed(), installed)
+        self.assertIn('payloads 1', self.journal())
+        self.assertFalse(self.exists('lib/apk/db/transaction/phase-database'))
+        self.resume()
+        self.assert_upgraded()
+
+    def test_post_database_writeback_failure_keeps_post_commit_pending(self):
+        # Three staged packages, then the barriers before and after the database.
+        result = self.apk('upgrade', fail_sync=5, code=None)
+        self.assertIn('INJECTED', result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(self.exists('lib/apk/db/transaction/phase-database'))
+        self.assertNotIn('post-commit', self.read('run/script-log'))
+        self.resume()
+        self.assertIn('post-commit', self.read('run/script-log'))
         self.assert_upgraded()
 
     def deferred(self, signal):

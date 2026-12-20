@@ -10,6 +10,7 @@ ConditionPathExists=/lib/apk/db/transaction/journal
 [Service]
 Type=oneshot
 ExecStart=/usr/sbin/apk-resume
+ExecStartPost=/usr/libexec/apk-resume-boot
 TimeoutStartSec=30min
 StandardOutput=journal+console
 StandardError=journal+console

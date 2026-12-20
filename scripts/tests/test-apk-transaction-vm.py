@@ -16,6 +16,7 @@ Scenarios, in one boot sequence:
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import time
@@ -53,6 +54,39 @@ def packages(installed, repo, count):
     if 'rpcd' not in names:
         names.append('rpcd')
     return names
+
+
+def boot_libraries(vm, installed):
+    """Exercise early users of the overlay even when APK sizes change."""
+    owners = json.loads(vm.run(r"""
+paths=$(ldd "$(command -v ubusd)" "$(command -v ip)")
+libs=$(printf '%s\n' "$paths" | awk '$2 == "=>" && $3 ~ /^\// {print $3}' | sort -u)
+test -n "$libs"
+apk --no-network --no-cache --repositories-file /dev/null query --match owner --fields name --format json $libs
+"""))
+    names = {pkg['name'] for pkg in owners if not pkg['name'].startswith(SKIP_PREFIXES)}
+    if not names or not names.issubset(dict(installed)):
+        raise RuntimeError('Cannot identify installed boot libraries for APK recovery')
+    return names
+
+
+def management_boot(vm):
+    """Export fixed labels only. A later restart must not hide a broken loader."""
+    status, log = vm.run('journalctl -b --quiet --no-pager -o cat '
+                         '-u openwrt-ubusd.service -u openwrt-procd.service', check=False)
+    problems = []
+    if status or not log:
+        problems.append('missing boot journal')
+    if 'error while loading shared libraries' in log or 'invalid ELF header' in log:
+        problems.append('shared library load failed')
+    if 'start-limit-hit' in log:
+        problems.append('restart limit reached')
+    for unit in ('openwrt-ubusd', 'openwrt-procd'):
+        if vm.run(f'systemctl is-active --quiet {unit}.service', check=False)[0]:
+            problems.append(unit + ' inactive')
+    if problems:
+        step('APK recovery: ' + ', '.join(problems))
+    return not problems, ', '.join(problems)
 
 
 def offline_resume(vm):
@@ -117,9 +151,14 @@ def main():
     with tempfile.TemporaryDirectory(prefix='owrt-apk-') as runtime:
         vm = network.Guest('apk', args.work_dir, Path(runtime), raw, devices, 2048, rebootable=True)
         try:
-            results['system_state'] = exercise(vm, names, check)
+            libraries = boot_libraries(vm, installed)
+            names.extend(sorted(libraries.difference(names)))
+            results['boot_libraries'] = sorted(libraries)
+            results['system_state'] = exercise(vm, names, check, libraries)
             network.recovery_lan('apk-recovery', vm, args.work_dir, raw, port)
             check('LAN management after offline recovery', True)
+            vm.run('systemctl is-active --quiet openwrt-services.service')
+            check('router services active after offline recovery', True)
         finally:
             vm.close()
             (args.work_dir / 'validation.json').write_text(json.dumps(results, indent=2) + '\n')
@@ -130,7 +169,7 @@ def main():
     return 1 if failed else 0
 
 
-def exercise(vm, names, check):
+def exercise(vm, names, check, libraries):
     caller_packages = ' '.join(dict.fromkeys([*names[:3], 'rpcd']))
     boot_id = vm.run('cat /proc/sys/kernel/random/boot_id')
     mount = 'mkdir -p /mnt/feeds && mount -o ro /dev/vdb /mnt/feeds'
@@ -179,20 +218,33 @@ def exercise(vm, names, check):
     total, done = len(names), 0
     deadline = time.monotonic() + 900
     while time.monotonic() < deadline:
-        _, out = vm.run("grep -c 'Reinstalling\\|Installing' /root/power.log; "
+        _, out = vm.run("grep -E '^\\( *[0-9]+/[0-9]+\\) (Reinstalling|Installing) ' /root/power.log; "
                         "test -f /lib/apk/db/transaction/journal && echo journal", check=False)
-        lines = out.split()
-        done = int(lines[0]) if lines and lines[0].isdigit() else 0
-        if 'journal' in lines and done >= total // 3:
+        started = re.findall(r'^\( *\d+/\d+\) (?:Reinstalling|Installing) (\S+) ', out, re.M)
+        done = len(started)
+        # The next package's progress line confirms that its predecessor finished.
+        if 'journal' in out.splitlines() and done >= total // 3 and libraries.issubset(started[:-1]):
             break
+        if done >= total:
+            raise RuntimeError('APK reached the end before the required interruption point')
         time.sleep(0.5)
+    else:
+        raise TimeoutError('APK did not finish staging the boot libraries with a live journal')
     _, journal = vm.run('grep -c ^change /lib/apk/db/transaction/journal; '
                         'grep -E "^(payloads|attempt)" /lib/apk/db/transaction/journal', check=False)
     check('cut point reached with a journal', done >= total // 3 and 'payloads 1' in journal,
           f'{done}/{total} packages started; {journal.split()}')
     step('hard reset during APK commit')
     vm.qmp_reset()
-    vm.reconnect_after_reboot(timeout=1800)
+    try:
+        vm.reconnect_after_reboot(timeout=1800)
+    except network.UbusUnavailable:
+        try:
+            management_boot(vm)
+        except (RuntimeError, TimeoutError, OSError):
+            step('APK recovery: boot diagnostics unavailable')
+        raise
+    check('management services started without loader failures', *management_boot(vm))
     new_boot = vm.run('cat /proc/sys/kernel/random/boot_id')
     if not boot_id or not new_boot or new_boot == boot_id:
         raise RuntimeError('APK recovery requires a new boot after hard reset')

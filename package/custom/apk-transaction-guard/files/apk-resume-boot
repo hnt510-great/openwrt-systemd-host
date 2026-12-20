@@ -1,0 +1,19 @@
+#!/bin/sh
+# Only run after a successful boot-time replay. Early library damage can
+# exhaust the restart limit and cancel jobs that required the router API.
+set -eu
+
+set -- openwrt-ubusd.service openwrt-procd.service
+if systemctl is-active --quiet "$1" && systemctl is-active --quiet "$2"; then
+	exit 0
+fi
+
+# A manual replay, a rescue boot or a shutdown must never pull in a target.
+jobs=$(systemctl list-jobs --no-legend --no-pager multi-user.target)
+printf '%s\n' "$jobs" | grep -Eq '[[:space:]]multi-user\.target[[:space:]]+start[[:space:]]' || exit 0
+
+echo "apk-resume: retrying router startup after repair"
+systemctl reset-failed "$@"
+# Re-evaluate the pending target's dependencies once. Waiting for the target
+# would deadlock against our Before= ordering. Never replace conflicting jobs.
+exec systemctl --no-block --job-mode=fail start multi-user.target
