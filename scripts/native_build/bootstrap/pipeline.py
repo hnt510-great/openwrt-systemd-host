@@ -40,6 +40,8 @@ from native_build.root.repository.producers import PRODUCERS_LEDGER_NAME, read_p
 from native_build.root.verification import verify_native_root
 
 SCRIPTS = Path(__file__).resolve().parents[2]
+UAPI_SPEC = m2.m2_2_specs()[0]
+UAPI_PACKAGE, = UAPI_SPEC.select_packages
 
 
 def checked(cmd, cwd, *, env=None, capture=False):
@@ -86,15 +88,15 @@ def import_packages(repo, destination, track, entries, keys, **kwargs):
 def uapi_digest(m2_dir):
     manifest = json.loads((m2_dir / m2.M2_MANIFEST_NAME).read_text())
     return next(sha for filename, sha in manifest['apks'].items()
-                if filename.startswith('linux-uapi-headers-'))
+                if filename.startswith(f'{UAPI_PACKAGE}-'))
 
 
 def transfer_uapi(repo, repo_dir, m2_dir, keys):
-    current = read_producers_ledger(repo_dir).get('linux-uapi-headers')
+    current = read_producers_ledger(repo_dir).get(UAPI_PACKAGE)
     if current is not None and current.get('track') == 'm2':
         import_packages(
             repo, repo_dir, 'userspace',
-            [('linux-uapi-headers', repo_dir / current['filename'], 'package/devel/linux-uapi-headers')],
+            [(UAPI_PACKAGE, repo_dir / current['filename'], UAPI_SPEC.target)],
             keys, previous_uapi_sha256=uapi_digest(m2_dir),
         )
 
@@ -106,9 +108,9 @@ def build_uapi(repo, config, work, repo_dir, m2_dir, root_dir, manifest, keys):
     if not verbose:
         command.append('-s')
     command += [
-        '-C', str(repo / 'package/devel/linux-uapi-headers'),
-        f'TOPDIR={repo}', 'BUILD_SUBDIR=package/devel/linux-uapi-headers',
-        'NATIVE_BUILD=1', 'NATIVE_SELECT_PACKAGES=linux-uapi-headers',
+        '-C', str(repo / UAPI_SPEC.target),
+        f'TOPDIR={repo}', f'BUILD_SUBDIR={UAPI_SPEC.target}',
+        'NATIVE_BUILD=1', f'NATIVE_SELECT_PACKAGES={UAPI_PACKAGE}',
         f'DOTCONFIG={config}', f'NATIVE_WORK_DIR={work}', f'NATIVE_REPO_DIR={repo_dir}',
         f'NATIVE_ROOT_DIR={root_dir}', f'NATIVE_ROOT_MANIFEST={manifest}',
         f'NATIVE_M2_DIR={m2_dir}', 'compile',
@@ -122,7 +124,7 @@ def build_uapi(repo, config, work, repo_dir, m2_dir, root_dir, manifest, keys):
             sys.stderr.write(error.stdout)
         raise
     if output:
-        log = work / 'tmp/linux-uapi-headers.log'
+        log = work / 'tmp' / f'{UAPI_PACKAGE}.log'
         write_text_atomic(log, output)
         print(f'Prepared Linux UAPI headers (log: {log})', flush=True)
 
@@ -167,7 +169,8 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
         config_lines += [f'CONFIG_PACKAGE_{name}=y' for name, source in sorted(sources.items())
                          if source.split(':')[0] in selected_recipes]
         cfg.write_text('\n'.join(config_lines) + '\n')
-        graph = ['perl', str(SCRIPTS / 'package-metadata.pl'), '--selective', '--config', str(cfg)]
+        graph = ['perl', str(SCRIPTS / 'package-metadata.pl'), '--selective', '--config', str(cfg),
+                 '--m2-manifest', str(m2_dir / m2.M2_MANIFEST_NAME)]
         if stage == 'm3-wave1':
             graph += ['--root-manifest', str(scratch / available)]
         metadata = checked(graph + ['mk', str(packageinfo)], repo, capture=True)
@@ -186,7 +189,8 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
     seed_m2_baseline(repo, m2_dir, tool_work)
     first = {recipes[name] for name in wave1}
     second = {recipes[name] for name in wave2}
-    satisfied = ['NATIVE_BOOTSTRAP_SATISFIED=devel/linux-uapi-headers']
+    uapi_dir = UAPI_SPEC.target.removeprefix('package/')
+    satisfied = [f'NATIVE_BOOTSTRAP_SATISFIED={uapi_dir}']
     make_batch('m3-wave1-bootstrap', first, tools_repo, 'm3-wave1', satisfied)
     assemble_wave1_root(repo, m2_dir, tools_repo, scratch)
 
@@ -211,7 +215,7 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
     # Only libcrypt-compat can see temporary Perl. Keep the dependency on
     # final Perl for OpenSSL and all other consumers in the second graph.
     crypt = recipes['libcrypt-compat']
-    satisfied_dirs = {'devel/linux-uapi-headers'} | {name.removeprefix('package/') for name in first}
+    satisfied_dirs = {uapi_dir} | {name.removeprefix('package/') for name in first}
     make_batch('m3-wave1', {crypt}, tools_repo, 'm3-libcrypt',
                [f'NATIVE_BOOTSTRAP_TOOL_REPO={perl_repo}',
                 'NATIVE_BOOTSTRAP_SATISFIED=' + ' '.join(sorted(satisfied_dirs))],
@@ -275,8 +279,8 @@ def activate(repo, repo_dir, root_dir, manifest, m2_dir, candidate, keys, publis
         ledger = read_producers_ledger(repo_dir)
         names.update(ledger[name]['filename'] for name in selected if name in ledger)
         old_digest = None
-        if ledger.get('linux-uapi-headers', {}).get('track') == 'm2':
-            matches = sorted((m2_dir / 'repo').glob('linux-uapi-headers-*.apk'))
+        if ledger.get(UAPI_PACKAGE, {}).get('track') == 'm2':
+            matches = sorted((m2_dir / 'repo').glob(f'{UAPI_PACKAGE}-*.apk'))
             if len(matches) != 1:
                 raise RuntimeError('Cannot verify the previous M2 UAPI for producer handoff')
             verify_apk_files_signed(find_host_apk(repo), keys / 'public-key.pem', matches)
@@ -348,7 +352,7 @@ def write_compiler_inputs(work: Path, toolchain: Path, *, host_apk: Path | None 
             and stamp.is_file() and stamp.read_bytes() == old_value.encode()):
         return
     apk = host_apk or find_host_apk(SCRIPTS.parent)
-    uapi = next(name for name in manifest['apks'] if name.startswith('linux-uapi-headers-'))
+    uapi = next(name for name in manifest['apks'] if name.startswith(f'{UAPI_PACKAGE}-'))
     uapi_files = set(apk_header_paths(apk, toolchain / 'repo' / uapi))
     inputs = {}
 
@@ -416,7 +420,7 @@ def ensure(args):
         import_m2_to_repo(repo, m2_dir, repo_dir, keys / 'private-key.pem', keys / 'public-key.pem')
         write_compiler_inputs(work, m2_dir)
         build_uapi(repo, config, work, repo_dir, m2_dir, root_dir, manifest, keys)
-        entry = read_producers_ledger(repo_dir)['linux-uapi-headers']
+        entry = read_producers_ledger(repo_dir)[UAPI_PACKAGE]
         installed = json.loads(manifest.read_text()).get('uapi', {})
         if installed.get('sha256') != entry['sha256']:
             assemble_native_root(repo, m2_dir, repo_dir, root_dir, manifest, force=True)
@@ -448,7 +452,7 @@ def ensure(args):
             m1_dir = get_m1()
             selected_m2 = candidate / 'm2'
             gcc_version = inputs['packages']['package/feeds/packages/gcc']['version']
-            uapi_spec = (m2.m2_2_specs()[0],)
+            uapi_spec = (UAPI_SPEC,)
             bootstrap_uapi = m2.effective_build_inputs(repo, config, uapi_spec)
             _, compare = m2.run_m2_1(repo, m1_dir, selected_m2, args.jobs, config, gcc_version)
             m2.run_m2_2(repo, m1_dir, selected_m2, args.jobs, config)

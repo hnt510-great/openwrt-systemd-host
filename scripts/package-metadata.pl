@@ -13,6 +13,7 @@ my $selective = 0;
 my $kernel_track = 0;
 my $config_file;
 my $kernel_manifest_file;
+my $m2_manifest_file;
 my $root_manifest_file;
 my $repo_metadata_file;
 
@@ -45,6 +46,28 @@ sub load_kernel_manifest_pkgs($) {
 		}
 	}
 	return %pkgs;
+}
+
+sub load_m2_selection($) {
+	my $path = shift;
+	return ({}, {}) unless defined $path;
+	open my $fh, '<', $path or die "Cannot open M2 manifest '$path': $!\n";
+	local $/;
+	my $data = JSON::PP->new->utf8->decode(<$fh>);
+	close $fh;
+	die "Missing M2 package selection in '$path'\n" unless ref($data->{build_inputs}{packages}) eq 'HASH';
+	my @selections;
+	for my $section (qw(build_inputs bootstrap_uapi_inputs)) {
+		my %selection;
+		my $packages = $data->{$section}{packages} // {};
+		for my $source (keys %$packages) {
+			my $names = $packages->{$source}{selection};
+			die "Invalid M2 selection for '$source' in '$path'\n" unless ref($names) eq 'ARRAY' && @$names;
+			$selection{$source} = { map { $_ => 1 } @$names };
+		}
+		push @selections, \%selection;
+	}
+	return @selections;
 }
 
 sub load_root_manifest_pkgs($) {
@@ -701,6 +724,7 @@ sub gen_package_mk_selective() {
 	parse_make_metadata();
 	my %cfg = load_dotconfig($config_file);
 	my %kernel_pkgs = load_kernel_manifest_pkgs($kernel_manifest_file);
+	my ($m2, $bootstrap) = load_m2_selection($m2_manifest_file);
 	if (($cfg{NATIVE_AMD64_KERNEL} // '') eq 'y') {
 		die "Missing amd64 kernel group\n" unless $kernel_track || $kernel_pkgs{'linux-image-amd64'};
 		# Runtime dependencies on drivers are satisfied by the common kernel.
@@ -859,6 +883,7 @@ sub gen_package_mk_selective() {
 
 	my $line = "";
 	my @kernel_satisfied_dirs;
+	my @m2_satisfied_dirs;
 	foreach my $srcname (sort {uc($a) cmp uc($b)} keys %srcpackage) {
 		my $src = $srcpackage{$srcname};
 		my $variant_default;
@@ -868,6 +893,19 @@ sub gen_package_mk_selective() {
 		my %extra_for_src;
 		my ($has_track1_active, $has_track2_active) = (0, 0);
 		my ($emit_y, $emit_m) = (0, 0);
+
+		# A source may also produce daily APKs outside its M2 selection.
+		my $path = 'package/' . $src->{path};
+		my @outputs = map { $_->{name} } grep { !$_->{buildonly} } @{$src->{packages}};
+		if ($m2->{$path} && @outputs && !grep { !$m2->{$path}{$_} } @outputs) {
+			push @m2_satisfied_dirs, $src->{path};
+		}
+		# Bootstrap headers are rebuilt in the daily workspace, including on
+		# an explicit compile target with no Kconfig selection.
+		if ($bootstrap->{$path} && @outputs && !grep { !$bootstrap->{$path}{$_} } @outputs) {
+			printf "\$(curdir)/%s/compile: private export NATIVE_SELECT_PACKAGES := %s\n",
+				$src->{path}, join(' ', sort @outputs);
+		}
 
 		foreach my $pkg (@{$src->{packages}}) {
 			if ($pkg->{variant}) {
@@ -912,14 +950,15 @@ sub gen_package_mk_selective() {
 						next;
 					}
 
-					my @vdeps = grep { $srcname ne $_->{src}{name} } @{$vpkg_dep};
+					# A selected sibling satisfies the dependency even though
+					# it needs no compile edge to its own source.
+					my @vdeps = @{$vpkg_dep};
 					@vdeps = grep { is_kernel_track_package($_) && $active_pkg{$_->{name}} } @vdeps if $kernel_track;
 					my @selected_vdeps = grep { $active_pkg{$_->{name}} } @vdeps;
 					@vdeps = @selected_vdeps if @selected_vdeps;
-					next if @vdeps && !grep { !$kernel_pkgs{$_->{name}} } @vdeps;
 
 					foreach my $vdep (@vdeps) {
-						next if $kernel_pkgs{$vdep->{name}};
+						next if $srcname eq $vdep->{src}{name} || $kernel_pkgs{$vdep->{name}};
 						my $depstr = sprintf '$(curdir)/%s/compile', $vdep->{src}{path};
 						$deplines{''}{$depstr}++;
 					}
@@ -1018,6 +1057,7 @@ sub gen_package_mk_selective() {
 			printf "\$(curdir)/%s/native-extra-pkgs += %s\n",
 				$src->{path}, join(' ', sort keys %extra_for_src);
 		}
+		printf "NATIVE_BUILD_RECEIPT_DIRS += %s\n", $src->{path} if $src->{native_build_receipt};
 
 		foreach my $variant (@variants) {
 			if ($variant_active{$variant}) {
@@ -1081,6 +1121,9 @@ sub gen_package_mk_selective() {
 		}
 	}
 
+	if (@m2_satisfied_dirs) {
+		printf "NATIVE_M2_SATISFIED_BUILDDIRS := %s\n", join(' ', sort @m2_satisfied_dirs);
+	}
 	if (@kernel_satisfied_dirs) {
 		printf "NATIVE_KERNEL_SATISFIED_BUILDDIRS := %s\n", join(' ', sort @kernel_satisfied_dirs);
 	}
@@ -1543,6 +1586,7 @@ sub parse_command() {
 		"kernel-track" => \$kernel_track,
 		"config=s" => \$config_file,
 		"kernel-manifest=s" => \$kernel_manifest_file,
+		"m2-manifest=s" => \$m2_manifest_file,
 		"root-manifest=s" => \$root_manifest_file,
 		"repo-metadata=s" => \$repo_metadata_file,
 	);

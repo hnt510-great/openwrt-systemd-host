@@ -1711,7 +1711,7 @@ index ac7311acfdba8c1f2a04650e9e424ad30058550c..02a437a0ecf36e99bb327ac3cf5bc8ee
  
  define Package/lyaml/install
 diff --git a/lang/perl/Makefile b/lang/perl/Makefile
-index c7abfd4bc64d628d67904025cd466c4519840152..3d3d59191a128595d3d1208f57eeb75f3db8395e 100644
+index c7abfd4bc64d628d67904025cd466c4519840152..672fecc8e1a010b5e1a4279bb4a28aa1cc0ed21d 100644
 --- a/lang/perl/Makefile
 +++ b/lang/perl/Makefile
 @@ -11,7 +11,7 @@ include perlver.mk
@@ -1723,7 +1723,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..3d3d59191a128595d3d1208f57eeb75f
  
  PKG_SOURCE_URL:=https://www.cpan.org/src/5.0
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-@@ -24,14 +24,11 @@ PKG_CPE_ID:=cpe:/a:perl:perl
+@@ -24,14 +24,14 @@ PKG_CPE_ID:=cpe:/a:perl:perl
  
  # Build settings
  PKG_BUILD_DIR:=$(BUILD_DIR)/perl/$(PKG_NAME)-$(PKG_VERSION)
@@ -1733,13 +1733,16 @@ index c7abfd4bc64d628d67904025cd466c4519840152..3d3d59191a128595d3d1208f57eeb75f
 +PKG_CONFIG_DEPENDS:=CONFIG_PACKAGE_perlbase-gdbm-file
  PKG_BUILD_PARALLEL:=1
 -HOST_BUILD_PARALLEL:=1
++PKG_PREPARE_CONTENT_HASH:=1
++# CPAN modules have their own recipes and are not interpreter sources.
++PKG_PREPARE_EXCLUDE:=$(patsubst %/Makefile,%/*,$(wildcard $(CURDIR)/$(PKG_NAME)-*/Makefile))
  
  # Variables used during configuration/build
 -HOST_PERL_PREFIX:=$(STAGING_DIR_HOSTPKG)/usr
  
  ifneq ($(CONFIG_USE_MUSL),)
    TARGET_CFLAGS += -D_LARGEFILE64_SOURCE
-@@ -50,9 +47,7 @@ PERL_DISABLEDTESTS+=cpan/Win32API-File cpan/Win32 ext/VMS-DCLsym ext/VMS-Filespe
+@@ -50,9 +50,7 @@ PERL_DISABLEDTESTS+=cpan/Win32API-File cpan/Win32 ext/VMS-DCLsym ext/VMS-Filespe
  # NDBM and ODBM not supported
  PERL_DISABLEDTESTS+=ext/NDBM_File ext/ODBM_File
  
@@ -1749,7 +1752,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..3d3d59191a128595d3d1208f57eeb75f
  include perlmod.mk
  
  define Package/perl
-@@ -61,7 +56,16 @@ define Package/perl
+@@ -61,7 +59,16 @@ define Package/perl
    CATEGORY:=Languages
    TITLE:=The Perl interpreter
    URL:=https://www.perl.org/
@@ -1767,7 +1770,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..3d3d59191a128595d3d1208f57eeb75f
  endef
  
  define Package/perl/description
-@@ -74,133 +78,53 @@ define Package/perl/config
+@@ -74,133 +81,53 @@ define Package/perl/config
  	source "$(SOURCE)/Config.in"
  endef
  
@@ -4235,10 +4238,10 @@ index ae188738b619e5ab18f0462cd2567daba1812fbf..31691cfef2aead9bd4b12c089494df26
  ))
 diff --git a/lang/rust/Makefile b/lang/rust/Makefile
 new file mode 100644
-index 0000000000000000000000000000000000000000..ab0b89fbfbf1d019ab1195b30b87f68f723738da
+index 0000000000000000000000000000000000000000..cdc38d34b84ea419175291f5389405a55f8327f3
 --- /dev/null
 +++ b/lang/rust/Makefile
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,256 @@
 +# SPDX-License-Identifier: GPL-2.0-only
 +
 +include $(TOPDIR)/rules.mk
@@ -4256,6 +4259,7 @@ index 0000000000000000000000000000000000000000..ab0b89fbfbf1d019ab1195b30b87f68f
 +PKG_CPE_ID:=cpe:/a:rust-lang:rust
 +
 +PKG_BUILD_PARALLEL:=1
++PKG_PREPARE_CONTENT_HASH:=1
 +PKG_CONFIG_DEPENDS:=CONFIG_RUST_USE_SYSTEM_LLVM CONFIG_RUST_LLVM_TARGETS \
 +	CONFIG_RUST_BUILD_CLIPPY CONFIG_RUST_BUILD_RUSTFMT CONFIG_RUST_BUILD_LLVM_TOOLS \
 +	CONFIG_LLVM_PARALLEL_LINK_JOBS CONFIG_RUST_PANIC_IMMEDIATE_ABORT
@@ -11161,7 +11165,7 @@ index ba8f2d698c7fd8d894b8ed83bed0053dc7deae5b..a98d8ee756cc7ac808205d273b870a64
  comment "Transport layer security"
  
 diff --git a/multimedia/ffmpeg/Makefile b/multimedia/ffmpeg/Makefile
-index 137dba16d05e6d91e527636febceab9fc1f144a3..230bce43b4d0244ecf7a5f3d6039c3dd705c7d76 100644
+index 137dba16d05e6d91e527636febceab9fc1f144a3..9d33a28d7a8cc1e8bcb09bb32f247b7f674e3a88 100644
 --- a/multimedia/ffmpeg/Makefile
 +++ b/multimedia/ffmpeg/Makefile
 @@ -25,7 +25,7 @@ include $(TOPDIR)/rules.mk
@@ -11269,7 +11273,7 @@ index 137dba16d05e6d91e527636febceab9fc1f144a3..230bce43b4d0244ecf7a5f3d6039c3dd
  		$(if $(CONFIG_FFMPEG_LIBOPUS),--enable-decoder=libopus --enable-encoder=libopus) \
  		$(if $(CONFIG_FFMPEG_LIBVORBIS),--enable-encoder=libvorbis) \
  		$(if $(CONFIG_FFMPEG_LIBVPX),--enable-decoder=libvpx_vp8 --enable-decoder=libvpx_vp9 --enable-encoder=libvpx_vp8 --enable-encoder=libvpx_vp9) \
-@@ -621,38 +630,27 @@ ifneq ($(CONFIG_TARGET_x86),)
+@@ -621,38 +630,29 @@ ifneq ($(CONFIG_TARGET_x86),)
  endif
  
  define Build/Configure
@@ -11281,10 +11285,12 @@ index 137dba16d05e6d91e527636febceab9fc1f144a3..230bce43b4d0244ecf7a5f3d6039c3dd
 -	+$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
 -		DESTDIR="$(PKG_INSTALL_DIR)" \
 -		all install
++# Static consumers use the private link flags exported by the .pc files.
++# Carry the same conditional development inputs as the default build.
 +define Package/libffmpeg-dev
 +  $(call Package/libffmpeg/Default)
 +  TITLE+= development files
-+  DEPENDS:=+libffmpeg
++  DEPENDS:=+libffmpeg $(addprefix +,$(NATIVE_DEV_DEPENDS) $(NATIVE_DEV_DEPENDS/default))
 +  VARIANT:=default
  endef
  
@@ -11322,7 +11328,7 @@ index 137dba16d05e6d91e527636febceab9fc1f144a3..230bce43b4d0244ecf7a5f3d6039c3dd
  define Package/ffmpeg/install
  	$(INSTALL_DIR) $(1)/usr/bin
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/ffmpeg $(1)/usr/bin/ffmpeg
-@@ -675,4 +673,5 @@ Package/libffmpeg-mini/install = $(Package/libffmpeg/install/Default)
+@@ -675,4 +675,5 @@ Package/libffmpeg-mini/install = $(Package/libffmpeg/install/Default)
  $(eval $(call BuildPackage,ffmpeg))
  $(eval $(call BuildPackage,ffprobe))
  $(eval $(call BuildPackage,libffmpeg))

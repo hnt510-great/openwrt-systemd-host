@@ -8,11 +8,11 @@ ifeq ($(NATIVE_BUILD),1)
 ifndef __native_package_pre
 __native_package_pre:=1
 
-# Keep in sync with is_dev_package() in scripts/native_build/root/metadata.py.
-native_dev_packages = $(filter %-dev libc-static linux-uapi-headers spirv-headers vulkan-headers \
-	xorgproto xcb-proto xtrans util-macros spice-protocol,$(1))
-
 NATIVE_WORK_DIR ?= $(TOPDIR)/build_dir/native
+# prepare-workspace collects all source and variant development requests.
+# Keep conventional outputs available during standalone bootstrap, too.
+native_declared_dev_packages := $(file <$(NATIVE_WORK_DIR)/tmp/.native-dev-packages)
+native_dev_packages = $(filter %-dev %-static %-headers $(native_declared_dev_packages),$(1))
 NATIVE_M2_DIR ?= $(TOPDIR)/build_dir/native-m2
 NATIVE_ROOT_DIR ?= $(TOPDIR)/build_dir/native-root
 NATIVE_ROOT_MANIFEST ?= $(TOPDIR)/build_dir/native-root.manifest.json

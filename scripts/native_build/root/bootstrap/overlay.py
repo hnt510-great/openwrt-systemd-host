@@ -136,7 +136,7 @@ def overlay_install(
             for pkg, ver in sorted(after_installed.items()):
                 if pkg in base_installed and base_installed[pkg] == ver:
                     continue
-                if is_dev_package(pkg) or pkg in dev_pkgs:
+                if is_dev_package(pkg) or pkg in dev_pkgs or (pkg_info_dir / f'{pkg}.dev-hash').is_file():
                     dev_closure.append(pkg)
             for pkg in dev_pkgs:
                 if pkg not in dev_closure:

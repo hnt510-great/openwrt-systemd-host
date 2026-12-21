@@ -1075,6 +1075,31 @@ class NativeM2RecipeDumpTests(unittest.TestCase):
         self.assertIn('Version: 2.46.1-r37', native_out)
         self.assertIn('+libzstd', native_out)
 
+    def test_effective_inputs_use_the_selected_bootstrap_rules(self):
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            spec = native_m2.PackageBuildSpec('package/split', ('libexample',), rule_file='stage.mk')
+            recipe = repo / spec.target
+            recipe.mkdir(parents=True)
+            makefile = recipe / 'Makefile'
+            makefile.write_text(
+                'native-build-inputs:\n'
+                '\t@printf "%s\\n" PKG_VERSION=1 PKG_HASH=abc PATCH_DIR=patches '
+                'NATIVE_INPUT_FILES=$(CURDIR)/stage.mk > $(NATIVE_INPUT_OUTPUT)\n')
+            rules = recipe / 'stage.mk'
+            rules.write_text('initial\n')
+
+            def inputs():
+                return native_m2.effective_build_inputs(repo, repo / 'config', (spec,))
+
+            before = inputs()
+            self.assertEqual([name for name, _ in before['packages'][spec.target]['rules']],
+                             ['package/split/stage.mk'])
+            makefile.write_text(makefile.read_text() + '# daily packaging\n')
+            self.assertEqual(before, inputs())
+            rules.write_text('changed\n')
+            self.assertNotEqual(before, inputs())
+
     def test_effective_inputs_track_binutils_and_ignore_kernel_config(self):
         if not (REPO_ROOT / 'package/feeds/packages/gcc/Makefile').is_file():
             self.skipTest('Need the installed packages feed')

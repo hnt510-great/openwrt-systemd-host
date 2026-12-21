@@ -180,6 +180,66 @@ class PackageMetadataKconfigTests(unittest.TestCase):
                 self.assertEqual(result.stderr.count('which does not exist'), 1)
                 self.assertIn("'missing'", result.stderr)
 
+    def test_selective_uses_manifest_coverage_and_recipe_receipts(self):
+        source = self.root / 'metadata'
+        source.write_text(
+            'Source-Makefile: package/relocated/origin/Makefile\n'
+            'Package: runtime\nPackage: sdk\n'
+            'Source-Makefile: package/dual/Makefile\n'
+            'Package: library\nPackage: program\nSource-Native-Build-Receipt: 1\n'
+            'Source-Makefile: package/interfaces/Makefile\n'
+            'Package: interface\n')
+        config = self.root / 'config'
+        config.write_text('CONFIG_PACKAGE_program=y\nCONFIG_PACKAGE_sdk=m\n')
+        manifest = self.root / 'baseline.json'
+        manifest.write_text(json.dumps({
+            'build_inputs': {'packages': {
+                'package/relocated/origin': {'selection': ['sdk', 'runtime']},
+                'package/dual': {'selection': ['library']},
+            }},
+            'bootstrap_uapi_inputs': {'packages': {
+                'package/interfaces': {'selection': ['interface']},
+            }},
+        }))
+        command = ['perl', str(GENERATOR), '--selective', '--config', str(config)]
+        graph = subprocess.check_output(
+            [*command, '--m2-manifest', str(manifest), 'mk', str(source)], text=True)
+        self.assertEqual([line for line in graph.splitlines() if line.startswith('NATIVE_M2_')],
+                         ['NATIVE_M2_SATISFIED_BUILDDIRS := relocated/origin'])
+        self.assertEqual([line for line in graph.splitlines() if line.startswith('NATIVE_BUILD_RECEIPT')],
+                         ['NATIVE_BUILD_RECEIPT_DIRS += dual'])
+        self.assertIn('package-y += dual\n', graph)
+        self.assertIn('$(curdir)/interfaces/compile: private export NATIVE_SELECT_PACKAGES := interface\n', graph)
+        plain = subprocess.check_output([*command, 'mk', str(source)], text=True)
+        self.assertNotIn('NATIVE_M2_SATISFIED_BUILDDIRS', plain)
+        self.assertNotIn('NATIVE_SELECT_PACKAGES', plain)
+
+    def test_selective_split_package_keeps_its_selected_provider(self):
+        packageinfo = self.root / 'metadata'
+        packageinfo.write_text(
+            'Source-Makefile: package/decoder/Makefile\n'
+            'Package: libdecoder\n'
+            'Package: libdecoder-dev\nDepends: +libdecoder\n'
+            'Source-Makefile: package/alternative/Makefile\n'
+            'Package: alternative\nProvides: @libdecoder\n'
+            'Source-Makefile: package/player/Makefile\n'
+            'Package: player\nDepends: +libdecoder\n'
+            'Native-Dev-Depends: libdecoder-dev\n'
+        )
+        config = self.root / '.config'
+        command = ['perl', str(GENERATOR), '--selective', '--config', str(config),
+                   'mk', str(packageinfo)]
+        config.write_text('CONFIG_PACKAGE_player=y\nCONFIG_PACKAGE_libdecoder=y\n')
+        output = subprocess.check_output(command, cwd=self.root, text=True)
+        self.assertIn('$(curdir)/decoder/native-extra-pkgs += libdecoder-dev\n', output)
+        self.assertIn('$(curdir)/player/compile += $(curdir)/decoder/compile\n', output)
+        self.assertNotIn('$(curdir)/alternative/compile', output)
+        self.assertNotIn('$(curdir)/decoder/compile +=', output)
+
+        config.write_text('CONFIG_PACKAGE_libdecoder-dev=m\nCONFIG_PACKAGE_alternative=y\n')
+        output = subprocess.check_output(command, cwd=self.root, text=True)
+        self.assertIn('$(curdir)/decoder/compile += $(curdir)/alternative/compile\n', output)
+
     def test_native_overlay_follows_signed_track1_runtime_dependencies(self):
         packageinfo = self.root / 'metadata'
         packageinfo.write_text(

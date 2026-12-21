@@ -16,6 +16,7 @@ from native_build.hashing import sha256_file
 from native_build.host import tools as host
 from native_build.filesystem import write_text_atomic
 from native_build.kernel.process import phase_parallelism, run_logged
+from native_build.m2.toolchain import M2_MANIFEST_NAME
 from native_build.paths import native_host_root
 from native_build.root.overlay import overlay_install_unified, write_overlay_tool_inputs
 from native_build.root.repository.imports import lookup_packageinfo_sources
@@ -110,16 +111,17 @@ def tool_config_text(config, tools):
 def prepare_kernel_tools(repo, config, packageinfo, work, m2, root, manifest, apk_repo, jobs):
     host_inputs = kernel_host_inputs(native_host_root(repo))
     tools = requested_tools(config)
-    prepare_workspace(repo, m2, root, manifest, apk_repo, work)
     tmp = work / 'tmp'
-    tmp.mkdir(exist_ok=True)
+    tmp.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(packageinfo, tmp / '.packageinfo')
+    prepare_workspace(repo, m2, root, manifest, apk_repo, work)
     write_compiler_inputs(work, m2)
     batch = tmp / 'kernel-tools.config'
     write_text_atomic(batch, tool_config_text(config, tools))
     metadata = str(repo / 'scripts/package-metadata.pl')
     for filename, options in (
         ('.packagedeps', ['--selective', '--config', str(batch), '--root-manifest', str(manifest),
+                          '--m2-manifest', str(m2 / M2_MANIFEST_NAME),
                           '--repo-metadata', str(work / '.repo-metadata.json'), 'mk']),
         ('.packageauxvars', ['pkgaux']),
     ):

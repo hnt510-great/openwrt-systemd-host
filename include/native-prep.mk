@@ -14,6 +14,7 @@ NATIVE_HOST_ROOT ?= $(TOPDIR)/build_dir/native-host
 NATIVE_HOST_DIR := $(NATIVE_HOST_ROOT)/staging_dir/host
 export OPENWRT_KCONFIG_HOSTCXX := $(or $(wildcard $(NATIVE_HOST_DIR)/bin/g++),g++)
 NATIVE_M2_DIR ?= $(TOPDIR)/build_dir/native-m2
+NATIVE_M2_MANIFEST := $(NATIVE_M2_DIR)/m2-manifest.json
 NATIVE_KERNEL_DIR ?= $(NATIVE_WORK_DIR)/kernel
 NATIVE_KERNEL_MANIFEST ?= $(NATIVE_KERNEL_DIR)/kernel-manifest.json
 NATIVE_REPO_DIR ?= $(TOPDIR)/bin/systemd/packages/x86_64
@@ -128,6 +129,7 @@ define native_gen_packagedeps
 		printf 'config=%s\n' "$(NATIVE_CONFIG_FILE)"; \
 		if [ -f "$(NATIVE_CONFIG_FILE)" ]; then sha256sum "$(NATIVE_CONFIG_FILE)"; fi; \
 		printf 'kernel_manifest=%s\n' "$(NATIVE_KERNEL_MANIFEST)"; \
+		if [ -f "$(NATIVE_M2_MANIFEST)" ]; then sha256sum "$(NATIVE_M2_MANIFEST)"; fi; \
 		if [ -f "$(NATIVE_KERNEL_MANIFEST)" ]; then sha256sum "$(NATIVE_KERNEL_MANIFEST)"; fi; \
 		printf 'root_manifest=%s\n' "$(NATIVE_ROOT_MANIFEST)"; \
 		if [ -f "$(NATIVE_ROOT_MANIFEST)" ]; then sha256sum "$(NATIVE_ROOT_MANIFEST)"; fi; \
@@ -146,6 +148,9 @@ define native_gen_packagedeps
 		tmp=$$(mktemp "$$out.XXXXXX"); \
 		trap 'rm -f "$$tmp" "$$tmp.log"' EXIT; \
 		set -- --selective --config "$(NATIVE_CONFIG_FILE)"; \
+		if [ -f "$(NATIVE_M2_MANIFEST)" ]; then \
+			set -- "$$@" --m2-manifest "$(NATIVE_M2_MANIFEST)"; \
+		fi; \
 		if [ -f "$(NATIVE_WORK_DIR)/.repo-metadata.json" ]; then \
 			set -- "$$@" --repo-metadata "$(NATIVE_WORK_DIR)/.repo-metadata.json"; \
 		fi; \

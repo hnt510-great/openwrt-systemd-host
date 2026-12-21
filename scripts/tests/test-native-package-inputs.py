@@ -12,7 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
-from native_build.root.metadata import write_dev_hash
+from native_build.root.metadata import declared_dev_packages, is_dev_package, write_dev_hash
 
 
 class PackageInputs(unittest.TestCase):
@@ -81,6 +81,22 @@ $(foreach output,$(ORDER),$(eval $(call BuildPackage,$(output))))
     def make(self, *args):
         self.run_make(*args, 'built')
         return tuple((self.work / name).stat().st_mtime_ns for name in ('configured', 'built'))
+
+    def test_development_hash_selection_follows_source_and_variant_requests(self):
+        metadata = self.work / 'tmp/.packageinfo'
+        self.assertFalse(declared_dev_packages(metadata))
+        metadata.write_text(
+            'Source-Native-Dev-Depends: protocol OPTION:toolkit\n'
+            'Native-Dev-Depends: !FEATURE:sdk protocol\n'
+            'Source-Native-Tool-Depends: tool\nDepends: +runtime\n')
+        names = declared_dev_packages(metadata)
+        self.assertEqual(names, {'protocol', 'toolkit', 'sdk'})
+        (metadata.parent / '.native-dev-packages').write_text(' '.join(sorted(names)) + '\n')
+        outputs = 'protocol sdk tool toolkit runtime foo-dev'.split()
+        expected = [name for name in outputs if is_dev_package(name, names)]
+        self.assertEqual(expected, ['protocol', 'sdk', 'toolkit', 'foo-dev'])
+        self.recipe('list-dev:\n\t@echo $(call native_dev_packages,' + ' '.join(outputs) + ')')
+        self.assertEqual(self.run_make('list-dev').stdout.split(), expected)
 
     def test_payload_requires_proof_of_no_build(self):
         for step in ('', 'Build/Configure:='):
@@ -287,6 +303,36 @@ Build/Compile:=true
         self.assertGreater(self.make(), before)
         self.layer.write_text('{')
         before = self.make()
+        self.assertGreater(self.make(), before)
+
+    def test_overlay_can_upgrade_a_root_tool(self):
+        self.recipe('NATIVE_TOOL_DEPENDS:=generator helper\nBuild/Compile:=true')
+        root = self.work / 'root.json'
+        repo = self.work / '.repo-producers.json'
+        file = self.work / 'generator-2.apk'
+        file.write_bytes(b'overlay')
+        base = dict(filename='generator-1.apk', sha256='a' * 64)
+        helper = dict(filename='helper-1.apk', sha256='b' * 64)
+        installed = dict(generator=base, helper=helper)
+        actual = dict(filename=file.name, sha256=hashlib.sha256(file.read_bytes()).hexdigest())
+        root.write_text(json.dumps(dict(generation_id='one', installed_apks=installed)))
+        repo.write_text(json.dumps(dict(packages=dict(generator=actual))))
+        owner = self.layer.parent / 'owner.json'
+        owner.write_text(json.dumps(dict(status='complete', generation='one')))
+        self.layer.write_text(json.dumps(dict(root_generation_id='one',
+                                              root_tools=dict(helper=dict(apk=helper)),
+                                              overlay_packages=dict(generator=actual))))
+        before = self.make()
+        self.assertEqual(self.make(), before)
+        file.write_bytes(b'changed')
+        self.assertGreater(self.make(), before)
+        file.write_bytes(b'overlay')
+        before = self.make()
+        repo.write_text(json.dumps(dict(packages=dict(generator=base))))
+        self.assertGreater(self.make(), before)
+        repo.write_text(json.dumps(dict(packages=dict(generator=actual))))
+        before = self.make()
+        root.write_text(json.dumps(dict(generation_id='two', installed_apks=installed)))
         self.assertGreater(self.make(), before)
 
 

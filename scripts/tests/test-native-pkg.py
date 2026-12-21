@@ -179,25 +179,25 @@ $(foreach p,$(ORDER),$(eval $(call BuildPackage,$(p))))
             self.assertEqual(bootstrap.strip(), 'SOURCE_DATE_EPOCH=1600000000')
 
     def test_perl_input_hash_skips_independent_module_recipes(self):
-        mkhash = HOST_BIN / 'mkhash'
-        if not mkhash.is_file():
-            self.skipTest('requires the native-host mkhash')
+        source = REPO_ROOT / 'feeds/packages/lang/perl'
+        if not (source / 'Makefile').is_file():
+            self.skipTest('requires the packages feed')
         with tempfile.TemporaryDirectory() as tmp:
-            recipe = Path(tmp) / 'lang/perl'
+            recipe = Path(tmp) / 'relocated'
             module = recipe / 'perl-example'
             module.mkdir(parents=True)
-            (recipe / 'Makefile').write_text(
-                f'MKHASH := {mkhash}\ninclude {REPO_ROOT}/include/depends.mk\n'
-                'hash:\n\t@echo $(PKG_FILES_MD5)\n')
+            for name in ('Makefile', 'perlver.mk', 'perlmod.mk'):
+                shutil.copyfile(source / name, recipe / name)
             (module / 'Makefile').write_text('before\n')
+
             def digest():
-                return subprocess.check_output([
-                    'make', '-s', '-C', recipe, 'PKG_PREPARE_CONTENT_HASH=1',
-                    'PKG_PREPARE_EXCLUDE=*/lang/perl/perl-*/*', 'hash'], text=True).strip()
+                return self.recipe_inputs(Path(tmp), recipe, 'CONFIG_PACKAGE_perl=y')['REUSE_PREPARED_STAMP']
+
             initial = digest()
             (module / 'Makefile').write_text('updated\n')
+            (recipe / 'Makefile').touch()
             self.assertEqual(initial, digest())
-            (recipe / 'perlver.mk').write_text('PERL_VERSION:=different\n')
+            (recipe / 'local.patch').write_text('changed\n')
             self.assertNotEqual(initial, digest())
 
     def test_content_prepare_hash_ignores_touch_and_detects_preserved_mtime_edit(self):

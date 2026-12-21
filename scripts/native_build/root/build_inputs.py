@@ -8,30 +8,39 @@ from native_build.root.repository.producers import read_producers_ledger
 
 
 def changed_tools(overlay: Path, manifest: Path, repo: Path, tools: list[str]) -> list[str]:
-    """Use the same root-first selection as overlay_install_unified.
-
-    The root and repository have already been checked by prepare-workspace.
-    A generation change alone says nothing about a particular generator.
-    """
+    """Check the actual providers recorded after the overlay transaction."""
     previous = json.loads((overlay / 'tool-sources.json').read_text())
     owner = json.loads((overlay / 'owner.json').read_text())
     if (owner['status'] not in ('complete', 'kept')
             or owner['generation'] != previous['root_generation_id']):
         return tools
-    installed = json.loads(manifest.read_text())['installed_apks']
-    producers = read_producers_ledger(repo) if set(tools) - installed.keys() else {}
+    root = json.loads(manifest.read_text())
+    installed = root['installed_apks']
+    added = previous.get('overlay_packages', {})
+    # apk add --upgrade can replace a root tool via another dependency.
+    # Only trust that choice on the same base. A different root may now
+    # satisfy the dependency without installing the repository package.
+    requested = set(tools)
+    replaced = requested & installed.keys() & added.keys()
+    from_repo = (requested - installed.keys()) | replaced
+    producers = read_producers_ledger(repo) if from_repo else {}
     changed = []
-    for name in sorted(set(tools)):
-        if name in installed:
+    for name in sorted(requested):
+        if name in replaced and (not root.get('generation_id')
+                                 or root['generation_id'] != previous['root_generation_id']
+                                 or name in previous['root_tools']):
+            changed.append(name)
+            continue
+        if name not in from_repo:
             current = installed[name]
             old = previous['root_tools'].get(name, {}).get('apk')
         else:
             current = producers.get(name)
-            old = previous['overlay_packages'].get(name)
+            old = added.get(name)
         if (not current or not old or not current['sha256'] or current['sha256'] != old['sha256']
                 or not current['filename'] or current['filename'] != old['filename']):
             changed.append(name)
-        elif name not in installed:
+        elif name in from_repo:
             # The producer ledger alone cannot demonstrate that a same-version
             # APK was not replaced. Verify the file used by the overlay.
             filename = current['filename']

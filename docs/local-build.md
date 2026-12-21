@@ -124,6 +124,13 @@ work=$(mktemp -d) &&
 当前选中的 APK 比较。仅分包时使用的生成器发生变化，重新暂存和打包相应输出。
 源码、编译参数、ABI、打包规则仍各自生效。详见[复用条件与只读检查](native-package-rebuild-plan.md)。
 
+新增开发依赖时，在消费方声明 `NATIVE_DEV_DEPENDS` 或对应的变体依赖。
+准备工作区时会收集这些声明，非标准命名的开发包也能生成摘要。
+配方可用 `PKG_PREPARE_CONTENT_HASH:=1` 按文件内容判断准备阶段是否失效，
+用 `PKG_PREPARE_EXCLUDE` 排除目录下独立构建的子配方。
+需要额外校验构建记录的配方可声明 `NATIVE_BUILD_RECEIPT:=1`。
+这些声明随配方一起移动，顶层 Makefile 无需登记路径。
+
 日常原生 APK 构建用 `.pkgdir/*.pack-key` 记录公共打包规则的内容摘要、安装命令和
 包元数据。单纯刷新 `include/package-pack.mk` 的时间戳不会重打所有包。公共规则的
 实际内容变化仍会触发一次全量重新打包。只有使用 `LICENSE_CMD` 的包依赖
