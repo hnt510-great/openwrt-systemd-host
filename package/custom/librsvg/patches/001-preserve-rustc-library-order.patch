@@ -1,0 +1,21 @@
+Preserve the order of rustc's native libraries when removing duplicates.
+Python set iteration changes with the hash seed and affects both DT_NEEDED
+and Libs.private in the installed pkg-config file.
+
+--- a/meson/query-rustc.py
++++ b/meson/query-rustc.py
+@@ -47,13 +47,7 @@ def retrieve_native_static_libs_from_out
+             libs = match.group(1).split()
+             libs = [removesuffix_fallback(lib, ".lib") for lib in libs] # msvc
+             libs = [removeprefix_fallback(lib, "-l") for lib in libs] # msys2
+-            print(
+-                " ".join(
+-                    set(
+-                        libs
+-                    )
+-                )
+-            )
++            print(" ".join(dict.fromkeys(libs)))
+ 
+ # Get the default target host or actual version of toolchain
+ def retrive_version_info(output, query):
