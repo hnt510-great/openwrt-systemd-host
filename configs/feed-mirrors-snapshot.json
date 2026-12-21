@@ -35,8 +35,8 @@
     "url": "https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git",
     "upstream": "upstream/main",
     "base": "bebbcc24c9d6b2736763d0b35f478ca294d4d52c",
-    "commit": "cce0fd1f3f894c6eeb6ba064e46320ea12b8a75e",
-    "tree": "1ef7cda9957d2392d71ef419c5a50688c9abb2ed",
+    "commit": "6ed3e8c9b63a454547dc967f86889f08a1a6f6b6",
+    "tree": "8f4a83658f4292d50b614ed08e9ae5d8a607db1f",
     "patch": "patches/feeds/0060-passwall-packages-local-snapshot.patch"
   },
   "passwall_luci": {

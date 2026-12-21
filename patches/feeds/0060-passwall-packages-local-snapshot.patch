@@ -181,12 +181,15 @@ index 0000000000000000000000000000000000000000..04d6f49e59862112622415b99a9ba5d9
 + 
 + use clap::{Parser, Subcommand, ValueEnum};
 diff --git a/shadowsocks-rust/Makefile b/shadowsocks-rust/Makefile
-index 427b879089ed19b7d37edd0866cb0834ed13ed52..062dedceeabae17406deea5fb67347b67dac89fb 100644
+index 427b879089ed19b7d37edd0866cb0834ed13ed52..94f47bfd3ee787b1d2fbb5c39e2086551611a2e8 100644
 --- a/shadowsocks-rust/Makefile
 +++ b/shadowsocks-rust/Makefile
-@@ -9,21 +9,24 @@ PKG_NAME:=shadowsocks-rust
+@@ -7,23 +7,29 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=shadowsocks-rust
  PKG_VERSION:=1.25.0
- PKG_RELEASE:=1
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
  
 -PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 -PKG_SOURCE_URL:=https://codeload.github.com/shadowsocks/shadowsocks-rust/tar.gz/v$(PKG_VERSION)?
@@ -211,10 +214,13 @@ index 427b879089ed19b7d37edd0866cb0834ed13ed52..062dedceeabae17406deea5fb67347b6
  include $(INCLUDE_DIR)/package.mk
 -include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk
 +include $(INCLUDE_DIR)/rust-package.mk
++
++# Preserve the RFC 3339 log format without recording the compiler wall clock.
++NATIVE_EXTRA_ENV:=$(if $(PKG_SOURCE_DATE_EPOCH),BUILD_TIME_UTC=$(shell date -u -d '@$(PKG_SOURCE_DATE_EPOCH)' --iso-8601=seconds))
  
  define Package/shadowsocks-rust/Default
    define Package/shadowsocks-rust-$(1)
-@@ -32,7 +35,7 @@ define Package/shadowsocks-rust/Default
+@@ -32,7 +38,7 @@ define Package/shadowsocks-rust/Default
      SUBMENU:=Web Servers/Proxies
      TITLE:=shadowsocks-rust $(1)
      URL:=https://github.com/shadowsocks/shadowsocks-rust
@@ -223,6 +229,28 @@ index 427b879089ed19b7d37edd0866cb0834ed13ed52..062dedceeabae17406deea5fb67347b6
    endef
  
    define Package/shadowsocks-rust-$(1)/install
+diff --git a/shadowsocks-rust/patches/001-use-source-build-time.patch b/shadowsocks-rust/patches/001-use-source-build-time.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..78977f055341043cdbd1d2970d6e513aeb5c2395
+--- /dev/null
++++ b/shadowsocks-rust/patches/001-use-source-build-time.patch
+@@ -0,0 +1,16 @@
++Use the reproducible UTC timestamp supplied by the recipe for the
++startup log. Keep the upstream fallback when the variable is absent.
++--- a/src/lib.rs
+++++ b/src/lib.rs
++@@ -14,7 +14,10 @@ pub mod sys;
++ pub mod vparser;
++ 
++ /// Build timestamp in UTC
++-pub const BUILD_TIME: &str = build_time::build_time_utc!();
+++pub const BUILD_TIME: &str = match option_env!("BUILD_TIME_UTC") {
+++    Some(stamp) => stamp,
+++    None => build_time::build_time_utc!(),
+++};
++ 
++ /// shadowsocks version
++ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 diff --git a/simple-obfs/Makefile b/simple-obfs/Makefile
 index ce821ed34b1effb22bcf22c2879dc5f212cad356..902155713595a57e1ba2fdd59f99269f11f60f01 100644
 --- a/simple-obfs/Makefile
