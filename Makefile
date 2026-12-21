@@ -213,18 +213,7 @@ curdir := package
 
 -include $(TMP_DIR)/.packagedeps
 
-# Frozen M2 toolchain baseline recipes (8 recipes).
-# Satisfied by baseline by default; explicit experimental rebuilds require
-# NATIVE_ALLOW_M2_EXPERIMENTAL=1 with a separate repo and work directory.
-NATIVE_M2_SATISFIED_BUILDDIRS := \
-	libs/toolchain \
-	libs/glibc \
-	libs/zlib \
-	devel/binutils \
-	feeds/packages/gcc \
-	feeds/packages/make \
-	feeds/packages/pkgconf
-
+# .packagedeps identifies recipes covered in full by the verified M2 selection.
 ifeq ($(NATIVE_ALLOW_M2_EXPERIMENTAL),1)
   ifeq ($(abspath $(PACKAGE_DIR)),$(abspath $(TOPDIR)/bin/systemd/packages/x86_64))
     $(error NATIVE_ALLOW_M2_EXPERIMENTAL=1 requires an isolated NATIVE_REPO_DIR outside bin/systemd/packages/x86_64)
@@ -242,7 +231,7 @@ endif
 NATIVE_SATISFIED_BUILDDIRS := $(sort $(NATIVE_M2_EFFECTIVE_SATISFIED) $(NATIVE_KERNEL_SATISFIED_BUILDDIRS) $(NATIVE_BOOTSTRAP_SATISFIED))
 
 $(curdir)//compile :=
-$(curdir)/builddirs := $(filter-out $(NATIVE_SATISFIED_BUILDDIRS),$(sort $(package-) $(package-y) $(package-m) $(NATIVE_M2_EXPERIMENTAL_RECIPES) devel/linux-uapi-headers))
+$(curdir)/builddirs := $(filter-out $(NATIVE_SATISFIED_BUILDDIRS),$(sort $(package-) $(package-y) $(package-m) $(NATIVE_M2_EXPERIMENTAL_RECIPES)))
 $(curdir)/builddirs-default := . $(filter-out $(NATIVE_SATISFIED_BUILDDIRS),$(sort $(package-y) $(package-m)))
 
 $(foreach bd,$(NATIVE_SATISFIED_BUILDDIRS),\
@@ -254,13 +243,11 @@ $(foreach bd,$(NATIVE_SATISFIED_BUILDDIRS),\
 
 $(eval $(call subdir,$(curdir)))
 
-package/feeds/packages/rust/compile package/feeds/video/llvm/compile package/feeds/packages/perl/compile: private export PKG_PREPARE_CONTENT_HASH := 1
-# CPAN modules have independent Makefiles and do not build the interpreter.
-package/feeds/packages/perl/compile: private export PKG_PREPARE_EXCLUDE := */lang/perl/perl-*/*
 ifeq ($(strip $(QUILT)$(NO_DEPS)$(DEVELOPER)),)
-package/feeds/video/llvm/compile: private native_compile_wrapper := python3 "$(SCRIPT_DIR)/native-compile-cache.py"
+  ifneq ($(strip $(NATIVE_BUILD_RECEIPT_DIRS)),)
+    $(addprefix $(curdir)/,$(addsuffix /compile,$(NATIVE_BUILD_RECEIPT_DIRS))): private native_compile_wrapper := python3 "$(SCRIPT_DIR)/native-compile-cache.py"
+  endif
 endif
-package/devel/linux-uapi-headers/compile: export NATIVE_SELECT_PACKAGES := linux-uapi-headers
 
 NATIVE_IMAGES_DIR ?= $(TOPDIR)/bin/systemd/targets/x86/64-glibc
 NATIVE_KERNEL_DIR ?= $(NATIVE_WORK_DIR)/kernel

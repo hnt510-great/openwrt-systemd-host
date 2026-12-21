@@ -16,6 +16,7 @@ from native_build.inputs import digest
 from native_build.kernel.assets import (
     install_amd64, install_assets, recover_assets, sync_track1_to_unified_repo,
 )
+from native_build.kernel.cache import record_objects
 from native_build.kernel.decision import check_plan, reuse_action
 from native_build.kernel.inputs import cached_inputs, firmware_only_change, kernel_build_inputs, manifest_inputs
 from native_build.kernel.evidence import verify_overlay, verify_roots
@@ -231,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
     registry = topdir / 'objects.json'
     record = json.loads(registry.read_text())
     record['manifest'] = sha256_file(manifest_path)
-    record['inodes'] = {str(p): [p.stat().st_dev, p.stat().st_ino] for p in (phase, linux) if p.exists()}
+    record_objects(record, phase, linux)
     write_text_atomic(registry, json.dumps(record))
     return 0
 

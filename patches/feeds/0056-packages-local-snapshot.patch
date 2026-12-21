@@ -1711,7 +1711,7 @@ index ac7311acfdba8c1f2a04650e9e424ad30058550c..02a437a0ecf36e99bb327ac3cf5bc8ee
  
  define Package/lyaml/install
 diff --git a/lang/perl/Makefile b/lang/perl/Makefile
-index c7abfd4bc64d628d67904025cd466c4519840152..14fd26a7df9fb203a9548c27fac278308b8b3662 100644
+index c7abfd4bc64d628d67904025cd466c4519840152..672fecc8e1a010b5e1a4279bb4a28aa1cc0ed21d 100644
 --- a/lang/perl/Makefile
 +++ b/lang/perl/Makefile
 @@ -11,7 +11,7 @@ include perlver.mk
@@ -1723,7 +1723,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..14fd26a7df9fb203a9548c27fac27830
  
  PKG_SOURCE_URL:=https://www.cpan.org/src/5.0
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-@@ -24,14 +24,11 @@ PKG_CPE_ID:=cpe:/a:perl:perl
+@@ -24,14 +24,14 @@ PKG_CPE_ID:=cpe:/a:perl:perl
  
  # Build settings
  PKG_BUILD_DIR:=$(BUILD_DIR)/perl/$(PKG_NAME)-$(PKG_VERSION)
@@ -1733,13 +1733,16 @@ index c7abfd4bc64d628d67904025cd466c4519840152..14fd26a7df9fb203a9548c27fac27830
 +PKG_CONFIG_DEPENDS:=CONFIG_PACKAGE_perlbase-gdbm-file
  PKG_BUILD_PARALLEL:=1
 -HOST_BUILD_PARALLEL:=1
++PKG_PREPARE_CONTENT_HASH:=1
++# CPAN modules have their own recipes and are not interpreter sources.
++PKG_PREPARE_EXCLUDE:=$(patsubst %/Makefile,%/*,$(wildcard $(CURDIR)/$(PKG_NAME)-*/Makefile))
  
  # Variables used during configuration/build
 -HOST_PERL_PREFIX:=$(STAGING_DIR_HOSTPKG)/usr
  
  ifneq ($(CONFIG_USE_MUSL),)
    TARGET_CFLAGS += -D_LARGEFILE64_SOURCE
-@@ -50,9 +47,7 @@ PERL_DISABLEDTESTS+=cpan/Win32API-File cpan/Win32 ext/VMS-DCLsym ext/VMS-Filespe
+@@ -50,9 +50,7 @@ PERL_DISABLEDTESTS+=cpan/Win32API-File cpan/Win32 ext/VMS-DCLsym ext/VMS-Filespe
  # NDBM and ODBM not supported
  PERL_DISABLEDTESTS+=ext/NDBM_File ext/ODBM_File
  
@@ -1749,7 +1752,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..14fd26a7df9fb203a9548c27fac27830
  include perlmod.mk
  
  define Package/perl
-@@ -61,7 +56,16 @@ define Package/perl
+@@ -61,7 +59,16 @@ define Package/perl
    CATEGORY:=Languages
    TITLE:=The Perl interpreter
    URL:=https://www.perl.org/
@@ -1767,17 +1770,15 @@ index c7abfd4bc64d628d67904025cd466c4519840152..14fd26a7df9fb203a9548c27fac27830
  endef
  
  define Package/perl/description
-@@ -75,132 +79,56 @@ define Package/perl/config
+@@ -74,133 +81,53 @@ define Package/perl/config
+ 	source "$(SOURCE)/Config.in"
  endef
  
- # Static host perl
+-# Static host perl
 -define Host/Configure
 -	( cd $(HOST_BUILD_DIR); ./Configure -der -Uusedl -Duserelocatableinc -Dprefix=$(HOST_PERL_PREFIX) $(if $(CONFIG_PERL_THREADS),-Dusethreads,))
-+define Build/Prepare
-+	$(call Build/Prepare/Default)
-+	$(CP) ./files/native-config.over $(PKG_BUILD_DIR)/config.over
- endef
- 
+-endef
+-
 -define Host/Install
 -	( cd $(HOST_BUILD_DIR); ./miniperl installperl )
 -	$(INSTALL_DIR) $(HOST_PERL_PREFIX)/bin/
@@ -1792,6 +1793,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..14fd26a7df9fb203a9548c27fac27830
 +NATIVE_PERL_NOEXTENSIONS:=DB_File NDBM_File ODBM_File $(if $(NATIVE_BOOTSTRAP_PERL),GDBM_File)
  
 -# Target perl
++# Perl's distclean removes config.over on incremental reconfiguration.
  define Build/Configure
 -	# We don't want to pass -Ilib to host perl in the target build (as lib
 -	# contains the target libraries, and files may currently be written
@@ -1830,6 +1832,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..14fd26a7df9fb203a9548c27fac27830
 -	                                > $(PKG_BUILD_DIR)/config.sh
 -	(cd $(PKG_BUILD_DIR) && ./Configure -S)
 -	install -m 0644 $(PKG_BUILD_DIR)/config.h $(PKG_BUILD_DIR)/xconfig.h
++	$(CP) ./files/native-config.over $(PKG_BUILD_DIR)/config.over
 +	$(NATIVE_PKG_RUN) --script ' \
 +		./Configure -des \
 +			-Dprefix=/usr \
@@ -2896,6 +2899,23 @@ index af8d2a96a2d87432aca39678cb9108cf5fab74ae..1b3a68784f2ae7781539378a35d4ae6f
  $(eval $(call BuildPackage,python3-markupsafe))
 -$(eval $(call BuildPackage,python3-markupsafe-src))
 -$(eval $(call HostBuild))
+diff --git a/lang/python/python-meshtastic/Makefile b/lang/python/python-meshtastic/Makefile
+index 5f3518304a474743ba6215d92a35c49fb9c3663f..933bac3776a3cf4dbda650e874cf55e265fc2254 100644
+--- a/lang/python/python-meshtastic/Makefile
++++ b/lang/python/python-meshtastic/Makefile
+@@ -26,11 +26,8 @@ define Package/python3-meshtastic
+   TITLE:=Meshtastic Python CLI and API
+   URL:=https://github.com/meshtastic/python
+   DEPENDS:= \
+-    +python3-asyncio \
++    +python3 \
+     +python3-bleak \
+-    +python3-decimal \
+-    +python3-light \
+-    +python3-logging \
+     +python3-packaging \
+     +python3-protobuf \
+     +python3-pypubsub \
 diff --git a/lang/python/python-packaging/Makefile b/lang/python/python-packaging/Makefile
 index 2b4b13f9bd971a3adbcbd20e80cc7572a6dedacf..341ca14761d96eb6b3e4137d154ad1ed141c0f62 100644
 --- a/lang/python/python-packaging/Makefile
@@ -3640,7 +3660,7 @@ index 968c3472cf4f9db5093c9a4375f5c5cc60456533..4c8f281ea592ef008f0f68e13bbc91de
 +
  endmenu
 diff --git a/lang/python/python3/Makefile b/lang/python/python3/Makefile
-index fd2686a46c8732e664a899c9a8703d174844c2df..ebdeba5c047434a7654f9b7d116a88b652c4f2e3 100644
+index 2f73be1f4fb35255fac303c20cacdf77c5522b0d..38245a13226487a84e83cc3306169689a5aee233 100644
 --- a/lang/python/python3/Makefile
 +++ b/lang/python/python3/Makefile
 @@ -24,26 +24,29 @@ PKG_LICENSE_FILES:=LICENSE Doc/copyright.rst Doc/license.rst Modules/_ctypes/dar
@@ -4216,59 +4236,30 @@ index ae188738b619e5ab18f0462cd2567daba1812fbf..31691cfef2aead9bd4b12c089494df26
 -	/usr/lib/python$(PYTHON3_VERSION)/lib-dynload/_uuid.$(PYTHON3_SO_SUFFIX) \
 +	$(if $(CONFIG_PACKAGE_python3-uuid),/usr/lib/python$(PYTHON3_VERSION)/lib-dynload/_uuid.$(PYTHON3_SO_SUFFIX)) \
  ))
-diff --git a/lang/rust/Config.in b/lang/rust/Config.in
-deleted file mode 100644
-index 62051af13937e63d34370ffe1404297eb3948f09..0000000000000000000000000000000000000000
---- a/lang/rust/Config.in
-+++ /dev/null
-@@ -1,15 +0,0 @@
--menu "Configuration options (for developers)"
--
--config RUST_SCCACHE
--	bool "Use sccache"
--	help
--	  Shared compilation cache; see https://github.com/mozilla/sccache
--
--config RUST_SCCACHE_DIR
--	string "Set sccache directory" if RUST_SCCACHE
--	default ""
--	help
--	  Store sccache in this directory.
--	  If not set, uses './.sccache'
--
--endmenu
 diff --git a/lang/rust/Makefile b/lang/rust/Makefile
-index 300dbb16ab45644d7c4e2d82bbdc67fb29400e12..ab0b89fbfbf1d019ab1195b30b87f68f723738da 100644
---- a/lang/rust/Makefile
+new file mode 100644
+index 0000000000000000000000000000000000000000..cdc38d34b84ea419175291f5389405a55f8327f3
+--- /dev/null
 +++ b/lang/rust/Makefile
-@@ -1,110 +1,255 @@
- # SPDX-License-Identifier: GPL-2.0-only
--#
--# Copyright (C) 2023 Luca Barbato and Donald Hoskins
- 
- include $(TOPDIR)/rules.mk
+@@ -0,0 +1,256 @@
++# SPDX-License-Identifier: GPL-2.0-only
++
++include $(TOPDIR)/rules.mk
 +include $(INCLUDE_DIR)/rust-values.mk
- 
- PKG_NAME:=rust
--PKG_VERSION:=1.96.1
++
++PKG_NAME:=rust
 +PKG_VERSION:=$(RUST_VERSION)
- PKG_RELEASE:=1
--
- PKG_SOURCE:=rustc-$(PKG_VERSION)-src.tar.xz
- PKG_SOURCE_URL:=https://static.rust-lang.org/dist/
--PKG_HASH:=77a6ff3003a4ad0cb00697b043c879e3e1a15d945b1a1f63818903bfc3fa8b98
--HOST_BUILD_DIR:=$(BUILD_DIR)/host/rustc-$(PKG_VERSION)-src
--
--PKG_MAINTAINER:=Luca Barbato <lu_zero@luminem.org>
++PKG_RELEASE:=1
++PKG_SOURCE:=rustc-$(PKG_VERSION)-src.tar.xz
++PKG_SOURCE_URL:=https://static.rust-lang.org/dist/
 +PKG_HASH:=$(RUST_SRC_TARBALL_HASH)
 +PKG_BUILD_DIR:=$(BUILD_DIR)/rustc-$(PKG_VERSION)-src
- PKG_LICENSE:=Apache-2.0 MIT
- PKG_LICENSE_FILES:=LICENSE-APACHE LICENSE-MIT
- PKG_CPE_ID:=cpe:/a:rust-lang:rust
- 
--PKG_HOST_ONLY:=1
--PKG_BUILD_FLAGS:=no-mips16
++PKG_LICENSE:=Apache-2.0 MIT
++PKG_LICENSE_FILES:=LICENSE-APACHE LICENSE-MIT
++PKG_CPE_ID:=cpe:/a:rust-lang:rust
++
 +PKG_BUILD_PARALLEL:=1
++PKG_PREPARE_CONTENT_HASH:=1
 +PKG_CONFIG_DEPENDS:=CONFIG_RUST_USE_SYSTEM_LLVM CONFIG_RUST_LLVM_TARGETS \
 +	CONFIG_RUST_BUILD_CLIPPY CONFIG_RUST_BUILD_RUSTFMT CONFIG_RUST_BUILD_LLVM_TOOLS \
 +	CONFIG_LLVM_PARALLEL_LINK_JOBS CONFIG_RUST_PANIC_IMMEDIATE_ABORT
@@ -4276,12 +4267,9 @@ index 300dbb16ab45644d7c4e2d82bbdc67fb29400e12..ab0b89fbfbf1d019ab1195b30b87f68f
 +NATIVE_DEV_DEPENDS:=libopenssl-dev libcurl-dev zlib-dev libzstd-dev libsqlite3-dev \
 +	libnghttp2-dev RUST_USE_SYSTEM_LLVM:llvm-dev
 +NATIVE_TOOL_DEPENDS:=cmake ninja python3
- 
--include $(INCLUDE_DIR)/host-build.mk
- include $(INCLUDE_DIR)/package.mk
--include ./rust-values.mk
- 
--define Package/rust
++
++include $(INCLUDE_DIR)/package.mk
++
 +RUST_STAGE0_DATE:=2026-08-20
 +RUST_STAGE0_VERSION:=1.98.0
 +RUST_STAGE0_URL:=https://static.rust-lang.org/dist/$(RUST_STAGE0_DATE)
@@ -4398,88 +4386,10 @@ index 300dbb16ab45644d7c4e2d82bbdc67fb29400e12..ab0b89fbfbf1d019ab1195b30b87f68f
 +endef
 +
 +define Package/rust/common
-   SECTION:=lang
-   CATEGORY:=Languages
-   SUBMENU:=Rust
--  TITLE:=Rust Programming Language Compiler
-   URL:=https://www.rust-lang.org/
--  DEPENDS:=$(RUST_ARCH_DEPENDS)
--endef
--
--define Package/rust/description
--  Rust is a multi-paradigm, general-purpose programming language designed for performance
--  and safety, especially safe concurrency. Rust is syntactically similar to C++, but can
--  guarantee memory safety by using a borrow checker to validate references.
--endef
--
--define Package/rust/config
--  source "$(SOURCE)/Config.in"
--endef
--
--# Rust-lang has an uninstall script
--RUST_UNINSTALL:=$(STAGING_DIR)/host/lib/rustlib/uninstall.sh
--
--# Target Flags
--TARGET_CONFIGURE_ARGS = \
--	--set=target.$(RUSTC_TARGET_ARCH).ar=$(TARGET_AR) \
--	--set=target.$(RUSTC_TARGET_ARCH).cc=$(TARGET_CC_NOCACHE) \
--	--set=target.$(RUSTC_TARGET_ARCH).cxx=$(TARGET_CXX_NOCACHE) \
--	--set=target.$(RUSTC_TARGET_ARCH).linker=$(TARGET_CC_NOCACHE) \
--	--set=target.$(RUSTC_TARGET_ARCH).ranlib=$(TARGET_RANLIB) \
--	--set=target.$(RUSTC_TARGET_ARCH).crt-static=false \
--	$(if $(CONFIG_USE_MUSL),--set=target.$(RUSTC_TARGET_ARCH).musl-root=$(TOOLCHAIN_ROOT_DIR))
--
--# CARGO_HOME is an environmental
--HOST_CONFIGURE_VARS += CARGO_HOME="$(CARGO_HOME)"
--
--# Rust Configuration Arguments
--HOST_CONFIGURE_ARGS = \
--	--build=$(RUSTC_HOST_ARCH) \
--	--target=$(RUSTC_TARGET_ARCH),$(RUSTC_HOST_ARCH) \
--	--host=$(RUSTC_HOST_ARCH) \
--	--prefix=$(STAGING_DIR)/host \
--	--bindir=$(STAGING_DIR)/host/bin \
--	--libdir=$(STAGING_DIR)/host/lib \
--	--sysconfdir=$(STAGING_DIR)/host/etc \
--	--datadir=$(STAGING_DIR)/host/share \
--	--mandir=$(STAGING_DIR)/host/man \
--	--dist-compression-formats=gz \
--	--disable-sanitizers \
--	--release-channel=stable \
--	--enable-cargo-native-static \
--	--bootstrap-cache-path=$(DL_DIR)/rustc \
--	--set=llvm.download-ci-llvm=false \
--	$(TARGET_CONFIGURE_ARGS)
--
--define Host/Uninstall
--	# Call the Uninstall script
--	[ -f $(RUST_UNINSTALL) ] && \
--		$(BASH) $(RUST_UNINSTALL) || echo No Uninstall
--endef
--
--define Host/Compile
--	$(RUST_SCCACHE_VARS) \
--	CARGO_HOME=$(CARGO_HOME) \
--	TARGET_CFLAGS="$(TARGET_CFLAGS)" \
--	$(if $(RUSTC_TARGET_RUSTFLAGS),$(RUSTC_TARGET_CARGO_RUSTFLAGS)="$(RUSTC_TARGET_RUSTFLAGS)") \
--	$(PYTHON) $(HOST_BUILD_DIR)/x.py \
--		--build-dir $(HOST_BUILD_DIR)/build \
--		dist build-manifest rustc rust-std cargo llvm-tools rust-src
--endef
--
--define Host/Install
--	( \
--		cd $(HOST_BUILD_DIR)/build/dist ; \
--		for targz in *.tar.gz; do \
--			$(STAGING_DIR_HOST)/bin/libdeflate-gzip -dc "$$$$targz" | tar -xf - ; \
--		done ; \
--		find . -mindepth 2 -maxdepth 2 -type f -name install.sh \
--			-execdir bash '{}' --prefix=$(STAGING_DIR)/host --disable-ldconfig \; ; \
--	)
--endef
--
--$(eval $(call HostBuild))
--$(eval $(call BuildPackage,rust))
++  SECTION:=lang
++  CATEGORY:=Languages
++  SUBMENU:=Rust
++  URL:=https://www.rust-lang.org/
 +  DEPENDS:=@TARGET_x86_64 @USE_GLIBC
 +endef
 +
@@ -4588,336 +4498,23 @@ index 300dbb16ab45644d7c4e2d82bbdc67fb29400e12..ab0b89fbfbf1d019ab1195b30b87f68f
 +
 +$(foreach pkg,rust cargo rust-std libstd-rust rust-src rust-clippy rustfmt rust-llvm-tools,\
 +	$(eval $(call BuildPackage,$(pkg))))
-diff --git a/lang/rust/patches/0001-Update-xz2-and-use-it-static.patch b/lang/rust/patches/0001-Update-xz2-and-use-it-static.patch
-deleted file mode 100644
-index 11a55d5ec009f38aee4a51fe2e6922d9fb4c6c18..0000000000000000000000000000000000000000
---- a/lang/rust/patches/0001-Update-xz2-and-use-it-static.patch
-+++ /dev/null
-@@ -1,20 +0,0 @@
--From d3000458501d339ea2043006924d431ead18769e Mon Sep 17 00:00:00 2001
--From: Luca Barbato <lu_zero@gentoo.org>
--Date: Sun, 4 Jun 2023 19:32:28 +0000
--Subject: [PATCH] Update xz2 and use it static
--
-----
-- src/bootstrap/Cargo.toml | 2 +-
-- 3 files changed, 9 insertions(+), 9 deletions(-)
--
----- a/src/bootstrap/Cargo.toml
--+++ b/src/bootstrap/Cargo.toml
--@@ -54,7 +54,7 @@ tar = { version = "0.4.45", default-features = false, features = ["xattr"] }
-- termcolor = "1.4"
-- toml = "0.5"
-- walkdir = "2.4"
---xz2 = "0.1"
--+xz2 = { version = "0.1", features = ["static"] }
-- 
-- # Dependencies needed by the build-metrics feature
-- sysinfo = { version = "0.38.4", default-features = false, optional = true, features = ["system"] }
-diff --git a/lang/rust/patches/0002-AtomicExpand-keep-the-release-fence-out-of-the-reserv.patch b/lang/rust/patches/0002-AtomicExpand-keep-the-release-fence-out-of-the-reserv.patch
-deleted file mode 100644
-index 426d2871393922696a8140e46bb210c18dd876f2..0000000000000000000000000000000000000000
---- a/lang/rust/patches/0002-AtomicExpand-keep-the-release-fence-out-of-the-reserv.patch
-+++ /dev/null
-@@ -1,85 +0,0 @@
--From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
--From: Josef Schlehofer <pepe.schlehofer@gmail.com>
--Date: Sat, 9 Aug 2026 09:15:00 +0000
--Subject: [PATCH] AtomicExpand: keep the release fence out of the reservation
--
--AtomicExpandPass sinks the leading fence of a cmpxchg between the
--load-linked and the store-conditional. On e500v2, the core in mpc85xx, a
--sync there clears the reservation and the store-conditional fails. The
--strong form recovers, because its retry re-reserves after the fence; the
--weak form has no retry and so can never succeed.
--
--fetch_update in core is a compare_exchange_weak retry loop, so on this
--subtarget it spins forever and anything built on it hangs. A tokio reactor
--livelocks on the first I/O event it receives, burning CPU and issuing no
--syscalls.
--
--Add a TargetLowering hook, defaulting to false, and hoist the fence for a
--weak cmpxchg only where the target says a fence can clear its reservation.
--PowerPC says so. For every other target the condition is unchanged, so
--their fence placement and codegen are preserved.
--
--Verified against LLVM built for PowerPC, ARM, AArch64, RISCV, Mips and
--Sparc: the same 75 pre-existing test failures with the change and without
--it, identical lists.
--
--Only the three source files are carried here. The upstream change also adds
--tests, which OpenWrt does not build.
--
--Upstream-Status: Submitted [https://github.com/llvm/llvm-project/pull/214867]
--
--Signed-off-by: Josef Schlehofer <pepe.schlehofer@gmail.com>
-----
----- a/src/llvm-project/llvm/include/llvm/CodeGen/TargetLowering.h
--+++ b/src/llvm-project/llvm/include/llvm/CodeGen/TargetLowering.h
--@@ -2252,6 +2252,13 @@ public:
--     return false;
--   }
-- 
--+  /// Whether a fence placed between the load-linked and the store-conditional
--+  /// can clear the reservation on this target. When it can, AtomicExpandPass
--+  /// must not sink the leading fence of a weak cmpxchg into the reservation
--+  /// window: the store-conditional would fail, and a weak cmpxchg has no retry
--+  /// to re-reserve and recover with. Defaults to false.
--+  virtual bool fenceClearsLoadLinkedReservation() const { return false; }
--+
--   /// Whether AtomicExpandPass should automatically insert a seq_cst trailing
--   /// fence without reducing the ordering for this atomic store. Defaults to
--   /// false.
----- a/src/llvm-project/llvm/lib/CodeGen/AtomicExpandPass.cpp
--+++ b/src/llvm-project/llvm/lib/CodeGen/AtomicExpandPass.cpp
--@@ -1370,7 +1370,17 @@ bool AtomicExpandImpl::expandAtomicCmpXc
-- 
--   // There's no overhead for sinking the release barrier in a weak cmpxchg, so
--   // do it even on minsize.
---  bool UseUnconditionalReleaseBarrier = F->hasMinSize() && !CI->isWeak();
--+  //
--+  // Except where a fence can clear the reservation. Sinking puts the fence
--+  // between the load-linked and the store-conditional, and there the
--+  // store-conditional fails; the strong form recovers because its retry
--+  // re-reserves afterwards, but a weak cmpxchg has no retry and so could never
--+  // succeed. Hoisting is valid because the fence is only needed to provide the
--+  // release ordering of a successful store, and executing it on an attempt
--+  // that fails before the store has no additional ordering effect.
--+  bool UseUnconditionalReleaseBarrier =
--+      (F->hasMinSize() && !CI->isWeak()) ||
--+      (CI->isWeak() && TLI->fenceClearsLoadLinkedReservation());
-- 
--   // Given: cmpxchg some_op iN* %addr, iN %desired, iN %new success_ord fail_ord
--   //
----- a/src/llvm-project/llvm/lib/Target/PowerPC/PPCISelLowering.h
--+++ b/src/llvm-project/llvm/lib/Target/PowerPC/PPCISelLowering.h
--@@ -338,6 +338,13 @@ namespace llvm {
--       return true;
--     }
-- 
--+    /// The Power ISA lets an implementation clear a reservation for reasons of
--+    /// its own, and e500v2 does so for a sync between the lwarx and the
--+    /// stwcx., which leaves a weak cmpxchg unable to ever succeed. Gating on
--+    /// isE500() would miss generic powerpc builds, where nothing enables it;
--+    /// the cost elsewhere is one fence on the comparison-failed path.
--+    bool fenceClearsLoadLinkedReservation() const override { return true; }
--+
--     Value *emitLoadLinked(IRBuilderBase &Builder, Type *ValueTy, Value *Addr,
--                           AtomicOrdering Ord) const override;
-- 
 diff --git a/lang/rust/rust-package.mk b/lang/rust/rust-package.mk
-index 57a8ccf4b77bd5007416572191980df5facfc3fc..1690d2f1f1420e3abec7943fcefefad9ee731c47 100644
---- a/lang/rust/rust-package.mk
+new file mode 100644
+index 0000000000000000000000000000000000000000..1690d2f1f1420e3abec7943fcefefad9ee731c47
+--- /dev/null
 +++ b/lang/rust/rust-package.mk
-@@ -1,63 +1,3 @@
- # SPDX-License-Identifier: GPL-2.0-only
--#
--# Copyright (C) 2023 Luca Barbato and Donald Hoskins
- 
--# Variables (all optional) to be set in package Makefiles:
--#
--# RUST_PKG_FEATURES - list of options, default empty
--#
--#   Space or comma separated list of features to activate
--#
--#   e.g. RUST_PKG_FEATURES:=enable-foo,with-bar
--#
--#
--# RUST_PKG_LOCKED - Assert that `Cargo.lock` will remain unchanged
--#                   (Enabled by default)
--#
--#   Disable it if you want to have up-to-date dependencies
--#
--#   e.g. RUST_PKG_LOCKED:=0
--
--
--ifeq ($(origin RUST_INCLUDE_DIR),undefined)
--  RUST_INCLUDE_DIR:=$(dir $(lastword $(MAKEFILE_LIST)))
--endif
--include $(RUST_INCLUDE_DIR)/rust-values.mk
--
--RUST_PKG_LOCKED ?= 1
--
--CARGO_PKG_VARS= \
--	$(CARGO_PKG_CONFIG_VARS) \
--	CC=$(HOSTCC_NOCACHE) \
--	MAKEFLAGS="$(PKG_JOBS)"
--
--CARGO_PKG_ARGS=
--
--ifeq ($(strip $(RUST_PKG_LOCKED)),1)
--  CARGO_PKG_ARGS+= --locked
--endif
--
--# $(1) path to the package (optional)
--# $(2) additional arguments to cargo (optional)
--define Build/Compile/Cargo
--	+$(CARGO_PKG_VARS) \
--	cargo install -v \
--		--profile $(CARGO_PKG_PROFILE) \
--		$(if $(strip $(RUST_PKG_FEATURES)),--features "$(strip $(RUST_PKG_FEATURES))") \
--		--root $(PKG_INSTALL_DIR) \
--		--path "$(PKG_BUILD_DIR)/$(if $(strip $(1)),$(strip $(1)),$(strip $(MAKE_PATH)))" \
--		$(if $(filter --jobserver%,$(PKG_JOBS)),,-j1) \
--		$(CARGO_PKG_ARGS) \
--		$(2)
--endef
--
--define RustBinPackage
--  ifndef Package/$(1)/install
--    define Package/$(1)/install
--	$$(INSTALL_DIR) $$(1)/usr/bin/
--	$$(INSTALL_BIN) $$(PKG_INSTALL_DIR)/bin/* $$(1)/usr/bin/
--    endef
--  endif
--endef
--
--Build/Compile=$(call Build/Compile/Cargo)
+@@ -0,0 +1,3 @@
++# SPDX-License-Identifier: GPL-2.0-only
++
 +include $(INCLUDE_DIR)/rust-package.mk
 diff --git a/lang/rust/rust-values.mk b/lang/rust/rust-values.mk
-index dab77dafff65aecba25d803ef2a9820887e4cc19..ba4967164cc738c388186aa72e75d131ca13cb01 100644
---- a/lang/rust/rust-values.mk
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba4967164cc738c388186aa72e75d131ca13cb01
+--- /dev/null
 +++ b/lang/rust/rust-values.mk
-@@ -1,139 +1,3 @@
- # SPDX-License-Identifier: GPL-2.0-only
--#
--# Copyright (C) 2023 Luca Barbato and Donald Hoskins
- 
--# Clear environment variables which should be handled internally,
--# as users might configure their own env on the host
--
--# CCache
--unexport RUSTC_WRAPPER
--
--# Rust Environmental Vars
--RUSTC_HOST_SUFFIX:=$(word 4, $(subst -, ,$(GNU_HOST_NAME)))
--RUSTC_HOST_ARCH:=$(HOST_ARCH)-unknown-linux-$(RUSTC_HOST_SUFFIX)
--CARGO_HOME:=$(DL_DIR)/cargo
--
--ifeq ($(CONFIG_USE_MUSL),y)
--  # Force linking of the SSP library for musl
--  ifdef CONFIG_PKG_CC_STACKPROTECTOR_REGULAR
--    ifeq ($(strip $(PKG_SSP)),1)
--      RUSTC_LDFLAGS+=-lssp_nonshared
--    endif
--  endif
--  ifdef CONFIG_PKG_CC_STACKPROTECTOR_STRONG
--    ifeq ($(strip $(PKG_SSP)),1)
--      RUSTC_LDFLAGS+=-lssp_nonshared
--    endif
--  endif
--endif
--
--CARGO_RUSTFLAGS+=-Ctarget-feature=-crt-static $(RUSTC_LDFLAGS)
--
--ifeq ($(HOST_OS),Darwin)
--  ifeq ($(HOST_ARCH),arm64)
--    RUSTC_HOST_ARCH:=aarch64-apple-darwin
--  else ifeq ($(HOST_ARCH),x86_64)
--    RUSTC_HOST_ARCH:=x86_64-apple-darwin
--  endif
--endif
--
--# mips64 openwrt has a specific target in rustc
--ifeq ($(ARCH),mips64)
--  RUSTC_TARGET_ARCH:=$(REAL_GNU_TARGET_NAME)
--else
--  RUSTC_TARGET_ARCH:=$(subst openwrt,unknown,$(REAL_GNU_TARGET_NAME))
--endif
--
--RUSTC_TARGET_ARCH:=$(subst muslgnueabi,musleabi,$(RUSTC_TARGET_ARCH))
--
--ifeq ($(ARCH),i386)
--  RUSTC_TARGET_ARCH:=$(subst i486,i586,$(RUSTC_TARGET_ARCH))
--else ifeq ($(ARCH),riscv64)
--  RUSTC_TARGET_ARCH:=$(subst riscv64,riscv64gc,$(RUSTC_TARGET_ARCH))
--endif
--
--# 32-bit PowerPC has both soft-float and hard-float subtargets: mpc85xx is an
--# e500v2 with no floating-point unit at all, while apm821xx (powerpc_464fp)
--# has one. They share the powerpc-unknown-linux-musl triple, which is the
--# hard-float one, so on the soft-float subtarget rustc emits lfd, stfd and
--# fdiv for a core with no floating-point registers, and passes doubles in
--# registers nothing else in the image uses.
--#
--# CONFIG_SOFT_FLOAT already carries this: it defaults to y when the target has
--# no fpu feature, and it is what puts --with-float=soft into the toolchain and
--# -msoft-float into TARGET_CFLAGS.
--ifeq ($(ARCH),powerpc)
--  ifeq ($(CONFIG_SOFT_FLOAT),y)
--    RUSTC_TARGET_RUSTFLAGS+=-Ctarget-feature=-hard-float
--  endif
--endif
--
--CARGO_RUSTFLAGS+=$(RUSTC_TARGET_RUSTFLAGS)
--
--# ARM Logic
--ifeq ($(ARCH),arm)
--  ifeq ($(CONFIG_arm_v6)$(CONFIG_arm_v7),)
--    RUSTC_TARGET_ARCH:=$(subst arm,armv5te,$(RUSTC_TARGET_ARCH))
--  else ifeq ($(CONFIG_arm_v7),y)
--    RUSTC_TARGET_ARCH:=$(subst arm,armv7,$(RUSTC_TARGET_ARCH))
--  endif
--
--  ifeq ($(CONFIG_HAS_FPU),y)
--    RUSTC_TARGET_ARCH:=$(subst musleabi,musleabihf,$(RUSTC_TARGET_ARCH))
--    RUSTC_TARGET_ARCH:=$(subst gnueabi,gnueabihf,$(RUSTC_TARGET_ARCH))
--  endif
--endif
--
--ifeq ($(ARCH),aarch64)
--    RUSTC_CFLAGS:=-mno-outline-atomics
--endif
--
--# The same flags have to reach the std that rust/host builds for the target,
--# or std and the packages linked against it disagree about how a double is
--# passed. Bootstrap sets RUSTFLAGS itself on the cargo invocations it spawns,
--# so setting that would be overwritten; it does however read
--# CARGO_TARGET_<TRIPLE>_RUSTFLAGS and fold it in, scoped to that triple, which
--# leaves the host artifacts built in the same run untouched.
--# Deferred, because the blocks above still rewrite RUSTC_TARGET_ARCH.
--RUSTC_TARGET_UPPER = $(subst -,_,$(call toupper,$(RUSTC_TARGET_ARCH)))
--RUSTC_TARGET_CARGO_RUSTFLAGS = CARGO_TARGET_$(RUSTC_TARGET_UPPER)_RUSTFLAGS
--
--# Support only a subset for now. The Rust toolchain of the build system, when
--# selected, replaces rust/host.
--RUST_ARCH_DEPENDS:=@(aarch64||arm||i386||loongarch64||mips||mips64||mips64el||mipsel||powerpc||powerpc64||riscv64||x86_64) @!USE_RUST_TOOLCHAIN
--
--ifneq ($(CONFIG_RUST_SCCACHE),)
--  RUST_SCCACHE_DIR:=$(if $(call qstrip,$(CONFIG_RUST_SCCACHE_DIR)),$(call qstrip,$(CONFIG_RUST_SCCACHE_DIR)),$(TOPDIR)/.sccache)
--
--  RUST_SCCACHE_VARS:= \
--	CARGO_INCREMENTAL=0 \
--	RUSTC_WRAPPER=sccache \
--	SCCACHE_DIR=$(RUST_SCCACHE_DIR)
--endif
--
--CARGO_HOST_CONFIG_VARS= \
--	$(RUST_SCCACHE_VARS) \
--	CARGO_HOME=$(CARGO_HOME)
--
--CARGO_HOST_PROFILE:=release
--
--CARGO_PKG_CONFIG_VARS= \
--	$(RUST_SCCACHE_VARS) \
--	CARGO_BUILD_TARGET=$(RUSTC_TARGET_ARCH) \
--	CARGO_HOME=$(CARGO_HOME) \
--	CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
--	CARGO_PROFILE_RELEASE_DEBUG=false \
--	CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false \
--	CARGO_PROFILE_RELEASE_LTO=true \
--	CARGO_PROFILE_RELEASE_OPT_LEVEL=z \
--	CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \
--	CARGO_PROFILE_RELEASE_PANIC=unwind \
--	CARGO_PROFILE_RELEASE_RPATH=false \
--	CARGO_TARGET_$(RUSTC_TARGET_UPPER)_LINKER=$(TARGET_CC_NOCACHE) \
--	RUSTFLAGS="$(CARGO_RUSTFLAGS)" \
--	TARGET_CC=$(TARGET_CC_NOCACHE) \
--	TARGET_CFLAGS="$(TARGET_CFLAGS) $(RUSTC_CFLAGS)"
--
--CARGO_PKG_PROFILE:=$(if $(CONFIG_DEBUG),dev,release)
--
--CARGO_RUSTFLAGS+=-Clink-arg=-fuse-ld=$(TARGET_LINKER)
+@@ -0,0 +1,3 @@
++# SPDX-License-Identifier: GPL-2.0-only
++
 +include $(INCLUDE_DIR)/rust-values.mk
 diff --git a/lang/vala/Makefile b/lang/vala/Makefile
 index 2b317422cbcdad9c691640273ce43ea026e10eef..81c36ca8b6a1c43f2aab29e61e2ea03896ab5c44 100644
@@ -5693,6 +5290,45 @@ index b521033c586ff57a741c30a9fc58ebc5a472ec14..52e8e4284930ca0e51f2e17b1566cfdd
  
  $(eval $(call BuildPackage,confuse))
 +$(eval $(call BuildPackage,confuse-dev))
+diff --git a/libs/dav1d/Makefile b/libs/dav1d/Makefile
+index 6046998d7cce78e4cabec2d42804b395f544937f..e7061b3c6e4d150a4f10214a29b600230840432b 100644
+--- a/libs/dav1d/Makefile
++++ b/libs/dav1d/Makefile
+@@ -15,6 +15,7 @@ PKG_LICENSE:=BSD-2-Clause
+ PKG_LICENSE_FILES:=COPYING
+ 
+ PKG_CONFIG_DEPENDS:=CONFIG_NASM
++NATIVE_TOOL_DEPENDS:=meson ninja python3 NASM:nasm
+ 
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/meson.mk
+@@ -44,11 +45,19 @@ ifneq ($(CONFIG_i386)$(CONFIG_x86_64),)
+   endif
+ endif
+ 
+-define Build/InstallDev
++define Package/libdav1d-dev
++  SECTION:=devel
++  CATEGORY:=Development
++  SUBMENU:=Libraries
++  TITLE:=Development files for libdav1d
++  DEPENDS:=+libdav1d
++endef
++
++define Package/libdav1d-dev/install
+ 	$(INSTALL_DIR) $(1)/usr/include/dav1d
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/include/dav1d/*.h $(1)/usr/include/dav1d/
+ 	$(INSTALL_DIR) $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libdav1d.so* $(1)/usr/lib/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libdav1d.so $(1)/usr/lib/
+ 	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/dav1d.pc $(1)/usr/lib/pkgconfig/
+ endef
+@@ -59,3 +68,4 @@ define Package/libdav1d/install
+ endef
+ 
+ $(eval $(call BuildPackage,libdav1d))
++$(eval $(call BuildPackage,libdav1d-dev))
 diff --git a/libs/expat/Makefile b/libs/expat/Makefile
 index 9cd69048e5caf8a7c50695a6ce6885449c6aff8f..d695ecc9e485bf265fffc355242a610693b80094 100644
 --- a/libs/expat/Makefile
@@ -10869,6 +10505,51 @@ index 301f64cf2aae123919601d0dec7182b21c9b100f..32bde223758a0c37c2e34442e9e07fde
  $(eval $(call BuildPackage,libqrencode))
  $(eval $(call BuildPackage,qrencode))
 +$(eval $(call BuildPackage,libqrencode-dev))
+diff --git a/libs/rav1d/Makefile b/libs/rav1d/Makefile
+index 04d809f9c2f16c2f61a547bec8fddf7b63c7813b..27e31e05b19512f8b776fbbbfd2be5a3c4e54ef3 100644
+--- a/libs/rav1d/Makefile
++++ b/libs/rav1d/Makefile
+@@ -19,6 +19,9 @@ PKG_LICENSE:=BSD-2-Clause
+ PKG_LICENSE_FILES:=COPYING
+ 
+ PKG_CONFIG_DEPENDS:=CONFIG_NASM
++NATIVE_TOOL_DEPENDS:=NASM:nasm
++# Link the Rust static library into a C ABI shared object.
++RUST_PREFER_DYNAMIC:=0
+ 
+ DAV1D_ABI_VERSION:=7.0.0
+ 
+@@ -26,9 +29,7 @@ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/rust-package.mk
+ 
+ ifndef CONFIG_DEBUG
+-CARGO_PKG_VARS += \
+-	CARGO_PROFILE_RELEASE_OPT_LEVEL=3 \
+-	CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=false
++NATIVE_EXTRA_ENV+=CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=false
+ endif
+ 
+ RAV1D_CARGO_ARGS:=-p rav1d --lib
+@@ -56,14 +57,15 @@ endef
+ 
+ define Build/Compile
+ 	$(call Build/Compile/Cargo/Build,,$(RAV1D_CARGO_ARGS))
+-	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_LDFLAGS) -shared \
++	$(CP) ./files/libdav1d.map $(PKG_BUILD_DIR)/
++	$(NATIVE_PKG_RUN) --script 'gcc $$$$CFLAGS $$$$LDFLAGS -shared \
+ 		-Wl,-soname,libdav1d.so.$(firstword $(subst ., ,$(DAV1D_ABI_VERSION))) \
+-		-Wl,--version-script=$(CURDIR)/files/libdav1d.map \
++		-Wl,--version-script=/work/src/libdav1d.map \
+ 		-Wl,--gc-sections \
+ 		-Wl,--whole-archive \
+-		$(PKG_BUILD_DIR)/target/$(RUSTC_TARGET_ARCH)/$(CARGO_PKG_PROFILE)/librav1d.a \
++		/work/src/target/$(RUSTC_TARGET_ARCH)/$(CARGO_PKG_PROFILE)/librav1d.a \
+ 		-Wl,--no-whole-archive \
+-		-o $(PKG_BUILD_DIR)/libdav1d.so.$(DAV1D_ABI_VERSION)
++		-o /work/src/libdav1d.so.$(DAV1D_ABI_VERSION)'
+ endef
+ 
+ define Package/librav1d/install
 diff --git a/libs/rpcsvc-proto/Makefile b/libs/rpcsvc-proto/Makefile
 index f314526c1d8fb0722373516b0df10ed99f460c7c..f7134f19355b29a21491adbf302c2d52ce9ac356 100644
 --- a/libs/rpcsvc-proto/Makefile
@@ -11447,8 +11128,21 @@ index 3ca1226e01df4f7c587a8442042b69fda9d65b7e..6ea720ce172261f4eddf17a644ec925e
 -$(eval $(call BuildPackage,libyaml))
 -$(eval $(call HostBuild))
 +$(eval $(call BuildPackage,libyaml-dev))
+diff --git a/mail/gophish/Makefile b/mail/gophish/Makefile
+index dc86cef02c0b060f3776a37bac4b006017cfc276..3071187aae9ae25df32f99b6fc3f3786e68b819c 100644
+--- a/mail/gophish/Makefile
++++ b/mail/gophish/Makefile
+@@ -31,7 +31,7 @@ define Package/gophish
+ endef
+ 
+ define Package/gophish/description
+-  Gophish is a powerful, open-source phishing framework that makes it easy to test your organization's exposure to phishing. 
++  Gophish is a powerful, open-source phishing framework that makes it easy to test your organization's exposure to phishing.
+ endef
+ 
+ define Package/gophish/conffiles
 diff --git a/multimedia/ffmpeg/Config.in b/multimedia/ffmpeg/Config.in
-index df23300ee216e0324ad1f28b4951d1598856bf46..74bbf06ef6027c1f40117838a96f9ec37fdd9236 100644
+index ba8f2d698c7fd8d894b8ed83bed0053dc7deae5b..a98d8ee756cc7ac808205d273b870a640c6ea91c 100644
 --- a/multimedia/ffmpeg/Config.in
 +++ b/multimedia/ffmpeg/Config.in
 @@ -72,11 +72,13 @@ config FFMPEG_V4L2_REQUEST
@@ -11471,19 +11165,19 @@ index df23300ee216e0324ad1f28b4951d1598856bf46..74bbf06ef6027c1f40117838a96f9ec3
  comment "Transport layer security"
  
 diff --git a/multimedia/ffmpeg/Makefile b/multimedia/ffmpeg/Makefile
-index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..a045badc80704bc01e9198ccc7267e46f9c4956e 100644
+index 137dba16d05e6d91e527636febceab9fc1f144a3..9d33a28d7a8cc1e8bcb09bb32f247b7f674e3a88 100644
 --- a/multimedia/ffmpeg/Makefile
 +++ b/multimedia/ffmpeg/Makefile
 @@ -25,7 +25,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=ffmpeg
  PKG_VERSION:=9.1
--PKG_RELEASE:=2
-+PKG_RELEASE:=3
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
  PKG_SOURCE_URL:=https://ffmpeg.org/releases/
-@@ -38,6 +38,19 @@ PKG_LICENSE_FILES:=COPYING.GPLv2 COPYING.GPLv3 COPYING.LGPLv2.1 COPYING.LGPLv3
+@@ -38,6 +38,20 @@ PKG_LICENSE_FILES:=COPYING.GPLv2 COPYING.GPLv3 COPYING.LGPLv2.1 COPYING.LGPLv3
  PKG_CPE_ID:=cpe:/a:ffmpeg:ffmpeg
  
  PKG_BUILD_PARALLEL:=1
@@ -11494,7 +11188,8 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..a045badc80704bc01e9198ccc7267e46
 +	FFMPEG_LIBDRM:libdrm-dev FFMPEG_V4L2_REQUEST:libdrm-dev \
 +	FFMPEG_V4L2_REQUEST:systemd-dev FFMPEG_VAAPI:libva-dev FFMPEG_LIBV4L2:libv4l-dev \
 +	FFMPEG_TLS_GNUTLS:libgnutls-dev FFMPEG_TLS_OPENSSL:libopenssl-dev \
-+	FFMPEG_TLS_MBEDTLS:libmbedtls-dev FFMPEG_LIBOPUS:libopus-dev \
++	FFMPEG_TLS_MBEDTLS:libmbedtls-dev FFMPEG_LIBDAV1D:libdav1d-dev \
++	FFMPEG_LIBOPUS:libopus-dev \
 +	FFMPEG_LIBVORBIS:libvorbis-dev FFMPEG_LIBVPX:libvpx-dev \
 +	FFMPEG_LIBWEBP:libwebp-dev FFMPEG_LIBSPEEX:libspeex-dev FFMPEG_LIBXML2:libxml2-dev \
 +	FFMPEG_LAME:lame-lib-dev FFMPEG_SHINE:shine-dev FFMPEG_LIBX264:libx264-dev \
@@ -11503,7 +11198,7 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..a045badc80704bc01e9198ccc7267e46
  
  FFMPEG_ENCODERS:= \
  	ac3 \
-@@ -300,6 +313,7 @@ $(call Package/libffmpeg/Default)
+@@ -300,6 +314,7 @@ $(call Package/libffmpeg/Default)
  	+FFMPEG_BZLIB:libbz2 \
  	+FFMPEG_LZMA:liblzma \
  	+FFMPEG_LIBDRM:libdrm \
@@ -11511,17 +11206,16 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..a045badc80704bc01e9198ccc7267e46
  	+FFMPEG_V4L2_REQUEST:libdrm \
  	+FFMPEG_V4L2_REQUEST:libudev \
  	+FFMPEG_LIBV4L2:libv4l \
-@@ -316,9 +330,7 @@ $(call Package/libffmpeg/Default)
+@@ -317,9 +332,6 @@ $(call Package/libffmpeg/Default)
  	+FFMPEG_SHINE:shine \
  	+FFMPEG_LIBX264:libx264 \
  	+FFMPEG_FDK_AAC:fdk-aac
--  # prepared, disabled until the libva / dav1d packages exist in the feeds
--  # (the matching options in Config.in are commented out as well):
+-  # prepared, disabled until the libva package exists in the feeds
+-  # (the matching option in Config.in is commented out as well):
 -  #	+FFMPEG_VAAPI:libva
-+  # Prepared, disabled until libdav1d exists in the feeds:
-   #	+FFMPEG_LIBDAV1D:libdav1d
    VARIANT:=default
    # libffmpeg is a superset of libffmpeg-mini, so let it provide that and
+   # transitional aliases for packages still depending on the now gone ones
 @@ -369,11 +381,7 @@ REAL_CPU_TYPE:=$(subst octeonplus,octeon+,$(REAL_CPU_TYPE))
  # is requested explicitly below; a requested but missing library is a
  # configure error rather than a silently missing feature.
@@ -11552,19 +11246,17 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..a045badc80704bc01e9198ccc7267e46
  endif
  
  # e500 cores (8540, 8548) trap on dcbzl and on the 4xx maclhw/mullhw.
-@@ -511,10 +522,7 @@ ifeq ($(BUILD_VARIANT),default)
+@@ -511,9 +522,6 @@ ifeq ($(BUILD_VARIANT),default)
    # option. Kodi requires it.
    # v4l2-request/libudev: options from patches/120-v4l2-request-*.patch, see
    # the common block above.
--  # vaapi/libdav1d: literal --disable until the libva / dav1d packages exist
--  # in the feeds; then restore $(call FFMPEG_OPT,FFMPEG_VAAPI,vaapi),
--  # $(call FFMPEG_OPT,FFMPEG_LIBDAV1D,libdav1d) and, for manual component
--  # selection, --enable-hwaccel=*_vaapi / --enable-decoder=libdav1d.
-+  # libdav1d remains disabled until its package exists in the feeds.
+-  # vaapi: literal --disable until the libva package exists in the feeds;
+-  # then restore $(call FFMPEG_OPT,FFMPEG_VAAPI,vaapi) and, for manual
+-  # component selection, --enable-hwaccel=*_vaapi.
    FFMPEG_CONFIGURE+= \
  	$(call FFMPEG_OPT,FFMPEG_GPL,gpl) \
  	$(call FFMPEG_OPT,FFMPEG_GPL,postproc) \
-@@ -526,7 +534,7 @@ ifeq ($(BUILD_VARIANT),default)
+@@ -525,7 +533,7 @@ ifeq ($(BUILD_VARIANT),default)
  	$(call FFMPEG_OPT,FFMPEG_V4L2_M2M,v4l2-m2m) \
  	$(call FFMPEG_OPT,FFMPEG_V4L2_REQUEST,v4l2-request) \
  	$(call FFMPEG_OPT,FFMPEG_V4L2_REQUEST,libudev) \
@@ -11581,7 +11273,7 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..a045badc80704bc01e9198ccc7267e46
  		$(if $(CONFIG_FFMPEG_LIBOPUS),--enable-decoder=libopus --enable-encoder=libopus) \
  		$(if $(CONFIG_FFMPEG_LIBVORBIS),--enable-encoder=libvorbis) \
  		$(if $(CONFIG_FFMPEG_LIBVPX),--enable-decoder=libvpx_vp8 --enable-decoder=libvpx_vp9 --enable-encoder=libvpx_vp8 --enable-encoder=libvpx_vp9) \
-@@ -621,38 +630,27 @@ ifneq ($(CONFIG_TARGET_x86),)
+@@ -621,38 +630,29 @@ ifneq ($(CONFIG_TARGET_x86),)
  endif
  
  define Build/Configure
@@ -11593,10 +11285,12 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..a045badc80704bc01e9198ccc7267e46
 -	+$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
 -		DESTDIR="$(PKG_INSTALL_DIR)" \
 -		all install
++# Static consumers use the private link flags exported by the .pc files.
++# Carry the same conditional development inputs as the default build.
 +define Package/libffmpeg-dev
 +  $(call Package/libffmpeg/Default)
 +  TITLE+= development files
-+  DEPENDS:=+libffmpeg
++  DEPENDS:=+libffmpeg $(addprefix +,$(NATIVE_DEV_DEPENDS) $(NATIVE_DEV_DEPENDS/default))
 +  VARIANT:=default
  endef
  
@@ -11634,7 +11328,7 @@ index 762a46d3f93e91916c010e3e6aed32b7b7e0838d..a045badc80704bc01e9198ccc7267e46
  define Package/ffmpeg/install
  	$(INSTALL_DIR) $(1)/usr/bin
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/ffmpeg $(1)/usr/bin/ffmpeg
-@@ -675,4 +673,5 @@ Package/libffmpeg-mini/install = $(Package/libffmpeg/install/Default)
+@@ -675,4 +675,5 @@ Package/libffmpeg-mini/install = $(Package/libffmpeg/install/Default)
  $(eval $(call BuildPackage,ffmpeg))
  $(eval $(call BuildPackage,ffprobe))
  $(eval $(call BuildPackage,libffmpeg))
@@ -19778,9 +19472,18 @@ index dac86cc5ee27a972dfae0896c971ab6737fbb0ee..a53287ad995d80a6e5369275ec206157
  MESON_ARGS += \
  	-Dinstalled_tests=false \
 diff --git a/utils/xfsprogs/Makefile b/utils/xfsprogs/Makefile
-index e41372fa09c71c9ade871e5e62d364325b8be451..64e558a0b839857c9e3912e753746a7c147bd750 100644
+index e41372fa09c71c9ade871e5e62d364325b8be451..b216e2d0e6bd0c08da81b07a8d3c51b0a92babde 100644
 --- a/utils/xfsprogs/Makefile
 +++ b/utils/xfsprogs/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=xfsprogs
+ PKG_VERSION:=7.2.1
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
+ PKG_SOURCE_URL:=@KERNEL/linux/utils/fs/xfs/xfsprogs
 @@ -20,7 +20,7 @@ PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=LICENSES/GPL-2.0
  PKG_CPE_ID:=cpe:/a:sgi:xfsprogs
@@ -19790,7 +19493,17 @@ index e41372fa09c71c9ade871e5e62d364325b8be451..64e558a0b839857c9e3912e753746a7c
  PKG_BUILD_FLAGS:=no-mips16
  PKG_BUILD_PARALLEL:=1
  PKG_INSTALL:=1
-@@ -56,7 +56,7 @@ $(call Package/xfsprogs/default)
+@@ -37,7 +37,8 @@ endef
+ 
+ define Package/xfs-admin
+ $(call Package/xfsprogs/default)
+-  TITLE:=Utilities for changing parameters of an XFS filesystems
++  TITLE:=Utility for changing parameters of an XFS filesystem
++  DEPENDS+=+xfs-fsck
+ endef
+ 
+ define Package/xfs-mkfs
+@@ -56,7 +57,7 @@ $(call Package/xfsprogs/default)
    TITLE:=Utility for increasing the size of XFS filesystems
  endef
  
@@ -19799,6 +19512,18 @@ index e41372fa09c71c9ade871e5e62d364325b8be451..64e558a0b839857c9e3912e753746a7c
  	--enable-lto \
  	--disable-gettext \
  	--disable-lib64 \
+@@ -72,9 +73,8 @@ TARGET_CFLAGS += -DHAVE_MAP_SYNC $(if $(CONFIG_USE_MUSL),-D_LARGEFILE64_SOURCE)
+ TARGET_LDFLAGS += $(if $(CONFIG_USE_GLIBC),-lrt)
+ 
+ define Package/xfs-admin/install
+-	$(INSTALL_DIR) $(1)/sbin
+-	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/xfs_db $(1)/sbin
+-	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/xfs_admin $(1)/sbin
++	$(INSTALL_DIR) $(1)/usr/sbin
++	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/xfs_admin $(1)/usr/sbin
+ endef
+ 
+ define Package/xfs-mkfs/install
 diff --git a/utils/xxhash/Makefile b/utils/xxhash/Makefile
 index 21e22ec4ba1357fcf00306053e3384e8a282c56f..a5baa378f0e5df2fa4f1cc329aae360f1e72da02 100644
 --- a/utils/xxhash/Makefile
@@ -19964,7 +19689,7 @@ index 06efdac1134047d473963d5d2438e533cb51b293..02b2bfc1b20bfa075e6ad8b522e672c3
  
  define Package/zoneinfo-core/install
 diff --git a/utils/zsh/Makefile b/utils/zsh/Makefile
-index d47c48376eb87a083e4cf37a3956450dc05a254f..4ef2028083c95f94054553d54d758bdce7c71443 100644
+index 332f9fbdd1893dcaa82c14c8e1b83041f242a351..0192eb8987bf4d49a298bdc21b27f83ea96ab0d3 100644
 --- a/utils/zsh/Makefile
 +++ b/utils/zsh/Makefile
 @@ -33,6 +33,13 @@ PKG_BUILD_FLAGS:=gc-sections lto

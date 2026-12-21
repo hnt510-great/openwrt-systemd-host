@@ -13,7 +13,7 @@
 | 只构建完整镜像 | `python3 scripts/build-and-publish.py build-only -j16 V=s` |
 | 只构建包和内核仓所需产物 | [滚动构建](incremental-build-acceleration-validation.md) |
 | 按源码路径编译、按 APK 名重建或检查签名依赖 | [构建组件与产物](local-build.md#构建组件与产物) |
-| 排查意外重编 | [M2 工具链输入](native-build-m14-plan.md) · [内核代次](kernel-generation-reuse-plan.md) · [空间回收](local-build.md#内核准备与空间回收) |
+| 排查意外重编 | [普通包依赖与复用](native-package-rebuild-plan.md#只读检查) · [M2 工具链输入](native-build-m14-plan.md) · [内核代次](kernel-generation-reuse-plan.md) · [空间回收](local-build.md#内核准备与空间回收) |
 | 构建内核、模块、固件和 GRUB | `make native-kernel` · [通用 amd64 内核](native-kernel-m12.md) |
 | 制作安装介质并验证同一批产物 | [安装 ISO](installer-iso.md) · [冻结包与 VM 验证](incremental-build-acceleration-validation.md#vm-validation) |
 | 核对已有产物的选包结果 | `./scripts/publish-changed-feeds.sh --explain-publish` |
@@ -29,6 +29,7 @@
 
 ## 开发与验证
 
+- [工具链变化与普通包重编](native-package-rebuild-plan.md)记录 glibc 更新的隔离对照、复用边界和下一轮优化计划。
 - 修改构建系统前先读 [M11 统一构建](native-build-m11-validation.md) 和 [M13 模块划分](native-build-m13.md)。
   [M15 代次判定](native-build-m15-plan.md)和 [M16 发布验收](native-build-m16-validation.md)说明当前检查范围。
 - [测试索引](../scripts/tests/README.md)区分主机、来宾和实机检查，并列出仍依赖旧目录的测试。

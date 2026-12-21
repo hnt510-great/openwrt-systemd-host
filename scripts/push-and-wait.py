@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-TARGET = 'openwrt_native_build'
+TARGET = 'main'
 CHECKS = Path('/var/lib/openwrt-ci/checks')
 
 
@@ -19,6 +19,10 @@ def wait(sha, timeout):
     while time.monotonic() < deadline:
         if summary.is_file():
             data = json.loads(summary.read_text())
+            if data.get('target') != TARGET:
+                # An earlier branch may have tested the same commit.
+                time.sleep(1)
+                continue
             if data['commit'] != sha:
                 raise ValueError('报告提交哈希不匹配')
             for key, label in [('build_number', f"Jenkins #{data['build_number']} 已启动"),

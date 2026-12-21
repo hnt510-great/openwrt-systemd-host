@@ -25,6 +25,20 @@ def prepared_timestamp(linux: Path) -> str | None:
     return match[1] if match else None
 
 
+def record_objects(record, *paths):
+    """Keep the device/inode pairs for prune and a persistent filesystem ID for rebuilds."""
+    record['inodes'] = {}
+    record['fsids'] = {}
+    for path in paths:
+        if not path.exists():
+            continue
+        st = path.stat()
+        record['inodes'][str(path)] = [st.st_dev, st.st_ino]
+        fsid = getattr(os.statvfs(path), 'f_fsid', 0)
+        if fsid:
+            record['fsids'][str(path)] = fsid
+
+
 def check_ownership(prior, ownership):
     """Refuse to rotate or rebuild in a directory claimed by another workspace."""
     for name in ('linux', 'cache'):
@@ -36,7 +50,19 @@ def check_ownership(prior, ownership):
         if not item.is_dir() or any(prior.get(k) != ownership[k] for k in ('work', 'linux', 'cache')):
             raise RuntimeError(f'Unmanaged kernel objects: {item}')
         inode = prior.get('inodes', {}).get(str(item))
-        if inode is not None and inode != [item.stat().st_dev, item.stat().st_ino]:
+        fsid = prior.get('fsids', {}).get(str(item))
+        if inode is None and fsid is None:
+            continue
+        st = item.stat()
+        # Btrfs assigns a new anonymous device number on mount. Its fsid
+        # identifies the filesystem and subvolume across reboots. Old
+        # receipts without this evidence still require the exact device.
+        if fsid:
+            matches = (isinstance(inode, list) and len(inode) == 2 and inode[1] == st.st_ino
+                       and fsid == getattr(os.statvfs(item), 'f_fsid', 0))
+        else:
+            matches = inode == [st.st_dev, st.st_ino]
+        if not matches:
             raise RuntimeError(f'Replaced kernel objects: {item}')
 
 

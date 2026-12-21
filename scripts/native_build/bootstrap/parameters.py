@@ -30,7 +30,7 @@ def glibc_command(host_triple, tools):
     return [
         f'--build={host_triple}', f'--host={TARGET}',
         '--prefix=/usr', '--libdir=/usr/lib', '--sysconfdir=/etc',
-        f'--with-headers={SYSROOT}/usr/include', '--enable-kernel=6.6.0',
+        f'--with-headers={SYSROOT}/usr/include', '--enable-kernel=6.12.0',
         '--disable-profile', '--disable-werror', '--without-gd', '--without-cvs',
     ], env
 
@@ -85,7 +85,7 @@ def handoff_command(repo, config, seed_dir, gcc_source, work, gcc_build, glibc_s
         ./stage1-cxx
         libc_cv_slibdir=/usr/lib libc_cv_rtlddir=/lib64 use_ldconfig=no \
           /work/glibc-src/configure --build={TARGET} --host={TARGET} --prefix=/usr \
-            --libdir=/usr/lib --with-headers=/usr/include --enable-kernel=6.6.0 \
+            --libdir=/usr/lib --with-headers=/usr/include --enable-kernel=6.12.0 \
             --disable-profile --disable-werror --without-gd --without-cvs
         /usr/bin/make -r -j{jobs} -C /work/glibc-src objdir=/work/build -f Makefile -f /work/build/handoff.mk /work/build/libc_nonshared.a
         """,

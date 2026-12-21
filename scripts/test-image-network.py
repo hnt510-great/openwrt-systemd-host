@@ -47,6 +47,10 @@ def sha256(path):
     return value.hexdigest()
 
 
+class UbusUnavailable(RuntimeError):
+    """The root console is available but the management API failed its check."""
+
+
 class Guest:
     def __init__(self, name, work, runtime, base, netargs, memory, *, rebootable=False):
         self.name, self.work = name, work
@@ -108,6 +112,9 @@ class Guest:
                     continue
                 data = data[marker.end():]
                 reboot = False
+            if b'systemd handoff failed; reboot and select OpenWrt failsafe' in data:
+                step('systemd handoff failed before guest console')
+                raise RuntimeError(f'{self.name}: systemd handoff failed')
             if b'Please press Enter' in data and not activated:
                 self.socket.sendall(b'\n')
                 activated = True
@@ -119,7 +126,11 @@ class Guest:
         self.prepare_console()
         self.run('test "$(id -u)" = 0', timeout=30)
         if wait_ubus:
-            self.run('for n in $(seq 1 60); do ubus call system board >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1', timeout=150)
+            try:
+                self.run('for n in $(seq 1 60); do ubus call system board >/dev/null 2>&1 && exit 0; '
+                         'sleep 2; done; exit 1', timeout=150)
+            except RuntimeError as exc:
+                raise UbusUnavailable(f'{self.name}: ubus system board unavailable') from exc
 
     def reconnect_after_reboot(self, wait_ubus=True, timeout=240):
         deadline = time.monotonic() + timeout
@@ -153,9 +164,13 @@ class Guest:
     def prepare_console(self):
         # Keep printk in the kernel ring buffer. An interactive line editor or a
         # kernel message in the middle of a serial frame can corrupt its payload.
-        marker = 'READY_' + secrets.token_hex(12)
-        self.send_wire("stty -echo; dmesg -n 1; exec /bin/sh +i\n")
-        self.send_wire(f"printf '\\n{marker}\\n'\n")
+        # The login shell can consume a second input line while switching
+        # shells. Have the replacement sh acknowledge the handoff itself.
+        # Split the marker so echoed input cannot satisfy the handshake.
+        nonce = secrets.token_hex(12)
+        marker = 'READY_' + nonce
+        self.send_wire("stty -echo && dmesg -n 1 && exec /bin/sh -c "
+                       f"'printf \"\\nREADY_%s\\n\" \"$1\"; exec /bin/sh +i' sh {nonce}\n")
         deadline, data = time.monotonic() + 30, b''
         while time.monotonic() < deadline:
             self.alive()
@@ -369,6 +384,19 @@ def boot_wan(guests, work, runtime, base, token, mode='smoke'):
 
 
 def pasta_forward(router, client, probe):
+    # Set this in the disposable router VM, outside pasta's network namespace.
+    # A large SO_SNDBUF alone does not guarantee a whole batch can be written.
+    setting = '/proc/sys/net/ipv4/tcp_notsent_lowat'
+    original = int(router.run('cat ' + setting))
+    lowat = 32768
+    try:
+        router.run(f'echo {lowat} > {setting}')
+        return pasta_transfers(router, client, probe, lowat)
+    finally:
+        router.run(f'echo {original} > {setting}')
+
+
+def pasta_transfers(router, client, probe, lowat):
     router.run("useradd -U -m pastatest; podman-rootless-setup pastatest; "
                "cat > /tmp/pasta-probe.py <<'PYPROBE'\n" + probe + "\nPYPROBE\n"
                "chmod 644 /tmp/pasta-probe.py\n"
@@ -378,7 +406,7 @@ def pasta_forward(router, client, probe):
                "for n in $(seq 1 30); do test -e /tmp/pasta-ready && exit 0; sleep 1; done; "
                "cat /tmp/pasta.log; exit 1", timeout=90)
     finish = track_link('pasta', router, client)
-    transfers = json.loads(client.run("python3 - client <<'PYPROBE'\n" + probe + "\nPYPROBE", timeout=150))
+    transfers = json.loads(client.run(f"python3 - client {lowat} <<'PYPROBE'\n" + probe + "\nPYPROBE", timeout=150))
     router.run("for n in $(seq 1 10); do test -e /tmp/pasta-done && exit 0; sleep 1; done; exit 1")
     finish()
     return transfers

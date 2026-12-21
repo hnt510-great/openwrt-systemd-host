@@ -66,7 +66,7 @@ PKGCONF_ALL_PACKAGES = ('libpkgconf', 'pkgconf')
 MAKE_ALL_PACKAGES = ('make',)
 
 class PackageBuildSpec:
-    __slots__ = ('target', 'select_packages', 'extra_make_vars', 'stage')
+    __slots__ = ('target', 'select_packages', 'extra_make_vars', 'stage', 'rule_file')
 
     def __init__(
         self,
@@ -74,8 +74,10 @@ class PackageBuildSpec:
         select_packages: tuple[str, ...],
         extra_make_vars: dict[str, str] | None = None,
         stage: str = 'm1',
+        rule_file: str = 'Makefile',
     ) -> None:
         self.stage = stage
+        self.rule_file = rule_file
         self.target = target
         self.select_packages = select_packages
         self.extra_make_vars = dict(extra_make_vars) if extra_make_vars else {}
@@ -157,7 +159,7 @@ def effective_build_inputs(
             elif patch_dir.is_dir():
                 patches = sorted(p.name for p in patch_dir.iterdir() if p.is_file() and not p.name.startswith('.'))
             extra_files = [Path(p) for p in fields.get('NATIVE_INPUT_FILES', '').split()]
-            rule_files = extra_files + ([] if source.name == 'zstd' else [source / 'Makefile'])
+            rule_files = dict.fromkeys(p.resolve() for p in [*extra_files, source / spec.rule_file])
             packages[spec.target] = {
                 'stage': spec.extra_make_vars.get('NATIVE_BOOTSTRAP_STAGE', root_stage or spec.stage),
                 'selection': list(spec.select_packages),
@@ -208,6 +210,7 @@ def m2_2_specs() -> tuple[
             stage='m2-base',
             target='package/feeds/packages/zstd',
             select_packages=ZSTD_ALL_PACKAGES,
+            rule_file='bootstrap.mk',
         ),
         PackageBuildSpec(
             stage='m2-base',

@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=librsvg
 PKG_VERSION:=2.62.4
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-vendor.tar.zst
 PKG_SOURCE_PROTO:=cargo-vendor-archive
 PKG_VENDOR_FILE:=librsvg-2.62.4.tar.xz

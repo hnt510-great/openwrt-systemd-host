@@ -1,6 +1,6 @@
 # x86/64 原生构建
 
-`openwrt_native_build` 使用顶层 `Makefile` 构建 x86_64/glibc、APK 和原生 systemd
+主仓 `main` 使用顶层 `Makefile` 构建 x86_64/glibc、APK 和原生 systemd
 镜像。用户态在只读原生构建根中编译。配方通过 `NATIVE_DEV_DEPENDS` 和
 `NATIVE_TOOL_DEPENDS` 声明构建所需的签名 APK。内核、模块、固件和裸机 GRUB
 由主仓库内独立的 Track 1 阶段构建。系统使用 `failsafe=true` 进入原生预初始化控制台，
@@ -113,6 +113,24 @@ work=$(mktemp -d) &&
 `.built` 戳。查看 `.pkgdir/*.installed` 和 `apk mkpkg` 可以区分重新安装到打包目录
 与生成 APK。两个步骤都可能复用原有编译产物。
 
+同一变体的子包共用一次配置和编译。Make 只检查本变体实际选中的输出，
+与子包声明顺序无关。选中 `hardware-support` 的 `video-support` 时，
+`tmp/.compiler-inputs.stamp` 变化会触发 `v4l-id` 重编。只选 `PKGARCH:=all`
+的子包时不跟踪该戳。日常原生 APK 构建还允许经核对只安装现成文件的输出
+跳过这条依赖。符合条件的上游预编译 ELF 继续跟踪 M2 的 SONAME 清单。
+只要有一个选中的输出仍需编译器，整个变体就保留这条依赖。
+
+直接声明的开发包和工具另行判断。开发包跟踪 `.dev-hash`，工具按上次构建环境和
+当前选中的 APK 比较。仅分包时使用的生成器发生变化，重新暂存和打包相应输出。
+源码、编译参数、ABI、打包规则仍各自生效。详见[复用条件与只读检查](native-package-rebuild-plan.md)。
+
+新增开发依赖时，在消费方声明 `NATIVE_DEV_DEPENDS` 或对应的变体依赖。
+准备工作区时会收集这些声明，非标准命名的开发包也能生成摘要。
+配方可用 `PKG_PREPARE_CONTENT_HASH:=1` 按文件内容判断准备阶段是否失效，
+用 `PKG_PREPARE_EXCLUDE` 排除目录下独立构建的子配方。
+需要额外校验构建记录的配方可声明 `NATIVE_BUILD_RECEIPT:=1`。
+这些声明随配方一起移动，顶层 Makefile 无需登记路径。
+
 日常原生 APK 构建用 `.pkgdir/*.pack-key` 记录公共打包规则的内容摘要、安装命令和
 包元数据。单纯刷新 `include/package-pack.mk` 的时间戳不会重打所有包。公共规则的
 实际内容变化仍会触发一次全量重新打包。只有使用 `LICENSE_CMD` 的包依赖
@@ -141,6 +159,11 @@ work=$(mktemp -d) &&
 `python3 scripts/build-and-publish.py build-only -j16 V=s native-kernel`。
 配置中的序号是下限。直接运行 Make 目标不会分配代次，已占用的身份不能重新签名。
 
+内核构建完成后，`objects.json` 记录 Linux 和支持包对象目录的路径、设备号、inode
+及可用的文件系统 ID。Btrfs 重新挂载后设备号可能变化。后续构建会核对原路径、
+文件系统 ID 和 inode。缺少文件系统 ID 的旧记录仍需设备号和 inode 都匹配。
+清理操作继续严格核对设备号和 inode。
+
 普通包成功归仓后自动释放依赖覆盖层。调试时传 `NATIVE_KEEP_OVERLAYS=1`。
 用 `make native-disk-usage` 统计，`make native-prune NATIVE_DRY_RUN=1` 预览。
 去掉预览参数后，`native-prune` 清理已核实的闲置层和过期对象，
@@ -151,9 +174,9 @@ work=$(mktemp -d) &&
 ## 主仓提交与合入
 
 以下流程仅适用于配好 Jenkins、提交钩子和推送别名的 Gitea 工作区。GitHub 的 `main` 分支沿用常规 Git 推送流程。
-在 Gitea 主仓 `openwrt_native_build` 分支执行 `git commit` 时，提交钩子会检查暂存内容。
+在 Gitea 主仓 `main` 分支执行 `git commit` 时，提交钩子会检查暂存内容。
 本地构建无需推送。获准推送后执行 `git push-and-wait`，等待 Jenkins 确认该提交已合入正式分支。
-普通 `git push` 只异步推送到候选分支。失败或超时时，按[提交检查指南](../scripts/tests/README.md#daily-pushes)
+普通 `git push` 只异步推送到 `ci/main`。失败或超时时，按[提交检查指南](../scripts/tests/README.md#daily-pushes)
 核对完整 SHA 和日志。源码合入不会触发 [APK 发布](lan-apk-feeds.md#jenkins)。
 
 下文的独立 feed 使用各自的远端配置，即使分支同名也不套用主仓推送流程。
@@ -176,7 +199,7 @@ work=$(mktemp -d) &&
 `patches/feeds/` 和 `configs/feed-mirrors-snapshot.json` 保存历史 feed 补丁及其基线。
 仅在复现清单对应的历史 checkout 时，向干净且基线匹配的 feed 应用其中的累积快照。
 `python3 scripts/audit-feed-mirrors.py` 在临时索引重放补丁，并与 feed 的 HEAD 树及上游引用比较。公开镜像与快照不同时，可直接核对清单中的 `tree`。
-本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[同步记录](gitea-source-sync-20261219b-validation.md#matching-source-revisions)从清单基线重放快照。
+本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[同步记录](gitea-source-sync-20261221-validation.md#matching-source-revisions)从清单基线重放快照。
 早期版本见 [M9 交接](archive/native/native-userspace-build-validation.md#m9-原生-gnome-与双桌面实施记录)。
 
 ## SPICE / VirtIO / OpenGL

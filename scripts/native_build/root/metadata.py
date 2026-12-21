@@ -169,12 +169,34 @@ def compute_idir_dev_hash(idir: Path) -> str:
     return f'{digest}\n'
 
 
-# Keep in sync with native_dev_packages in include/native-package.mk.
-def is_dev_package(name: str) -> bool:
-    return name.endswith('-dev') or name in {
-        'libc-static', 'linux-uapi-headers', 'spirv-headers', 'vulkan-headers',
-        'xorgproto', 'xcb-proto', 'xtrans', 'util-macros', 'spice-protocol',
-    }
+def declared_dev_packages(packageinfo: Path) -> frozenset[str]:
+    """Collect potential providers. Make decides which requests are active."""
+    if not packageinfo.is_file():
+        return frozenset()
+    names = set()
+    with packageinfo.open(encoding='utf-8', errors='replace') as stream:
+        for line in stream:
+            if line.startswith(('Source-Native-Dev-Depends:', 'Native-Dev-Depends:')):
+                for token in line.partition(':')[2].split():
+                    names.add(token.rsplit(':', 1)[-1])
+    return frozenset(names)
+
+
+def is_dev_package(name: str, declared: frozenset[str] = frozenset()) -> bool:
+    return name.endswith(('-dev', '-static', '-headers')) or name in declared
+
+
+def write_dev_selection(packageinfo: Path, pkg_info_dir: Path) -> frozenset[str]:
+    declared = declared_dev_packages(packageinfo)
+    write_text_atomic(pkg_info_dir / '.native-dev-packages', ' '.join(sorted(declared)) + '\n')
+    return declared
+
+
+def development_closure(pkg_info_dir: Path, requested, added) -> list[str]:
+    """A leftover digest alone cannot turn a tool into a development input."""
+    path = pkg_info_dir / '.native-dev-packages'
+    declared = frozenset(path.read_text().split()) if path.is_file() else frozenset()
+    return sorted(set(requested) | {name for name in added if is_dev_package(name, declared)})
 
 
 def write_dev_hash(idir: Path, output: Path) -> bool:
@@ -205,6 +227,7 @@ def seed_apk_repo_metadata(
     write_provides: bool = True,
     keys_dir: Path | None = None,
     legacy_apks: frozenset[str] = frozenset(),
+    declared_dev: frozenset[str] = frozenset(),
 ) -> dict[str, dict]:
     pkg_info_dir.mkdir(parents=True, exist_ok=True)
     (staging_root / 'usr/lib/apk/packages').mkdir(parents=True, exist_ok=True)
@@ -276,7 +299,7 @@ def seed_apk_repo_metadata(
             if not legacy_abi:
                 write_abi_stamps(pkg_info_dir, base_name, info, priv_content)
                 expected_files += [f'{base_name}.provides', f'{base_name}.sonames', f'{base_name}.private']
-                if is_dev_package(base_name):
+                if is_dev_package(base_name, declared_dev):
                     write_dev_hash(extract_dir, pkg_info_dir / f'{base_name}.dev-hash')
                     expected_files.append(f'{base_name}.dev-hash')
             extracted_meta[apk_name] = {
@@ -304,15 +327,19 @@ def seed_m2_baseline(repo: Path, m2_dir: Path, stage_dir: Path) -> None:
 
     m2_manifest = json.loads(m2_manifest_path.read_text())
     stamp_path = stage_dir / '.m2-baseline.stamp'
-    stamp_val = f"{m2_manifest.get('generation_id', '')}\t{m2_manifest.get('index_sha256', '')}\n"
     pkg_info_dir = stage_dir / 'staging_dir/pkginfo'
     staging_root = stage_dir / 'staging_root'
-    if stamp_path.is_file() and stamp_path.read_text() == stamp_val and pkg_info_dir.is_dir():
+    seeded = pkg_info_dir.is_dir()
+    declared_dev = write_dev_selection(stage_dir / 'tmp/.packageinfo', pkg_info_dir)
+    selection = hashing.sha256_file(pkg_info_dir / '.native-dev-packages')
+    stamp_val = f"{m2_manifest.get('generation_id', '')}\t{m2_manifest.get('index_sha256', '')}\t{selection}\n"
+    if seeded and stamp_path.is_file() and stamp_path.read_text() == stamp_val:
         return
 
     host_apk = find_host_apk(repo)
     apks = sorted(m2_manifest.get('apks', {}).keys())
-    seed_apk_repo_metadata(host_apk, m2_repo_dir, apks, pkg_info_dir, staging_root)
+    seed_apk_repo_metadata(host_apk, m2_repo_dir, apks, pkg_info_dir, staging_root,
+                           declared_dev=declared_dev)
     write_text_atomic(stamp_path, stamp_val)
 
 

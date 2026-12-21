@@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
 
 include $(TOPDIR)/toolchain/glibc/source.mk
 
-PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),2)
 
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_LICENSE_FILES:=COPYING.LIB
@@ -29,9 +29,9 @@ NATIVE_BUILD_DIR:=$(PKG_BUILD_DIR)-build
 NATIVE_RO_SRC:=1
 
 GLIBC_RUNTIME_VERSION:=$(PKG_VERSION)-r$(PKG_RELEASE)
-GLIBC_GCONV_RELEASE:=$(or $(NATIVE_GCONV_RELEASE),1)
-GLIBC_LOCALE_RELEASE:=$(or $(NATIVE_LOCALE_RELEASE),1)
-GLIBC_GETENT_RELEASE:=$(or $(NATIVE_GETENT_RELEASE),1)
+GLIBC_GCONV_RELEASE:=$(or $(NATIVE_GCONV_RELEASE),2)
+GLIBC_LOCALE_RELEASE:=$(or $(NATIVE_LOCALE_RELEASE),2)
+GLIBC_GETENT_RELEASE:=$(or $(NATIVE_GETENT_RELEASE),2)
 
 define Package/glibc/Default
   SECTION:=libs
@@ -143,6 +143,7 @@ define Build/Configure
 	rm -rf $(NATIVE_BUILD_DIR)
 	mkdir -p $(NATIVE_BUILD_DIR)
 	$(NATIVE_PKG_RUN) --script ' \
+		libc_cv_with_fp=yes \
 		libc_cv_slibdir=/usr/lib \
 		libc_cv_rtlddir=/lib64 \
 		use_ldconfig=no \
@@ -153,12 +154,11 @@ define Build/Configure
 			--libdir=/usr/lib \
 			--sysconfdir=/etc \
 			--with-headers=/usr/include \
-			--enable-kernel=6.6.0 \
+			--enable-kernel=6.12.0 \
 			--enable-stack-protector=yes \
 			--enable-bind-now \
 			--enable-fortify-source=1 \
 			--enable-add-ons \
-			--with-fp \
 			--disable-profile \
 			--disable-werror \
 			--without-gd \

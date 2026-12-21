@@ -6,6 +6,7 @@ import java.util.concurrent.TimeUnit
 import org.jenkinsci.plugins.workflow.job.WorkflowJob
 import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition
 
+def ref = 'refs/heads/ci/main'
 def j = Jenkins.get()
 def job = j.getItem('openwrt-ci') ?: j.createProject(WorkflowJob, 'openwrt-ci')
 def update = new BulkChange(job)
@@ -17,7 +18,7 @@ try {
         job.removeProperty(it)
     }
     job.addProperty(new ParametersDefinitionProperty(
-        new StringParameterDefinition('CI_REF', 'refs/heads/ci/openwrt_native_build'),
+        new StringParameterDefinition('CI_REF', ref),
         new StringParameterDefinition('CI_SHA', '')))
     update.commit()
 } finally {
@@ -25,7 +26,6 @@ try {
 }
 
 def repo = new File(j.rootDir, 'gated.git')
-def ref = 'refs/heads/ci/openwrt_native_build'
 Timer.get().scheduleWithFixedDelay({
     try {
         if (job.isInQueue() || job.isBuilding() || j.isQuietingDown()) return
@@ -33,9 +33,9 @@ Timer.get().scheduleWithFixedDelay({
         if (!proc.waitFor(15, TimeUnit.SECONDS)) { proc.destroyForcibly(); return }
         def head = proc.inputStream.text.tokenize()
         if (proc.exitValue() || !head) return
-        def last = job.lastBuild?.getAction(ParametersAction)?.getParameter('CI_SHA')?.value
-        if (head[0] != last) {
-            job.scheduleBuild2(0, new CauseAction(new hudson.triggers.SCMTrigger.SCMTriggerCause("Gitea ci/openwrt_native_build")),
+        def last = job.lastBuild?.getAction(ParametersAction)
+        if (head[0] != last?.getParameter('CI_SHA')?.value || ref != last?.getParameter('CI_REF')?.value) {
+            job.scheduleBuild2(0, new CauseAction(new hudson.triggers.SCMTrigger.SCMTriggerCause("Gitea ci/main")),
                 new ParametersAction(new StringParameterValue('CI_REF',ref), new StringParameterValue('CI_SHA',head[0])))
         }
     } catch(Exception e) {

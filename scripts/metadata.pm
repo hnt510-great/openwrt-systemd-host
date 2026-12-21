@@ -253,6 +253,7 @@ sub parse_package_metadata($) {
 		/^Parallel-Variants:/ and $src->{parallel_variants} = 1;
 		/^Source-Native-Dev-Depends:\s*(.+)\s*$/ and $src->{native_dev_depends} = [ split /\s+/, $1 ];
 		/^Source-Native-Tool-Depends:\s*(.+)\s*$/ and $src->{native_tool_depends} = [ split /\s+/, $1 ];
+		/^Source-Native-Build-Receipt:\s*1\s*$/ and $src->{native_build_receipt} = 1;
 		next unless $pkg;
 		/^Native-Dev-Depends:\s*(.+)\s*$/ and $pkg->{native_dev_depends} = [ split /\s+/, $1 ];
 		/^Native-Tool-Depends:\s*(.+)\s*$/ and $pkg->{native_tool_depends} = [ split /\s+/, $1 ];

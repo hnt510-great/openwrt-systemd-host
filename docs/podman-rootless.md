@@ -143,6 +143,25 @@ exceptions to make pasta work with PassWall. Its host sockets must remain
 subject to the existing local-output proxy policy. DNS forwarding uses the
 host resolver, including a loopback resolver protected by PassWall's DNS rules.
 
+### Slow downloads from published TCP ports
+
+Test from a different LAN machine with a fresh Git object store or a single
+large response. A localhost connection can use pasta's splice path, and many
+small requests can complete without filling the send queue. Compare the host
+socket with the sender in the container network namespace during a pause.
+Repeated retransmissions inside the namespace while the host has no pending
+data point to the forwarding path. See the [paired tests and physical LAN
+results](podman-native-validation.md#forwarded-tcp-with-a-host-unsent-limit).
+
+For these forwarded connections, `passt-2026.12.04-r4` reads the host's
+`net.ipv4.tcp_notsent_lowat` at startup and accounts for queued bytes when
+advertising space to the container. After upgrading, restart the affected
+Quadlet so its pasta process loads the new binary. Repeat this step if the
+host limit changes. Existing port mappings and the namespace MTU can stay
+in place.
+
+### Validation
+
 Validate the optimized configuration from a fresh ordinary-user session:
 
 ```sh

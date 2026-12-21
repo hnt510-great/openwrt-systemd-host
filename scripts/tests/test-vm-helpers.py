@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check host-side VM helpers without starting a guest."""
 import gzip
+import json
 from pathlib import Path
 import re
 import runpy
@@ -80,6 +81,36 @@ class VmHelpers(unittest.TestCase):
             with self.subTest(result=result):
                 vm.run.return_value = result
                 self.assertFalse(probe(vm)[0])
+
+    def test_apk_boot_libraries_follow_installed_owners(self):
+        libraries = runpy.run_path(str(Path(__file__).with_name('test-apk-transaction-vm.py')))['boot_libraries']
+        vm = Mock()
+        owners = ['libbus99', 'libc', 'libubox20270101', 'libroute6']
+        vm.run.return_value = json.dumps([{'name': name} for name in owners])
+        self.assertEqual(libraries(vm, [(name, '1') for name in owners]), {'libbus99', 'libroute6'})
+        self.assertIn('query --match owner', vm.run.call_args.args[0])
+        with self.assertRaisesRegex(RuntimeError, 'boot libraries'):
+            libraries(vm, [('libbus99', '1')])
+        vm.run.return_value = '[]'
+        with self.assertRaisesRegex(RuntimeError, 'boot libraries'):
+            libraries(vm, [])
+
+    def test_apk_management_boot_rejects_prior_loader_failures_without_exporting_logs(self):
+        probe = runpy.run_path(str(Path(__file__).with_name('test-apk-transaction-vm.py')))['management_boot']
+        for status, log, daemon, expected in (
+                (0, 'Started broker', 0, True),
+                (1, '', 0, False),
+                (0, 'error while loading shared libraries: private-path', 0, False),
+                (0, 'private-path: invalid ELF header', 0, False),
+                (0, 'start-limit-hit', 0, False),
+                (0, 'Started broker', 3, False)):
+            with self.subTest(log=log, daemon=daemon):
+                vm = Mock()
+                vm.run.side_effect = [(status, log), (daemon, ''), (0, '')]
+                ok, detail = probe(vm)
+                self.assertEqual(ok, expected)
+                self.assertNotIn('private-path', detail)
+                self.assertIn('journalctl -b', vm.run.call_args_list[0].args[0])
 
     def test_sparse_image_preserves_trailing_zeros(self):
         content = bytes(1024 * 1024) + b'data' + bytes(1024 * 1024 + 33)

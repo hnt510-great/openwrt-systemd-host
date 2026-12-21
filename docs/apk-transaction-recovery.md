@@ -28,13 +28,39 @@ Validation: [apk-transaction-recovery-validation.md](archive/release/apk-transac
 
 | Layer | Component | Behavior |
 | --- | --- | --- |
-| Commit guard | `0107-openwrt-guard-commit.patch` (apk r18) | From the kernel pre-check to the kernel post-check, SIGINT, SIGTERM, SIGHUP and SIGQUIT are deferred: APK finishes, writes its database and then exits with 128+signal. Maintainer scripts run in their own session (`setsid`). On a live root, `syncfs` runs before and after the database write, so the database never claims files that are not yet on disk. |
+| Commit guard | `0107-openwrt-guard-commit.patch` (apk r18) | APK defers SIGINT, SIGTERM, SIGHUP and SIGQUIT between the kernel pre-check and post-check. Maintainer scripts run in their own session (`setsid`). APK synchronizes the live root before and after writing the database. |
+| Staged files | `0112-openwrt-sync-staged-payloads.patch` | APK flushes staged package data before replacing installed paths. A failed barrier stops the transaction and keeps the journal. |
 | Journal | `0108-openwrt-transaction-journal.patch` (apk r18) | Before the first package write on a live root, APK writes `/lib/apk/db/transaction/journal` (fsynced, atomic rename), copies of the signed indexes it used and of every verified payload (hard links where possible). The directory is removed after the database, post-commit hooks and kernel policy have finished. |
 | Refusal | same | While a journal is pending, every other committing APK run is refused with a pointer to `apk-resume`. Simulations still work. |
 | Resume | `apk fix --openwrt-resume` | Re-solves the journaled transaction with solver-local identity pins, requires exactly the journaled changes and commits them. If the database had already been written, only the post-commit hooks and `kernelctl apk-post` run again. |
-| Boot recovery | `apk-transaction-guard` | `apk-resume.service` runs before `openwrt-services.service` (after ubusd/procd, so maintainer scripts work). |
+| Boot recovery | `apk-transaction-guard` | `apk-resume.service` runs after ubusd/procd and before router services. A successful replay can retry a stalled router startup. |
 | Caller isolation | `apk-transaction-guard` hook `00-transaction-scope` | Under systemd, the pre-commit hook moves APK into `apk-transaction-<pid>.scope` and starts `apk-transaction-inhibit-<pid>.service`, a `shutdown:sleep` block inhibitor that lasts until APK exits. |
 | Device upgrades | [APK upgrade preflight](apk-upgrade-preflight.md) | Resolve a pending journal on the device before upgrading. [M16](native-build-m16-plan.md) publishes repositories without querying devices. |
+
+## Power loss during unpacking
+
+On the F2FS overlay, a reset during a reinstall could leave a library at its
+final path with the right size but entirely zero-filled contents. Early boot
+uses those paths before journal replay. A later successful replay could
+repair the bytes after systemd had already exhausted its start limit.
+
+For each journaled install, upgrade or reinstall, including replay, APK now
+calls `syncfs` after unpacking and before migrating the package's temporary
+files to their final names. This covers the root and separate filesystems
+containing staged files, resolved through APK's directory walker. Offline
+image assembly, user mode and simulations keep their previous behavior.
+An explicit `--sync=no` opts out of these barriers. Each package can now
+incur writeback latency. This ordering cannot make an entire multi-package
+upgrade atomic or protect against storage that ignores flushes.
+
+After a successful boot-time replay, if ubusd or procd is down and a
+`multi-user.target` start job is pending, `apk-resume-boot` resets the two
+start counters and requeues the target's dependencies once. The request is
+asynchronous because the target waits for recovery. Conflicting jobs are
+preserved. A manual invocation of `apk-resume` does not run this step.
+If earlier damage prevents systemd from starting at all, use the read-only
+failsafe path. A newly installed APK cannot protect writes already made by
+the previous executable.
 
 ## Journal
 
@@ -124,10 +150,10 @@ interruption.
 
 ## Verification
 
-Choose an APK executable carrying the journal patch. The example uses
-the default native host location. Check the test output for skips if
-the selected binary lacks journal support. The unqualified journal test
-defaults to an older staging directory.
+Use an APK executable built with the journal and staged writeback patches.
+The example assumes the native host tool was built from those sources.
+`APK_TRANSACTION_BUILDER` can select a separate full host APK for fixture
+creation when testing a minimal executable.
 
 ```sh
 apk_bin="$PWD/build_dir/native-host/staging_dir/host/bin/apk"
@@ -140,4 +166,10 @@ python3 scripts/tests/test-apk-upgrade-preflight.py
 The journal test needs passwordless `sudo` and a static C compiler. It builds
 signed fixture repositories, interrupts the patched APK at chosen points from
 a maintainer script or commit hook, and finishes the transaction with the
-packaged `apk-resume` against a disposable `--root`.
+packaged `apk-resume` against a disposable `--root`. Writeback fault tests
+use `strace` injection and a private bubblewrap mount for a separate filesystem.
+
+The VM test adds the eligible runtime library providers of ubusd and ip
+to its size-based sample. It verifies progress past those libraries before
+reset, rejects loader failures and exhausted restart limits in the new boot,
+and checks the router API and LAN access from an independent client.

@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=appstream
-PKG_VERSION:=1.2.3
+PKG_VERSION:=1.2.4
 PKG_RELEASE:=1
 PKG_SOURCE:=appstream-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/ximion/appstream/tar.gz/refs/tags/v$(PKG_VERSION)?
-PKG_HASH:=12f01e127081c485a3e3056b6d30f54d003101689ff815adac6f1ef2b19af6ab
+PKG_HASH:=c29d7f1985082ce1726b6b52e57197e49a4b194dff6afe54e191596d3ed66442
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_LICENSE_FILES:=COPYING
 PKG_INSTALL:=1

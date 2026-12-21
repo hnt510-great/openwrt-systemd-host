@@ -57,5 +57,6 @@ endef
 
 dumpinfo: FORCE
 	$(if $(SOURCE_INFO),$(info $(SOURCE_INFO)))$(if $(and $(filter 1,$(NATIVE_BUILD)),$(NATIVE_DEV_DEPENDS)),$(info Source-Native-Dev-Depends: $(NATIVE_DEV_DEPENDS)))$(if $(and $(filter 1,$(NATIVE_BUILD)),$(NATIVE_TOOL_DEPENDS)),$(info Source-Native-Tool-Depends: $(NATIVE_TOOL_DEPENDS)))
+	$(if $(and $(filter 1,$(NATIVE_BUILD)),$(filter 1,$(NATIVE_BUILD_RECEIPT))),$(info Source-Native-Build-Receipt: 1))
 
 endif

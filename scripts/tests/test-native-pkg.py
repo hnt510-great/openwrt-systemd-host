@@ -43,6 +43,54 @@ class TestNativeCompileReuse(unittest.TestCase):
                        check=True)
         return dict(line.split('=', 1) for line in output.read_text().splitlines() if line.startswith('REUSE_'))
 
+    def test_compiler_dependency_follows_selected_split_packages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            config = work / 'config'
+            config.write_text('CONFIG_USE_APK=y\nCONFIG_TARGET_BOARD="x86"\nCONFIG_TARGET_SUBTARGET="64"\n')
+            compiler = work / 'tmp/.compiler-inputs.stamp'
+            compiler.parent.mkdir()
+            compiler.touch()
+            (work / 'Makefile').write_text("""
+include $(TOPDIR)/rules.mk
+PKG_NAME:=split
+PKG_RELEASE:=1
+PKG_SKIP_DOWNLOAD:=1
+include $(INCLUDE_DIR)/package.mk
+STAMP_PREPARED:=prepared
+STAMP_CONFIGURED:=configured
+STAMP_CONFIGURED_DEPENDS:=
+STAMP_BUILT:=built
+Native/CleanBeforeReconfigure:=
+Build/Configure:=echo configure >> calls
+Build/Compile:=echo compile >> calls
+define Package/data
+  TITLE:=Data
+  PKGARCH:=all
+endef
+define Package/helper
+  TITLE:=Helper
+  PKGARCH:=x86_64
+endef
+Package/data/install:=true
+Package/helper/install:=true
+$(foreach p,$(ORDER),$(eval $(call BuildPackage,$(p))))
+""")
+            (work / 'prepared').touch()
+            calls = work / 'calls'
+            for order in ('data helper', 'helper data'):
+                for selected in ('data', 'helper', 'data helper'):
+                    with self.subTest(order=order, selected=selected):
+                        command = ['make', '-rs', '-C', work, f'TOPDIR={REPO_ROOT}', 'NATIVE_BUILD=1',
+                                   f'NATIVE_WORK_DIR={work}', f'DOTCONFIG={config}', f'ORDER={order}',
+                                   f'NATIVE_SELECT_PACKAGES={selected}', '-o', 'prepared', 'built']
+                        subprocess.run(command, check=True, capture_output=True)
+                        calls.unlink(missing_ok=True)
+                        subprocess.run([*command, '-W', compiler], check=True, capture_output=True)
+                        subprocess.run(command, check=True, capture_output=True)
+                        actual = calls.read_text().splitlines() if calls.exists() else []
+                        self.assertEqual(actual, ['configure', 'compile'] if 'helper' in selected else [])
+
     def test_bpftool_verbosity_does_not_change_build_flags(self):
         with tempfile.TemporaryDirectory() as tmp:
             def flags(variant, verbose):
@@ -131,25 +179,25 @@ class TestNativeCompileReuse(unittest.TestCase):
             self.assertEqual(bootstrap.strip(), 'SOURCE_DATE_EPOCH=1600000000')
 
     def test_perl_input_hash_skips_independent_module_recipes(self):
-        mkhash = HOST_BIN / 'mkhash'
-        if not mkhash.is_file():
-            self.skipTest('requires the native-host mkhash')
+        source = REPO_ROOT / 'feeds/packages/lang/perl'
+        if not (source / 'Makefile').is_file():
+            self.skipTest('requires the packages feed')
         with tempfile.TemporaryDirectory() as tmp:
-            recipe = Path(tmp) / 'lang/perl'
+            recipe = Path(tmp) / 'relocated'
             module = recipe / 'perl-example'
             module.mkdir(parents=True)
-            (recipe / 'Makefile').write_text(
-                f'MKHASH := {mkhash}\ninclude {REPO_ROOT}/include/depends.mk\n'
-                'hash:\n\t@echo $(PKG_FILES_MD5)\n')
+            for name in ('Makefile', 'perlver.mk', 'perlmod.mk'):
+                shutil.copyfile(source / name, recipe / name)
             (module / 'Makefile').write_text('before\n')
+
             def digest():
-                return subprocess.check_output([
-                    'make', '-s', '-C', recipe, 'PKG_PREPARE_CONTENT_HASH=1',
-                    'PKG_PREPARE_EXCLUDE=*/lang/perl/perl-*/*', 'hash'], text=True).strip()
+                return self.recipe_inputs(Path(tmp), recipe, 'CONFIG_PACKAGE_perl=y')['REUSE_PREPARED_STAMP']
+
             initial = digest()
             (module / 'Makefile').write_text('updated\n')
+            (recipe / 'Makefile').touch()
             self.assertEqual(initial, digest())
-            (recipe / 'perlver.mk').write_text('PERL_VERSION:=different\n')
+            (recipe / 'local.patch').write_text('changed\n')
             self.assertNotEqual(initial, digest())
 
     def test_content_prepare_hash_ignores_touch_and_detects_preserved_mtime_edit(self):

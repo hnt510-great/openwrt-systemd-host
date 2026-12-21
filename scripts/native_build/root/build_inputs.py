@@ -1,0 +1,49 @@
+"""Compare declared build tools with the APKs used in the previous sandbox."""
+
+import json
+from pathlib import Path
+
+from native_build.hashing import sha256_file
+from native_build.root.repository.producers import read_producers_ledger
+
+
+def changed_tools(overlay: Path, manifest: Path, repo: Path, tools: list[str]) -> list[str]:
+    """Check the actual providers recorded after the overlay transaction."""
+    previous = json.loads((overlay / 'tool-sources.json').read_text())
+    owner = json.loads((overlay / 'owner.json').read_text())
+    if (owner['status'] not in ('complete', 'kept')
+            or owner['generation'] != previous['root_generation_id']):
+        return tools
+    root = json.loads(manifest.read_text())
+    installed = root['installed_apks']
+    added = previous.get('overlay_packages', {})
+    # apk add --upgrade can replace a root tool via another dependency.
+    # Only trust that choice on the same base. A different root may now
+    # satisfy the dependency without installing the repository package.
+    requested = set(tools)
+    replaced = requested & installed.keys() & added.keys()
+    from_repo = (requested - installed.keys()) | replaced
+    producers = read_producers_ledger(repo) if from_repo else {}
+    changed = []
+    for name in sorted(requested):
+        if name in replaced and (not root.get('generation_id')
+                                 or root['generation_id'] != previous['root_generation_id']
+                                 or name in previous['root_tools']):
+            changed.append(name)
+            continue
+        if name not in from_repo:
+            current = installed[name]
+            old = previous['root_tools'].get(name, {}).get('apk')
+        else:
+            current = producers.get(name)
+            old = added.get(name)
+        if (not current or not old or not current['sha256'] or current['sha256'] != old['sha256']
+                or not current['filename'] or current['filename'] != old['filename']):
+            changed.append(name)
+        elif name in from_repo:
+            # The producer ledger alone cannot demonstrate that a same-version
+            # APK was not replaced. Verify the file used by the overlay.
+            filename = current['filename']
+            if Path(filename).name != filename or sha256_file(repo / filename) != current['sha256']:
+                changed.append(name)
+    return changed

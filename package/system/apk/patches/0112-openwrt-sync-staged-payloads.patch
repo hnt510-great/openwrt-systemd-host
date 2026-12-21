@@ -1,0 +1,218 @@
+Subject: [PATCH] apk: sync a staged package before replacing live root files
+
+After a power cut, an overlay on F2FS can retain a renamed shared library
+with its expected size and zero-filled data. Early boot then exhausts the
+ubusd restart limit before the journal can restore the library.
+
+Sync all filesystems holding staged package files before the files
+become visible under their final names. Cover journal replay too. Stop on
+writeback errors and leave the journal for recovery. Keep offline roots,
+user mode, simulation and the explicit no-sync opt-out unchanged.
+---
+--- a/libapk/apk_db_internal.h
++++ b/libapk/apk_db_internal.h
+@@ -104,6 +104,8 @@ struct apk_db_file *apk_db_file_query(st
+ 
+ // database.c: db write / install pipeline
+ int apk_db_write_config(struct apk_database *db);
++int apk_db_commit_barrier(struct apk_database *db, struct apk_installed_package *staged);
++int apk_fs_sync_staged(struct apk_database *db, struct apk_installed_package *ipkg);
+ int apk_db_fire_triggers(struct apk_database *db);
+ int apk_db_run_script(struct apk_database *db, const char *hook_type, const char *package_name, int fd, char **argv, const char *logpfx);
+ int apk_db_install_pkg(struct apk_database *db, struct apk_package *oldpkg, struct apk_package *newpkg, struct apk_progress *prog);
+--- a/libapk/apk_error.h
++++ b/libapk/apk_error.h
+@@ -31,6 +31,7 @@ enum {
+ 	APKE_MALICIOUS_PATH,
+ 	APKE_LOCK_BUSY,
+ 	APKE_REPO_STALE,
++	APKE_COMMIT_SYNC,
+ 
+ 	// dns
+ 	APKE_DNS_FAIL = APKE_GROUP(2),
+--- a/libapk/commit.c
++++ b/libapk/commit.c
+@@ -531,14 +531,30 @@ static bool openwrt_live_root(struct apk
+ 		target.st_dev == live.st_dev && target.st_ino == live.st_ino;
+ }
+ 
+-static void commit_barrier(struct apk_database *db)
++static int journal_owned;
++
++int apk_db_commit_barrier(struct apk_database *db, struct apk_installed_package *staged)
+ {
+-	struct apk_ctx *ac = db->ctx;
++	int r;
++
++	if (!journal_owned || db->ctx->sync == APK_NO)
++		return 0;
++	r = staged ? apk_fs_sync_staged(db, staged) : 0;
++	if (!r && syncfs(db->root_fd))
++		r = -errno;
++	if (!r)
++		return 0;
+ 
+-	if ((ac->flags & APK_SIMULATE) || ac->sync == APK_NO || db->usermode) return;
+-	if (!openwrt_live_root(db) && !getenv("APK_OPENWRT_JOURNAL")) return;
+-	if (syncfs(db->root_fd) != 0)
+-		apk_warn(&ac->out, "syncfs failed: %s", apk_error_str(-errno));
++	apk_err(&db->ctx->out, "Writeback failed: %s; keeping the transaction journal",
++		apk_error_str(r));
++	return -APKE_COMMIT_SYNC;
++}
++
++static int journal_sync_failed(struct apk_database *db)
++{
++	journal_owned = 0;
++	commit_guard_end(db);
++	return -APKE_COMMIT_SYNC;
+ }
+ 
+ static void sync_if_needed(struct apk_database *db)
+@@ -801,8 +817,15 @@ int apk_solver_commit_changeset(struct a
+ 			if (change->old_pkg != change->new_pkg || (change->reinstall && pkg_available(db, change->new_pkg))) {
+ 				apk_progress_item_start(&prog.prog, apk_progress_weight(prog.done.bytes, prog.done.packages), change_size(change));
+ 				if (!(db->ctx->flags & APK_SIMULATE))
+-					r = apk_db_install_pkg(db, change->old_pkg, change->new_pkg, &prog.prog) != 0;
++					r = apk_db_install_pkg(db, change->old_pkg,
++							       change->new_pkg, &prog.prog);
+ 				apk_progress_item_end(&prog.prog);
++				if (r == -APKE_COMMIT_SYNC) {
++					apk_progress_end(&prog.prog);
++					db->indent_level = 0;
++					return journal_sync_failed(db);
++				}
++				r = r != 0;
+ 			}
+ 			if (change->new_pkg && change->new_pkg->ipkg)
+ 				change->new_pkg->ipkg->repository_tag = change->new_repository_tag;
+@@ -817,13 +840,16 @@ int apk_solver_commit_changeset(struct a
+ 	errors += run_triggers(db, changeset);
+ 
+ 	apk_dependency_array_copy(&db->world, world);
+-	commit_barrier(db);
++	if (apk_db_commit_barrier(db, NULL))
++		return journal_sync_failed(db);
+ 	openwrt_journal_database(db);
+ 	if (apk_db_write_config(db) != 0) errors++;
+-	commit_barrier(db);
++	if (apk_db_commit_barrier(db, NULL))
++		return journal_sync_failed(db);
+ 	run_commit_hooks(db, POST_COMMIT_HOOK);
+ 	if (kernel_policy(db, changeset, "apk-post", errors) < 0) errors++;
+-	commit_barrier(db);
++	if (apk_db_commit_barrier(db, NULL))
++		return journal_sync_failed(db);
+ 	openwrt_journal_end(db);
+ 
+ done:
+@@ -1635,8 +1661,6 @@ int apk_solver_commit(struct apk_databas
+ #define JOURNAL_REPO		JOURNAL_DIR "/repo"
+ #define JOURNAL_MARGIN		(64ULL * 1024 * 1024)
+ 
+-static int journal_owned;
+-
+ static bool journal_wanted(struct apk_database *db)
+ {
+ 	if (db->ctx->flags & APK_SIMULATE) return false;
+@@ -2084,7 +2108,8 @@ static int journal_resume_post(struct ap
+ 	journal_owned = 1;
+ 	apk_dependency_array_copy(&db->world, world);
+ 	if (apk_db_write_config(db) != 0) errors++;
+-	commit_barrier(db);
++	if (apk_db_commit_barrier(db, NULL))
++		return journal_sync_failed(db);
+ 	run_commit_hooks(db, POST_COMMIT_HOOK);
+ 	if (!faccessat(db->root_fd, "etc/openwrt-kernel/protected", F_OK, 0)) {
+ 		int fd = openat(db->root_fd, "run/openwrt-kernel-apk.txn",
+@@ -2100,7 +2125,8 @@ static int journal_resume_post(struct ap
+ 			else if (kernel_policy_run(db, "apk-post", errors) < 0) errors++;
+ 		}
+ 	}
+-	commit_barrier(db);
++	if (apk_db_commit_barrier(db, NULL))
++		return journal_sync_failed(db);
+ 	if (!errors) openwrt_journal_end(db);
+ 	else journal_owned = 0;
+ 	commit_guard_end(db);
+--- a/libapk/database.c
++++ b/libapk/database.c
+@@ -3374,6 +3374,12 @@ int apk_db_install_pkg(struct apk_databa
+ 	if (newpkg->installed_size != 0) {
+ 		r = apk_db_unpack_pkg(db, ipkg, (oldpkg != NULL), prog, script_args);
+ 		apk_db_ipkg_commit(db, ipkg);
++		/* The on-disk name can survive a reset before the data does.
++		 * Flush the staged package on the live root before any rename,
++		 * including on journal replay.
++		 */
++		if (!r)
++			r = apk_db_commit_barrier(db, ipkg);
+ 		if (r != 0) {
+ 			if (oldpkg == newpkg) {
+ 				// Failed reinstall, keep the package installed but flag it
+--- a/libapk/print.c
++++ b/libapk/print.c
+@@ -33,6 +33,7 @@
+ 	func(APKE_CACHE_NOT_AVAILABLE,		"cache not available") \
+ 	func(APKE_NOT_EXTRACTED,		"file not extracted") \
+ 	func(APKE_DIR_ALIAS,			"files resolve to the same path") \
++	func(APKE_COMMIT_SYNC,			"transaction writeback failed") \
+ 	func(APKE_COMMIT_HOOK,			"commit hook failed") \
+ 	func(APKE_INDEX_STALE,			"package mentioned in index not found (try 'apk update')") \
+ 	func(APKE_REPOSITORY_TAG,		"repository tag is missing or invalid") \
+--- a/libapk/fs_fsys.c
++++ b/libapk/fs_fsys.c
+@@ -20,7 +20,7 @@
+ #include "apk_io_internal.h"
+ #include "apk_xattr.h"
+ #include "apk_extract.h"
+-#include "apk_database.h" // for db->atoms
++#include "apk_db_internal.h"
+ 
+ #ifndef O_PATH
+ #define O_PATH			0
+@@ -769,6 +769,44 @@ static const struct apk_fsdir_ops *apk_f
+ 	return &fsdir_ops_fsys;
+ }
+ 
++/* syncfs(root_fd) does not reach separate mounts. Resolve the staged
++ * directories with the same rooted, symlink-aware walk used for extraction.
++ * O_PATH descriptors cannot be passed directly to syncfs.
++ */
++int apk_fs_sync_staged(struct apk_database *db, struct apk_installed_package *ipkg)
++{
++	struct stat root, st;
++	dev_t last;
++
++	if (fstat(db->root_fd, &root))
++		return -errno;
++	last = root.st_dev;
++	apk_array_foreach_item(diri, ipkg->diris) {
++		apk_blob_t dir = apk_db_dir_name(diri->dir);
++		int dfd, fd, r;
++
++		if (!apk_array_len(diri->files) || apk_fsops_get(dir) != &fsdir_ops_fsys)
++			continue;
++		dfd = dirfd_cache_resolve(db->ctx, dir, -1);
++		if (dfd < 0)
++			return dfd;
++		if (fstat(dfd, &st))
++			return -errno;
++		if (st.st_dev == root.st_dev || st.st_dev == last)
++			continue;
++
++		fd = openat(dfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
++		if (fd < 0)
++			return -errno;
++		r = syncfs(fd) ? -errno : 0;
++		close(fd);
++		if (r)
++			return r;
++		last = st.st_dev;
++	}
++	return 0;
++}
++
+ bool apk_fs_is_malicious_filename(apk_blob_t file)
+ {
+ 	const uint8_t *ptr = (const uint8_t *) file.ptr;

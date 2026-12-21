@@ -2771,10 +2771,10 @@ index 0000000000000000000000000000000000000000..91ebb52267bf9e841c2fe9b775056221
 +
 +endmenu
 diff --git a/libs/llvm/Makefile b/libs/llvm/Makefile
-index ab21edb7e4abdbb99fa26bc9c08d3e0ebff437a4..3403564d470d465a8895b968d44fbed7a3069fc6 100644
+index ab21edb7e4abdbb99fa26bc9c08d3e0ebff437a4..a72e1f6e483a2fe808b961707241846e68fa398b 100644
 --- a/libs/llvm/Makefile
 +++ b/libs/llvm/Makefile
-@@ -9,24 +9,38 @@ PKG_SOURCE_URL:=https://github.com/llvm/llvm-project/releases/download/llvmorg-$
+@@ -9,24 +9,40 @@ PKG_SOURCE_URL:=https://github.com/llvm/llvm-project/releases/download/llvmorg-$
  PKG_HASH:=d3b86ab29cfb4445a6652e5c2642ccc75e04e38084dde3701d323320f35a31da
  PKG_CPE_ID:=cpe:/a:llvm:llvm
  
@@ -2797,6 +2797,8 @@ index ab21edb7e4abdbb99fa26bc9c08d3e0ebff437a4..3403564d470d465a8895b968d44fbed7
 -HOST_BUILD_DEPENDS:=spirv-headers/host spirv-tools/host
 -PKG_BUILD_DEPENDS:=llvm/host spirv-headers spirv-tools
 +PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION).src
++PKG_PREPARE_CONTENT_HASH:=1
++NATIVE_BUILD_RECEIPT:=1
  
 -CMAKE_INSTALL:=1
 +CMAKE_SOURCE_SUBDIR:=llvm
@@ -2822,7 +2824,7 @@ index ab21edb7e4abdbb99fa26bc9c08d3e0ebff437a4..3403564d470d465a8895b968d44fbed7
  include $(INCLUDE_DIR)/cmake.mk
  
  define Download/spirv-llvm-translator
-@@ -35,242 +49,217 @@ define Download/spirv-llvm-translator
+@@ -35,242 +51,217 @@ define Download/spirv-llvm-translator
    HASH:=$(SPIRV_LLVM_TRANSLATOR_HASH)
  endef
  
