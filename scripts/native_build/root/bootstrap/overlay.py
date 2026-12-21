@@ -13,7 +13,7 @@ from native_build.apk import parse_apk_installed_db
 from native_build.compat import checkout_lock
 from native_build.filesystem import rm_tree, write_text_atomic
 from native_build.paths import SCRIPTS_DIR, WAVE1_REPO_NAME
-from native_build.root.metadata import is_dev_package
+from native_build.root.metadata import development_closure
 
 
 def overlay_install(
@@ -131,17 +131,8 @@ def overlay_install(
                 raise RuntimeError(f'Overlay install did not write installed APK DB under {tmp_upper}')
             after_installed = parse_apk_installed_db(upper_db)
 
-            # Determine full transitive -dev closure installed in the overlay (excluding base root -dev like libc-dev).
-            dev_closure: list[str] = []
-            for pkg, ver in sorted(after_installed.items()):
-                if pkg in base_installed and base_installed[pkg] == ver:
-                    continue
-                if is_dev_package(pkg) or pkg in dev_pkgs or (pkg_info_dir / f'{pkg}.dev-hash').is_file():
-                    dev_closure.append(pkg)
-            for pkg in dev_pkgs:
-                if pkg not in dev_closure:
-                    dev_closure.append(pkg)
-            dev_closure = sorted(set(dev_closure))
+            added = {pkg for pkg, ver in after_installed.items() if base_installed.get(pkg) != ver}
+            dev_closure = development_closure(pkg_info_dir, dev_pkgs, added)
 
             # Build content digest:
             # - Requested tool package NAMES only (not versions, per Contract B §3.1 #4)

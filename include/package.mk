@@ -155,8 +155,10 @@ find_library_dependencies = $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_AP
 	$(call native_library_dependencies,$(1),$(call _dep_closure,$(Package/$(1)/depends) $(IDEPEND_$(1)) $(NATIVE_RESOLVED_DEV_DEPENDS),)),\
 	$(call library_abi_stamps,$(call find_library_dependency_names,$(1))))
 
-find_private_library_dependencies = $(foreach dep,$(call find_library_dependency_names,$(1)),\
-	$(wildcard $(PKG_INFO_DIR)/$(dep).private))
+# Only an ELF import can add an exact private-library owner version. Keep
+# the full closure for new outputs, incomplete records and all ELF payloads.
+find_private_library_dependencies = $(if $(call native_no_elf_payload,$(PKG_BUILD_DIR)/.pkgdir/$(1)),,\
+	$(foreach dep,$(call find_library_dependency_names,$(1)),$(wildcard $(PKG_INFO_DIR)/$(dep).private)))
 
 
 # External modules follow every kernel generation. Native userspace recipes

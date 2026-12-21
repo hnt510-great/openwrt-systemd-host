@@ -18,7 +18,7 @@ from native_build.apk import (
 from native_build.compat import checkout_lock
 from native_build.filesystem import rm_tree, write_text_atomic
 from native_build.paths import SCRIPTS_DIR, find_host_apk
-from native_build.root.metadata import is_dev_package
+from native_build.root.metadata import development_closure
 from native_build.root.repository.producers import read_producers_ledger
 from native_build.root.verification import verify_native_root
 
@@ -320,10 +320,7 @@ def _overlay_install_unified(
             for pkg in overlay_added:
                 root_tools.pop(pkg, None)
             if not build_only:
-                dev_closure = sorted(set(dev_pkgs) | {
-                    pkg for pkg in overlay_added
-                    if is_dev_package(pkg) or (pkg_info_dir / f'{pkg}.dev-hash').is_file()
-                })
+                dev_closure = development_closure(pkg_info_dir, dev_pkgs, overlay_added)
                 new_digest, dep_targets = _development_digest(
                     pkg_info_dir, tool_pkgs, dev_pkgs, dev_closure, after_installed,
                 )

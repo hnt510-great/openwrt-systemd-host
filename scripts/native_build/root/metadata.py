@@ -186,6 +186,19 @@ def is_dev_package(name: str, declared: frozenset[str] = frozenset()) -> bool:
     return name.endswith(('-dev', '-static', '-headers')) or name in declared
 
 
+def write_dev_selection(packageinfo: Path, pkg_info_dir: Path) -> frozenset[str]:
+    declared = declared_dev_packages(packageinfo)
+    write_text_atomic(pkg_info_dir / '.native-dev-packages', ' '.join(sorted(declared)) + '\n')
+    return declared
+
+
+def development_closure(pkg_info_dir: Path, requested, added) -> list[str]:
+    """A leftover digest alone cannot turn a tool into a development input."""
+    path = pkg_info_dir / '.native-dev-packages'
+    declared = frozenset(path.read_text().split()) if path.is_file() else frozenset()
+    return sorted(set(requested) | {name for name in added if is_dev_package(name, declared)})
+
+
 def write_dev_hash(idir: Path, output: Path) -> bool:
     """Write deterministic .dev-hash atomically; preserve mtime if unchanged."""
     content = compute_idir_dev_hash(idir)
@@ -314,15 +327,19 @@ def seed_m2_baseline(repo: Path, m2_dir: Path, stage_dir: Path) -> None:
 
     m2_manifest = json.loads(m2_manifest_path.read_text())
     stamp_path = stage_dir / '.m2-baseline.stamp'
-    stamp_val = f"{m2_manifest.get('generation_id', '')}\t{m2_manifest.get('index_sha256', '')}\n"
     pkg_info_dir = stage_dir / 'staging_dir/pkginfo'
     staging_root = stage_dir / 'staging_root'
-    if stamp_path.is_file() and stamp_path.read_text() == stamp_val and pkg_info_dir.is_dir():
+    seeded = pkg_info_dir.is_dir()
+    declared_dev = write_dev_selection(stage_dir / 'tmp/.packageinfo', pkg_info_dir)
+    selection = hashing.sha256_file(pkg_info_dir / '.native-dev-packages')
+    stamp_val = f"{m2_manifest.get('generation_id', '')}\t{m2_manifest.get('index_sha256', '')}\t{selection}\n"
+    if seeded and stamp_path.is_file() and stamp_path.read_text() == stamp_val:
         return
 
     host_apk = find_host_apk(repo)
     apks = sorted(m2_manifest.get('apks', {}).keys())
-    seed_apk_repo_metadata(host_apk, m2_repo_dir, apks, pkg_info_dir, staging_root)
+    seed_apk_repo_metadata(host_apk, m2_repo_dir, apks, pkg_info_dir, staging_root,
+                           declared_dev=declared_dev)
     write_text_atomic(stamp_path, stamp_val)
 
 

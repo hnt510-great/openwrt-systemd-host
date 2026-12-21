@@ -12,7 +12,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
-from native_build.root.metadata import declared_dev_packages, is_dev_package, write_dev_hash
+from native_build.root.metadata import (
+    declared_dev_packages, development_closure, is_dev_package, write_dev_hash, write_dev_selection,
+)
 
 
 class PackageInputs(unittest.TestCase):
@@ -89,14 +91,67 @@ $(foreach output,$(ORDER),$(eval $(call BuildPackage,$(output))))
             'Source-Native-Dev-Depends: protocol OPTION:toolkit\n'
             'Native-Dev-Depends: !FEATURE:sdk protocol\n'
             'Source-Native-Tool-Depends: tool\nDepends: +runtime\n')
-        names = declared_dev_packages(metadata)
+        names = write_dev_selection(metadata, self.info)
         self.assertEqual(names, {'protocol', 'toolkit', 'sdk'})
-        (metadata.parent / '.native-dev-packages').write_text(' '.join(sorted(names)) + '\n')
+        (self.info / 'tool.dev-hash').write_text('obsolete\n')
         outputs = 'protocol sdk tool toolkit runtime foo-dev'.split()
         expected = [name for name in outputs if is_dev_package(name, names)]
         self.assertEqual(expected, ['protocol', 'sdk', 'toolkit', 'foo-dev'])
+        self.assertEqual(development_closure(self.info, ['direct'], outputs), sorted(expected + ['direct']))
         self.recipe('list-dev:\n\t@echo $(call native_dev_packages,' + ' '.join(outputs) + ')')
         self.assertEqual(self.run_make('list-dev').stdout.split(), expected)
+
+    def test_temporary_bootstrap_tools_are_scoped_to_batch_targets(self):
+        self.recipe('overlay-options:\n\t@$(info $(strip $(Native/OverlayInstallCommand)))true')
+        options = ['NATIVE_BOOTSTRAP_STAGE=m3-wave1', 'NATIVE_BOOTSTRAP_TOOL_REPO=/temporary',
+                   'NATIVE_BOOTSTRAP_TOOL_TARGETS=package/moved/first package/second']
+        for source, enabled in (('package/moved/first', True), ('package/second', True),
+                                ('package/unrelated/first', False), ('package/dependency', False)):
+            with self.subTest(source=source):
+                command = self.run_make(*options, f'BUILD_SUBDIR={source}', 'overlay-options').stdout
+                self.assertIn('overlay-install', command)
+                self.assertEqual('--extra-repo-dir "/temporary"' in command, enabled)
+        command = self.run_make(*options[:2], 'BUILD_SUBDIR=package/second', 'overlay-options').stdout
+        self.assertNotIn('--extra-repo-dir', command)
+
+    def test_private_library_repack_needs_a_possible_elf_consumer(self):
+        self.recipe('Package/payload/depends:=runtime')
+        private = self.info / 'runtime.private'
+        private.write_text('runtime=1-r1\n')
+        self.make()
+
+        def tracks(expected, *args):
+            db = self.run_make('-p', 'CONFIG_PACKAGE_runtime=y', *args, 'built').stdout
+            for target in ('payload.installed:', '/payload-1.apk:'):
+                rules = [line for line in db.splitlines()
+                         if target in line and line.startswith(str(self.work))]
+                self.assertTrue(rules, target)
+                self.assertEqual(any(str(private) in line.split() for line in rules), expected, rules)
+
+        tracks(False)
+        tracks(True, 'NATIVE_KERNEL_TOOLS=1')
+        tracks(True, 'NATIVE_BOOTSTRAP_STAGE=m3-wave1')
+        self.deps.write_text('runtime=1-r1\n')
+        tracks(True)
+        self.deps.write_text('so:libother.so.1\n')
+        tracks(True)
+        self.deps.write_text('\n')
+        inventory = self.pack / 'payload/usr/lib/apk/packages/payload.elf.json'
+        inventory.parent.mkdir(parents=True)
+        inventory.write_text('{}\n')
+        tracks(True)
+        inventory.unlink()
+        provides = self.pack / 'payload.elf.provides'
+        provides.write_text('so:libexample.so.1=0\n')
+        tracks(True)
+        provides.write_text('\n')
+        tracks(False)
+        abi = self.pack / 'payload.sibling-abi'
+        for content in ('{"files":{"/bin/tool":{}}}', 'incomplete'):
+            abi.write_text(content + '\n')
+            tracks(True)
+        abi.unlink()
+        tracks(True)
 
     def test_payload_requires_proof_of_no_build(self):
         for step in ('', 'Build/Configure:='):
@@ -333,6 +388,12 @@ Build/Compile:=true
         repo.write_text(json.dumps(dict(packages=dict(generator=actual))))
         before = self.make()
         root.write_text(json.dumps(dict(generation_id='two', installed_apks=installed)))
+        self.assertGreater(self.make(), before)
+        root.write_text(json.dumps(dict(generation_id='one', installed_apks=installed)))
+        before = self.make()
+        ambiguous = json.loads(self.layer.read_text())
+        ambiguous['root_tools']['generator'] = dict(apk=base)
+        self.layer.write_text(json.dumps(ambiguous))
         self.assertGreater(self.make(), before)
 
 

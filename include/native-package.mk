@@ -9,10 +9,6 @@ ifndef __native_package_pre
 __native_package_pre:=1
 
 NATIVE_WORK_DIR ?= $(TOPDIR)/build_dir/native
-# prepare-workspace collects all source and variant development requests.
-# Keep conventional outputs available during standalone bootstrap, too.
-native_declared_dev_packages := $(file <$(NATIVE_WORK_DIR)/tmp/.native-dev-packages)
-native_dev_packages = $(filter %-dev %-static %-headers $(native_declared_dev_packages),$(1))
 NATIVE_M2_DIR ?= $(TOPDIR)/build_dir/native-m2
 NATIVE_ROOT_DIR ?= $(TOPDIR)/build_dir/native-root
 NATIVE_ROOT_MANIFEST ?= $(TOPDIR)/build_dir/native-root.manifest.json
@@ -32,6 +28,9 @@ BUILD_DIR := $(NATIVE_WORK_DIR)/build_dir
 STAGING_DIR := $(NATIVE_WORK_DIR)/staging_dir
 STAGING_DIR_ROOT := $(NATIVE_WORK_DIR)/staging_root
 PKG_INFO_DIR := $(STAGING_DIR)/pkginfo
+# Include source and variant requests alongside conventional bootstrap outputs.
+native_declared_dev_packages := $(file <$(PKG_INFO_DIR)/.native-dev-packages)
+native_dev_packages = $(filter %-dev %-static %-headers $(native_declared_dev_packages),$(1))
 PACKAGE_DIR := $(NATIVE_REPO_DIR)
 PACKAGE_DIR_ALL := $(PACKAGE_DIR)
 TMP_DIR := $(NATIVE_WORK_DIR)/tmp
@@ -326,7 +325,8 @@ define Native/OverlayInstallCommand
 		--repo "$(TOPDIR)" \
 		$(if $(NATIVE_BOOTSTRAP_STAGE),--root-stage "$(NATIVE_BOOTSTRAP_STAGE)" \
 			--seed-dir "$(NATIVE_BOOTSTRAP_SEED)" --package-dir "$(NATIVE_REPO_DIR)" \
-			--m2-repo-dir "$(NATIVE_M2_DIR)/repo" $(if $(filter libcrypt-compat,$(PKG_NAME)),$(if $(NATIVE_BOOTSTRAP_TOOL_REPO),--extra-repo-dir "$(NATIVE_BOOTSTRAP_TOOL_REPO)")),\
+			--m2-repo-dir "$(NATIVE_M2_DIR)/repo" \
+			$(if $(and $(NATIVE_BOOTSTRAP_TOOL_REPO),$(filter $(BUILD_SUBDIR),$(NATIVE_BOOTSTRAP_TOOL_TARGETS))),--extra-repo-dir "$(NATIVE_BOOTSTRAP_TOOL_REPO)"),\
 		--root-dir "$(NATIVE_ROOT_DIR)" \
 		--root-manifest "$(NATIVE_ROOT_MANIFEST)" \
 		--repo-dir "$(NATIVE_REPO_DIR)") \
@@ -524,6 +524,18 @@ native_pack_only = $(if $(native_build_step),,$(native_pack_input/$(1)))
 native_compiler_input = $(if $(filter prebuilt,$(1)),$(PKG_INFO_DIR)/.m2.sonames,$(if \
 	$(filter-out noarch payload,$(1)),$(NATIVE_COMPILER_STAMP)))
 
+# Check each selected output separately. The sibling contract is written
+# even for packages with no ELF files, unlike the installed ELF inventory.
+native_elf_state_complete = $(and $(wildcard $(STAMP_BUILT)),$(wildcard $(NATIVE_PUBLISH_STAMP)),\
+	$(wildcard $(1).installed),$(wildcard $(1).sibling-abi),\
+	$(wildcard $(1).elf.depends),$(wildcard $(1).elf.provides))
+native_elf_records = $(strip $(file <$(1).elf.depends) $(file <$(1).elf.provides) \
+	$(wildcard $(1)/usr/lib/apk/packages/*.elf.json))
+native_no_elf_payload = $(and $(native_daily_inputs),$(call native_elf_state_complete,$(1)),\
+	$(if $(call native_elf_records,$(1)),,1),\
+	$(findstring "files":{},$(file <$(1).sibling-abi)),\
+	$(findstring "depends":[],$(file <$(1).sibling-abi)))
+
 # A plain payload with no build steps cannot depend on the compiler. The
 # default configure command only runs a script when one exists in the source.
 # A hash-pinned archive with no configure or build command can also contain
@@ -535,11 +547,8 @@ native_compiler_reason = $(or \
 	$(if $(or $(call native_custom_step,Build/Prepare),$(call native_custom_step,Build/Prepare/Default)),prepare),\
 	$(if $(strip $(NATIVE_RESOLVED_DEV_DEPENDS) $(NATIVE_RESOLVED_TOOL_DEPENDS)),dependencies),\
 	$(if $(native_pack_input/$(1)),pack),\
-	$(if $(and $(wildcard $(STAMP_BUILT)),$(wildcard $(NATIVE_PUBLISH_STAMP)),\
-		$(wildcard $(2).installed),$(wildcard $(2).sibling-abi),\
-		$(wildcard $(2).elf.depends),$(wildcard $(2).elf.provides)),,incomplete),\
-	$(if $(strip $(file <$(2).elf.depends) $(file <$(2).elf.provides) \
-		$(wildcard $(2)/usr/lib/apk/packages/*.elf.json)),$(if $(and \
+	$(if $(call native_elf_state_complete,$(2)),,incomplete),\
+	$(if $(call native_elf_records,$(2)),$(if $(and \
 			$(PKG_SOURCE),$(filter-out skip,$(PKG_HASH)),\
 			$(if $(strip $(value Build/Configure)),,1),\
 			$(strip $(file <$(2)/usr/lib/apk/packages/$(1).elf.json)),\

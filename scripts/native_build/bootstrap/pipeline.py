@@ -158,10 +158,16 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
     perl_repo = scratch / 'perl-apks'
     assemble_bootstrap_root(repo, m2_dir, seed_dir, scratch)
 
-    def make_batch(stage, recipe_names, repo_dir, label, flags=(), *, available=WAVE1_MANIFEST_NAME):
+    def make_batch(stage, recipe_names, repo_dir, label, flags=(), *, available=WAVE1_MANIFEST_NAME,
+                   tool_repo=None):
         cfg = scratch / f'{label}.config'
         config_lines = configuration.read_text().splitlines()
         selected_recipes = set(recipe_names)
+        if tool_repo is not None:
+            # Recursive Make also visits dependencies outside this batch. Only
+            # the explicit targets may install the temporary tool.
+            flags = [*flags, f'NATIVE_BOOTSTRAP_TOOL_REPO={tool_repo}',
+                     'NATIVE_BOOTSTRAP_TOOL_TARGETS=' + ' '.join(sorted(selected_recipes))]
         # Bootstrap tools precede the signed amd64 kernel group. Only project
         # the selective dependency graph, keeping the actual build config intact.
         config_lines = [line for line in config_lines
@@ -217,9 +223,8 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
     crypt = recipes['libcrypt-compat']
     satisfied_dirs = {uapi_dir} | {name.removeprefix('package/') for name in first}
     make_batch('m3-wave1', {crypt}, tools_repo, 'm3-libcrypt',
-               [f'NATIVE_BOOTSTRAP_TOOL_REPO={perl_repo}',
-                'NATIVE_BOOTSTRAP_SATISFIED=' + ' '.join(sorted(satisfied_dirs))],
-               available='tools-available.json')
+               ['NATIVE_BOOTSTRAP_SATISFIED=' + ' '.join(sorted(satisfied_dirs))],
+               available='tools-available.json', tool_repo=perl_repo)
     satisfied_dirs.add(crypt.removeprefix('package/'))
     make_batch('m3-wave1', second - {crypt}, tools_repo, 'm3-wave2',
                ['NATIVE_BOOTSTRAP_SATISFIED=' + ' '.join(sorted(satisfied_dirs))])

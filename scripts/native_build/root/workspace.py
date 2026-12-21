@@ -14,8 +14,8 @@ from native_build.paths import (
     DEFAULT_NATIVE_WORK_REL, DEFAULT_UNIFIED_REPO_REL, find_host_apk, native_host_root,
 )
 from native_build.root.metadata import (
-    declared_dev_packages, is_dev_package, package_abi, seed_apk_repo_metadata, strip_abi_suffix,
-    write_abi_stamps,
+    is_dev_package, package_abi, seed_apk_repo_metadata, strip_abi_suffix, write_abi_stamps,
+    write_dev_selection,
 )
 from native_build.root.repository.imports import import_m2_to_repo
 from native_build.root.repository.producers import read_producers_ledger
@@ -46,8 +46,7 @@ def sync_repo_metadata_to_workspace(
     pkg_info_dir = work_dir / 'staging_dir/pkginfo'
     staging_root = work_dir / 'staging_root'
     meta_cache_path = work_dir / '.repo-metadata.json'
-    declared_dev = declared_dev_packages(work_dir / 'tmp/.packageinfo')
-    write_text_atomic(work_dir / 'tmp/.native-dev-packages', ' '.join(sorted(declared_dev)) + '\n')
+    declared_dev = write_dev_selection(work_dir / 'tmp/.packageinfo', pkg_info_dir)
 
     pkg_info_dir.mkdir(parents=True, exist_ok=True)
     (staging_root / 'usr/lib/apk/packages').mkdir(parents=True, exist_ok=True)
