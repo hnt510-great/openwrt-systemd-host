@@ -324,6 +324,31 @@ and the upstream allocation fallback. All 359 patches applied with zero
 fuzz after the generic and x86 overlays on the SHA-256-verified archive.
 Static checks only. No kernel generation was allocated.
 
+## OpenWrt upstream sync through `56161168d7`, 2026-12-21
+
+[OpenWrt main](https://github.com/openwrt/openwrt/compare/2d24f29baa...56161168d7)
+kept the 6.18.68 pin and left the x86, generic and package/kernel trees
+unchanged. Kernel Rust remains disabled in the native amd64 configuration.
+The new packages feed extension xtables-wgobfs is absent from the three
+native profiles, the amd64 configuration and fragments, and the 390-module
+inventory for 7.3.10-108-amd64. That inventory includes tun and wireguard.
+
+The [6.18.70 changelog](https://cdn.kernel.org/pub/linux/kernel/v6.x/ChangeLog-6.18.70)
+lists two related reverts. In [6.18.69](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/net/core/filter.c?h=v6.18.69),
+`sk_filter_trim_cap()` can succeed without writing the drop reason.
+The backported `sk_filter_reason()` returned that output unconditionally.
+In 7.3.10, `net/core/filter.c` initializes the success value to zero and
+returns the reason directly. The wrapper in `include/linux/filter.h` and
+its caller in `net/core/sock.c` use that return value. The
+[7.3.10 TUN change](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.10)
+keeps the filter on the device and honors each queue's `IFF_NOFILTER`.
+Retain it to avoid reusing a caller's filter pointer on queue attachment.
+Neither 6.18 revert is needed for this implementation.
+
+The stable branch tips matched v7.3.10 and v6.18.70. All 359 patches
+applied with zero fuzz after the generic and x86 overlays on the
+SHA-256-verified Linux 7.3.10 archive. Static checks only.
+
 ## Known Optional-Config Issue
 
 - **MAP-E `ip6_tunnel.c` compilation error (`CONFIG_IPV6_TUNNEL=y`, unset in current configs)**: `target/linux/generic/pending-7.3/666-Add-support-for-MAP-E-FMRs-mesh-mode.patch` changes `HASH()` in `net/ipv6/ip6_tunnel.c` to take one argument (line 77), while two wildcard lookup calls at lines 155 and 168 still pass two arguments (`HASH(&any, local)` and `HASH(remote, &any)`). Zero-fuzz patch application does not catch this because `CONFIG_IPV6_TUNNEL` is unset.
