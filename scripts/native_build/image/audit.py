@@ -9,10 +9,20 @@ import tempfile
 from pathlib import Path
 
 from native_build.image.common import run
+from native_build.kernel.decision import release_series
 
 
 KBUILD_HELPERS = kbuild_helpers.HELPERS
 KBUILD_LOADER = kbuild_helpers.LOADER
+
+
+def check_helper_libraries(dependencies):
+    # Linux 7.4 also installs gen_init_cpio under scripts/. It is not an
+    # external module build tool and must not add undeclared dependencies.
+    packaged = set().union(*(libs for name, libs in dependencies.items() if name in KBUILD_HELPERS))
+    extra = dependencies.get('scripts/gen_init_cpio', set()) - packaged
+    if extra:
+        raise RuntimeError(f'Uncovered gen_init_cpio dependencies: {sorted(extra)}')
 
 
 def inspect_elf_header(path: Path) -> tuple[bool, int | None]:
@@ -42,7 +52,10 @@ def audit_kbuild_helpers(
 
     extracted = set()
     prefix = f'usr/src/linux-headers-{kernel_release}/'
-    helpers = set()
+    allowed = KBUILD_HELPERS
+    if release_series(kernel_release) >= (7, 4):
+        allowed = allowed | {'scripts/gen_init_cpio'}
+    helpers = {}
     for path in sorted(headers.rglob('*')):
         if path.is_symlink() or not path.is_file():
             continue
@@ -50,7 +63,7 @@ def audit_kbuild_helpers(
         if not is_elf:
             continue
         rel = path.relative_to(headers).as_posix()
-        if not rel.startswith(prefix) or rel.removeprefix(prefix) not in KBUILD_HELPERS or elf_type not in (2, 3):
+        if not rel.startswith(prefix) or rel.removeprefix(prefix) not in allowed or elf_type not in (2, 3):
             raise RuntimeError(f'Unexpected ELF in {headers_apk.name}: {rel}')
         metadata = run(['readelf', '-hldVW', path], capture=True)
         interpreter = re.findall(r'Requesting program interpreter: ([^\]]+)', metadata)
@@ -88,8 +101,9 @@ def audit_kbuild_helpers(
                      rb'/usr/(?:local/(?:lib|include)|(?:lib|include)/x86_64-linux-gnu)/',
                      path.read_bytes()):
             raise RuntimeError(f'Host path in Kbuild helper: {rel}')
-        helpers.add(rel.removeprefix(prefix))
-    missing = {'scripts/basic/fixdep', 'scripts/mod/modpost', 'tools/objtool/objtool'} - helpers
+        helpers[rel.removeprefix(prefix)] = needed
+    check_helper_libraries(helpers)
+    missing = {'scripts/basic/fixdep', 'scripts/mod/modpost', 'tools/objtool/objtool'} - helpers.keys()
     if missing:
         raise RuntimeError(f'Missing Kbuild helpers in {headers_apk.name}: {sorted(missing)}')
     return len(helpers)
