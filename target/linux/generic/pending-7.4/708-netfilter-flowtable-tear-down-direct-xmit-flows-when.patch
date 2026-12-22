@@ -35,6 +35,8 @@ pppoe device of the path there so the walk to the bridge port starts
 from out.hw_ifidx, the real device, and if_vlan.h is included ahead of
 netdevice.h so that hack-6.18/650 keeps applying]
 Signed-off-by: Daniel Golle <daniel@makrotopia.org>
+[7.4: use out.ifidx for the real device and br_fdb_dst_port() to
+ decode the bridge destination, including VLAN-backed entries.]
 ---
  include/linux/netfilter.h             |  7 +++++
  include/net/netfilter/nf_flow_table.h |  6 ++++
@@ -140,7 +142,7 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
 +	/* Offloaded packets do not refresh the entry, it can age out. */
 +	f = br_fdb_find_rcu(p->br, addr, vid);
 +
-+	return !f || READ_ONCE(f->dst) == p;
++	return !f || br_fdb_dst_port(f) == p;
 +}
 +
 +static const struct nf_br_utils nf_br_utils = {

@@ -11,8 +11,6 @@ A switchdev driver that handles FDB events from a workqueue cannot take
 RTNL for br_fdb_find_port(), and has to ignore the entries whose
 deletion it will not be notified of.
 
-[ 6.18 has no br_fdb_dst_port(); read f->dst with READ_ONCE() as
-  br_fdb_find_port() does ]
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/include/linux/if_bridge.h
@@ -102,7 +100,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 +	    !test_bit(BR_FDB_ADDED_BY_USER, &f->flags))
 +		return NULL;
 +
-+	p = READ_ONCE(f->dst);
++	p = br_fdb_dst_port(f);
 +
 +	return p ? p->dev : NULL;
 +}
