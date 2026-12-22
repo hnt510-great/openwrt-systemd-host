@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from native_build.kernel.decision import same_originals
+from native_build.kernel.decision import manifest_series, same_originals
 from native_build.kernel.inputs import validate_input_record
 
 
@@ -22,38 +22,42 @@ def manifest_at(path):
                 or not 1 <= result['sequence'] <= 999999):
             raise ValueError('Invalid kernel sequence')
         validate_input_record(result)
+        manifest_series(result)
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise GenerationConflict(f'Invalid kernel manifest {path}: {error}') from error
     return result
 
 
-def published_history(public, active):
+def published_history(public, active, *, series=()):
     history = {}
     for path in sorted((public / 'releases').glob('*/kernel-manifest.json')):
         item = manifest_at(path)
-        previous = history.setdefault(item['sequence'], item)
+        previous = history.setdefault((manifest_series(item), item['sequence']), item)
         if not same_originals(item, previous):
             raise GenerationConflict(f'Conflicting published kernel history at {path}')
     if active:
-        if not same_originals(active, history.setdefault(active['sequence'], active)):
+        key = manifest_series(active), active['sequence']
+        if not same_originals(active, history.setdefault(key, active)):
             raise GenerationConflict('Active kernel differs from published history')
     elif (public / 'active').is_symlink():
         raise GenerationConflict('Missing active kernel manifest')
-    return history
+    return {number: item for (scope, number), item in history.items() if scope == series}
 
 
-def reserved_sequences(work, current, *, committing=False):
+def reserved_sequences(work, current, *, series=(), committing=False):
     """M12 development groups and other layout candidates also own their numbers."""
     others = [work / name / 'kernel-manifest.json' for name in ('kernel', 'kernel-amd64')]
     others.extend((work / 'm12').glob('*-amd64/kernel-manifest.json'))
     reserved = set()
     for path in {current, *others}:
         if path.resolve() != current.resolve() and (other := manifest_at(path)):
-            reserved.add(other['sequence'])
+            if manifest_series(other) == series:
+                reserved.add(other['sequence'])
         if committing and path.resolve() == current.resolve():
             continue
         if candidate := manifest_at(path.with_name(path.name + '.candidate')):
-            reserved.add(candidate['sequence'])
+            if manifest_series(candidate) == series:
+                reserved.add(candidate['sequence'])
     return reserved
 
 
@@ -62,10 +66,10 @@ def default_public(tree):
     return (tree / Path(destination)).resolve() / 'public'
 
 
-def check_allocation(public, work, path, sequence, original, *, committing=False):
+def check_allocation(public, work, path, sequence, original, *, series=(), committing=False):
     """Guard direct Make builds too, including builds without a local manifest."""
-    published = published_history(public, manifest_at(public / 'active/kernel-manifest.json'))
-    if sequence in reserved_sequences(work, path, committing=committing):
+    published = published_history(public, manifest_at(public / 'active/kernel-manifest.json'), series=series)
+    if sequence in reserved_sequences(work, path, series=series, committing=committing):
         raise GenerationConflict(f'Kernel generation {sequence} is reserved by another signed group')
     if sequence in published and not same_originals(original, published[sequence]):
         raise GenerationConflict(f'Restore the published kernel originals for sequence {sequence} or use a new sequence')

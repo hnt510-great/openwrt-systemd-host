@@ -7,6 +7,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from native_build.kernel.decision import manifest_series
 from native_build.kernel.legacy import extract_kernel_config_signature
 
 
@@ -38,7 +39,11 @@ def project(text, manifest):
                 not 1 <= current <= 999999 or
                 not manifest.get('kernel_release', '').endswith(f'-{current}-amd64')):
             raise ValueError('Invalid amd64 kernel group')
-        sequence = max(sequence, current) if manifest.get('kernel_inputs_sha256') else current
+        major, minor = manifest_series(manifest)
+        if not manifest.get('kernel_inputs_sha256'):
+            sequence = current
+        elif f'CONFIG_LINUX_{major}_{minor}=y' in lines:
+            sequence = max(sequence, current)
     if not {'CONFIG_TARGET_x86_64=y', 'CONFIG_OPENWRT_KERNEL_UPGRADE=y',
             'CONFIG_OPENWRT_SYSTEMD=y', 'CONFIG_PACKAGE_kmod=y'} <= set(lines):
         raise ValueError('amd64 requires the native x86_64 systemd profile and kmod')

@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from native_release_fixture import SignedRepo
 from native_build.compat import load_script
 from native_build.kernel import inputs, packaging
-from native_build.release import allocation, kernel as planning
+from native_build.release import allocation, history, kernel as planning
 from native_build.release.retention import published_replacements, reviewed_apks
 from native_build.root.metadata import seed_kernel_baseline
 from native_build.root.repository.producers import read_producers_ledger, write_producers_ledger
@@ -317,7 +317,8 @@ class NativeReleaseTests(unittest.TestCase):
     def candidate(self, sequence):
         record = inputs.kernel_build_inputs(self.root, self.paths.config, self.selected, self.tools)
         return dict(inputs.manifest_inputs(record), schema_version=record['schema'], sequence=sequence,
-                    asset_dir='assets/test')
+                    kernel_release=(f"{record['linux']['series']}.0-{sequence}-amd64" if record['schema'] == 3
+                                    else f'7.3.8-{sequence}-openwrt'), asset_dir='assets/test')
 
     def test_generation_stays_or_advances_using_track_fingerprint(self):
         self.plan_fixture()
@@ -336,7 +337,7 @@ class NativeReleaseTests(unittest.TestCase):
         self.plan_fixture(modern=True)
         dev = self.paths.work / 'm12/7.3.8-103-amd64'
         dev.mkdir(parents=True)
-        RELEASE.write_json(dev / 'kernel-manifest.json', {'sequence': 103})
+        RELEASE.write_json(dev / 'kernel-manifest.json', dict(sequence=103, kernel_release=dev.name, schema_version=3))
         RELEASE.write_json(self.active, dict(self.kernel, schema_version=2, kernel_inputs_sha256='legacy'))
         self.assertIn('SEQUENCE=104', self.plan())
         candidate = self.candidate(104)
@@ -349,6 +350,35 @@ class NativeReleaseTests(unittest.TestCase):
         self.assertIn('SEQUENCE=104', self.plan())
         self.tools['compiler'] = 'changed'
         self.assertIn('SEQUENCE=105', self.plan())
+
+    def test_amd64_series_rollover_and_rollback(self):
+        self.plan_fixture(sequence=1, modern=True)
+        old = dict(self.candidate(108), kernel_release='7.3.10-108-amd64')
+        RELEASE.write_json(self.active, old)
+        RELEASE.write_json(self.paths.kernel, old)
+        target = self.root / 'target/linux/x86/64/target.mk'
+        target.write_text('KERNEL_PATCHVER:=7.4\n')
+        self.assertIn('CONFIG_OPENWRT_KERNEL_SEQUENCE=1', self.plan().splitlines())
+        first = self.candidate(1)
+        history.check_generation(self.public, first)
+        RELEASE.write_json(self.paths.kernel, first)
+        self.assertIn('CONFIG_OPENWRT_KERNEL_SEQUENCE=1', self.plan().splitlines())
+        RELEASE.write_json(self.active, first)
+        with self.assertRaisesRegex(ValueError, 'older than'):
+            history.check_generation(self.public, old)
+        with self.assertRaisesRegex(ValueError, 'changed within'):
+            history.check_generation(self.public, dict(first, kernel_release='7.4.1-1-amd64'))
+        target.write_text('KERNEL_PATCHVER:=7.4\n# next patch\n')
+        self.assertIn('CONFIG_OPENWRT_KERNEL_SEQUENCE=2', self.plan().splitlines())
+        # Rolling back active to the old series cannot free an already signed number.
+        earlier = self.public / 'releases/previous/kernel-manifest.json'
+        earlier.parent.mkdir(parents=True)
+        RELEASE.write_json(earlier, first)
+        RELEASE.write_json(self.active, old)
+        RELEASE.write_json(self.paths.kernel, old)
+        self.assertIn('CONFIG_OPENWRT_KERNEL_SEQUENCE=2', self.plan().splitlines())
+        target.write_text('KERNEL_PATCHVER:=7.5\n')
+        self.assertIn('CONFIG_OPENWRT_KERNEL_SEQUENCE=1', self.plan().splitlines())
 
     def test_amd64_kernel_inputs_are_independent_of_support_and_legacy_kmods(self):
         root = self.root

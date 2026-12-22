@@ -4,6 +4,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -73,6 +74,8 @@ class Tests(unittest.TestCase):
         group = dict(schema_version=3, sequence=100, kernel_release=R, kernel_inputs_sha256='official')
         with self.assertRaisesRegex(ValueError, 'CONFIG_NATIVE_AMD64_KERNEL'):
             P.project(text, group)
+        self.assertIn('CONFIG_OPENWRT_KERNEL_SEQUENCE=1', P.project(profile, group).splitlines())
+        profile = re.sub(r'^CONFIG_LINUX_\d+_\d+=y$', 'CONFIG_LINUX_7_3=y', profile, flags=re.M)
         projected = P.project(profile, group)
         self.assertIn('CONFIG_OPENWRT_KERNEL_SEQUENCE=100', projected)
         newer = projected.replace('SEQUENCE=100', 'SEQUENCE=101')
@@ -167,6 +170,34 @@ class Tests(unittest.TestCase):
                              ['10-first', '20-second'])
             self.m.hooks('kernel/postinst.d', '7.3.8-99-openwrt', 'vmlinuz')
             self.assertEqual(command.call_count, 2)
+
+    def test_series_order_in_channel_and_kernelctl(self):
+        def group(release):
+            version = release.removesuffix('-amd64').replace('-', '-r')
+            return {f'{name}-{version}.apk': {'info': dict(name=name, version=version, depends=deps)}
+                    for name, deps in packaging.graph(release, version).items()}
+
+        old = ['7.3.9-106-amd64', '7.3.9-107-amd64', '7.3.10-108-amd64']
+        new = '7.4.0-1-amd64'
+        self.assertGreater(K.release_order(new), K.release_order(old[-1]))
+        self.assertGreater(K.release_order('7.10.0-1-amd64'), K.release_order('7.9.1-99-amd64'))
+        self.assertEqual(K.sequence(new), 1)
+        self.assertIn('openwrt-kernel-upgrade>=1-r4', packaging.graph(new, '7.4.0-r1')['linux-image-' + new])
+        packages = {name: data for release in old for name, data in group(release).items()}
+        with patch.object(F.subprocess, 'check_output', return_value='='):
+            _, images, sequence, _ = F.select_channel(packages, packages, None, None)
+            previous = dict(images=images, sequence=sequence)
+            incoming = group(new)
+            kept, images, sequence, _ = F.select_channel(packages | incoming, incoming, previous, None)
+            self.assertEqual(sequence, 1)
+            self.assertEqual(set(images), {'linux-image-' + name for name in [*old[1:], new]})
+            previous = dict(images=images, sequence=sequence)
+            for stale in ('7.3.11-109-amd64', '7.4.1-1-amd64'):
+                incoming = group(stale)
+                with self.assertRaises(ValueError):
+                    F.select_channel(kept | incoming, incoming, previous, None)
+            incoming = group('7.4.1-2-amd64')
+            self.assertEqual(F.select_channel(kept | incoming, incoming, previous, None)[2], 2)
 
     def test_signed_channel_refuses_partial_group(self):
         packages = {n: {'info': dict(name=n, version=V, depends=deps)}

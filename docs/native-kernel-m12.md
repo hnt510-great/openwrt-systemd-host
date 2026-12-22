@@ -48,6 +48,10 @@ The ordinary kernel phase prepares Linux from the main checkout. The
 coordinator allocates a sequence using published history, the local signed
 candidate and isolated development groups. The sequence in the input profile
 is a floor. The allocated value goes into the effective configuration.
+Each Linux major.minor series has its own counter starting at 1. For example,
+`7.4.0-1-amd64` follows `7.3.10-108-amd64`. Patch releases continue the counter.
+The coordinator checks inactive releases too, so rollback preserves every
+published identity. See [generation selection](kernel-generation-reuse-plan.md).
 
 ```sh
 ./scripts/build-and-publish.sh --explain-kernel

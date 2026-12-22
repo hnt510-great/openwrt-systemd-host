@@ -1,5 +1,39 @@
 """Pure generation and original-asset decisions shared by release and kernel builds."""
 
+import re
+
+
+def release_series(release):
+    """amd64 uses per-major.minor counters. Older layouts share one global counter."""
+    if not isinstance(release, str):
+        raise ValueError('Invalid kernel release')
+    if not release.endswith('-amd64'):
+        return ()
+    match = re.fullmatch(r'(\d+)\.(\d+)(?:\.\d+)?-\d+-amd64', release)
+    if not match:
+        raise ValueError(f'Invalid amd64 kernel release: {release}')
+    return int(match[1]), int(match[2])
+
+
+def image_order(name, sequence):
+    return release_series(name.removeprefix('linux-image-')), sequence
+
+
+def manifest_series(manifest):
+    release = manifest.get('kernel_release', '')
+    series = release_series(release)
+    if manifest.get('schema_version') == 3 or series:
+        if not series or not release.endswith(f"-{manifest['sequence']}-amd64"):
+            raise ValueError('Invalid amd64 kernel generation')
+    return series
+
+
+def input_series(inputs):
+    if inputs['schema'] != 3:
+        return ()
+    major, minor = inputs['linux']['series'].split('.')
+    return int(major), int(minor)
+
 
 def same_inputs(manifest, schema, fields):
     return (manifest.get('schema_version') == schema

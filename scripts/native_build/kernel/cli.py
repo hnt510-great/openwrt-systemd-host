@@ -17,7 +17,7 @@ from native_build.kernel.assets import (
     install_amd64, install_assets, recover_assets, sync_track1_to_unified_repo,
 )
 from native_build.kernel.cache import record_objects
-from native_build.kernel.decision import check_plan, reuse_action
+from native_build.kernel.decision import check_plan, input_series, manifest_series, reuse_action
 from native_build.kernel.inputs import cached_inputs, firmware_only_change, kernel_build_inputs, manifest_inputs
 from native_build.kernel.evidence import verify_overlay, verify_roots
 from native_build.kernel.history import check_allocation, default_public
@@ -158,7 +158,9 @@ def main(argv: list[str] | None = None) -> int:
     fields = manifest_inputs(batch_inputs)
     build_inputs_sha256 = fields['kernel_inputs_sha256']
     schema = batch_inputs['schema']
-    action = reuse_action(existing, sequence, schema, fields)
+    series = input_series(batch_inputs)
+    local = existing if manifest_series(existing) == series else {}
+    action = reuse_action(local, sequence, schema, fields)
     if args.reset and action != 'build':
         raise ValueError('Reset requires an unallocated kernel sequence')
     if plan_path := os.environ.get('NATIVE_KERNEL_PLAN'):
@@ -175,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     def check_originals(*, committing=False):
         if original != (sha256_file(manifest_path) if manifest_path.is_file() else None):
             raise RuntimeError('Local kernel manifest changed during build')
-        check_allocation(public, workspace, manifest_path, sequence, existing, committing=committing)
+        check_allocation(public, workspace, manifest_path, sequence, local, series=series, committing=committing)
 
     check_originals()
     if action == 'reuse':
@@ -217,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
                                  common_make_vars, args.jobs, batch_inputs, reuse_linux=action == 'support',
                                  previous_manifest=original, verified_grub=existing if reuse_grub else None)
     if modern:
-        options = argparse.Namespace(action='build', host=host_root, sequence=sequence, jobs=args.jobs,
+        options = argparse.Namespace(action='build', series=series, host=host_root, sequence=sequence, jobs=args.jobs,
                                      config=topdir / 'config', root=root, manifest=root_manifest)
         manifest = install_amd64(repo, manifest_path, phase, linux, options, work, wanted,
                                  fields, tools, existing if action == 'support' else None, args.sync_repo, recheck)

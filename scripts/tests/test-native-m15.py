@@ -315,7 +315,8 @@ class Fingerprints(Scratch):
         data = {'destination': self.root / 'store'}
         (self.root / 'package/boot/grub2').mkdir(parents=True)
         self.selection.update({n: {'source_path': 'boot/grub2'} for n in ('grub2', 'grub2-efi')})
-        active = dict(self.fields(), schema_version=3, sequence=105, asset_dir='assets/original')
+        active = dict(self.fields(), schema_version=3, sequence=105, kernel_release='7.3.8-105-amd64',
+                      asset_dir='assets/original')
         self.write(paths.kernel, json.dumps(active))
         self.write(kernel / 'cache/inputs.json', json.dumps(self.details()))
         self.write('store/public/active/kernel-manifest.json', json.dumps(active))
@@ -637,6 +638,24 @@ class Transactions(Scratch):
         self.write('public/releases/later/kernel-manifest.json', json.dumps(dict(old, packages={'changed': {}})))
         with self.assertRaisesRegex(history.GenerationConflict, 'Conflicting'):
             history.published_history(public, {})
+
+    def test_series_scope_covers_published_development_and_failed_groups(self):
+        work = self.root / 'work'
+        current = work / 'kernel-amd64/kernel-manifest.json'
+        public = self.root / 'public'
+        for minor in (3, 4):
+            record = dict(schema_version=3, sequence=1, kernel_release=f'7.{minor}.0-1-amd64')
+            self.write(f'public/releases/7.{minor}/kernel-manifest.json', json.dumps(record))
+        dev = dict(record, sequence=2, kernel_release='7.4.0-2-amd64')
+        self.write('work/m12/7.4.0-2-amd64/kernel-manifest.json', json.dumps(dev))
+        self.write(str(current) + '.candidate', json.dumps(dict(record, sequence=3, kernel_release='7.4.0-3-amd64')))
+        for sequence in (1, 2, 3):
+            with self.assertRaises(history.GenerationConflict):
+                history.check_allocation(public, work, current, sequence, {}, series=(7, 4))
+            history.check_allocation(public, work, current, sequence, {}, series=(7, 5))
+        history.check_allocation(public, work, current, 1, record, series=(7, 4))
+        with self.assertRaises(history.GenerationConflict):
+            history.check_allocation(public, work, current, 1, record, series=(7, 3))
 
     def test_release_requires_formal_record_without_changing_old_digests(self):
         for schema in (2, 3):

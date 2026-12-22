@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import re
 
-from native_build.kernel.decision import same_originals
+from native_build.kernel.decision import manifest_series, same_originals
 from native_build.kernel.history import manifest_at, published_history
 from native_build.release import diagnosis
 from native_build.release.common import LAN, read_json
@@ -85,8 +85,9 @@ def published_hashes(public):
 
 def check_generation(public, kernel, *, history=published_history):
     active = manifest_at(public / 'active/kernel-manifest.json')
-    generations = history(public, active)
-    if active and kernel['sequence'] < active['sequence']:
+    series = manifest_series(kernel)
+    generations = history(public, active, series=series)
+    if active and (series, kernel['sequence']) < (manifest_series(active), active['sequence']):
         raise ValueError('Kernel generation is older than the active release')
     if previous := generations.get(kernel['sequence']):
         if not same_originals(kernel, previous):
