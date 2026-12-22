@@ -11,7 +11,8 @@ import tempfile
 from pathlib import Path
 
 from native_build.compat import load_script
-from native_build.kernel.kbuild import EXTERNAL_GOALS
+from native_build.kernel.decision import release_series
+from native_build.kernel.kbuild import EXTERNAL_GOALS, RELEASE
 from native_build.paths import SCRIPTS_DIR
 from native_build.kernel.support import copy_grub
 
@@ -41,6 +42,11 @@ def check_modules(tree, release, external):
 
 
 def graph(release, version):
+    # Signed groups before 7.4 predate series-aware kernelctl.
+    upgrade = 'openwrt-kernel-upgrade>=1-r4'
+    if release != RELEASE and release_series(release) < (7, 4):
+        upgrade = 'openwrt-kernel-upgrade'
+
     def pin(component):
         return f'linux-{component}-{release}={version}'
     return {
@@ -49,7 +55,7 @@ def graph(release, version):
         f'linux-modules-{release}': [],
         f'linux-headers-{release}': [pin('base')],
         f'linux-image-{release}': [pin('base'), pin('binary'), pin('modules'),
-                                   'openwrt-kernel-upgrade', 'openwrt-kernel-components=1', 'openwrt-kernel-groups=1'],
+                                   upgrade, 'openwrt-kernel-components=1', 'openwrt-kernel-groups=1'],
         'linux-image-amd64': [pin('image')],
         'linux-headers-amd64': [pin('headers'), 'gcc', 'make', 'binutils'],
     }

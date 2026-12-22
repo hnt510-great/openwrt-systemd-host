@@ -283,7 +283,7 @@ class KernelBaseline(unittest.TestCase):
                         text.index('config KERNEL_RT_GROUP_SCHED_DEFAULT_DISABLED\n'))
 
     def test_target_config(self):
-        lines = (ROOT / 'target/linux/x86/64/config-7.3').read_text().splitlines()
+        lines = (ROOT / 'target/linux/x86/64/config-7.4').read_text().splitlines()
         for line in ['# CONFIG_HZ_100 is not set', 'CONFIG_HZ_1000=y', 'CONFIG_HZ=1000',
                      'CONFIG_PREEMPT=y', 'CONFIG_PREEMPT_DYNAMIC=y', '# CONFIG_PREEMPT_LAZY is not set',
                      'CONFIG_RT_GROUP_SCHED_DEFAULT_DISABLED=y', '# CONFIG_UCLAMP_TASK is not set']:

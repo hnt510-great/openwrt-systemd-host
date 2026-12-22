@@ -98,6 +98,13 @@ work=$(mktemp -d) &&
 `python3 scripts/native-kernel-track.py --verify-only` 校验默认目录中的 Track 1 资产。
 现有 APK 索引和内核资产齐备时，`make images` 可按同一有效配置重做介质。
 
+用户态通用 Linux 头文件由 [linux-uapi-headers 配方](../package/devel/linux-uapi-headers/Makefile)
+独立锁定上游版本和源码 SHA-256。升级启动内核时保留这两个值。需要新接口时，
+一起更新配方的 `PKG_VERSION` 和 `PKG_HASH`。M1 和 M2 冷启动也读取该配方。
+已有 M2 保留自举时的头文件，日常构建根只替换签名的 UAPI 包。
+外部内核模块继续使用与目标内核代次匹配的头文件。
+参见[构建根更新和重编范围](native-package-rebuild-plan.md#用户态-linux-头文件)。
+
 全新环境可由顶层构建引导所需资产。恢复已有签名身份时，通过
 `make native-host NATIVE_KEY_DIR=/path/to/private-key-directory` 引用已有密钥对。
 生产私钥留在宿主侧。已有签名产物可用 `./scripts/publish-changed-feeds.sh --explain-publish`
@@ -199,7 +206,7 @@ work=$(mktemp -d) &&
 `patches/feeds/` 和 `configs/feed-mirrors-snapshot.json` 保存历史 feed 补丁及其基线。
 仅在复现清单对应的历史 checkout 时，向干净且基线匹配的 feed 应用其中的累积快照。
 `python3 scripts/audit-feed-mirrors.py` 在临时索引重放补丁，并与 feed 的 HEAD 树及上游引用比较。公开镜像与快照不同时，可直接核对清单中的 `tree`。
-本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[同步记录](gitea-source-sync-20261221-validation.md#matching-source-revisions)从清单基线重放快照。
+本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[同步记录](gitea-source-sync-20261222-validation.md#matching-source-revisions)从清单基线重放快照。
 早期版本见 [M9 交接](archive/native/native-userspace-build-validation.md#m9-原生-gnome-与双桌面实施记录)。
 
 ## SPICE / VirtIO / OpenGL

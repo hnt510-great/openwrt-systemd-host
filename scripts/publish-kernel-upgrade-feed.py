@@ -19,6 +19,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from native_build.compat import load_script
+from native_build.kernel.decision import image_order
 
 # Like Fedora's installonly_limit: the newest kernels stay installable.
 KEEP_GENERATIONS = 3
@@ -117,7 +118,8 @@ def validate_amd64_groups(packages, images):
 
 def retained_packages(packages, images, image_sequences, apk):
     """Keep the newest kernel builds and the packages bound to them."""
-    keep_images = set(sorted(images, key=image_sequences.get, reverse=True)[:KEEP_GENERATIONS])
+    keep_images = set(sorted(images, key=lambda name: image_order(name, image_sequences[name]),
+                             reverse=True)[:KEEP_GENERATIONS])
     retired_images = set(images) - keep_images
     kept_releases = [image[len('linux-image-'):] for image in keep_images]
     retired = set(retired_images)
@@ -159,13 +161,14 @@ def select_channel(packages, incoming, previous, apk):
     images = {entry['info']['name']: entry['info']['version'] for entry in packages.values()
               if entry['info']['name'].startswith('linux-image-') and
               entry['info']['name'] not in TRACKERS}
-    trackers = [entry['info'] for entry in packages.values()
-                if entry['info']['name'] in TRACKERS]
+    trackers = {filename: entry['info'] for filename, entry in packages.items()
+                if entry['info']['name'] in TRACKERS}
     if not images or not trackers:
         raise ValueError('No versioned image and rolling tracker found')
     image_sequences = {name: image_sequence(name, version) for name, version in images.items()}
     validate_amd64_groups(packages, images)
-    for tracker in trackers:
+    tracker_orders = {}
+    for filename, tracker in trackers.items():
         version = re.fullmatch(r'(?:1|[0-9][0-9a-z._]*)-r([0-9]+)', tracker['version'])
         pins = [d.split('=', 1) for d in tracker.get('depends', [])
                 if d.startswith('linux-image-') and '=' in d]
@@ -174,6 +177,8 @@ def select_channel(packages, incoming, previous, apk):
             raise ValueError('Rolling tracker and image generation disagree')
         if LEGACY_IMAGE.fullmatch(pins[0][0]) and 'kernel=' + pins[0][1] not in tracker.get('depends', []):
             raise ValueError('Rolling tracker and image generation disagree')
+        image = pins[0][0]
+        tracker_orders[filename] = image_order(image, image_sequences[image])
     for entry in packages.values():
         info = entry['info']
         if '-owrt-' in info['name'] and info['name'].startswith(('kmod-', 'kernel-dev-headers-')):
@@ -187,16 +192,19 @@ def select_channel(packages, incoming, previous, apk):
             image = 'linux-image-' + info['name'][len('linux-headers-'):]
             if images.get(image) != info['version']:
                 raise ValueError('Kernel headers without their image: ' + info['name'])
-    sequence = max(int(info['version'].split('-r')[1]) for info in trackers)
-    incoming_sequences = [int(entry['info']['version'].split('-r')[1])
-        for filename, entry in packages.items() if filename in incoming and
-        entry['info']['name'] in TRACKERS]
+    _, sequence = max(tracker_orders.values())
+    incoming_orders = [order for name, order in tracker_orders.items() if name in incoming]
     packages, images = retained_packages(packages, images, image_sequences, apk)
-    new_images = set(images) - set(previous['images']) if previous else set(images)
-    if previous and incoming_sequences and max(incoming_sequences) < previous['sequence']:
-        raise ValueError('Refusing to publish a stale kernel generation')
-    if previous and any(image_sequences[name] <= previous['sequence'] for name in new_images):
-        raise ValueError('New kernel generations require an increasing publication sequence')
+    if previous:
+        prior = max(image_order(name, image_sequence(name, version))
+                    for name, version in previous['images'].items())
+        if prior[1] != previous['sequence']:
+            raise ValueError('Kernel channel sequence disagrees with retained images')
+        if incoming_orders and max(incoming_orders) < prior:
+            raise ValueError('Refusing to publish a stale kernel generation')
+        new_images = set(images) - set(previous['images'])
+        if any(image_order(name, image_sequences[name]) <= prior for name in new_images):
+            raise ValueError('New kernel generations require an increasing publication sequence')
     return packages, images, sequence, image_sequences
 
 
@@ -289,7 +297,8 @@ def publish(source, destination, apk, key, keys, dry_run=False, stage_only=False
             for path in stage.glob('*.apk'):
                 if path.name not in packages:
                     path.unlink()
-            kept_sequences = {str(image_sequences[name]) for name in images}
+            # Only the legacy publisher stores generation records keyed by bare numbers.
+            kept_sequences = {str(image_sequences[name]) for name in images if not name.endswith('-amd64')}
             generations = {
                 seq_key: rec for seq_key, rec in (previous.get('generations') or {}).items()
                 if seq_key in kept_sequences

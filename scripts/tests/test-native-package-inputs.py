@@ -379,6 +379,16 @@ Build/Compile:=true
                                               overlay_packages=dict(generator=actual))))
         before = self.make()
         self.assertEqual(self.make(), before)
+        # An old receipt still knows its tool base after a UAPI-only update.
+        root.write_text(json.dumps(dict(generation_id='headers', tool_generation_id='one', installed_apks=installed)))
+        self.assertEqual(self.make(), before)
+        # A newer receipt can span another UAPI-only refresh of the same tools.
+        receipt = json.loads(self.layer.read_text())
+        receipt.update(root_generation_id='headers', tool_generation_id='one')
+        self.layer.write_text(json.dumps(receipt))
+        owner.write_text(json.dumps(dict(status='complete', generation='headers')))
+        root.write_text(json.dumps(dict(generation_id='newer', tool_generation_id='one', installed_apks=installed)))
+        self.assertEqual(self.make(), before)
         file.write_bytes(b'changed')
         self.assertGreater(self.make(), before)
         file.write_bytes(b'overlay')

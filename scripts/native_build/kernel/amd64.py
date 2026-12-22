@@ -12,6 +12,7 @@ from pathlib import Path
 
 from native_build.compat import checkout_lock
 from native_build.kernel import kbuild as commands, packaging
+from native_build.kernel.decision import manifest_series, release_series
 from native_build.kernel.packaging import ROOT, bundle
 from native_build.root.overlay import overlay_install_unified, write_overlay_tool_inputs
 
@@ -53,13 +54,20 @@ def check_config(config, fragments):
         raise ValueError(f'Missing kernel requirements: {sorted(required - lines)}')
 
 
+def linux_version(linux):
+    makefile = (linux / 'Makefile').read_text()
+    return '.'.join(re.search(rf'^{key}\s*=\s*(\d+)\s*$', makefile, re.M)[1]
+                    for key in ('VERSION', 'PATCHLEVEL', 'SUBLEVEL'))
+
+
 def build(args, folder, state, grub_assets):
     linux = args.linux
     if args.action == 'check' and not (linux / '.config').exists():
         raise ValueError('Run make native-kernel-config first')
-    version = '.'.join(re.search(rf'^{key}\s*=\s*(\d+)\s*$', (linux / 'Makefile').read_text(),
-                                 re.M)[1] for key in ('VERSION', 'PATCHLEVEL', 'SUBLEVEL'))
+    version = linux_version(linux)
     release = commands.RELEASE.format(version=version, sequence=args.sequence)
+    if args.action == 'build' and release_series(release) != args.series:
+        raise ValueError('Prepared Linux series differs from the kernel plan')
 
     def kbuild(*goals, module=None):
         cmd = [sys.executable, ROOT / 'scripts/native-kbuild.py', '--repo', ROOT, '--linux', linux,
@@ -103,9 +111,13 @@ def develop(args):
     if not 1 <= args.sequence <= 999999 or args.jobs < 1:
         raise ValueError('Expected a sequence in 1..999999 and positive parallelism')
     folder = args.work / 'm12'
+    source, = (args.work / 'build_dir/linux-x86_64/kernel-phase').glob('linux-[0-9]*')
     if args.action == 'build':
         from native_build.kernel.history import check_allocation, default_public
-        check_allocation(default_public(ROOT), args.work, folder / 'kernel-manifest.json', args.sequence, {})
+        release = commands.RELEASE.format(version=linux_version(source), sequence=args.sequence)
+        args.series = release_series(release)
+        check_allocation(default_public(ROOT), args.work, folder / 'kernel-manifest.json',
+                         args.sequence, {}, series=args.series)
     folder.mkdir(parents=True, exist_ok=True)
     tools = ['rsync', 'cpio', 'kmod', 'elfutils-dev', 'libopenssl-dev', 'pahole']
     state = folder / 'tools'
@@ -117,7 +129,6 @@ def develop(args):
                             args.work / 'kernel-tools/staging_dir/pkginfo', lock, [], tools,
                             tool_inputs=inputs)
     linux = args.linux = folder / 'linux'
-    source, = (args.work / 'build_dir/linux-x86_64/kernel-phase').glob('linux-[0-9]*')
     stamps = {p.name for p in source.glob('.prepared_*') if not p.name.endswith('_check')}
     if not stamps or (linux.exists() and not all((linux / p).is_file() for p in stamps)):
         raise ValueError('Prepared source changed. Select a fresh M12 workspace before rebuilding.')
@@ -130,7 +141,7 @@ def develop(args):
         from native_build.kernel.verification import verify_assets
         grub_assets = verify_assets(ROOT, args.config.parent / 'kernel-manifest.json',
                                     args.host / 'keys/public-key.pem', args.host / 'staging_dir/host/bin/apk')
-        if grub_assets['sequence'] == args.sequence:
+        if manifest_series(grub_assets) == args.series and grub_assets['sequence'] == args.sequence:
             raise ValueError('A development group must use a fresh kernel sequence')
     return build(args, folder, state, grub_assets)
 

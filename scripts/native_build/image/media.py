@@ -25,6 +25,7 @@ from native_build.image.rootfs import check_amd64_modules, prepare_rootfs
 from native_build.image.selection import (
     parse_installed_db, parse_kconfig, resolve_configured_package_names, resolve_install_requests,
 )
+from native_build.kernel.decision import manifest_series
 from native_build.kernel.verification import load_and_verify_kernel_manifest, validate_amd64_packages
 
 
@@ -123,6 +124,10 @@ def build_image(
     modern = km.get('schema_version') == 3
     if modern != (config.get('CONFIG_NATIVE_AMD64_KERNEL') == 'y'):
         raise RuntimeError('Image configuration and verified kernel layout differ')
+    if modern:
+        major, minor = manifest_series(km)
+        if config.get(f'CONFIG_LINUX_{major}_{minor}') != 'y':
+            raise RuntimeError('Image configuration and verified kernel series differ')
     tracker = 'linux-image-amd64' if modern else 'linux-image-openwrt'
     metadata_dir = 'usr/lib/linux' if modern else 'usr/lib/openwrt-kernel'
     expected_kernel_ver = km['packages'][tracker]['version'] if modern else km['kernel_version']

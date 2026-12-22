@@ -2533,10 +2533,10 @@ index 4a2464db86be8ecbbd7dd768e7e7914b05d13ff7..5cc1d3c45412fbb130a0971daa65c293
  $(eval $(call BuildPackage,libepoxy))
 +$(eval $(call BuildPackage,libepoxy-dev))
 diff --git a/libs/libva/Makefile b/libs/libva/Makefile
-index bbf806a38abb0591d2d4c02436a48321aacd48a1..cf30e363ad69ef56b7fa5c9c318c673463ad34ab 100644
+index 382060091be7757cf9fcc9ddd881d9bfb229c237..84338a90853d613d5634a783b4659d42ac359b3c 100644
 --- a/libs/libva/Makefile
 +++ b/libs/libva/Makefile
-@@ -15,13 +15,41 @@ PKG_LICENSE_FILES:=COPYING
+@@ -15,13 +15,45 @@ PKG_LICENSE_FILES:=COPYING
  include $(INCLUDE_DIR)/package.mk
  include $(INCLUDE_DIR)/meson.mk
  
@@ -2557,6 +2557,10 @@ index bbf806a38abb0591d2d4c02436a48321aacd48a1..cf30e363ad69ef56b7fa5c9c318c6734
 +endef
 +
 +define Package/libva/config
++config HAVE_LIBVA
++	bool
++	default y
++
 +config LIBVA_DRM
 +	bool "VA-API DRM display"
 +	depends on PACKAGE_libva
@@ -2579,9 +2583,16 @@ index bbf806a38abb0591d2d4c02436a48321aacd48a1..cf30e363ad69ef56b7fa5c9c318c6734
  endef
  
  define Package/libva/description
-@@ -34,26 +62,34 @@ each supported hardware vendor.
+@@ -33,33 +65,35 @@ It consists of a main library and driver-specific acceleration backends for
+ each supported hardware vendor.
  endef
  
+-define Package/libva/config
+-config HAVE_LIBVA
+-	bool
+-	default y
+-endef
+-
  MESON_ARGS += \
 -	-Ddisable_drm=false \
 -	-Dwith_x11=no \

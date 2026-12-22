@@ -20,6 +20,12 @@ V is the Linux version and N the allocated sequence. For example,
 `7.3.8-105-amd64` uses APK version `7.3.8-r105`. The schema 3 build
 manifest describes seven packages. See the [package table](native-kernel-m12.md#package-layout).
 
+Each amd64 Linux major.minor series starts a new sequence. The upgrade
+channel and `kernelctl` order kernels by series and then by sequence, so
+`7.4.0-1-amd64` supersedes `7.3.10-108-amd64`. Images from 7.4 onward require
+`openwrt-kernel-upgrade>=1-r4` for this ordering. The running, fallback
+and rescue protections still apply.
+
 - `linux-image-amd64` tracks `linux-image-<release>`. That metapackage
   depends on matching `linux-base-<release>`, `linux-binary-<release>` and
   `linux-modules-<release>` packages.

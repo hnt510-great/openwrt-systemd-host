@@ -1,16 +1,16 @@
-# Mainline 7.3 Kernel Patch Review
+# Mainline 7.4 Kernel Patch Review
 
 The complete per-patch JSON ledger (`configs/mainline-kernel-patches.json`) has been retired because it had no build, test, or script consumers and drifted from live `PKG_RELEASE` bumps.
 
-The authoritative source of truth for the Linux 7.3 patch stack is:
-- Git history on `target/linux/generic/*-7.3/` and `target/linux/x86/patches-7.3/`
+The authoritative source of truth for the Linux 7.4 patch stack is:
+- Git history on `target/linux/generic/*-7.4/` and `target/linux/x86/patches-7.4/`
 - Zero-fuzz patch verification performed by `scripts/update-mainline-kernel.py --update`
 
 Non-OpenWrt-upstream kernel/module patches carried in tree:
-- `target/linux/generic/hack-7.3/252-netfilter-keep-nfnetlink-modular.patch`
-- `target/linux/generic/hack-7.3/982-netfilter-add-bcm-fullcone-masquerade.patch`
-- `target/linux/generic/hack-7.3/983-netfilter-nft_masq-add-fullcone-attribute.patch`
-- `target/linux/x86/patches-7.3/992-drm-i915-load-huc-on-gen9-11.patch`
+- `target/linux/generic/hack-7.4/252-netfilter-keep-nfnetlink-modular.patch`
+- `target/linux/generic/hack-7.4/982-netfilter-add-bcm-fullcone-masquerade.patch`
+- `target/linux/generic/hack-7.4/983-netfilter-nft_masq-add-fullcone-attribute.patch`
+- `target/linux/x86/patches-7.4/992-drm-i915-load-huc-on-gen9-11.patch`
 - `package/kernel/mac80211/patches/build/021-kernel-7.3-hex-helpers.patch`
 
 ## OpenWrt upstream sync, 2026-12-06
@@ -349,6 +349,44 @@ The stable branch tips matched v7.3.10 and v6.18.70. All 359 patches
 applied with zero fuzz after the generic and x86 overlays on the
 SHA-256-verified Linux 7.3.10 archive. Static checks only.
 
-## Known Optional-Config Issue
+## Linux 7.4 port and OpenWrt sync through `4c9b8b49c4`, 2026-12-22
 
-- **MAP-E `ip6_tunnel.c` compilation error (`CONFIG_IPV6_TUNNEL=y`, unset in current configs)**: `target/linux/generic/pending-7.3/666-Add-support-for-MAP-E-FMRs-mesh-mode.patch` changes `HASH()` in `net/ipv6/ip6_tunnel.c` to take one argument (line 77), while two wildcard lookup calls at lines 155 and 168 still pass two arguments (`HASH(&any, local)` and `HASH(remote, &any)`). Zero-fuzz patch application does not catch this because `CONFIG_IPV6_TUNNEL` is unset.
+[Kernel.org](https://www.kernel.org/releases.json) released Linux 7.4
+on December 20. The [OpenWrt range](https://github.com/openwrt/openwrt/compare/56161168d7...4c9b8b49c4)
+leaves x86 and the 6.18.68 pin unchanged. The latest 6.18.y release is
+still 6.18.70, covered above. Linux 7.4 still cleared `IPS_OFFLOAD_BIT`
+before testing `NF_FLOW_TEARDOWN`. Backport 707 from `e8dd3e1e15` now
+guards both the clear and the conntrack fixup. The three accompanying
+6.18 patch changes only adjust hunk offsets. Qualcomm PPE preinit and
+Exynos display dependencies concern other targets.
+
+The x86/64 stack carries 333 patches. Of the previous 359, 11 are now
+covered by 7.4, including the PHY interrupt fixes, RTL8261CE support,
+the Quectel RM500Q-AE entry and the TP-LINK TL-SM410U quirk. Retain
+the OEM SFP+ONU-XGSPON quirk because 7.4 only matches vendor YV for
+this part number. Keep GD25Q05 support for JEDEC ID c8 40 10.
+
+The 16 YT922x switch and MediaTek tag handling patches depend on the
+old YT921x driver layout. Linux 7.4 split that driver under `drivers/net/dsa/motorcomm`.
+The x86/64 stack omits those patches and retains the separate YT8824 PHY
+and PPE subflow fixes. The 6.18 stack keeps its YT922x support.
+
+- Moved BPDU transmit filtering to `br_flood_port()` so the check applies
+  to both VLAN and ordinary flooding. Retained the ARP address snapshot
+  and made both MAP-E wildcard lookups use the local-address hash.
+- Adapted uncompressed kallsyms to binary output and kept `dma-buf-io.o`
+  in the DMA-BUF core. Updated the initramfs generator path, the Realtek
+  and PCS patches, and the Qualcomm PAS calls. CAKE retains its debugfs
+  directory pointer for cleanup.
+- Compared the generic, x86 and amd64 settings with 7.4 Kconfig symbols.
+  The previous `7.3.10-108-amd64` configuration built in VUB300 and
+  disabled DSA. Its 390-module inventory includes phylink, realtek,
+  nf_flow_table and button-hotplug. No native profile selects YT922x,
+  mwlwifi or rtw89. The 7.4 source no longer provides VUB300.
+- All 333 patches applied with zero fuzz after the overlays on the
+  [SHA-256-verified archive](https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc).
+  The separate mac80211 7.2 and mwlwifi stacks applied with zero fuzz
+  (446 and 8 patches respectively). Native amd64 uses in-tree wireless.
+
+This was a source-only port. No generation was allocated. Kernel and
+external module builds, boot, upgrade and hardware checks remain pending.

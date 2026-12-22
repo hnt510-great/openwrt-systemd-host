@@ -419,8 +419,6 @@ def ensure(args):
         raise RuntimeError('native-host verification failed:\n' + '\n'.join(host_errors))
     explain(decision)
     restore = rebuild or host_errors or root_errors
-    print('Root: ' + ('build against candidate M2' if rebuild else
-                      'restore from signed repository' if restore else 'reuse'), flush=True)
     if not restore:
         import_m2_to_repo(repo, m2_dir, repo_dir, keys / 'private-key.pem', keys / 'public-key.pem')
         write_compiler_inputs(work, m2_dir)
@@ -428,10 +426,14 @@ def ensure(args):
         entry = read_producers_ledger(repo_dir)[UAPI_PACKAGE]
         installed = json.loads(manifest.read_text()).get('uapi', {})
         if installed.get('sha256') != entry['sha256']:
-            assemble_native_root(repo, m2_dir, repo_dir, root_dir, manifest, force=True)
+            print(f'Root: refresh only {entry["filename"]}, retaining installed tools', flush=True)
+            assemble_native_root(repo, m2_dir, repo_dir, root_dir, manifest, uapi_only=True)
+        else:
+            print('Root: reuse', flush=True)
         print(f'Native toolchain inputs unchanged: {inputs["sha256"][:16]}', flush=True)
         return
 
+    print('Root: ' + ('build against candidate M2' if rebuild else 'restore from signed repository'), flush=True)
     with candidate_directory(m2_dir.parent) as candidate:
         staging_repo = candidate / 'repo'
         selected_m2 = m2_dir

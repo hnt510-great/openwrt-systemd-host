@@ -13,15 +13,18 @@ import tempfile
 
 from native_build import hashing
 from native_build.apk import (
-    adbdump_json, apk_header_paths, index_apk_files, parse_apk_installed_db, repo_pkg_versions,
+    adbdump_json, apk_db_identity, apk_header_paths, index_apk_files, installed_apk_identities,
+    parse_apk_installed_db, repo_pkg_versions,
 )
 from native_build.compat import native_seed, scan_for_private_keys
 from native_build.filesystem import rm_tree, write_text_atomic
+from native_build.m2.recipes import UAPI_PACKAGE
 from native_build.paths import find_host_apk, native_host_root
 from native_build.root.policy import (
     CORE_ROOT_PACKAGES, STATIC_GROUP, STATIC_HOSTS, STATIC_PASSWD, STATIC_SHELLS,
     builder_m2_packages, is_m3_forbidden,
 )
+from native_build.root.repository.producers import read_producers_ledger
 from native_build.root.verification import (
     audit_apk_root, audit_bootstrap_root_files, expected_wave1_audit_added_paths,
     verify_native_root,
@@ -79,7 +82,7 @@ def _verified_selection(host_apk, pub_key, repo_dir, m2_dir, m2_manifest, m2_ins
             if pkg not in indexed_pkgs:
                 raise RuntimeError(f'Unified repo {repo_dir} missing required root package: {pkg}')
             ver = indexed_pkgs[pkg]['version']
-            if pkg != 'linux-uapi-headers' and pkg in m2_install_names and m2_repo_versions.get(pkg) and ver != m2_repo_versions[pkg]:
+            if pkg != UAPI_PACKAGE and pkg in m2_install_names and m2_repo_versions.get(pkg) and ver != m2_repo_versions[pkg]:
                 raise RuntimeError(
                     f'Unified repo M2 package version mismatch for {pkg}: {ver} != {m2_repo_versions[pkg]}'
                 )
@@ -93,7 +96,7 @@ def _verified_selection(host_apk, pub_key, repo_dir, m2_dir, m2_manifest, m2_ins
                 'version': ver,
                 'sha256': hashing.sha256_file(apk_path),
             }
-            if pkg != 'linux-uapi-headers' and pkg in m2_install_names:
+            if pkg != UAPI_PACKAGE and pkg in m2_install_names:
                 if installed_apks[pkg]['sha256'] != m2_manifest['apks'].get(apk_fname):
                     raise RuntimeError(f'Unified repo M2 APK does not match selected toolchain: {apk_fname}')
 
@@ -106,7 +109,23 @@ def _verified_selection(host_apk, pub_key, repo_dir, m2_dir, m2_manifest, m2_ins
         rebuilt = index_apk_files(host_apk, kd_path, apks_to_verify)
         if {p['name']: p for p in rebuilt['packages']} != {p: indexed_pkgs[p] for p in all_root_names}:
             raise RuntimeError(f'Unified repo {repo_dir}: signed index does not match root APK contents')
-    return installed_apks, m2_repo_versions
+    return installed_apks, m2_repo_versions, apk_db_identity(indexed_pkgs[UAPI_PACKAGE])
+
+
+def _apk_add(staging, host_apk, index_path, specs, *, initialize):
+    """Use the same offline repository and trust settings for both root transactions."""
+    cmd = [
+        'unshare', '--user', '--map-root-user', '--net', '--',
+        str(host_apk), '--root', str(staging.resolve()),
+        *(['--initdb', '--arch', 'x86_64'] if initialize else []),
+        '--keys-dir', str((staging / 'etc/apk/keys').resolve()),
+        '--no-network', '--no-cache', '--no-logfile', '--repositories-file', '/dev/null',
+        '--repository', index_path.resolve().as_uri(), 'add', '--no-scripts',
+        *([] if initialize else ['--force-reinstall']), *specs,
+    ]
+    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if res.returncode:
+        raise RuntimeError(f'native-root apk add failed (exit {res.returncode}):\n{res.stdout}')
 
 
 def _install_packages(staging, host_apk, pub_key, index_path, expected_versions, m2_set):
@@ -124,24 +143,7 @@ def _install_packages(staging, host_apk, pub_key, index_path, expected_versions,
     shutil.copyfile(pub_key, staging / 'etc/apk/keys/public-key.pem')
     os.chmod(staging / 'etc/apk/keys/public-key.pem', 0o644)
 
-    cmd = [
-        'unshare', '--user', '--map-root-user', '--net', '--',
-        str(host_apk),
-        '--root', str(staging.resolve()),
-        '--initdb',
-        '--arch', 'x86_64',
-        '--keys-dir', str((staging / 'etc/apk/keys').resolve()),
-        '--no-network',
-        '--no-cache',
-        '--no-logfile',
-        '--repositories-file', '/dev/null',
-        '--repository', f'file://{index_path.resolve()}',
-        'add', '--no-scripts',
-        *pinned_specs,
-    ]
-    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    if res.returncode != 0:
-        raise RuntimeError(f'native-root apk add failed (exit {res.returncode}):\n{res.stdout}')
+    _apk_add(staging, host_apk, index_path, pinned_specs, initialize=True)
 
     etc_apk = staging / 'etc/apk'
     for item in list(etc_apk.iterdir()):
@@ -160,6 +162,29 @@ def _install_packages(staging, host_apk, pub_key, index_path, expected_versions,
     os.chmod(world_path, 0o644)
 
     return apply_bootstrap_base_files(staging)
+
+
+def _replace_uapi(staging, root_dir, host_apk, index_path, identity):
+    """Update one exact signed APK in an independent copy of the verified root."""
+    subprocess.run(['cp', '-a', '--reflink=auto', '--', f'{root_dir}/.', staging], check=True)
+    db = staging / 'usr/lib/apk/db/installed'
+    expected = installed_apk_identities(db)
+    expected[UAPI_PACKAGE] = identity
+    world = staging / 'etc/apk/world'
+    original = world.read_text()
+    spec = f'{UAPI_PACKAGE}><{identity}'
+    # Select by index identity even for a same-version rebuild. Installing
+    # a local APK by path would record a different identity in the database.
+    _apk_add(staging, host_apk, index_path, [spec], initialize=False)
+    if installed_apk_identities(db) != expected:
+        raise RuntimeError('native-root UAPI update changed unexpected APK identities')
+    # Restore the unpinned userspace request, preserving all frozen M2 pins.
+    if sorted(world.read_text().splitlines()) != sorted(
+            spec if line == UAPI_PACKAGE else line for line in original.splitlines()):
+        raise RuntimeError('native-root UAPI update changed unexpected world entries')
+    world.write_text(original)
+    if not (root_dir / 'usr/lib/apk/db/lock').exists():
+        (db.parent / 'lock').unlink(missing_ok=True)
 
 
 def _audit_staging(staging, host_apk, repo_dir, m2_dir, m2_repo_versions, installed_apks,
@@ -182,9 +207,9 @@ def _audit_staging(staging, host_apk, repo_dir, m2_dir, m2_repo_versions, instal
             f'missing={missing_pkgs} bad_vers={bad_vers} forbidden={forbidden_pkgs}'
         )
 
-    uapi = dict(installed_apks['linux-uapi-headers'])
+    uapi = dict(installed_apks[UAPI_PACKAGE])
     uapi['files'] = apk_header_paths(host_apk, repo_dir / uapi['filename'])
-    m2_uapi = f"linux-uapi-headers-{m2_repo_versions['linux-uapi-headers']}.apk"
+    m2_uapi = f"{UAPI_PACKAGE}-{m2_repo_versions[UAPI_PACKAGE]}.apk"
     uapi['m2_files'] = apk_header_paths(host_apk, m2_dir / 'repo' / m2_uapi)
     file_errors = audit_bootstrap_root_files(staging, m2_root_dir, uapi)
     if file_errors:
@@ -242,8 +267,9 @@ def assemble_native_root(
     *,
     extra_root_packages: list[str] | None = None,
     force: bool = False,
+    uapi_only: bool = False,
 ) -> dict:
-    """Assemble or refresh build_dir/native-root/ strictly from the unified signed repo."""
+    """Assemble a signed root or update its UAPI without reselecting tools."""
     repo = repo.resolve()
     m2_dir = m2_dir.resolve()
     repo_dir = repo_dir.resolve()
@@ -282,6 +308,13 @@ def assemble_native_root(
         if is_m3_forbidden(pkg):
             raise RuntimeError(f'Forbidden package in native-root install list: {pkg}')
 
+    if uapi_only:
+        if force or extra_root_packages or not prev_manifest:
+            raise ValueError('UAPI refresh requires an existing root and unchanged tool selection')
+        errors = verify_native_root(root_dir, manifest_path, m2_dir=m2_dir, repo=repo, check_apk_audit=False)
+        if errors:
+            raise RuntimeError('Cannot refresh unverified native-root:\n' + '\n'.join(errors))
+
     root_dir.parent.mkdir(parents=True, exist_ok=True)
     lock_file.parent.mkdir(parents=True, exist_ok=True)
     with lock_file.open('a') as lf:
@@ -290,9 +323,16 @@ def assemble_native_root(
         if not index_path.is_file():
             raise RuntimeError(f'Unified repo missing packages.adb: {index_path}')
 
-        installed_apks, m2_repo_versions = _verified_selection(
-            host_apk, pub_key, repo_dir, m2_dir, m2_manifest, m2_install_names, all_root_names,
+        installed_apks, m2_repo_versions, uapi_identity = _verified_selection(
+            host_apk, pub_key, repo_dir, m2_dir, m2_manifest, m2_install_names,
+            [UAPI_PACKAGE] if uapi_only else all_root_names,
         )
+        if uapi_only:
+            producer = read_producers_ledger(repo_dir).get(UAPI_PACKAGE, {})
+            if producer.get('track') != 'userspace' or any(
+                    producer.get(k) != v for k, v in installed_apks[UAPI_PACKAGE].items()):
+                raise RuntimeError('UAPI producer does not match the signed repository')
+            installed_apks = prev_manifest['installed_apks'] | installed_apks
         expected_versions = {name: apk['version'] for name, apk in installed_apks.items()}
 
         # If existing root already matches identical APK digests and passes verification, keep generation_id.
@@ -309,8 +349,12 @@ def assemble_native_root(
 
         staging = Path(tempfile.mkdtemp(dir=root_dir.parent, prefix='.native-root.staging.'))
         try:
-            m2_set = set(m2_install_names) - {'linux-uapi-headers'}
-            applied_alts = _install_packages(staging, host_apk, pub_key, index_path, expected_versions, m2_set)
+            m2_set = set(m2_install_names) - {UAPI_PACKAGE}
+            if uapi_only:
+                _replace_uapi(staging, root_dir, host_apk, index_path, uapi_identity)
+                applied_alts = prev_manifest['applied_alternatives']
+            else:
+                applied_alts = _install_packages(staging, host_apk, pub_key, index_path, expected_versions, m2_set)
             installed, uapi, audit_evidence = _audit_staging(
                 staging, host_apk, repo_dir, m2_dir, m2_repo_versions, installed_apks,
                 expected_versions, applied_alts,
@@ -340,6 +384,11 @@ def assemble_native_root(
                 'apk_audit': audit_evidence,
             }
 
+            if uapi_only:
+                # Only the header package was selected from the new index.
+                uapi['repo_index_sha256'] = manifest['repo_index_sha256']
+                manifest['repo_index_sha256'] = prev_manifest['repo_index_sha256']
+                manifest['tool_generation_id'] = prev_manifest.get('tool_generation_id', prev_manifest['generation_id'])
             _activate_root(staging, root_dir, manifest_path, manifest)
             return manifest
         except BaseException:

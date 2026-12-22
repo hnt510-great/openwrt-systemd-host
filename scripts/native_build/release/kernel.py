@@ -10,7 +10,7 @@ import tempfile
 from native_build.hashing import sha256_file
 from native_build.inputs import differences, digest
 from native_build.kernel import evidence, profile, tools
-from native_build.kernel.decision import choose_sequence, reuse_action, same_inputs
+from native_build.kernel.decision import choose_sequence, input_series, manifest_series, reuse_action, same_inputs
 from native_build.kernel.history import GenerationConflict, manifest_at, published_history, reserved_sequences
 from native_build.kernel.inputs import cached_inputs, kernel_build_inputs, manifest_inputs
 from native_build.kernel.phase import normalize_phase
@@ -130,8 +130,17 @@ def evaluate(tree, data, paths, scratch, config_path, report, *, scan_ready=True
         for label, item in records.items())
     if report['blockers']:
         return
-    history = published_history(public, active)
-    reserved = reserved_sequences(paths.work, paths.kernel)
+    series = input_series(inputs)
+    history = published_history(public, active, series=series)
+    reserved = reserved_sequences(paths.work, paths.kernel, series=series)
+    if series:
+        report['kernel_series'] = inputs['linux']['series']
+    if manifest_series(active) > series:
+        raise GenerationConflict('Kernel series is older than the active release')
+    if manifest_series(active) != series:
+        active = {}
+    if manifest_series(local) != series:
+        local = {}
     schema = inputs['schema']
     try:
         sequence, reason = choose_sequence(floor, schema, fields, active, history, local, reserved)
@@ -144,7 +153,7 @@ def evaluate(tree, data, paths, scratch, config_path, report, *, scan_ready=True
         return
     action = reuse_action(local, sequence, schema, fields)
     if (original != (sha256_file(paths.kernel) if paths.kernel.is_file() else None)
-            or manifest_at(public / 'active/kernel-manifest.json') != active
+            or manifest_at(public / 'active/kernel-manifest.json') != records['published']
             or paths.kernel.with_name(paths.kernel.name + '.pending').exists()
             or raw != paths.config.read_text()):
         raise GenerationConflict('Configuration or kernel manifest changed during planning')

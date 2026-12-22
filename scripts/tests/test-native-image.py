@@ -151,6 +151,33 @@ class NativeImageTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Expected one signed provider'):
             provider(entries * 2, 'libelf.so.1')
 
+    def test_init_cpio_uses_only_existing_header_dependencies(self):
+        deps = {'scripts/basic/fixdep': {'libc.so.6'}, 'tools/objtool/objtool': {'libgcc_s.so.1'},
+                'scripts/gen_init_cpio': {'libc.so.6', 'libgcc_s.so.1'}}
+        audit.check_helper_libraries(deps)
+        deps['scripts/gen_init_cpio'].add('libz.so.1')
+        with self.assertRaisesRegex(RuntimeError, 'Uncovered gen_init_cpio dependencies'):
+            audit.check_helper_libraries(deps)
+
+    def test_init_cpio_is_audited_only_for_new_amd64_series(self):
+        for release, error in [('7.3.10-108-amd64', 'Unexpected ELF'),
+                               ('7.4.0-1-amd64', 'Incompatible Kbuild ELF')]:
+            with self.subTest(release=release), tempfile.TemporaryDirectory() as directory:
+                dest = Path(directory)
+
+                def run(cmd, **_):
+                    if cmd[1] == 'extract' and cmd[-1].name == 'headers.apk':
+                        helper = dest / f'headers/usr/src/linux-headers-{release}/scripts/gen_init_cpio'
+                        helper.parent.mkdir(parents=True)
+                        helper.write_bytes(b'payload')
+                    return ''
+
+                with mock.patch.object(audit, 'run', side_effect=run), mock.patch.object(
+                    audit, 'inspect_elf_header', return_value=(True, 3)
+                ), self.assertRaisesRegex(RuntimeError, error):
+                    audit.audit_kbuild_helpers(Path('apk'), Path('keys'), Path('headers.apk'),
+                                               Path('libc.apk'), dest, release)
+
     def test_audit_kbuild_helper_rejects_incompatible_elf(self):
         metadata = ('Machine: Advanced Micro Devices X86-64\n'
                     f'Requesting program interpreter: {audit.KBUILD_LOADER}]\n'

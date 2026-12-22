@@ -659,7 +659,7 @@ index 952c993be589128f2908e522ee7384525f948d68..bf8c69bf1488df58ea98fe989fc479df
  
  # call BuildPackage - OpenWrt buildroot signature
 diff --git a/modules/luci-base/po/templates/base.pot b/modules/luci-base/po/templates/base.pot
-index d0ec4e31163b0dc7db5e459fd20c044539ab59c6..f3c86b98b72474d69e2b6914a83894e1a80ca41f 100644
+index 82dd1c641c1b33ee35f388bd78eac6a54a1da99f..7403cd8ec4a8ca2bbb7f3052dc54d969aac3b225 100644
 --- a/modules/luci-base/po/templates/base.pot
 +++ b/modules/luci-base/po/templates/base.pot
 @@ -2161,6 +2161,14 @@ msgstr ""

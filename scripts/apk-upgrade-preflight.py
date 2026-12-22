@@ -14,6 +14,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from native_build.compat import load_script
+from native_build.kernel.decision import image_order
 
 TREE = Path(__file__).resolve().parents[1]
 MIGRATIONS = load_script('apk-migrations')
@@ -541,7 +542,7 @@ def preflight(destination, origin, userspace, kernel, *, progress=None, expected
             'world_before_sha256': hashlib.sha256(before['world'].encode()).hexdigest(),
             'world_after_sha256': hashlib.sha256(mapped_world.encode()).hexdigest()}
         manifest = json.loads((Path(kernel['snapshot']) / 'manifest.json').read_text())
-        latest = max(manifest['images'], key=image_sequence)
+        latest = max(manifest['images'], key=lambda name: image_order(name, image_sequence(name)))
         packaged = not latest.endswith('-g' + str(image_sequence(latest)))
         # Kernel packages are versioned by build; the config ABI now only names
         # the userspace alias that legacy clients still follow.

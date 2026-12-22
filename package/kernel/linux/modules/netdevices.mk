@@ -598,7 +598,7 @@ define KernelPackage/phy-realtek
    TITLE:=Realtek Ethernet PHY driver
    KCONFIG:=CONFIG_REALTEK_PHY \
     CONFIG_REALTEK_PHY_HWMON=y
-   DEPENDS:=+kmod-libphy +kmod-hwmon-core +LINUX_7_3:kmod-phy-package
+   DEPENDS:=+kmod-libphy +kmod-hwmon-core +LINUX_7_4:kmod-phy-package
    FILES:=$(LINUX_DIR)/drivers/net/phy/realtek/realtek.ko
    AUTOLOAD:=$(call AutoLoad,18,realtek,1)
 endef
@@ -2202,7 +2202,7 @@ define KernelPackage/qcom-ppe
   TITLE:=Qualcomm PPE ethernet controller
   KCONFIG:= CONFIG_QCOM_PPE
   FILES:=$(LINUX_DIR)/drivers/net/ethernet/qualcomm/ppe/qcom-ppe.ko
-  AUTOLOAD:=$(call AutoProbe,qcom-ppe)
+  AUTOLOAD:=$(call AutoProbe,qcom-ppe,1)
 endef
 
 define KernelPackage/qcom-ppe/description
@@ -2258,7 +2258,7 @@ define KernelPackage/pcs-qcom-ipq9574
   DEPENDS:=@TARGET_qualcommbe +kmod-phylink
   KCONFIG:=CONFIG_PCS_QCOM_IPQ9574
   FILES:=$(LINUX_DIR)/drivers/net/pcs/pcs-qcom-ipq9574.ko
-  AUTOLOAD:=$(call AutoProbe,pcs-qcom-ipq9574)
+  AUTOLOAD:=$(call AutoProbe,pcs-qcom-ipq9574,1)
 endef
 
 $(eval $(call KernelPackage,pcs-qcom-ipq9574))

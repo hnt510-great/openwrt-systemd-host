@@ -181,13 +181,13 @@ def check_config_blacklist(config_path: Path) -> list[str]:
 
 
 def read_kernel_uapi_version(repo: Path) -> str:
-    kernel_mk = repo / 'target/linux/generic/kernel-7.3'
-    text = kernel_mk.read_text()
-    m = re.search(r'^LINUX_VERSION-7\.3\s*=\s*(\S+)', text, re.MULTILINE)
-    if not m:
-        raise ValueError(f'Unable to parse LINUX_VERSION-7.3 from {kernel_mk}')
-    suffix = m.group(1).strip()
-    return f'7.3{suffix}'
+    """Read the same upstream release used by the userspace header recipe."""
+    recipe = repo / 'package/devel/linux-uapi-headers/Makefile'
+    versions = re.findall(r'^PKG_VERSION[ \t]*:=[ \t]*(\d+\.\d+(?:\.\d+)?)[ \t]*$',
+                          recipe.read_text(), re.MULTILINE)
+    if len(versions) != 1:
+        raise ValueError(f'Expected a single Linux UAPI PKG_VERSION in {recipe}')
+    return versions[0]
 
 
 def freeze_tree_readonly(root: Path) -> None:

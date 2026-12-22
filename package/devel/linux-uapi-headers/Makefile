@@ -3,18 +3,15 @@
 # Linux kernel UAPI headers package for native userspace builds.
 
 include $(TOPDIR)/rules.mk
-UAPI_VERSION_FILE:=$(TOPDIR)/target/linux/generic/kernel-7.3
-include $(UAPI_VERSION_FILE)
-PKG_FILE_DEPENDS:=$(UAPI_VERSION_FILE)
-NATIVE_INPUT_FILES:=$(UAPI_VERSION_FILE)
 
+# Shared by libc bootstrap and userspace. Bump independently of the boot kernel.
 PKG_NAME:=linux-uapi-headers
-PKG_VERSION:=7.3$(LINUX_VERSION-7.3)
+PKG_VERSION:=7.4
 PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
 
 PKG_SOURCE:=linux-$(PKG_VERSION).tar.xz
-PKG_SOURCE_URL:=@KERNEL/linux/kernel/v7.x
-PKG_HASH:=$(LINUX_KERNEL_HASH-$(PKG_VERSION))
+PKG_SOURCE_URL:=@KERNEL/linux/kernel/v$(firstword $(subst ., ,$(PKG_VERSION))).x
+PKG_HASH:=59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6
 
 PKG_LICENSE:=GPL-2.0-only
 PKG_LICENSE_FILES:=COPYING
