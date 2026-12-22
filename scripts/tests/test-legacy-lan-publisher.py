@@ -185,7 +185,7 @@ class PublisherTests(unittest.TestCase):
         old_apk = digest(self.before / 'base' / filename)
         old_indexes = {name: digest(self.before / name / 'packages.adb')
                        for name in ('base', 'custom')}
-        new = self.make_package('feed-probe', '1.0-r1', 'different payload, same version')
+        self.make_package('feed-probe', '1.0-r1', 'different payload, same version')
         result = self.assert_failed_publication('bump PKG_RELEASE')
         output = result.stdout + result.stderr
         self.assertIn(f'base/{filename}: change: real content change', output)

@@ -390,21 +390,22 @@ class NativeReleaseTests(unittest.TestCase):
         config.write_text('CONFIG_TARGET_BOARD="x86"\nCONFIG_TARGET_SUBTARGET="64"\nCONFIG_NATIVE_AMD64_KERNEL=y\n')
         selection = {'firmware': {'source_path': 'firmware/test', 'variant': ''}}
         tools = {'compiler': 'example', 'host': {}}
-        def kernel():
-            return inputs.compute_kernel_build_inputs_sha256(root, config, selection, tools)
-        def support():
-            return inputs.support_inputs_sha256(root, selection, tools)
-        first, original = kernel(), support()
+
+        def fields():
+            return inputs.manifest_inputs(inputs.kernel_build_inputs(root, config, selection, tools))
+
+        first = fields()
         config.write_text(config.read_text() + 'CONFIG_PACKAGE_kmod-usb=y\nCONFIG_PACKAGE_firewall4=y\n')
         (root / 'package/firmware/test/Makefile').write_text('updated')
-        self.assertNotEqual(original, support())
-        self.assertEqual(first, kernel())
+        updated = fields()
+        self.assertNotEqual(first['support_inputs_sha256'], updated['support_inputs_sha256'])
+        self.assertEqual(first['kernel_inputs_sha256'], updated['kernel_inputs_sha256'])
         for path in ('configs/kernel/amd64.config', 'package/kernel/test/test.c'):
             (root / path).write_text('updated')
-            self.assertNotEqual(first, kernel())
+            self.assertNotEqual(first['kernel_inputs_sha256'], fields()['kernel_inputs_sha256'])
             (root / path).unlink()
         tools['compiler'] = 'replacement'
-        self.assertNotEqual(first, kernel())
+        self.assertNotEqual(first['kernel_inputs_sha256'], fields()['kernel_inputs_sha256'])
 
     def test_generation_depends_on_actual_flags_and_tools(self):
         self.plan_fixture(94)

@@ -6,10 +6,8 @@ The supplied image must contain UCI history and configuration backup support.
 import argparse
 import importlib.util
 import json
-import re
 from pathlib import Path
 import shlex
-import socket
 import sys
 import tempfile
 import time
@@ -28,24 +26,6 @@ REQUIRED = {'installed', 'cli-change-captured', 'luci-attribution', 'rpcd-timeou
 
 
 Guest = NET.Guest
-
-
-def wait_reboot_console(guest, timeout=360):
-    deadline = time.monotonic() + timeout
-    boot, activated = b'', False
-    while time.monotonic() < deadline:
-        guest.alive()
-        try:
-            boot += guest.socket.recv(65536)
-        except socket.timeout:
-            continue
-        if not activated and b'Please press Enter' in boot:
-            guest.socket.sendall(b'\n')
-            activated, boot = True, b''
-            continue
-        if activated and re.search(rb'root@[^\r\n]*[#%] ', boot):
-            return
-    raise TimeoutError('sysupgrade did not reach a fresh serial shell')
 
 
 def wait(guest, command, timeout=90):

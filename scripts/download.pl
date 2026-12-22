@@ -27,7 +27,6 @@ my $file_hash = shift @ARGV;
 $url_filename = shift @ARGV unless $ARGV[0] =~ /:\/\//;
 my $scriptdir = dirname($0);
 my @mirrors;
-my $ok;
 
 my $check_certificate = $ENV{DOWNLOAD_CHECK_CERTIFICATE} eq "y";
 my $custom_tool = $ENV{DOWNLOAD_TOOL_CUSTOM};
@@ -74,13 +73,6 @@ sub projectsmirrors {
 	foreach (@{$mirror->{$project}}) {
 		push @mirrors, $_ . "/" . ($append or "");
 	}
-}
-
-sub which($) {
-	my $prog = shift;
-	my $res = `command -v $prog`;
-	$res or return undef;
-	return $res;
 }
 
 sub hash_cmd() {

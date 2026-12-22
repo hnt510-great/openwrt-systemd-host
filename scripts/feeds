@@ -30,7 +30,6 @@ my ($mkv1, $mkv2) = split /\./, $mkver[2];
 $valid_mk or die "Unsupported version of make found: $mk\n";
 
 my @feeds;
-my %build_packages;
 my %installed;
 my %installed_pkg;
 my %installed_targets;

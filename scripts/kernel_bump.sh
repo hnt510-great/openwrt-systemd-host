@@ -45,16 +45,6 @@ e_err()
 	_msg 'err' "${*}" >&2
 }
 
-e_warn()
-{
-	_msg 'warning' "${*}"
-}
-
-e_notice()
-{
-	_msg 'notice' "${*}"
-}
-
 usage()
 {
 	echo "Usage: ${0}"

@@ -348,7 +348,7 @@ def run_isolated_suite(image: Path, work: Path, vless_file: Path | None):
             p1_id_before = next(n['id'] for n in nodes_v1 if 'P1' in n['name'])
 
             set_mock_mode('v2-rename')
-            sr2 = gql(router, 'mutation($i:ID!){refreshSubscriptionEnhanced(id:$i){updatedCount addedCount}}', {'i': sub_res}, tok)['refreshSubscriptionEnhanced']
+            gql(router, 'mutation($i:ID!){refreshSubscriptionEnhanced(id:$i){updatedCount addedCount}}', {'i': sub_res}, tok)['refreshSubscriptionEnhanced']
             nodes_v2 = gql(router, 'query($s:ID){nodes(subscriptionId:$s){edges{id name}}}', {'s': sub_res}, tok)['nodes']['edges']
             p1_after = next(n for n in nodes_v2 if n['id'] == p1_id_before)
 

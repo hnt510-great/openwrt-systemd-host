@@ -8,7 +8,6 @@ use Time::Piece;
 use JSON::PP;
 use Digest::MD5 qw(md5_hex);
 
-my %board;
 my $selective = 0;
 my $kernel_track = 0;
 my $config_file;

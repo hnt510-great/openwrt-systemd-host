@@ -15,8 +15,7 @@ from native_build.hashing import sha256_file
 from native_build.filesystem import write_text_atomic
 from native_build.inputs import digest
 from native_build.kernel import legacy
-from native_build.kernel.inputs import LEGACY_VERSION, compute_kernel_build_inputs_sha256, validate_input_record
-from native_build.kernel.legacy import extract_kernel_config_signature
+from native_build.kernel.inputs import validate_input_record
 from native_build.kernel.packaging import bundle, graph
 from native_build.kernel.profile import select_packages
 from native_build.paths import SCRIPTS_DIR, find_host_apk
@@ -287,65 +286,6 @@ def collect_and_verify_track1(
             changed = sorted(key for key in saved.keys() | manifest.keys() if saved.get(key) != manifest.get(key))
             raise RuntimeError(f'Track 1 artifacts differ from {manifest_path}: {", ".join(changed)}')
     return manifest
-
-
-def check_kernel_reuse(
-    repo: Path,
-    topdir: Path,
-    config_path: Path,
-    priv_key: Path,
-    pub_key: Path,
-    host_apk: Path,
-    selection: dict | None = None,
-    tools: dict | None = None,
-    manifest_path: Path | None = None,
-) -> tuple[bool, str, dict | None]:
-    """Determine if existing Track 1 assets in topdir can be reused directly for config_path."""
-    manifest_path = manifest_path or topdir / MANIFEST_NAME
-    kt_cfg = topdir / '.config'
-    if not manifest_path.is_file() or not kt_cfg.is_file():
-        return False, 'missing existing kernel-tree manifest or .config', None
-
-    try:
-        saved = json.loads(manifest_path.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        return False, f'unreadable kernel manifest: {exc}', None
-
-    wanted_sig = extract_kernel_config_signature(config_path)
-    if tools is not None:
-        sequence = int(wanted_sig['CONFIG_OPENWRT_KERNEL_SEQUENCE'])
-        releases = list(topdir.glob('build_dir/target-*/linux-x86_64/linux-*/include/config/kernel.release'))
-        if (saved.get('sequence') != sequence or len(releases) != 1 or
-                releases[0].read_text().strip() != saved.get('kernel_release') or
-                not saved['kernel_release'].endswith(f'-{sequence}-openwrt')):
-            return False, 'kernel sequence or prepared release differs from manifest', None
-    existing_sig = saved.get('kernel_config_signature', extract_kernel_config_signature(kt_cfg))
-    if wanted_sig != existing_sig:
-        diffs = sorted(key for key in wanted_sig.keys() | existing_sig.keys()
-                       if wanted_sig.get(key) != existing_sig.get(key))
-        return False, f'kernel config options differ ({", ".join(diffs)})', None
-    if selection is not None:
-        built = legacy.saved_selection(saved.get('packages') or {})
-        if selection != built:
-            return False, 'Track 1 package selection changed', None
-
-    if not saved.get('kernel_inputs_sha256'):
-        return False, 'existing Track 1 assets lack recorded build inputs', None
-    if saved.get('kernel_inputs_version') != LEGACY_VERSION:
-        return False, 'kernel input format changed', None
-    cur_inputs = compute_kernel_build_inputs_sha256(repo, config_path, selection, tools)
-    if saved['kernel_inputs_sha256'] != cur_inputs:
-        return False, 'kernel build inputs changed since manifest was created', None
-    if not saved.get('grub_image_sha256'):
-        return False, 'existing Track 1 assets lack GRUB image digests', None
-
-    try:
-        manifest = collect_and_verify_track1(repo, topdir, priv_key, pub_key, host_apk, build_index=False,
-                                             manifest_path=manifest_path)
-    except Exception as exc:
-        return False, f'existing kernel-tree verification failed: {exc}', None
-
-    return True, 'kernel config and build inputs match verified Track 1 assets', manifest
 
 
 def asset_id(data):

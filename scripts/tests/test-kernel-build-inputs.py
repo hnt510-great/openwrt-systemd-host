@@ -14,7 +14,7 @@ SPEC = importlib.util.spec_from_file_location('kernel_inputs', TREE / 'scripts/k
 K = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(K)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from native_build.kernel import cache, inputs as fingerprints, legacy, process, verification
+from native_build.kernel import cache, decision, inputs as fingerprints, legacy, process
 from native_build.compat import checkout_lock
 
 
@@ -132,28 +132,32 @@ class NarrowedFingerprintTests(unittest.TestCase):
         _, flag_changes = K.diff_inputs(after, after_flags)
         self.assertTrue(any(c.startswith('build_env: arguments') for c in flag_changes))
 
+    def track1_fields(self, selection=None, tools=None):
+        record = fingerprints.kernel_build_inputs(self.root, self.root / '.config', selection, tools)
+        self.assertEqual(record['schema'], 2)
+        return fingerprints.manifest_inputs(record)
+
     def test_track1_requires_matching_recorded_inputs(self):
-        config = self.root / '.config'
-        build_dir = self.root / 'kernel-tree'
-        build_dir.mkdir()
-        (build_dir / '.config').write_bytes(config.read_bytes())
-        manifest = build_dir / verification.MANIFEST_NAME
-        manifest.write_text('{}')
-        check_args = (self.root, build_dir, config, None, None, None)
-        with mock.patch.object(verification, 'collect_and_verify_track1', return_value={}):
-            self.assertFalse(verification.check_kernel_reuse(*check_args)[0])
-            before = fingerprints.compute_kernel_build_inputs_sha256(self.root, config)
-            saved = {'kernel_inputs_sha256': before, 'grub_image_sha256': {'boot.img': 'abc'}}
-            manifest.write_text(json.dumps(saved))
-            self.assertFalse(verification.check_kernel_reuse(*check_args)[0])
-            manifest.write_text(json.dumps(dict(saved, kernel_inputs_version=fingerprints.LEGACY_VERSION)))
-            self.assertTrue(verification.check_kernel_reuse(*check_args)[0])
-            (self.root / 'target/linux/generic/pending-6.18/001-inactive.patch').write_text('changed\n')
-            self.assertTrue(verification.check_kernel_reuse(*check_args)[0])
-            (self.root / 'target/linux/generic/pending-7.3/001-active.patch').write_text('changed\n')
-            reusable, reason, _ = verification.check_kernel_reuse(*check_args)
-            self.assertFalse(reusable)
-            self.assertIn('kernel build inputs changed', reason)
+        fields = self.track1_fields()
+        saved = dict(fields, schema_version=2, sequence=85)
+        for key in ('kernel_inputs_sha256', 'kernel_inputs_version'):
+            with self.subTest(missing=key):
+                incomplete = saved.copy()
+                del incomplete[key]
+                self.assertFalse(decision.same_inputs(incomplete, 2, fields))
+                with self.assertRaises(ValueError):
+                    decision.reuse_action(incomplete, 85, 2, fields)
+        with self.assertRaises(ValueError):
+            decision.reuse_action(dict(saved, kernel_inputs_version=-1), 85, 2, fields)
+
+        self.assertEqual(decision.reuse_action(saved, 85, 2, fields), 'reuse')
+        (self.root / 'target/linux/generic/pending-6.18/001-inactive.patch').write_text('changed\n')
+        self.assertEqual(decision.reuse_action(saved, 85, 2, self.track1_fields()), 'reuse')
+        (self.root / 'target/linux/generic/pending-7.3/001-active.patch').write_text('changed\n')
+        current = self.track1_fields()
+        self.assertFalse(decision.same_inputs(saved, 2, current))
+        with self.assertRaises(ValueError):
+            decision.reuse_action(saved, 85, 2, current)
 
     def test_track1_fingerprints_selected_producers(self):
         config = self.root / '.config'
@@ -166,10 +170,10 @@ class NarrowedFingerprintTests(unittest.TestCase):
         for path in (patch, recipe):
             path.parent.mkdir(parents=True)
             path.write_text('original\n')
-        initial = fingerprints.compute_kernel_build_inputs_sha256(self.root, config, selection)
+        initial = self.track1_fields(selection)['kernel_inputs_sha256']
         for path in (patch, recipe):
             path.write_text('update\n')
-            self.assertNotEqual(initial, fingerprints.compute_kernel_build_inputs_sha256(self.root, config, selection))
+            self.assertNotEqual(initial, self.track1_fields(selection)['kernel_inputs_sha256'])
             path.write_text('original\n')
         signature = legacy.extract_kernel_config_signature(config)
         with config.open('a') as stream:
@@ -275,7 +279,7 @@ class NarrowedFingerprintTests(unittest.TestCase):
         tools = {'packages': {'xz': {'sha256': 'original'}}}
 
         def fingerprint():
-            return fingerprints.compute_kernel_build_inputs_sha256(self.root, config, selection, tools)
+            return self.track1_fields(selection, tools)['kernel_inputs_sha256']
 
         initial = fingerprint()
         config.write_text(original.replace('SEQUENCE=85', 'SEQUENCE=86') + 'CONFIG_PACKAGE_editor=y\n')

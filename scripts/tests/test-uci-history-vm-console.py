@@ -102,20 +102,6 @@ class ConsoleTest(unittest.TestCase):
         self.assertEqual(sum('/bin/sh -e' in chunk for chunk in sent), 1)
         self.assertEqual(sum('HASH_a:' in chunk for chunk in sent), 2)
 
-    def test_old_prompt_cannot_complete_reboot(self):
-        guest = Guest([b'root@old:~# ', b'boot log', b'Please press Enter',
-                       b'initializing', b'root@new:~# '])
-        VM.wait_reboot_console(guest)
-        self.assertEqual(guest.socket.reads, 5)
-        self.assertEqual(guest.socket.sent, [b'\n'])
-
-    def test_only_one_activation_enter(self):
-        guest = Guest([b'Please press Enter', b'Please press Enter',
-                       b'systemd startup', b'root@new:~# '])
-        VM.wait_reboot_console(guest)
-        self.assertEqual(guest.socket.reads, 4)
-        self.assertEqual(guest.socket.sent, [b'\n'])
-
 
 if __name__ == '__main__':
     unittest.main()
