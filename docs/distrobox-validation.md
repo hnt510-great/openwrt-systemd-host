@@ -60,9 +60,11 @@ input produced the expected marker twice through entry and button activation.
 
 QEMU evidence includes full display captures. Physical PNGs capture the GTK
 application's rendering after actual desktop input:
-[Wayland](/srv/openwrt-validation/distrobox-validation-20261015/physical-wayland.png),
-[Xwayland](/srv/openwrt-validation/distrobox-validation-20261015/physical-x11.png).
-An optional AT-SPI service warning did not prevent the tested GUI
+Wayland (`physical-wayland.png`),
+Xwayland (`physical-x11.png`).
+The stock Weston screenshooter stalled while collecting capture data from the
+existing mirrored outputs. Only that test client was terminated; the compositor
+was retained. An optional AT-SPI service warning did not prevent the tested GUI
 behavior.
 
 ## Physical deployment and preservation
@@ -92,5 +94,5 @@ The complete firmware build passes. Unrelated work was preserved; no commit or
 push was made.
 
 Build logs, package/payload checksums, before/after snapshots, VM reboot records,
-test harnesses and captures are retained privately under
-[`distrobox-validation-20261015`](/srv/openwrt-validation/distrobox-validation-20261015).
+test harnesses and captures were stored privately under
+`/srv/openwrt-validation/distrobox-validation-20261015` on the validation host.

@@ -1,5 +1,8 @@
 # x86/64 原生构建与发布
 
+主仓库在 `main` 分支开发、构建和发布。源码推送先由 Jenkins 检查 `ci/main`，通过后快进受保护的 `main`。
+各 feed 保留[独立分支](local-build.md#feed-来源)。
+
 本分支使用顶层 Make、原生工具链和统一签名 APK 仓库。从仓库根目录执行下面的命令。
 先按[本地构建指南](local-build.md)核对 feed 检出、配置及输出目录。已有工作区保留
 `.config`，用 `NATIVE_CONFIG` 选择其他输入。
@@ -29,7 +32,7 @@
 
 ## 开发与验证
 
-- [工具链变化与普通包重编](native-package-rebuild-plan.md)记录 glibc 更新的隔离对照、复用边界和下一轮优化计划。
+- [工具链变化与普通包重编](native-package-rebuild-plan.md)说明如何核对重编原因、复用已验证的包，以及[独立更新用户态 Linux 头文件](native-package-rebuild-plan.md#用户态-linux-头文件)。
 - 修改构建系统前先读 [M11 统一构建](native-build-m11-validation.md) 和 [M13 模块划分](native-build-m13.md)。
   [M15 代次判定](native-build-m15-plan.md)和 [M16 发布验收](native-build-m16-validation.md)说明当前检查范围。
 - [测试索引](../scripts/tests/README.md)区分主机、来宾和实机检查，并列出仍依赖旧目录的测试。

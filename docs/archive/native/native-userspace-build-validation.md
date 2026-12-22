@@ -26,7 +26,7 @@
 | 宿主机内核与 `bwrap` | `Linux 7.3.6+deb14-amd64` / `bubblewrap 0.13.1` |
 | 主仓基线 commit | `b2fbe61765d01c563056c4c5b1975bc69fd063e6`（含本批次 M1 工作区改动） |
 | `feeds/packages` 独立提交 | `1ae4cb1040818a6b99f17741610a90b310987acb`（树哈希 `8f...` 经 `audit-feed-mirrors.py` 校验匹配 `patches/feeds/0056-packages-local-snapshot.patch`） |
-| 内核 UAPI 源码冻结版本 | `7.3.7`（[target/linux/generic/kernel-7.3](../../../target/linux/generic/kernel-7.4)，SHA-256 `27e5d05f01ffecd8db8c6a42d98fd6b186ec214d9a0996bb2a932e13ad8b273f`） |
+| 内核 UAPI 源码冻结版本 | `7.3.7`（`target/linux/generic/kernel-7.3`，SHA-256 `27e5d05f01ffecd8db8c6a42d98fd6b186ec214d9a0996bb2a932e13ad8b273f`） |
 | M1 种子源配置 `configs/native-seed.config` | `efb0e50eea8efb4cf99caf84df1af19786c639834b5e4f82ef0841916ed58542` |
 | M1 归一化有效配置 `effective-native-seed.config` | `36b14bd483d292426aaa3aff6058e091cc30460051c029fb427df042ba4f27e8` |
 | 桌面归一化有效配置 `effective-desktop.config` | `258898e6f7086419080880b626908abed76fa6352319a2eb05acfea6f82dc47a` |
@@ -154,7 +154,7 @@ A1–A7 全部通过且原始证据完整归档，**M1 已达标并冻结停下*
 | 宿主机内核与 `bwrap` | `Linux 7.3.6+deb14-amd64` / `bubblewrap 0.13.1` |
 | 主仓冷构建提交 | `95535d2baa8bcb661e5c75f20d9a64486b8b1274`（工作区干净） |
 | `feeds/packages` 独立提交 | `73038e1e665f2f4c8943fc4d433b279d38da3ef4`（经 `audit-feed-mirrors.py` 校验精确匹配 `patches/feeds/0056-packages-local-snapshot.patch`） |
-| 内核 UAPI 源码冻结版本 | `7.3.7`（[target/linux/generic/kernel-7.3](../../../target/linux/generic/kernel-7.4)，SHA-256 `27e5d05f01ffecd8db8c6a42d98fd6b186ec214d9a0996bb2a932e13ad8b273f`） |
+| 内核 UAPI 源码冻结版本 | `7.3.7`（`target/linux/generic/kernel-7.3`，SHA-256 `27e5d05f01ffecd8db8c6a42d98fd6b186ec214d9a0996bb2a932e13ad8b273f`） |
 | 依赖 M1 只读底座 | `seed-root-m1`（代际 `m1-f39c238aa3b9d4eb`，`root_tree_sha256=aeee88c2833ced45f1df2eddd7e04f84a27ee1c2d7dcbc6e7c87dc080dcb2cde`，M2 全程零字节变化） |
 | 冻结源码包 `dl/`（11 份） | `linux-7.3.7`、`glibc-2.44`、`gcc-15.3.0`、`gmp-6.3.0`、`mpfr-4.2.2`、`mpc-1.3.1`、`binutils-2.46.0`、`zlib-2.3.3`、`zstd-1.6.0`、`make-4.4.1`、`pkgconf-1.8.0`（完整 SHA-256 归档于 `b1-prebuild-inputs.log`） |
 

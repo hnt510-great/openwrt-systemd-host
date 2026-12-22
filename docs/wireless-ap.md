@@ -53,8 +53,9 @@ Installing `wpad-mbedtls` does not start it. Until the `wpad` rc script runs,
 `openwrt-wpad@hostapd.service` and `openwrt-wpad@supplicant.service`.
 
 Once the phy exists, `wifi-scripts` writes a disabled, open `radio0`
-(`band 5g`, `channel 36`, `HE80`) into `/etc/config/wireless`. The working
-configuration is:
+(`band 5g`, `channel 36`, `HE80`) into `/etc/config/wireless`. The example below uses the tested Singapore settings. Check the radio and
+interface section names, use the local country code and substitute your own
+SSID and passphrase. Run as root over a wired connection.
 
 ```sh
 uci-history --json begin --timeout 300 --note 'enable wireless AP'
@@ -68,8 +69,14 @@ uci set wireless.default_radio0.key=...
 uci set wireless.default_radio0.ieee80211w=1
 uci delete wireless.default_radio0.disabled
 uci commit wireless && wifi reload
-uci-history --json confirm
+uci-history --json status
+iwinfo
 ```
+
+Check that the management connection still works and a wireless client can
+associate, obtain a LAN address and resolve names. Then run
+`uci-history --json confirm`. If a check fails, use `uci-history --json abort`
+or let the timer roll back the change.
 
 LuCI shows the radio under *Network → Wireless*. That menu entry depends on a
 `wifi-device` section existing, and LuCI caches its menu, so delete

@@ -22,6 +22,7 @@ uname -r
 cat /proc/1/comm
 ubus call system board
 kernelctl list
+cat /etc/apk/world
 kernelctl check
 systemctl --no-pager list-units 'openwrt-*@*.service'
 findmnt --mountpoint /overlay
@@ -30,8 +31,14 @@ findmnt --mountpoint /boot
 
 ## Kernel and drivers
 
-Use `uname -r` to choose the right checks. Installed kernels can belong to
-different generations and packaging schemes.
+Use `uname -r` for the running kernel. Before upgrading packages, check
+`kernelctl list` for every retained kernel, including fallback and rescue.
+If any release lacks the `-amd64` suffix, keep `kmodloader-compat` installed
+and listed in `/etc/apk/world` even when booted into amd64. When migrating
+to the split loader packages, simulate and review the compatibility package
+installation first, then complete it before the general upgrade. Verify with
+`apk info -e kmodloader-compat` and check world again. New amd64-only images
+omit this package.
 
 - **Releases ending in `-amd64`** use `linux-image-amd64` to track a
   versioned `linux-image-<release>`. This metapackage selects matching
@@ -81,9 +88,11 @@ ip -brief link show type ifb
 
 ## Configuration history and audit
 
-- **`uci-history`**: versions `/etc/config` and configured extra paths with
-  masked secrets (LuCI *System → Configuration History*; agent guide:
-  `/usr/share/doc/uci-history/AGENT-GUIDE.md`). Wrap remote/UCI edits in a timed
+- **`uci-history`**: versions `/etc/config` and configured extra paths.
+  Output masks secrets by default. History on disk contains real secrets,
+  so protect backups and preserve root-only permissions. See LuCI
+  *System → Configuration History* and
+  `/usr/share/doc/uci-history/AGENT-GUIDE.md`. Wrap remote/UCI edits in a timed
   transaction (**begin → change → verify → confirm**): unconfirmed changes
   auto-revert on timer expiry or next boot. Use `sudo -n`, avoid LuCI apply
   while a CLI transaction is armed, and never log `--show-secrets`.

@@ -58,9 +58,11 @@ gcc -Wall -Wextra hello.c -o hello $(pkg-config --cflags --libs sqlite3 openssl)
 
 ```sh
 make -j6 package/custom/native-build-deps/compile package/custom/cockpit-runtime-deps/compile V=s
-./scripts/publish-changed-feeds.sh --dry-run
+./scripts/publish-changed-feeds.sh --explain-publish
 ```
 
+最后一行只解释选包结果。完整预演需在独立可写目标上执行 `--dry-run`，
+本机正式发布由 [Jenkins](lan-apk-feeds.md#jenkins) 执行。
 配置未选中的 APK 可通过 `make rebuild-targets NATIVE_REBUILD_PACKAGES='包名'` 重建。
 预检和正式发布使用统一签名仓，设备安装是独立操作。
 

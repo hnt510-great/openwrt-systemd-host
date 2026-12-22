@@ -126,7 +126,7 @@ run `test-native-publish-plan.py` and `test-native-release.py`.
 
 Register each new `test-*.py`, `test-*.js` or `test-*.sh` once in
 [the runner](run-host-tests.py). Inventory errors exit with code 2. Failures,
-timeouts (default 300 seconds per script) and unexpected skips in a gate exit
+timeouts (default 300 seconds per host script, 3600 seconds for VM tests) and unexpected skips in a gate exit
 with code 1. Known optional checks such as BusyBox ash, whiptail, an old Git
 commit or replay APKs remain visible as `SKIP` or `PARTIAL`. Run with `-v` to see
 individual cases. JUnit records a separate skipped entry for partial scripts.
@@ -158,7 +158,8 @@ Do not populate the native workspace with cross-toolchain links.
 
 | Selection | Scope |
 | --- | --- |
-| `--suite audit` | Disabled router-audit feature only. UCI history stays active. |
+| `--suite compiler` | LuCI Podman runtime fixture. Run the parallel staging script directly for its compiler checks. |
+| `--suite audit` | Router audit tests. The desktop profile includes the package with collection off by default. UCI history stays in the commit gate. |
 | `--suite legacy` | Old build/publish wrapper, split feed layouts, legacy scheduler and desktop launcher fixtures. |
 | `--suite staged` | Custom branch upgrade check for an older staged desktop. |
 | Manual | Privileged checks, patched APK journal, nginx, optical tests and upgrade drivers with explicit inputs. See `NON_HOST_TESTS` in the runner. |

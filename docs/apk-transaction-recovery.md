@@ -28,9 +28,9 @@ Validation: [apk-transaction-recovery-validation.md](archive/release/apk-transac
 
 | Layer | Component | Behavior |
 | --- | --- | --- |
-| Commit guard | `0107-openwrt-guard-commit.patch` (first shipped in apk 3.0.5-r18) | APK defers SIGINT, SIGTERM, SIGHUP and SIGQUIT between the kernel pre-check and post-check. Maintainer scripts run in their own session (`setsid`). APK synchronizes the live root before and after writing the database. |
+| Commit guard | `0107-openwrt-guard-commit.patch` | APK defers SIGINT, SIGTERM, SIGHUP and SIGQUIT between the kernel pre-check and post-check. Maintainer scripts run in their own session (`setsid`). APK synchronizes the live root before and after writing the database. |
 | Staged files | `0112-openwrt-sync-staged-payloads.patch` | APK flushes staged package data before replacing installed paths. A failed barrier stops the transaction and keeps the journal. |
-| Journal | `0108-openwrt-transaction-journal.patch` (first shipped in apk 3.0.5-r18) | Before the first package write on a live root, APK writes `/lib/apk/db/transaction/journal` (fsynced, atomic rename), copies of the signed indexes it used and of every verified payload (hard links where possible). The directory is removed after the database, post-commit hooks and kernel policy have finished. |
+| Journal | `0108-openwrt-transaction-journal.patch` | Before the first package write on a live root, APK writes `/lib/apk/db/transaction/journal` (fsynced, atomic rename), copies of the signed indexes it used and of every verified payload (hard links where possible). The directory is removed after the database, post-commit hooks and kernel policy have finished. |
 | Refusal | same | While a journal is pending, every other committing APK run is refused with a pointer to `apk-resume`. Simulations still work. |
 | Resume | `apk fix --openwrt-resume` | Re-solves the journaled transaction with solver-local identity pins, requires exactly the journaled changes and commits them. If the database had already been written, only the post-commit hooks and `kernelctl apk-post` run again. |
 | Boot recovery | `apk-transaction-guard` | `apk-resume.service` runs after ubusd/procd and before router services. A successful replay can retry a stalled router startup. |
@@ -125,7 +125,7 @@ apk-resume
 `apk-resume` automatically retries with the read-only image's loader and APK
 (`/rom/usr/lib/ld-linux-*.so.* --library-path /rom/usr/lib /rom/usr/bin/apk`)
 if the overlaid `apk` cannot load its libraries, provided that image already
-carries an APK with the recovery patches (first shipped in 3.0.5-r18).
+supports `apk fix --openwrt-resume` and the transaction journal format.
 
 **Shutdown blocking.** With the guard installed, a systemd block inhibitor
 (`systemd-inhibit --list`) is held while a commit is in progress, so `reboot`

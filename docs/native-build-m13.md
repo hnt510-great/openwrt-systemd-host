@@ -12,6 +12,7 @@ Make 继续调用 [native-root.py](../scripts/native-root.py) 的 22 个子命�
 | 增加命令或调整参数 | `root/cli.py` 注册参数和处理函数，统一处理异常和退出码 |
 | 调整自举批次或允许安装的包 | `root/policy.py` 和 `root/bootstrap/` |
 | 调整构建根的组装和审核 | `root/assembly.py`、`root/verification.py` |
+| 检查工具变更与 UAPI 单包更新 | `root/build_inputs.py` 比较工具来源，`root/assembly.py` 在临时副本中更新头文件并保留工具基线。见[复用条件](native-package-rebuild-plan.md#用户态-linux-头文件) |
 | 恢复工作区和生成 ABI、开发包戳 | `root/workspace.py`、`root/metadata.py` |
 | 安装依赖和记录工具来源 | `root/overlay.py` 处理统一仓，`root/bootstrap/overlay.py` 处理分阶段自举。生命周期管理仍归 `scripts/native_overlay.py` |
 | 发布、撤包或导入其他批次 | `root/repository/` 中的 `publish.py` 和 `imports.py` |

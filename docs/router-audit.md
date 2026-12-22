@@ -4,7 +4,7 @@
 
 ## Build and installation
 
-Enable `CONFIG_PACKAGE_router-audit=y` (selected in the desktop snapshot). Build `package/custom/router-audit/compile`, `package/custom/daed/compile` and `package/network/services/dnsmasq/compile`. Collection is opt-in through `/etc/config/router-audit`:
+Enable `CONFIG_PACKAGE_router-audit=y` (selected in the desktop snapshot). Build `package/custom/router-audit/compile`, `package/custom/daed/compile` and `package/network/services/dnsmasq/compile`. In the native recipes, collection is opt-in through `/etc/config/router-audit`:
 
 ```uci
 config router-audit 'main'
@@ -53,7 +53,7 @@ sudo router-audit-export samples --cursor TOKEN
 
 ## Data contract
 
-Schema version is `1.1` (router-audit r2); `1.0` records from r1 spools remain readable. Envelopes contain `host_id` (machine-id digest), `collected_at`, `module`, `status`, `data`, and `errors`. Snapshot modules generally also contain boot ID and window; wrappers and error replies may omit these optional fields. `status=partial` is expected for resolver coverage, bounded journal signatures and history. Missing observations are not zeros.
+Schema version is `1.1`; `1.0` records from older spools remain readable. Envelopes contain `host_id` (machine-id digest), `collected_at`, `module`, `status`, `data`, and `errors`. Snapshot modules generally also contain boot ID and window; wrappers and error replies may omit these optional fields. `status=partial` is expected for resolver coverage, bounded journal signatures and history. Missing observations are not zeros.
 
 DNS events contain source, process epoch/sequence, original event time, client, qname, qtype, rcode, cache/duration where available and producer drops. daed timestamps request handling and records handler duration/cache status; dnsmasq records successfully sent responses and cannot provide request start, cache status or upstream latency. RCODE may be null on daed failures; timeout is not SERVFAIL. Do not interpret dnsmasq response counts as all attempted queries. The raw producer epoch/sequence can be used for event deduplication.
 
@@ -80,7 +80,7 @@ Client DoH/DoT/DoQ, application caches, uninstrumented namespaces and remote pro
 
 The DNS receiver thread also survives socket errors now instead of silently stopping.
 
-### Connections: which device talks to which destination (r4, daed r7)
+### Connections: which device talks to which destination
 
 Two additive minute modules answer "which LAN device connects to which site". Both are
 point-in-time or per-minute views and contain a per-device record of destinations; the privacy
@@ -244,16 +244,10 @@ Use a GGUF whose chat template carries the fixed Qwen3.5 tool-call template (for
 ## Disable / rollback
 
 In the native build, background collection and producer hooks are **opt-in and disabled by default**
-(`router-audit.main.enabled='0'`). To turn off both collection and producer
-export cleanly:
-
-```sh
-uci set router-audit.main.enabled='0'
-uci commit router-audit
-/etc/init.d/router-audit reload
-/etc/init.d/dnsmasq reload
-/etc/init.d/daed reload
-```
+(`router-audit.main.enabled='0'`). To disable collection and producer
+hooks together, follow the [protected transaction](#build-and-installation)
+with `enabled='0'`. Check that the collector is inactive and verify connectivity,
+DNS and any proxy service before confirming.
 
 Alternatively, stopping only `router-audit-collect.service`
 (`systemctl disable --now router-audit-collect.service`) leaves nonblocking

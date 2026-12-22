@@ -15,8 +15,9 @@ config router-audit 'main'
 	option enabled '0'
 ```
 
-To enable or disable background collection inside a protected `uci-history`
-transaction:
+To enable background collection, use the following protected transaction.
+To disable it, set `enabled='0'` instead. Reload daed only if in use.
+Reloading the producers can restart them.
 
 ```sh
 sudo -n uci-history --json begin --timeout 300 --note 'Toggle router-audit collection'
@@ -24,9 +25,16 @@ sudo -n uci set router-audit.main.enabled='1'
 sudo -n uci commit router-audit
 sudo -n /etc/init.d/router-audit reload
 sudo -n /etc/init.d/dnsmasq reload
+# Only if daed is in use
 sudo -n /etc/init.d/daed reload
-sudo -n uci-history --json confirm
+systemctl is-active router-audit-collect.service
+sudo -n uci-history --json diff
 ```
+
+Expect an active collector when enabled and an inactive one when disabled.
+Verify LAN connectivity, DNS resolution and any proxy service before running
+`sudo -n uci-history --json confirm`. If verification fails, run
+`sudo -n uci-history --json abort` or let the deadline expire.
 
 ## On-router Export Commands
 

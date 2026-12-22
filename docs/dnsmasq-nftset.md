@@ -12,8 +12,8 @@ is needed.
 
 ## Behaviour
 
-- **dnsmasq** (`package/network/services/dnsmasq/patches/240-nftset-netlink-address-sets.patch`,
-  current `2.93-r6`): plain IPv4/IPv6 address sets are updated directly over
+- **dnsmasq** (`package/network/services/dnsmasq/patches/240-nftset-netlink-address-sets.patch`)
+  updates plain IPv4/IPv6 address sets directly over
   netlink. dnsmasq reads the set's current metadata (never a cached copy, so a
   firewall reload that recreates a set is seen immediately) and commits the
   element in a batch guarded by the ruleset generation ID, then waits for the
@@ -24,7 +24,7 @@ is needed.
   interval boundaries, sets with timeouts on intervals, maps, concatenated or
   non-address key types, sets with expressions, deletions, and any netlink
   error, including a ruleset change between the metadata read and the commit.
-- **nftables** (`105-cache-target-set-elements.patch`, `1.1.7-r1`): for a single
+- **nftables** (`105-cache-target-set-elements.patch`): for a single
   `add element` command, libnftables now dumps only the elements of the
   target set instead of every interval set. Batches, echo mode and all other
   commands still load the full cache.

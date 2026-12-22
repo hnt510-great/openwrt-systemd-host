@@ -1,8 +1,8 @@
 # Rootless Podman on the native-systemd image
 
-The x86_64/glibc desktop configuration includes Podman (`6.1.2-r1`), the
-matching glibc `shadow` package, the TUN kernel module, and
-`openwrt-podman-rootless`. The UID/GID helpers are root-owned setuid
+The x86_64/glibc desktop configuration includes Podman 6.1.2, matching
+glibc `shadow-newuidmap` and `shadow-newgidmap` packages, the TUN kernel module,
+and `openwrt-podman-rootless`. The UID/GID helpers are root-owned setuid
 executables. Native-systemd builds enable crun's systemd support and build
 Podman with the upstream `systemd` tag; Podman selects the systemd cgroup
 manager and journald at runtime. See

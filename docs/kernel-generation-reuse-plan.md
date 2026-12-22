@@ -2,7 +2,7 @@
 
 ## 现行原生发布
 
-`openwrt_native_build` 使用 [native-release.py](../scripts/native-release.py)
+主仓 `main` 分支使用 [native-release.py](../scripts/native-release.py)
 选择代次。启用 `CONFIG_NATIVE_AMD64_KERNEL=y` 时读取
 `build_dir/native/kernel-amd64/kernel-manifest.json`，其余配置使用
 `build_dir/native/kernel/kernel-manifest.json`。运行
