@@ -37,8 +37,19 @@ reports `success`. This job never builds or publishes APKs. See the separate
 | 1 | A check failed | Read the failed stage and any test names printed in the terminal. Inspect the logs, fix the cause, commit and repeat `git push-and-wait`. |
 | 2 | Push, CI, report or timeout error | Check the candidate SHA, Jenkins run and protected branch before retrying. A newer push may have superseded the candidate. |
 
-After static checks and dependency restoration, Jenkins queues the base and
-candidate SHAs in `/var/lib/jenkins/openwrt-reviews/`. The host tests and
+After static checks and dependency restoration, Jenkins checks the full diff
+from `main` to the candidate SHA. If every changed path is a non-executable
+regular document, Jenkins skips Gemini and sets `review.skipped` to
+`docs-only` in `summary.json`. Static checks, host tests and merge rules
+still apply. No review report is expected for a skipped build.
+
+Recognized documents include `.md`, `.markdown`, `.rst`, `.adoc`, plain
+`README`, `CHANGELOG`, `CONTRIBUTING`, `AUTHORS`, `NEWS` and `.txt` files
+under `docs/`. Both paths of a rename must qualify. Mixed changes, scripts,
+configuration files, symlinks and executable mode changes still get reviewed.
+
+For other changes Jenkins queues the base and candidate SHAs in
+`/var/lib/jenkins/openwrt-reviews/`. The host tests and
 merge proceed immediately. A serial [worker](../../configs/openwrt-review.service)
 restores a separate checkout and asks the [reviewer](../jenkins_review.py)
 to run Gemini Neon Medium in the background.
