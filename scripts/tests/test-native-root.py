@@ -10,11 +10,14 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from native_test import APK, test_keys
+
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
 from native_build.compat import load_script
-from native_build.root import assembly, cli, overlay, workspace
+from native_build.hashing import sha256_file
+from native_build.root import assembly, cli, overlay, verification, workspace
 from native_build.root.repository import producers, publish, transaction
 
 
@@ -96,6 +99,87 @@ assert seed.TOPDIR_NAME == paths.SEED_TOPDIR_NAME
 
 
 class ActivationTests(unittest.TestCase):
+    def test_signed_uapi_refresh_keeps_the_installed_tools(self):
+        keys = test_keys(self)
+        key = keys / 'private-key.pem'
+        uapi = assembly.UAPI_PACKAGE
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(assembly, 'native_host_root', return_value=Path(tmp)), \
+                patch.object(assembly, 'find_host_apk', return_value=APK), \
+                patch.object(assembly, 'builder_m2_packages', return_value=['runtime', uapi]), \
+                patch.object(assembly, 'CORE_ROOT_PACKAGES', ('generator',)), \
+                patch.object(verification, 'CORE_ROOT_PACKAGES', ('generator',)):
+            base = Path(tmp)
+            (base / 'keys').symlink_to(keys)
+            root, record = base / 'root', base / 'root.json'
+            repo, m2 = base / 'repo', base / 'm2'
+            repo.mkdir()
+            (m2 / 'm2-toolchain-root').mkdir(parents=True)
+
+            def package(name, path, text, *fields):
+                payload = base / name / path
+                payload.parent.mkdir(parents=True, exist_ok=True)
+                payload.write_text(text)
+                output = repo / f'{name}-1-r1.apk'
+                subprocess.run(['unshare', '--user', '--map-root-user', '--', APK, 'mkpkg',
+                                '--files', base / name, '--output', output,
+                                '--info', f'name:{name}', '--info', 'version:1-r1',
+                                '--info', 'arch:x86_64', *fields, '--sign-key', key], check=True, capture_output=True)
+                return output
+
+            def index():
+                subprocess.run([APK, 'mkndx', '--keys-dir', keys, '--sign', key,
+                                '--output', repo / 'packages.adb', *sorted(repo.glob('*.apk'))],
+                               check=True, capture_output=True)
+                producers.write_producers_ledger(repo, {
+                    uapi: dict(track='userspace', version='1-r1', filename=headers.name, sha256=sha256_file(headers)),
+                })
+
+            def assemble(**options):
+                return assembly.assemble_native_root(base, m2, repo, root, record, **options)
+
+            headers = package(uapi, 'usr/include/linux/probe.h', 'old')
+            for directory in ('usr/lib/apk', 'usr/sbin'):
+                (base / 'runtime' / directory).mkdir(parents=True)
+            runtime = package('runtime', 'etc/nsswitch.conf', 'fixture')
+            package('generator', 'usr/bin/bash', 'installed')
+            index()
+            shutil.copytree(repo, m2 / 'repo')
+            (m2 / 'm2-manifest.json').write_text(json.dumps(dict(
+                public_key_sha256=sha256_file(keys / 'public-key.pem'),
+                apks={runtime.name: sha256_file(runtime)})))
+            old = assemble()
+            world = (root / 'etc/apk/world').read_bytes()
+            package('generator', 'usr/bin/bash', 'replacement')
+            package('extra', 'usr/bin/extra', 'unexpected')
+            package(uapi, 'usr/include/linux/probe.h', 'new', '--info', 'depends:extra')
+            index()
+            with self.assertRaisesRegex(RuntimeError, 'unexpected APK identities'):
+                assemble(uapi_only=True)
+            package(uapi, 'usr/include/linux/probe.h', 'new')
+            index()
+            # Both replacements have the same version as the installed package.
+            # Even after apk add, a failed audit must leave the old tree intact.
+            with patch.object(assembly, 'audit_apk_root', return_value=(['failed audit'], {})):
+                with self.assertRaisesRegex(RuntimeError, 'failed audit'):
+                    assemble(uapi_only=True)
+            self.assertEqual(json.loads(record.read_text()), old)
+            self.assertEqual((root / 'usr/include/linux/probe.h').read_text(), 'old')
+            new = assemble(uapi_only=True)
+            self.assertNotEqual(new['generation_id'], old['generation_id'])
+            self.assertEqual(new['tool_generation_id'], old['generation_id'])
+            self.assertEqual(new['repo_index_sha256'], old['repo_index_sha256'])
+            self.assertEqual(new['uapi']['repo_index_sha256'], sha256_file(repo / 'packages.adb'))
+            self.assertEqual(new['installed_apks']['generator'], old['installed_apks']['generator'])
+            self.assertEqual(new['uapi']['sha256'], sha256_file(headers))
+            self.assertEqual((root / 'usr/include/linux/probe.h').read_text(), 'new')
+            self.assertEqual((root / 'usr/bin/bash').read_text(), 'installed')
+            self.assertEqual((root / 'etc/apk/world').read_bytes(), world)
+            self.assertEqual(assemble(uapi_only=True), new)
+            refreshed = assemble(force=True)
+            self.assertNotIn('tool_generation_id', refreshed)
+            self.assertEqual((root / 'usr/bin/bash').read_text(), 'replacement')
+
     def test_root_manifest_failure_restores_previous_generation(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

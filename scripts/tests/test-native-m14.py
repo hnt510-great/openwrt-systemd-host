@@ -159,12 +159,20 @@ class Inputs(unittest.TestCase):
             m1 = stub(pipeline, 'build_m1')
             m2 = stub(toolchain, 'run_m2_1')
             restore = stub(pipeline, 'copy_core_tools', True)
-            stub(pipeline, 'read_producers_ledger', {'linux-uapi-headers': {'sha256': None}})
+            entry = {'sha256': 'old', 'filename': 'headers.apk'}
+            args.root_manifest.write_text(json.dumps({'uapi': entry}))
+            stub(pipeline, 'read_producers_ledger', {pipeline.UAPI_PACKAGE: entry})
             stub(pipeline, 'load_script', Mock(audit=Mock(return_value={})))
-            for name in ('import_m2_to_repo', 'write_compiler_inputs', 'build_uapi', 'assemble_native_root',
+            assemble = stub(pipeline, 'assemble_native_root')
+            for name in ('import_m2_to_repo', 'write_compiler_inputs', 'build_uapi',
                          'smoke_root', 'activate'):
                 stub(pipeline, name)
             pipeline.ensure(args)
+            assemble.assert_not_called()
+            entry['sha256'] = 'new'
+            pipeline.ensure(args)
+            assemble.assert_called_once_with(args.repo, args.m2_dir, args.repo_dir, args.root_dir,
+                                             args.root_manifest, uapi_only=True)
             restore.assert_not_called()
             root.return_value = ['damaged']
             pipeline.ensure(args)

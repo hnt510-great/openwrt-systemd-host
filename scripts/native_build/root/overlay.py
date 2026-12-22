@@ -76,7 +76,8 @@ def overlay_install_unified(*args, **kwargs):
 
 
 def _activate_overlay(tmp_upper: Path, upper_dir: Path, sources_file: Path,
-                      root_gen: str, root_tools: dict, overlay_added: dict) -> None:
+                      root_gen: str, root_tools: dict, overlay_added: dict,
+                      tool_generation: str | None = None) -> None:
     """Keep the previous upper directory until its replacement receipt is durable."""
     overlay_dir = upper_dir.parent
     old_upper: Path | None = None
@@ -92,6 +93,7 @@ def _activate_overlay(tmp_upper: Path, upper_dir: Path, sources_file: Path,
                 {
                     'mode': 'ro-overlay',
                     'root_generation_id': root_gen,
+                    'tool_generation_id': tool_generation or root_gen,
                     'root_tools': root_tools,
                     'overlay_packages': overlay_added,
                 },
@@ -325,7 +327,8 @@ def _overlay_install_unified(
                     pkg_info_dir, tool_pkgs, dev_pkgs, dev_closure, after_installed,
                 )
 
-            _activate_overlay(tmp_upper, upper_dir, sources_file, root_gen, root_tools, overlay_added)
+            _activate_overlay(tmp_upper, upper_dir, sources_file, root_gen, root_tools, overlay_added,
+                              manifest_data.get('tool_generation_id'))
             if work_dir.exists():
                 rm_tree(work_dir)
             rm_tree(tmp_work)

@@ -64,6 +64,7 @@ ZLIB_ALL_PACKAGES = ('zlib', 'zlib-dev')
 ZSTD_ALL_PACKAGES = ('libzstd', 'libzstd-dev')
 PKGCONF_ALL_PACKAGES = ('libpkgconf', 'pkgconf')
 MAKE_ALL_PACKAGES = ('make',)
+UAPI_PACKAGE = 'linux-uapi-headers'
 
 class PackageBuildSpec:
     __slots__ = ('target', 'select_packages', 'extra_make_vars', 'stage', 'rule_file')
@@ -194,7 +195,7 @@ def m2_2_specs() -> tuple[
 ]:
     uapi_spec = PackageBuildSpec(
         target='package/devel/linux-uapi-headers',
-        select_packages=('linux-uapi-headers',),
+        select_packages=(UAPI_PACKAGE,),
     )
     glibc_spec = PackageBuildSpec(
         target='package/libs/glibc',
@@ -234,7 +235,7 @@ def m2_2_specs() -> tuple[
 
 
 def overlay_packages():
-    base = ('linux-uapi-headers',) + GLIBC_CORE_PACKAGES + GCC_APK_NAMES
+    base = (UAPI_PACKAGE,) + GLIBC_CORE_PACKAGES + GCC_APK_NAMES
     return {
         'stage3': GCC_APK_NAMES,
         'libc': base,

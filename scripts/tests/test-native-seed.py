@@ -21,6 +21,7 @@ SCRIPTS_DIR = REPO_ROOT / 'scripts'
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from native_build.compat import clean_make_env, native_seed
+from native_build.m2 import recipes
 
 
 def _create_fake_valid_seed(base: Path) -> Path:
@@ -238,18 +239,26 @@ class TestNativeSeed(unittest.TestCase):
 
     def test_kernel_uapi_version_matches_source(self):
         version = native_seed.read_kernel_uapi_version(REPO_ROOT)
-        metadata = (REPO_ROOT / 'target/linux/generic/kernel-7.4').read_text()
-        self.assertIn(f'LINUX_KERNEL_HASH-{version} = ', metadata)
+        spec = recipes.m2_2_specs()[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / 'config'
+            config.write_text('CONFIG_USE_APK=y\nCONFIG_TARGET_BOARD="x86"\nCONFIG_TARGET_SUBTARGET="64"\n')
+            inputs = recipes.effective_build_inputs(REPO_ROOT, config, (spec,))['packages'][spec.target]
+        self.assertEqual(inputs['version'], version)
+        self.assertRegex(inputs['source_sha256'], r'^[0-9a-f]{64}$')
+        self.assertIn(f'PKG_SOURCE=linux-{version}.tar.xz\n', inputs['make'])
+        self.assertIn(f'PKG_SOURCE_URL=@KERNEL/linux/kernel/v{version.split(".")[0]}.x\n', inputs['make'])
+        self.assertEqual([path for path, _ in inputs['rules']], [f'{spec.target}/Makefile'])
 
-    def test_kernel_uapi_version_accepts_empty_and_point_suffixes(self):
+    def test_kernel_uapi_version_is_independent_of_boot_kernel(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            metadata = root / 'target/linux/generic/kernel-7.4'
+            metadata = root / recipes.m2_2_specs()[0].target / 'Makefile'
             metadata.parent.mkdir(parents=True)
-            for suffix in ('', '.1', '.10'):
-                metadata.write_text(f'LINUX_VERSION-7.4 = {suffix}\nLINUX_KERNEL_HASH-7.4{suffix} = abc\n')
-                self.assertEqual(native_seed.read_kernel_uapi_version(root), '7.4' + suffix)
-            metadata.write_text('LINUX_VERSION-7.4 = .1-rc1\n')
+            for version in ('6.12', '6.12.10', '7.4'):
+                metadata.write_text(f'PKG_VERSION:={version}\n')
+                self.assertEqual(native_seed.read_kernel_uapi_version(root), version)
+            metadata.write_text('PKG_VERSION:=7.4-rc1\n')
             with self.assertRaises(ValueError):
                 native_seed.read_kernel_uapi_version(root)
 

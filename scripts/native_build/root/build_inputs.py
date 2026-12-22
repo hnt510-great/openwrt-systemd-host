@@ -18,17 +18,17 @@ def changed_tools(overlay: Path, manifest: Path, repo: Path, tools: list[str]) -
     installed = root['installed_apks']
     added = previous.get('overlay_packages', {})
     # apk add --upgrade can replace a root tool via another dependency.
-    # Only trust that choice on the same base. A different root may now
-    # satisfy the dependency without installing the repository package.
+    # A UAPI-only refresh preserves the solver's tool base. Full assemblies
+    # can satisfy the dependency without installing the repository package.
+    tool_base = root.get('tool_generation_id', root.get('generation_id'))
+    previous_base = previous.get('tool_generation_id', previous['root_generation_id'])
     requested = set(tools)
     replaced = requested & installed.keys() & added.keys()
     from_repo = (requested - installed.keys()) | replaced
     producers = read_producers_ledger(repo) if from_repo else {}
     changed = []
     for name in sorted(requested):
-        if name in replaced and (not root.get('generation_id')
-                                 or root['generation_id'] != previous['root_generation_id']
-                                 or name in previous['root_tools']):
+        if name in replaced and (not tool_base or tool_base != previous_base or name in previous['root_tools']):
             changed.append(name)
             continue
         if name not in from_repo:
