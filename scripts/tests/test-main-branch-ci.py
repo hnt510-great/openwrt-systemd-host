@@ -50,6 +50,18 @@ class MainBranchCI(unittest.TestCase):
         return subprocess.run(['sh', '-c', self.submit, 'submit-candidate.sh', self.candidate, '--all'],
                               env=self.env, capture_output=True, text=True)
 
+    def test_review_header_precedes_git_diff(self):
+        from jenkins_review import prepare
+
+        (self.origin / 'example.txt').write_text('change\n')
+        self.git(self.origin, 'add', 'example.txt')
+        self.git(self.origin, 'commit', '-qm', 'add example')
+        sha = self.git(self.origin, 'rev-parse', 'HEAD')
+        work = prepare(self.origin, self.main, sha)
+        header = f'main {self.main}\ncandidate {sha}\n'.encode()
+        diff = subprocess.check_output(['git', 'diff', self.main, sha], cwd=self.origin, env=self.env)
+        self.assertEqual((work / 'changes.diff').read_bytes(), header + diff)
+
     def test_only_main_history_can_be_submitted(self):
         for sha in (self.shared, self.main):
             result = self.stage(sha)

@@ -46,6 +46,7 @@ def prepare(source, base, sha):
         with (work / name).open('wb') as stream:
             if name == 'changes.diff':
                 stream.write(f'main {base}\ncandidate {sha}\n'.encode())
+                stream.flush()  # Git writes directly to the shared file descriptor.
             subprocess.run(['git', *args], cwd=source, stdout=stream, check=True, timeout=30)
     return work
 
