@@ -29,7 +29,7 @@ def publish = { run ->
         if (text != run.description) run.setDescription(text)
     }
     if (!ci.review.queued) {
-        describe('未入队')
+        describe(ci.review.skipped == 'docs-only' ? '已跳过（仅文档变更）' : '未入队')
         return true
     }
     def dir = new File('/var/lib/openwrt-ci/checks', sha)

@@ -96,6 +96,36 @@ def restore_dependencies(source, sha):
     dependency('luci-theme-argon', git('rev-parse', sha + ':' + theme), source / theme)
 
 
+def docs_only(source, base, sha):
+    # Treat renames as delete + add so moving code to a doc path still gets review.
+    raw = subprocess.check_output(
+        ['git', 'diff', '--raw', '-z', '--no-renames', '--ignore-submodules=none', base, sha, '--'],
+        cwd=source)
+    fields = raw.split(b'\0')
+    if not raw or len(fields) % 2 != 1 or fields[-1]:
+        return False
+    for metadata, name in zip(fields[::2], fields[1::2]):
+        if not metadata.startswith((b':100644 100644 ', b':000000 100644 ', b':100644 000000 ')):
+            return False
+        path = Path(os.fsdecode(name))
+        if (path.suffix.lower() not in {'.md', '.markdown', '.rst', '.adoc'}
+                and path.name.upper() not in {'README', 'CHANGELOG', 'CONTRIBUTING', 'AUTHORS', 'NEWS'}
+                and not (name.startswith(b'docs/') and path.suffix.lower() == '.txt')):
+            return False
+    return True
+
+
+def schedule_review(source, base, sha, report):
+    try:
+        if docs_only(source, base, sha):
+            report['review'] = dict(mode='advisory', queued=False, skipped='docs-only', base=base)
+            print('Gemini review skipped: documentation only', flush=True)
+            return
+    except (OSError, subprocess.CalledProcessError):
+        print('Cannot classify changes, requesting Gemini review', flush=True)
+    enqueue_review(base, sha, report)
+
+
 def enqueue_review(base, sha, report):
     try:
         job = QUEUE / f"{report['build_number']}-{sha}.json"
@@ -159,7 +189,7 @@ def check(sha, base, directory, report):
     report.update(static='success', stage='dependencies')
     save(report)
     restore_dependencies(source, sha)
-    enqueue_review(base, sha, report)
+    schedule_review(source, base, sha, report)
     directory.chmod(0o755)
 
     # Only the reporter directory is writable by the unprivileged host tests.

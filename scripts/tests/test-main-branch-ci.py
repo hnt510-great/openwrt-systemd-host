@@ -50,6 +50,45 @@ class MainBranchCI(unittest.TestCase):
         return subprocess.run(['sh', '-c', self.submit, 'submit-candidate.sh', self.candidate, '--all'],
                               env=self.env, capture_output=True, text=True)
 
+    def test_docs_only_review_uses_the_whole_candidate_diff(self):
+        schedule = runpy.run_path(str(SCRIPTS / 'jenkins-push.py'))['schedule_review']
+
+        def commit():
+            self.git(self.origin, 'add', '-A')
+            self.git(self.origin, 'commit', '-qm', 'docs: update notes')
+            return self.git(self.origin, 'rev-parse', 'HEAD')
+
+        def scheduled(base, sha):
+            report = dict(build_number=1)
+            with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, self.env, clear=True), \
+                    patch.dict(schedule.__globals__, QUEUE=Path(tmp)), redirect_stdout(io.StringIO()):
+                schedule(self.origin, base, sha, report)
+                ticket = Path(tmp) / f'1-{sha}.json'
+                self.assertEqual(ticket.exists(), report['review']['queued'])
+            return report['review']
+
+        docs = self.origin / 'docs'
+        docs.mkdir()
+        note = docs / 'release notes.md'
+        note.write_text('notes')
+        first = commit()
+        self.assertEqual(scheduled(self.main, first)['skipped'], 'docs-only')
+        note.rename(self.origin / 'README')
+        second = commit()
+        self.assertEqual(scheduled(first, second)['skipped'], 'docs-only')
+        config = docs / 'example.json'
+        config.write_text('{}')
+        third = commit()
+        (self.origin / 'README').write_text('updated')
+        fourth = commit()
+        self.assertTrue(scheduled(second, fourth)['queued'])
+        self.assertEqual(scheduled(third, fourth)['skipped'], 'docs-only')
+        config.rename(note)
+        fifth = commit()
+        self.assertTrue(scheduled(fourth, fifth)['queued'])
+        note.chmod(0o755)
+        self.assertTrue(scheduled(fifth, commit())['queued'])
+
     def test_review_header_precedes_git_diff(self):
         from jenkins_review import prepare
 

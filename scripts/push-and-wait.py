@@ -31,7 +31,9 @@ def wait(sha, timeout):
                     print('✓', label, flush=True)
                     announced.add(key)
             if 'review' in data and 'review' not in announced:
-                if data['review']['queued']:
+                if data['review'].get('skipped') == 'docs-only':
+                    print('仅文档变更，已跳过 Gemini 审查', flush=True)
+                elif data['review']['queued']:
                     print('Gemini 已排队后台审查，不影响合入。报告完成后可查看',
                           directory / 'review.md', flush=True)
                 else:
