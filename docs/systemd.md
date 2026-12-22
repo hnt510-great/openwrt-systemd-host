@@ -193,8 +193,8 @@ Replace firmware using installation media or offline disk imaging.
 The boot bridge lives in the main repository; PAM-enabled SSH and native
 D-Bus support also have local changes in the packages feed, documented in
 [permissions and sessions](systemd-permissions.md). Note that `scripts/feeds`
-in this fork also initializes the `luci-theme-argon` submodule and invokes
-`scripts/update-custom-packages.py --update` on `./scripts/feeds update -a`
+in this fork also initializes custom submodules (`luci-theme-argon` and `daed-src`)
+and invokes `scripts/update-custom-packages.py --update` on `./scripts/feeds update -a`
 (use `-i -a` for index regeneration only). Preserve main-tree and feed-local
 changes when updating OpenWrt. This
 checkout uses merge-based pulls (`pull.rebase=false`), preserving its existing

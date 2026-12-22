@@ -8,7 +8,7 @@ An x86_64 OpenWrt fork that runs either as a standalone **pure router** or as a
 combined **router, GNOME 51 / KDE Plasma 6.8.4 desktop, container, VM, and native development host**.
 It keeps UCI, LuCI, netifd, and the procd service API while building on
 **self-hosted native glibc, GCC 15, signed APK packages, and native systemd**, tracking the
-**Linux 7.3 mainline kernel**.
+**Linux 7.4 mainline kernel**.
 
 ## Key features
 

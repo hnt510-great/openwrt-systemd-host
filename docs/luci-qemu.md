@@ -44,7 +44,7 @@ make package/custom/luci-app-qemu/compile -j2 V=s
 ```
 
 Dependencies select luci-base, rpcd-mod-ucode, ucode-mod-fs, virsh,
-libvirt-daemon and coreutils-timeout. The existing libvirt package limits
+libvirt-daemon and coreutils. The existing libvirt package limits
 this integration to the x86_64/glibc native-systemd variant.
 The runtime dependency requires libvirt-daemon 12.8.0-r2 or newer for the
 ACPI fake-reboot disk-lease fix. Build it with
@@ -75,7 +75,8 @@ custom configuration, including `lock_manager = "lockd"`, should be retained.
 write ACL. Read-only LuCI sessions see disabled action buttons. The backend
 accepts only canonical UUIDs and the three listed operations. All calls use
 a fixed local URI and shell-quoted arguments. Read commands time out after
-three seconds each, actions after five, with a one-second kill grace period.
+three seconds each, `start` after 20 seconds, other actions after five, with a
+one-second kill grace period.
 On timeout, refresh the actual state before retrying. Connection errors
 clear stale resource values and action controls.
 

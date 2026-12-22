@@ -291,8 +291,8 @@ and the `egl-probes/` sources.
 
 ## RDP Vulkan ICD and VA-API H.264 hardware encoding — 2026-11-14
 
-`libmesa-virtualization` 26.2.2-r11 (`feeds/video`, mirrored as
-`patches/feeds/0037-video-mesa-vulkan.patch` and `configs/mesa-vulkan-feeds.json`)
+`libmesa-virtualization` 26.2.2-r11 (`feeds/video`; feed provenance is now
+carried by the cumulative snapshots in `configs/feed-mirrors-snapshot.json`)
 adds the `intel`, `intel_hasvk` and `virtio` Vulkan ICDs so
 `gnome-remote-desktop-daemon` can initialize Vulkan and `GrdHwAccelVaapi`
 instead of falling back to CPU `GrdRdpSwEncoderCa`. `freerdp` 3.33.1-r2 switches

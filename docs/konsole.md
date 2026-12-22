@@ -70,10 +70,12 @@ Start `Konsole` from the GNOME application grid, KDE Plasma launcher, or a
 terminal. The launcher inherits the desktop session's D-Bus address and display.
 The Konsole package pulls in both QPA plugins. Qt uses the session type and
 display environment to prefer native Wayland and fall back to xcb (XWayland).
-The session exports `QT_IM_MODULE=fcitx` and `XMODIFIERS=@im=fcitx`; installing
-`fcitx5-qt` (selected by `configs/konsole.config` and `openwrt-desktop-ime-plasma`;
-Konsole `26.08.3-r4` no longer hardcodes it) provides the Qt platform input
-context module so CJK input works in Konsole and other Qt applications.
+The GNOME session exports `QT_IM_MODULE=fcitx` and `XMODIFIERS=@im=fcitx`;
+the Plasma session exports `XMODIFIERS=@im=fcitx` and uses KWin's Wayland
+input-method protocol. Installing `fcitx5-qt` (selected by
+`configs/konsole.config` and `openwrt-desktop-ime-plasma`; Konsole 26.12.0
+does not depend on it directly) provides the Qt platform input context module
+so CJK input works in Konsole and other Qt applications.
 
 Configuration is the normal KDE one: `~/.config/konsolerc`, profiles under
 `~/.local/share/konsole/`, colour schemes and keyboard layouts from
@@ -87,11 +89,11 @@ and only avoid features that would need another framework not present:
 | Recipe | Option | Reason |
 | --- | --- | --- |
 | `kf6-ki18n` | `-DBUILD_WITH_QML=ON` | KNewStuff links `KF6::I18nQml` |
-| `kf6-kconfig` | `-DKCONFIG_USE_QML=ON` (host build uses `OFF`) | QML bindings for Plasma/KF6 |
+| `kf6-kconfig` | `-DKCONFIG_USE_QML=ON` | QML bindings for Plasma/KF6 |
 | `kf6-kcoreaddons` | `-DKCOREADDONS_USE_QML=ON` | The KNewStuff page imports `org.kde.coreaddons` |
 | `kf6-kwindowsystem` | `-DKWINDOWSYSTEM_WAYLAND=ON`, `-DKWINDOWSYSTEM_X11=ON` | Native Wayland and XWayland |
 | `kf6-sonnet` | `-DSONNET_USE_QML=ON`, Hunspell backend | Spell checking through Hunspell and QML bindings |
-| `kf6-ktextwidgets` | `-DWITH_TEXT_TO_SPEECH=ON` | Qt TextToSpeech with Flite |
+| `kf6-ktextwidgets` | `qt6speech` dependency | Qt TextToSpeech with Flite |
 | `kf6-kpty` | `-DUTEMPTER_EXECUTABLE=/usr/lib/utempter/utempter` | utmp/wtmp accounting |
 
 `kf6-kservice` additionally sets `CMAKE_BINARY_SUBDIR:=build` because its
@@ -106,7 +108,8 @@ and only avoid features that would need another framework not present:
   `qqc2-breeze-style` are packaged for KDE Plasma (`docs/kde-plasma.md`).
 - **Input methods:** `fcitx5-qt` is built for Qt 6 with both the xcb and
   Wayland paths. Latin and CJK input work through Fcitx5 when `fcitx5-qt` is
-  installed; the session sets `QT_IM_MODULE=fcitx`.
+  installed; the GNOME session sets `QT_IM_MODULE=fcitx`, while Plasma uses
+  KWin's Wayland input-method protocol and sets `XMODIFIERS=@im=fcitx`.
 - **Spell checking:** Sonnet's Hunspell backend is enabled with an English
   (US) dictionary. Additional languages need another dictionary package.
 - **Text-to-speech:** the Flite backend synthesises English speech. The

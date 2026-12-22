@@ -59,7 +59,7 @@ python3 scripts/tests/test-systemd-udev-boundary.py
 
 在 [130-systemd-transient-units.patch](../package/system/procd/patches/130-systemd-transient-units.patch) 中，可按符号定位 `udev-forward.c`、`udev_event()`、`hotplug_inject()`、`procd_systemd_ubus_ready()` 和 `udev_coldplug()`。完整上下文见本次构建展开的 `build_dir/target-x86_64_glibc/procd-default/procd-*/`，改动应落在配方和 quilt 补丁。当前 forwarder 找不到 ubus/端点时返回 0，调用超时为 5 秒，失败可记日志后返回 0。接收端在注入后即可返回成功；真正执行要经过 `plug/hotplug.c` 的 `queue_add()/queue_next()/queue_proc_cb()`。**ubus 成功、进程退出、第三方副作用成功是三个不同的观测点。**
 
-启动时 procd 待 ubus 对象就绪后，每次启动请求一次全设备 `add` 回放。`/run/procd-udev-coldplug` 也会在 45 秒兜底时创建，仅代表可以继续启动。`udevadm settle` 等到 udev 处理结束，下游脚本仍可在跑。桌面另有定向回放、GPU 驱动探测及有界 TPM 等待；`systemd-udev-trigger.service` 随包安装，当前默认没有启用它，单写 `After=` 不会拉起它。不得以额外全量回放、全局 settle 或加长超时代替顺序修复。[procd unit](../package/system/systemd-openwrt/files/openwrt-procd.service) · [桌面定向回放](../package/custom/openwrt-desktop/files/openwrt-desktop-coldplug.service) · [GPU/TPM 探测](../package/custom/openwrt-desktop/files/desktop-gpu-coldplug)
+启动时 procd 待 ubus 对象就绪后，每次启动请求一次全设备 `add` 回放。`/run/procd-udev-coldplug` 也会在 45 秒兜底时创建，仅代表可以继续启动。`udevadm settle` 等到 udev 处理结束，下游脚本仍可在跑。桌面另有定向回放、GPU 驱动探测及有界 TPM 等待；`systemd-udev-trigger.service` 随包安装，迁移时默认没有启用它（后续已在 `sysinit.target.wants` 中启用，见[设备管理边界](systemd-udev-boundary.md)），单写 `After=` 不会拉起它。不得以额外全量回放、全局 settle 或加长超时代替顺序修复。[procd unit](../package/system/systemd-openwrt/files/openwrt-procd.service) · [桌面定向回放](../package/custom/openwrt-desktop/files/openwrt-desktop-coldplug.service) · [GPU/TPM 探测](../package/custom/openwrt-desktop/files/desktop-gpu-coldplug)
 
 ## 3. 按批次实施
 

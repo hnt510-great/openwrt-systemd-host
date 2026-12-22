@@ -15,15 +15,14 @@ and the authenticated LuCI page.
 | `luci-base-26.291.13026~4f94614.apk` | `934b9df4a795114411b26900b6f4d395d25b31705eeaadd236460f04a15011c8` |
 
 Built from luci feed commits `5405dabc43fd3767d5036b0e15f1c0a4f91c010a`
-and `4f946141d805ea94b2a618836d408bfd3fee2530`, mirrored as
-`patches/feeds/0001-luci-status-cpu-stats.patch` and
-`patches/feeds/0002-luci-base-resource-version.patch`.
+and `4f946141d805ea94b2a618836d408bfd3fee2530`; those changes are now part of
+the cumulative `patches/feeds/0057-luci-local-snapshot.patch`.
 
 ## Checks
 
 | Check | Result |
 | --- | --- |
-| LuCI feed commit and patch mirror | `5405dabc`; manifest recorded in `configs/luci-feeds.json` |
+| LuCI feed commit and patch mirror | `5405dabc` at validation time; current manifest in `configs/feed-mirrors-snapshot.json` |
 | Incremental publication dry-run | Only `luci-mod-status` and `luci-i18n-base-zh-cn` in repo `luci`; kernel unchanged |
 | Publication to `http://192.0.2.164:8088` | Both APKs served with HTTP 200 |
 | Upgrade through the router's LAN feed | `apk upgrade luci-mod-status luci-i18n-base-zh-cn` moved both to `26.291.12612~5405dab` |

@@ -1,8 +1,8 @@
 # Rootless Podman on the native-systemd image
 
-The x86_64/glibc desktop configuration includes Podman (`6.1.2-r5`), matching
-glibc `shadow-newuidmap` and `shadow-newgidmap` packages, the TUN kernel module,
-and `openwrt-podman-rootless`. The UID/GID helpers are root-owned setuid
+The x86_64/glibc desktop configuration includes Podman (`6.1.2-r1`), the
+matching glibc `shadow` package, the TUN kernel module, and
+`openwrt-podman-rootless`. The UID/GID helpers are root-owned setuid
 executables. Native-systemd builds enable crun's systemd support and build
 Podman with the upstream `systemd` tag; Podman selects the systemd cgroup
 manager and journald at runtime. See
@@ -27,8 +27,7 @@ It rejects malformed subordinate-ID files and insufficient existing ranges
 for administrator review. Shadow useradd can allocate mappings for new
 accounts once the first-boot initialization creates `/etc/subuid` and
 `/etc/subgid`. Both files already participate in multiuser sysupgrade
-backups. This checkout's personal account initialization also enrolls
-`builder`; the package itself creates no ordinary account.
+backups. The package itself creates no ordinary account.
 
 Enrollment adds the account to the `podman` group. A boot service sets
 `/dev/net/tun` to `root:podman`, mode 0660. Native-systemd builds also grant

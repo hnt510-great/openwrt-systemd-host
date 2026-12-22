@@ -98,8 +98,10 @@ Procd requests one full device add replay per boot after its ubus endpoint exist
 its 45-second escape writes the replay marker even on failure. The marker means
 boot may continue, not every handler succeeded. Desktop coldplug performs an
 additional targeted replay. `udevadm settle` waits for udev, not the procd script
-queue. The upstream trigger unit is packaged but not enabled by default; an
-After= reference alone does not pull it in. Blockd also scans existing disks.
+queue. `systemd-udev-trigger.service` is enabled in `sysinit.target.wants` and
+runs `udevadm trigger --type=all --action=add` during early boot before
+`openwrt-procd.service`; an `After=` reference alone would not pull it in.
+Blockd also scans existing disks.
 
 Do not introduce another global replay, settle gate or deduplication daemon.
 Handlers must tolerate repeats. Tags do not themselves emit extra kernel events,

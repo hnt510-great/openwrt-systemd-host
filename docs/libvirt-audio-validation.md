@@ -18,11 +18,13 @@ Validated on 2026-10-23 for x86_64/glibc native-systemd OpenWrt.
   normalized output configuration and `CONFIG_QEMU_AUDIO_PIPEWIRE=y` passed
   to make. The original `.config` is byte-for-byte unchanged.
 - `git diff --check` passes for the main tree and packages feed. Reverse
-  application checking passes for `0022-packages-qemu-pipewire.patch`.
+  application checking passes for the QEMU PipeWire change, now part of
+  `patches/feeds/0056-packages-local-snapshot.patch`.
 
 Built versions are QEMU `11.1.1-r4`, libvirt/virsh `12.8.0-r5`, SPICE GTK
 `0.41-r3`, and virt-manager/common/virt-install `5.1.0-r3`. The packages feed
-base and patch are recorded in `configs/libvirt-audio-feeds.json`. Builds
+manifest is `configs/feed-mirrors-snapshot.json` and its cumulative patch is
+`patches/feeds/0056-packages-local-snapshot.patch`. Builds
 report PipeWire `1.6.10` enabled, with SPICE retained. No feed commits were
 created. Authorized publication and physical installation are recorded below.
 

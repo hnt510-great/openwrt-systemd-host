@@ -590,8 +590,8 @@ drift, so re-run the §12.3 probe before relying on any number here.
 | Where tests run | On the production router, in scheduled night windows of about 3–4 h. Runs disturbed by household traffic are invalidated, not dropped (§3.7). |
 | SSH login sessions | Background class (lower weight than the GNOME session). This includes coding agents that run over SSH. |
 | VMs and rootful containers | Normal class by default, with per-VM/container opt-in to `machine-background.slice`. |
-| Authorization | Every step that touches the router (test topology, tools copied to `/tmp`, policy arms, VM definitions) needs the user's explicit go-ahead for that window. Feed publication and physical installation also need explicit authorization (`AGENTS.md`, `CLAUDE.md`). |
-| UCI changes on the router | Always inside `uci-history --json begin --timeout 600 --note '…'`, then verify and `uci-history --json confirm` (CLAUDE.md, "Changing router configuration"). Never paste `--show-secrets` output. |
+| Authorization | Every step that touches the router (test topology, tools copied to `/tmp`, policy arms, VM definitions) needs the user's explicit go-ahead for that window. Feed publication and physical installation also need explicit authorization (`GEMINI.md`). |
+| UCI changes on the router | Always inside `uci-history --json begin --timeout 600 --note '…'`, then verify and `uci-history --json confirm` (GEMINI.md, "Safe Router Configuration"). Never paste `--show-secrets` output. |
 | Keep fixed across B0, S and A | irqbalance and its arguments, RPS/XPS masks, IRQ affinities, ring sizes, coalescing, `net.core.*` budgets/backlog, CAKE parameters, and kernel and desktop RT settings. |
 | Commits | Commit only when the user asks. Use focused `area: summary` subjects (`resbench: …`, `resource-policy: …`, `resgov: …`, `docs: …`) and stage explicit paths. Never commit `files/` beyond its 11 tracked files. On the configured Gitea branch, if separately authorized to push, use [`git push-and-wait`](../scripts/tests/README.md#daily-pushes). |
 

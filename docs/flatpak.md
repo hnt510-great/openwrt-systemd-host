@@ -41,7 +41,7 @@ explicitly.
 document portal mounts. Bubblewrap remains non-setuid and uses user namespaces
 and seccomp.
 
-Flatpak 1.18.4-r8 enables `flatpak-system-helper`, allowing software stores and
+Flatpak 1.18.6-r1 enables `flatpak-system-helper`, allowing software stores and
 `flatpak --system` commands to manage the system installation. The helper runs
 as root only while needed and is activated by D-Bus; do not enable or start
 `flatpak-system-helper.service` manually. Its polkit policy permits active local

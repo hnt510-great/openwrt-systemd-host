@@ -1,6 +1,6 @@
 # LAN discovery notrack rules
 
-firewall4 `r3` adds two one-time UCI migrations, ported from coolsnowwolf/lede
+firewall4 adds two one-time UCI migrations, ported from coolsnowwolf/lede
 (`005-notrack-lan-ssdp-discovery.patch`, `006-notrack-lan-wsd-discovery.patch`).
 They stop the router from creating conntrack entries for LAN multicast
 discovery, which never needs tracking or NAT:

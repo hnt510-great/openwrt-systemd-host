@@ -5,7 +5,7 @@ Userspace utilties for accessing TFFS (a name-value storage usually found in AVM
 ```
 mkdir build
 cd build
-cmake /path/to/fritz_tffs_tools
+cmake /path/to/fritz-tools/src
 make
 ```
 

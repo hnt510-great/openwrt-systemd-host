@@ -88,7 +88,7 @@ Replace `N` with that sequence. These targets do not allocate formal releases.
 make native-kernel-config NATIVE_AMD64_SEQUENCE=N
 make native-kernel-check NATIVE_AMD64_SEQUENCE=N
 make native-kernel-amd64 NATIVE_AMD64_SEQUENCE=N NATIVE_JOBS=16
-group=build_dir/native/m12/7.3.8-N-amd64
+group=build_dir/native/m12/7.4.0-N-amd64
 python3 scripts/native-kernel-track.py --verify-only --manifest "$group/kernel-manifest.json"
 python3 scripts/tests/test-amd64-group.py "$group"
 ```

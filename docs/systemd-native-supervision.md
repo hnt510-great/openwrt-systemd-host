@@ -165,7 +165,7 @@ divergence. See [device management boundary](systemd-udev-boundary.md) and
 `RebootWatchdogSec=10min`. `ubus call system watchdog` reports
 `{"owner": "systemd", "timeout": 30, ...}` and rejects changes.
 
-The generation 105 kernel leaves `ITCO_WDT`, `SP5100_TCO` and
+The current x86/64 kernel configuration leaves `ITCO_WDT`, `SP5100_TCO` and
 `I6300ESB_WDT` unset. The setting requires a working watchdog device.
 Check the running kernel configuration before requesting a driver.
 Check with `systemctl show -p WatchdogDevice

@@ -18,7 +18,7 @@
 - OpenWrt 目标交叉编译器通过修改后的 procd/rpcd C 源码语法检查。
 - 已更新系统元数据、构建说明和主要维护规范。
 
-- kernelctl 增加旧菜单迁移用例，通过全部 42 项测试。三个改动 feed 的补丁可逆向检查，基线与补丁路径已写入 configs/systemd-only-feeds.json。
+- kernelctl 增加旧菜单迁移用例，通过全部 42 项测试。三个改动 feed 的补丁可逆向检查，基线与补丁路径已写入 configs/systemd-only-feeds.json（该按功能清单与 `patches/feeds/0046`–`0048` 后续已退役；feed 基线与累积快照现记录在 `configs/feed-mirrors-snapshot.json` 和 `patches/feeds/0056`–`0061`）。
 
 - 重新生成包元数据后通过严格 Kconfig。最小旧配置显式选择 Attended Sysupgrade 或 owut 时，正式配置仍排除它们。
 - 隔离目录中完成 init、procd、rpcd 和 rpcsys.so 的交叉编译与链接，二进制检查确认刷写 RPC 已移除。
@@ -36,9 +36,9 @@
 
 ### 构建与 VM 验证期间修复的问题
 
-1. **ELF 迁移保留版本冲突**：`feeds/packages/utils/dbus/Makefile` 原递增至 `PKG_RELEASE:=10`（`1.16.2-r10`），`feeds/packages/utils/podman/Makefile` 递增至 `PKG_RELEASE:=3`（`6.1.2-r3` 经 `configs/apk-elf-rebuilds.mk` 映射为 `6.1.2-r4`），分别与 `configs/apk-elf-rebuilds.mk` 已保留的迁移版本冲突。已将 `dbus` 调整为 `PKG_RELEASE:=11`、`podman` 调整为 `PKG_RELEASE:=5`，并同步更新 `patches/feeds/0046-packages-systemd-only.patch` 与 `packages` feed 索引。
+1. **ELF 迁移保留版本冲突**：`feeds/packages/utils/dbus/Makefile` 原递增至 `PKG_RELEASE:=10`（`1.16.2-r10`），`feeds/packages/utils/podman/Makefile` 递增至 `PKG_RELEASE:=3`（`6.1.2-r3` 经 `configs/apk-elf-rebuilds.mk` 映射为 `6.1.2-r4`），分别与 `configs/apk-elf-rebuilds.mk` 已保留的迁移版本冲突。已将 `dbus` 调整为 `PKG_RELEASE:=11`、`podman` 调整为 `PKG_RELEASE:=5`，并同步更新 `patches/feeds/0046-packages-systemd-only.patch`（后退役并并入 `patches/feeds/0056-packages-local-snapshot.patch`）与 `packages` feed 索引。
 2. **`base-files` 构建期 `sysupgrade` 裁剪表达式转义**：`package/base-files/Makefile` 在 `BuildPackage` 二次展开中 `$$` 退化导致 `sed` 报错退出。已改为 `$$$$` 并展开 `rm` 花括号路径，同时更新 [scripts/tests/test-systemd-backup-cli.py](../scripts/tests/test-systemd-backup-cli.py) 对 `Makefile` 表达式的提取逻辑。
-3. **`dbus-native.init` 重启语义回归**：虚拟机内运行 `boot-readiness-guest.py` 发现 `/etc/init.d/dbus restart` 会重启 `dbus.service` 导致系统总线 PID 改变。已恢复 [dbus-native.init](../feeds/packages/utils/dbus/files/dbus-native.init) 对 `boot|stop|shutdown` 空操作、`start|restart|reload` 幂等执行 `systemctl start dbus.service` 的语义，并同步更新 `patches/feeds/0046-packages-systemd-only.patch` 与重建镜像。
+3. **`dbus-native.init` 重启语义回归**：虚拟机内运行 `boot-readiness-guest.py` 发现 `/etc/init.d/dbus restart` 会重启 `dbus.service` 导致系统总线 PID 改变。已恢复 [dbus-native.init](../feeds/packages/utils/dbus/files/dbus-native.init) 对 `boot|stop|shutdown` 空操作、`start|restart|reload` 幂等执行 `systemctl start dbus.service` 的语义，并同步更新同一 `packages` feed 补丁与重建镜像。
 
 ### 最终构建产物（内核序列 70，`7.3.5-70-openwrt`）
 

@@ -6,7 +6,7 @@
 
 面向 x86_64 的 OpenWrt 分支：既可以作为独立的**纯路由**系统运行，也可以在同一台机器上按需组合
 **GNOME 51 / KDE Plasma 6.8.4 双桌面、容器、虚拟机与原生开发环境**。保留 UCI、LuCI、netifd 与 procd 服务接口，底层采用
-**原生自举 glibc、GCC 15、签名 APK 与原生 systemd**，内核跟踪 **Linux 7.3 主线**。
+**原生自举 glibc、GCC 15、签名 APK 与原生 systemd**，内核跟踪 **Linux 7.4 主线**。
 
 ## 主要特性
 

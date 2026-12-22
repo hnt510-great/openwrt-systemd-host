@@ -46,7 +46,7 @@ M2 全程以已放行的 **`seed-root-m1` 为不可变内核只读 `lowerdir`**�
    - `m2-toolchain-root` 从空目录装成，不含对 `seed-root-m1` 旧文件的 whiteout。若直接 `--overlay-src seed-root-m1 --overlay-src m2-toolchain-root --ro-overlay /`，`seed-root-m1` 中 `/usr/lib/gcc/.../15.3.0/{crt1.o,libc.so,libc.so.6,...}` 与 `/usr/include/{zlib.h,zstd.h}` 会从底层透传复活，同时 `/usr/lib/apk/db/installed` 出现双库分裂。
    - **处理**：M2 交付 100% 纯净的 `m2-toolchain-root` 并以零-M1 `--ro-bind` 独立验证；M3 Wave 1 过渡根必须通过宿主 `apk` 从空目录按白名单拼装（详见第 6 节）。
 8. **内核 UAPI 实际版本与 APK 修订号保留位避让**
-   - 内核 UAPI 版本动态读取 [target/linux/generic/kernel-7.3](../../../target/linux/generic/kernel-7.3)（当前 **`7.3.7`**，不硬编码 `7.3.6`）。
+   - 内核 UAPI 版本动态读取 [target/linux/generic/kernel-7.3](../../../target/linux/generic/kernel-7.4)（当前 **`7.3.7`**，不硬编码 `7.3.6`）。
    - 对照 [configs/apk-elf-rebuilds.mk](../../../configs/apk-elf-rebuilds.mk) 与 M1 产物，所有 `m2-final` 正式修订号严格避开已保留/已使用版本（详见第 2.1 节），且同步修复 M1 备忘：`feeds/packages/utils/zstd/Makefile` 中 `libzstd-dev` 的 `DEPENDS:=+libzstd`。
 
 ---
@@ -186,7 +186,7 @@ use_ldconfig=no \
 ```
 
 - 显式过滤外层 `-Os`、`-fstack-protector*`、`-D_FORTIFY_SOURCE*`、`-Werror=format-security`。
-- 保留 [toolchain/glibc/patches/200-add-dl-search-paths.patch](../../../toolchain/glibc/patches/200-add-dl-search-paths.patch)（`user-defined-trusted-dirs := /usr/lib`）。
+- 保留 [toolchain/glibc/patches/200-add-dl-search-paths.patch](../../../toolchain/glibc/patches/901-add-dl-search-paths.patch)（`user-defined-trusted-dirs := /usr/lib`）。
 - 安装后将 `libc.so`/`libm.so` 链接脚本中的 `/usr/lib/`、`/lib/` 前缀清理为相对库名，校验 `libc.so` 含 `GROUP ( libc.so.6 libc_nonshared.a AS_NEEDED ( ld-linux-x86-64.so.2 ) )`，并在 `libc-dev` 打包 5 个 8 字节空归档桩 `lib{pthread,dl,rt,util,anl}.a`；`/etc/nsswitch.conf` 复用 [package/libs/toolchain/glibc-files/etc/nsswitch.conf](../../../package/libs/toolchain/glibc-files/etc/nsswitch.conf) 并按 `CONFIG_OPENWRT_SYSTEMD=y` 启用 `files systemd`。
 
 ### 4.3 Binutils 2.46.0（`NATIVE_BUILD=1`）

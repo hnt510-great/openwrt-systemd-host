@@ -13,7 +13,7 @@
 3. [Jenkins 验证](../scripts/jenkins-release.py) 第 33–65、147–155 行：校验候选关联，按候选提交检出测试代码，发布前再次核对清单摘要。[Jenkinsfile](../Jenkinsfile) 显式归档 `logs/**`，不能据此推定整个候选永久保留。
 4. [transaction.coordinate()](../scripts/native_build/release/transaction.py) 第 234–269 行：发布批次根目录保留两个仓库视图、`manifest.json` 和 `kernel-manifest.json`。私有回执将批次与 `frozen_manifest_sha256`、策略、视图文件摘要和复用记录绑定。**清单内列出的所有文件并没有因此都被复制到发布目录。**
 
-下表假定工作区已被下一次构建复用、临时候选按[工作区规则](../AGENTS.md#build-test-and-development-commands)清理，但对应发布批次及其回执仍在。这里只判断源码明确保证的内容，不断言实际服务器还有哪些额外备份。
+下表假定工作区已被下一次构建复用、临时候选按[工作区规则](../GEMINI.md#2-essential-commands)清理，但对应发布批次及其回执仍在。这里只判断源码明确保证的内容，不断言实际服务器还有哪些额外备份。
 
 | 证据 | 已有记录与源码依据 | 清理后还缺什么 |
 | --- | --- | --- |

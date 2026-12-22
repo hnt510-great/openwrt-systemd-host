@@ -4,7 +4,7 @@
 
 ## Build and installation
 
-Enable `CONFIG_PACKAGE_router-audit=y` (selected in the desktop snapshot). Build `package/custom/router-audit/compile`, `package/custom/daed/compile` and `package/network/services/dnsmasq/compile`. From router-audit r6, daed r10 and dnsmasq r15, collection is opt-in through `/etc/config/router-audit`:
+Enable `CONFIG_PACKAGE_router-audit=y` (selected in the desktop snapshot). Build `package/custom/router-audit/compile`, `package/custom/daed/compile` and `package/network/services/dnsmasq/compile`. Collection is opt-in through `/etc/config/router-audit`:
 
 ```uci
 config router-audit 'main'

@@ -5,7 +5,7 @@ Userspace utilties for jboot based devices config partition read
 ```
 mkdir build
 cd build
-cmake /path/to/jboot-tools
+cmake /path/to/jboot-tools/src
 make
 ```
 

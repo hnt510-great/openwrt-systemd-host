@@ -23,9 +23,11 @@ Sunshine/Moonlight.
 
 Select `CONFIG_PACKAGE_openwrt-desktop-ime=y` (for GNOME, included in
 `configs/x86-64-native-desktop.config`) and/or
-`CONFIG_PACKAGE_openwrt-desktop-ime-plasma=y` (for KDE Plasma, included in
-`configs/plasma.config` and `configs/plasma-packages.config`), or merge
-`configs/desktop-ime.config`. The offline installer ISO also provides the
+`CONFIG_PACKAGE_openwrt-desktop-ime-plasma=y` (for KDE Plasma; selected by
+`configs/plasma.config` through `openwrt-desktop-plasma` and listed in
+`configs/plasma-packages.config`). For GNOME, merge
+`configs/desktop-ime.config`, which enables `openwrt-desktop-ime`. The offline
+installer ISO also provides the
 optional `ime` component (`depends_any: ["gnome", "plasma"]`), which selects
 the matching desktop integration package automatically.
 

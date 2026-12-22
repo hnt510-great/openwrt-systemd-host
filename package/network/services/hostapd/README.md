@@ -8,11 +8,11 @@ Enable 802.11k/v features.
 |---|---|---|---|
 | neighbor_report | bool | no | enable 802.11k neighbor reports |
 | beacon_report | bool | no | enable 802.11k beacon reports |
-| link_measurements | bool | no | enable 802.11k link measurements |
+| link_measurement | bool | no | enable 802.11k link measurements |
 | bss_transition | bool | no | enable 802.11v BSS transition support |
 
 ### example
-`ubus call hostapd.wl5-fb bss_mgmt_enable '{ "neighbor_report": true, "beacon_report": true, "link_measurements": true, "bss_transition": true
+`ubus call hostapd.wl5-fb bss_mgmt_enable '{ "neighbor_report": true, "beacon_report": true, "link_measurement": true, "bss_transition": true
 }'`
 
 

@@ -49,8 +49,8 @@ and the router was upgraded from that feed; no image was built or flashed.
 
 - Build logs, manual package staging and the router APK set:
   `/srv/openwrt-validation/qt6-dev-packages-20261122/`
-- Feed changes are mirrored in `patches/feeds/0050-video-qt6-desktop.patch`;
-  the fragment is `configs/qt6-dev.config`.
+- Feed changes are now carried by the cumulative snapshots in
+  `configs/feed-mirrors-snapshot.json`; the fragment is `configs/qt6-dev.config`.
 - Publication receipt: `/srv/openwrt-feeds/upgrade-receipts/1795325267681290414.json`;
   current snapshot `20261122T052658.620916Z`.
 - Router test artifacts: `/tmp/qtsql-test.cpp`, `/tmp/qmlcheck.qml`,
@@ -88,6 +88,5 @@ beyond host package audits and live physical-router testing.
 ### Evidence
 
 - Published snapshot: `/srv/openwrt-feeds/public/snapshots/20261125T144928.142367Z`.
-- Feed mirrors: `patches/feeds/0054-packages-gcc-default-pie.patch`,
-  `patches/feeds/0055-video-qt6-dev-fixes.patch`, and
-  `configs/qt6-dev-fixes-feeds.json`.
+- Feed mirrors are now carried by the cumulative snapshots in
+  `configs/feed-mirrors-snapshot.json`.

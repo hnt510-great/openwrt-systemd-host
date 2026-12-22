@@ -135,12 +135,14 @@ Each entry must have at least `help` and either `call` or `select_node` set.
 - `string`: String value. The valid string length can be specified using the `min` and `max` properties.
 - `bool`: Boolean value. Converts `"1"` and `"0"` to `true` and `false`
 - `enum`: String value that must match one entry of the list provided via the `value` property. Case-insensitive match can be enabled using the `ignore_case` property.
+- `json`: JSON value. Optional `data_type` restricts the decoded type.
 - `path`: Local filesystem path. When the `new_path` property is set, only match directories for a file to be created.
 - `host`: Host name or IP address
 - `macaddr`: MAC address
 - `ipv4`: IPv4 address
 - `ipv6`: IPv6 address
 - `cidr4`: IPv4 address with netmask size, e.g. 192.168.1.1/24. Allows `auto` as value if the `allow_auto` property is set.
+- `cidr6`: IPv6 address with netmask size, e.g. 2001:db8::1/64.
 
 ### `call` context:
 Passed as `ctx` argument to entry `call` functions.
@@ -151,6 +153,7 @@ Passed as `ctx` argument to entry `call` functions.
 - `ctx.list(name, val)`: Passes a list of values to the caller as return value. `val` must be an array.
 - `ctx.table(name, val)`: Passes a table as value to the caller. `val` can be an array `[ column_1, column_2 ]`, where each member of the outer array describes a row in the table. It can also be an object, where the property name is the first column value, and the value the second column value.
 - `ctx.multi_table(name, val)`: Passes multiple tables to the caller. Can be an array of `[ title, table ]`, or an object.
+- `ctx.json(name, val)`: Passes a JSON value to the caller as return value.
 - Error functions (see below)
 
 ### `select` context:

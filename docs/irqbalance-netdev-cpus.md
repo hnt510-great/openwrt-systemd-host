@@ -40,7 +40,7 @@ Only use this configuration after installing the patched package. Changing route
 
 ## Source and checks
 
-Package: `feeds/packages/utils/irqbalance`. Source patch: `patches/030-netdev-cpu-pools.patch`. The recipe release is incremented, and the init script passes each UCI entry as a separate quoted argument.
+Package: `feeds/packages/utils/irqbalance`. Source patch: `feeds/packages/utils/irqbalance/patches/030-netdev-cpu-pools.patch`. The local recipe, config and init changes are in `patches/feeds/0056-packages-local-snapshot.patch`, and the init script passes each UCI entry as a separate quoted argument.
 
 ```sh
 make package/feeds/packages/irqbalance/compile -j4 V=s

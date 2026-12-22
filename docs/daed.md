@@ -263,11 +263,11 @@ interfaces that dae-wing flags as carrying a default route. dae-wing tests
 `route.Dst == nil`, but netlink v1.3.1 reports default routes as `0.0.0.0/0`
 and `::/0`, so nothing is flagged and the config is created with an empty
 list; on a router the default-route interface would be the WAN anyway.
-Patch 004 fills `default_lan_interface` into configs created from release
-`2.1.1-r2` on. A `wing.db` created by `2.1.1-r1` keeps its empty list after
-the upgrade: set *LAN interface* to `br-lan` under **Global** in the
-dashboard, save, and run the config again, then confirm
-`grep 'Bind to LAN' /var/log/daed/daed.log`.
+The `dae-wing` backend (`package/custom/daed/src`) fills
+`default_lan_interface` into configs created from release `2.1.1-r2` on. A
+`wing.db` created by `2.1.1-r1` keeps its empty list after the upgrade: set
+*LAN interface* to `br-lan` under **Global** in the dashboard, save, and run
+the config again, then confirm `grep 'Bind to LAN' /var/log/daed/daed.log`.
 
 ### DNS warnings through a Vision node
 
@@ -284,7 +284,7 @@ INFO Group has no dialer alive group=proxy network=udp4(DNS)
 ```
 
 A `tcp+udp://` upstream still answers through the TCP retry, one round trip
-later; a `udp://` upstream fails. Patch 005 fixes the reader. On an older
+later; a `udp://` upstream fails. Patch 001 fixes the reader. On an older
 release, use `tcp://` for upstreams reached through the proxy.
 
 Other warnings in the same place come from the node's TCP path, not from
@@ -301,7 +301,7 @@ When the traffic inside a VLESS `xtls-rprx-vision` tunnel is TLS 1.3, Vision
 stops wrapping it after the first records and each direction becomes a plain
 relay to the node's TCP socket. Up to release `2.1.1-r3` dae could not see
 that socket and kept copying both directions through a 32 KiB userspace
-buffer. From `2.1.1-r4` (patches 006 and 007) the relay checks between
+buffer. From `2.1.1-r4` (patches 002 and 003) the relay checks between
 chunks, and once a direction has switched it continues with the same
 `splice(2)` loop it uses for unwrapped TCP pairs, so the bytes stay in the
 kernel. Traffic counters, the idle and half-close timeouts and half-close
@@ -314,7 +314,7 @@ wrappers that are not known to be transparent). Those keep the copy loop.
 The [kernel proxy design study](dae-kernel-proxy-study.md) describes why
 this was chosen over a kernel module (option A there).
 
-Patch 006 also fixes a stall on `security=tls` Vision nodes (REALITY was not
+Patch 002 also fixes a stall on `security=tls` Vision nodes (REALITY was not
 affected): direct-mode uploads were buffered in the TLS record coalescer
 until the download direction read something or 128 KiB had accumulated.
 
@@ -322,7 +322,7 @@ until the download direction read something or 128 KiB had accumulated.
 
 - `/etc/init.d/daed stop` detaches the BPF programs, removes `dae0` and the
   `daens` namespace, and traffic is routed normally again.
-- On Linux 7.3 dae attaches with **tcx** BPF links, not `cls_bpf` filters, so
+- On Linux 7.4 dae attaches with **tcx** BPF links, not `cls_bpf` filters, so
   `tc filter show dev br-lan ingress` stays empty while dae is active. Check
   the daemon's links instead:
   `grep -l '^link_type:.*tcx' /proc/$(pidof daed)/fdinfo/*`, or install

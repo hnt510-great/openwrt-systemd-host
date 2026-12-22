@@ -7,7 +7,7 @@ Date: 2026-11-14. Checkout: `/srv/openwrt` on the build host. Package source: ir
 - Packages feed base: `9c6a80d3c9f0b3e48c4c33e712532d92cdd3c11e`.
 - Local feature commit: `ab479830befa928f964afd49e9433957c88971ee` (`irqbalance: support per-netdev CPU pools`). No push performed.
 - Source patch: `feeds/packages/utils/irqbalance/patches/030-netdev-cpu-pools.patch`, regenerated through `make package/feeds/packages/irqbalance/refresh`.
-- Portable feed mirror: `patches/feeds/0038-packages-irqbalance-netdev-cpus.patch`; reconstruction manifest: `configs/irqbalance-netdev-cpus-feeds.json`.
+- Feed snapshot: the changes are carried in `patches/feeds/0056-packages-local-snapshot.patch`; reconstruction manifest: `configs/feed-mirrors-snapshot.json`.
 - Recipe `PKG_RELEASE` increments 1 → 4, avoiding the reserved r1/r2 → r3 ELF migration mappings. The native build's effective artifact is `bin/systemd/packages/x86_64/packages/irqbalance-1.9.5-r4.apk`.
 - APK SHA-256: `c07af6848ef2d0d57c21454fc06741c52afd0c1143ddd5916c56a2266e0869f4`.
 - Working `.config` is unchanged, still byte-identical to the tracked full desktop snapshot; SHA-256 `e054b44cf39ff2bd791c2071e8bdff55682ef4407faa71eaff1bc9486465822d`.

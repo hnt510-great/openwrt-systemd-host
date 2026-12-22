@@ -4,9 +4,11 @@
 PAM/logind VT7 session manager, `/etc/config/desktop`, `desktop-setup`,
 `desktop-ctl`, `openwrt-desktop-services.service` (audio, Flatpak, and Sunshine
 supervision), and the `sessions.d` plugin dispatcher, with no GNOME package
-dependencies. `openwrt-desktop-core` depends on `openwrt-desktop-base` and
-provides the GNOME session plugin (`sessions.d/gnome`), TPM2-sealed unattended
-GNOME keyring bootstrap/unlock, Mutter settings, and `openwrt-gnome-remotes.service`.
+dependencies. `openwrt-desktop-keyring` supplies the shared TPM2-sealed
+unattended keyring bootstrap/unlock helpers. `openwrt-desktop-core` depends on
+`openwrt-desktop-base` and `openwrt-desktop-keyring`, and provides the GNOME
+session plugin (`sessions.d/gnome`), Mutter settings, and
+`openwrt-gnome-remotes.service`.
 `luci-app-desktop` (`Services -> Desktop`) depends only on `openwrt-desktop-base`.
 
 ## Session Plugin Contract
@@ -69,7 +71,8 @@ See [KDE Plasma 6.8.4](kde-plasma.md) and
   registered plugins, clears them from both the process and `systemctl --user`,
   calls `desktop_session_unlock` (which invokes `/usr/libexec/desktop-keyring-unlock`
   in both the `gnome` and `plasma` plugins, preserving TPM2 SRK unlock) and
-  `/usr/libexec/desktop-user-setup --xdg-dirs`, then calls
+  `/usr/libexec/desktop-user-setup "$session"` (which creates default XDG
+  directories and runs the session's user setup), then calls
   `desktop_session_exec`.
 - `/etc/init.d/desktop stop` reads `/run/openwrt-desktop/active.env` so a
   session switch always shuts down the **previously running** DE via its own
@@ -97,6 +100,9 @@ See [KDE Plasma 6.8.4](kde-plasma.md) and
   `desktop.main.session`, and restarts the service if currently active.
 - `desktop-ctl --json sync-boot`: aligns `/etc/init.d/desktop enable|disable`
   with UCI `desktop.main.enabled`.
+- `desktop-ctl --json sync-sunshine`: applies the configured `sunshine_capture`
+  mode to Sunshine permissions and restarts the active Sunshine service when
+  needed.
 - `desktop-ctl --json logs --lines <1..200>`: reads bounded `journalctl` output
   for `openwrt-desktop.service`.
 
@@ -104,14 +110,17 @@ See [KDE Plasma 6.8.4](kde-plasma.md) and
 through `/usr/share/rpcd/ucode/luci.desktop` with separated read/write ACLs:
 
 - **Editable in LuCI**: `enabled`, `session`, `output`, `mode`,
-  `kms_scheduling`, `rdp_enabled`.
+  `kms_scheduling`, `rdp_enabled`, `sunshine_capture`.
 - **Read-only in LuCI** (managed over SSH): `user` (`desktop-setup USER`),
-  `rdp_port` (`desktop-rdp-setup USER`), `sunshine_capture`
-  (`sunshine-setup USER --capture=portal|--enable-kms`).
+  `rdp_port` (UCI `desktop.main.rdp_port`, consumed by `desktop-rdp-setup USER`).
+  Initial Sunshine enrollment still uses
+  `sunshine-setup USER --capture=portal|--enable-kms`.
 - **Save & Apply vs. Restart**: `Save & Apply` updates UCI and boot enable
-  state without interrupting the active graphical session. When restart-bound
-  settings drift from `/run/openwrt-desktop/active.env`, LuCI displays a drift
-  banner with a confirmed **Restart desktop** action alongside a dedicated
+  state (`sync-boot`) and applies `sunshine_capture` (`sync-sunshine`,
+  including restarting an enrolled, running Sunshine service) without
+  interrupting the active graphical session. When restart-bound settings drift
+  from `/run/openwrt-desktop/active.env`, LuCI displays a drift banner with a
+  confirmed **Restart desktop** action alongside a dedicated
   **Switch & Restart** control.
 
 ## Installed Session Plugins

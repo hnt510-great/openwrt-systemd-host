@@ -87,7 +87,7 @@ and an old kernel ignores the `fullcone` attribute and masquerades normally.
   Later flows that reuse the mapping can still be offloaded.
 - **Inspection.** `cat /proc/net/nf_conntrack_expect` (as root) lists
   mappings as `PERMANENT BCM-NAT` entries with the external port in `dport`.
-  Linux 7.3 does not print `helper=` in `/proc/net/nf_conntrack`.
+  Linux 7.4 does not print `helper=` in `/proc/net/nf_conntrack`.
 - **Proxies.** Traffic that passwall (or another tproxy) intercepts never
   reaches the router's masquerade, so it gets the proxy's NAT behaviour, not
   full cone. Only directly routed UDP uses the router's mapping.
@@ -113,11 +113,11 @@ and an old kernel ignores the `fullcone` attribute and masquerades normally.
 
 | Component | Change |
 | --- | --- |
-| Kernel | `hack-7.4/982-netfilter-add-bcm-fullcone-masquerade.patch` (ported to the refcounted 7.3 helper API; LEDE 982 + 985; adds `CONFIG_NF_NAT_MASQUERADE_FULLCONE`), `983-netfilter-nft_masq-add-fullcone-attribute.patch` (LEDE 983) |
+| Kernel | `hack-7.4/982-netfilter-add-bcm-fullcone-masquerade.patch` (ported to the refcounted helper API; LEDE 982 + 985; adds `CONFIG_NF_NAT_MASQUERADE_FULLCONE`), `983-netfilter-nft_masq-add-fullcone-attribute.patch` (LEDE 983) |
 | Kernel config | `CONFIG_NF_NAT_MASQUERADE_FULLCONE=y` in `target/linux/generic/config-7.4`; without it the code is not built and `masquerade fullcone` behaves like `masquerade` |
-| libnftnl | `002` (`1.3.2-r6`) |
-| nftables | `103` (`1.1.7-r6`, rebased onto 1.1.7) |
-| firewall4 | `001-firewall4-add-brcm-fullcone-mode.patch` (`r4`, Broadcom `fullcone=2` only, shipped disabled) |
+| libnftnl | `002` (`1.3.2-r1`) |
+| nftables | `103` (`1.1.7-r1`, rebased onto 1.1.7) |
+| firewall4 | `001-firewall4-add-brcm-fullcone-mode.patch` (`r1`, Broadcom `fullcone=2` only, shipped disabled) |
 | LuCI | `feeds/luci` commit `51551b1c9c` (`luci-app-firewall` `view/firewall/zones.js`: *Enable full cone NAT* checkbox, with zh_Hans/zh_Hant strings), mirrored in `patches/feeds/0057-luci-local-snapshot.patch` (`configs/feed-mirrors-snapshot.json`); test `scripts/tests/test-luci-firewall-fullcone.js` |
 
 See the [validation record](fullcone-nat-validation.md).

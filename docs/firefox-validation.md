@@ -68,7 +68,7 @@ metadata for selected home files when GNU tar supports `--no-recursion`; the
 desktop explicitly depends on GNU tar. Host tests ensure that unselected files
 are not included. The repaired path was validated with an actual upgrade after
 applying the updated upgrader to the running VM, including UID/GID and 0700/0710
-directory mode checks. See the older-image migration note in [usage](firefox.md).
+directory mode checks. See [usage](firefox.md).
 
 The packaged ESR uses `~/.config/mozilla/firefox/` for fresh Linux profiles.
 Legacy/custom locations remain under Firefox's control. The existing `/home/`
@@ -134,8 +134,9 @@ Firmware: `bin/systemd/targets/x86/64-glibc/openwrt-x86-64-generic-squashfs-comb
 
 SHA256: `a4244a901acb50f5d669f5e42e341bf8f7f7442cb11a5f49400a47613bb347ed`; compressed size: 621,365,529 bytes.
 The full build retained the exact SHA256 of all seven APKs accepted for
-installation. Packages-feed provenance and its reproducible patch are in
-`configs/firefox-vaapi-feeds.json`. LAN publication is recorded below; no Git
+installation. The historical packages-feed manifest and patch were retired;
+feed provenance is now carried by the cumulative snapshots in
+`configs/feed-mirrors-snapshot.json`. LAN publication is recorded below; no Git
 commit was made.
 
 ### Isolated VM results

@@ -118,9 +118,10 @@ All previously selected `.config` options were retained. Nineteen additional
 options select the Flatpak stack and its prerequisites. Unrelated working
 tree changes were retained. Changes span the main tree, `feeds/packages`
 (GnuPG and FUSE), and `feeds/video`; deploy or archive
-all three source trees together. Feed commit/base references and incremental
-patches are recorded in `configs/flatpak-feeds.json`; the nineteen additional
-build selections are in `configs/flatpak.config`.
+all three source trees together. The historical feed manifest and incremental
+patches were retired; feed provenance is now carried by the cumulative snapshots
+in `configs/feed-mirrors-snapshot.json`. The nineteen additional build selections
+are in `configs/flatpak.config`.
 
 The six `scripts/tests/test-flatpak-user-link.py` checks passed, covering
 idempotence, existing data/hidden entries, empty directories, wrong links,

@@ -1,6 +1,6 @@
 # daed 原生客户端功能移植计划与实施交接
 
-交接日期为 2026-11-24。本文是待实施的规格和验收清单。本轮完成了源码调查，功能开发、真实节点基线及 V01–V11 验收均待执行。接手者从“阶段 0”开始，实施前由管理员提供测试用 VLESS 节点地址。现有功能说明见 [daed 指南](daed.md)，既往测试记录见 [daed 验证记录](daed-validation.md)。
+交接日期为 2026-11-24。本文是该轮移植的规格和验收清单；功能已实现，V01–V11 验收见 [daed 验证记录](daed-validation.md#native-client-features-port-daed-213-r2)。现有功能说明见 [daed 指南](daed.md)，既往测试记录见 [daed 验证记录](daed-validation.md)。
 
 ## 1. 已定范围与交付物
 
@@ -12,7 +12,7 @@
 
 ## 2. 接手时先定位版本和代码
 
-在主仓库根目录工作。开始前阅读 [AGENTS.md](../AGENTS.md) 和 [CLAUDE.md](../CLAUDE.md)，复核下表中的版本。主树、daed 子模块和 PassWall feed 分别有自己的 Git 历史。
+在主仓库根目录工作。开始前阅读 [GEMINI.md](../GEMINI.md)，复核下表中的版本。主树、daed 子模块和 PassWall feed 分别有自己的 Git 历史。
 
 | 2026-11-24 核对对象 | 本次依据 | 开发时的用途 |
 |---|---|---|

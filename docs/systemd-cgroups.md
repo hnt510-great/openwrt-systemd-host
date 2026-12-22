@@ -1,7 +1,7 @@
 # Native-systemd OpenWrt cgroups
 
-> **Units mode.** Since procd 6 / systemd-openwrt 14, `openwrt-procd.service`
-> runs `procd --systemd=units` and normal procd instances are transient
+> **Units mode.** `openwrt-procd.service` runs `procd --systemd=units` and
+> normal procd instances are transient
 > `openwrt-SERVICE@INSTANCE.service` units in per-service slices, supervised by
 > systemd; see [systemd supervision of OpenWrt services](systemd-native-supervision.md).
 > Their ubus records carry `systemd_unit` and `systemd_placement: unit`. The

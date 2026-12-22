@@ -94,7 +94,7 @@ build the package dependency graph before building the complete firmware:
 
 `virt-manager-setup` uses ordinary system accounts: `virt-manager-setup` validates ordinary user accounts
 directly without sourcing `/usr/libexec/desktop-common.sh` and `virt-manager`
-explicitly depends on `shadow-usermod`. For headless virtualization without
+explicitly depends on `shadow`. For headless virtualization without
 `virt-manager` or GNOME, merge `configs/virt-headless.config` onto
 `configs/x86-64-native-router.config` (see
 [systemd-router-decoupling-validation.md](systemd-router-decoupling-validation.md)).
@@ -187,8 +187,9 @@ separate compatibility and rendering test; a visible installer is only a
 management. Revoke removes render membership only if this helper added it;
 pre-existing membership remains. Restart all of the user's sessions to refresh
 groups. `accel-support` allocates the render group and `systemd-udevd` manages
-DRM/render device node permissions (`root:render` `0660` for `renderD*`), while
-libvirt preparation repairs already present render nodes at service start.
+DRM/render device node permissions (`root:render` `0660` for `renderD*`) through
+`/usr/lib/udev/rules.d/65-libvirt-devices.rules`; `libvirt-daemon` reloads and
+retriggers those rules from its package scripts.
 Display card nodes and input devices do not receive broader permissions.
 
 The selected `libmesa-virtualization` package contains Intel iris/crocus/i915,
@@ -201,8 +202,8 @@ for other firmware configurations.
 QEMU build options are `QEMU_UI_SPICE`, `QEMU_OPENGL` and
 `QEMU_VIRGLRENDERER`; VirGL requires OpenGL. The firmware includes spice-gtk
 with SpiceClientGLib and SpiceClientGtk Python introspection metadata. New
-SPICE guests do not automatically receive unsupported sound or USB redirection
-devices. SPICE clipboard/resizing needs a guest-side spice-vdagent; no guest
+SPICE guests receive a default sound device, but no USB redirection device.
+SPICE clipboard/resizing needs a guest-side spice-vdagent; no guest
 agent is installed into a guest automatically.
 
 See [libvirt.md](libvirt.md#graphics-examples) for XML and CLI examples, and

@@ -126,8 +126,8 @@ before D-Bus ownership when a pipeline probe fails. Video recording uses the
 PipeWire GStreamer element (`/usr/lib/gstreamer-1.0/libgstpipewire.so` from
 `package/custom/pipewire`) together with `gst1-mod-videoconvertscale`,
 `gst1-mod-opengl`, `gst1-mod-vpx` (`vp8enc`) and `gst1-mod-matroska`
-(`webmmux`). On user setup and session startup, `desktop-user-setup --xdg-dirs`
-creates default XDG directories and `~/.config/user-dirs.dirs` when absent so
+(`webmmux`). On user setup and session startup, `desktop-user-setup` creates
+default XDG directories and `~/.config/user-dirs.dirs` when absent so
 screenshots save to `~/Pictures/Screenshots` and screencasts save to
 `~/Videos/Screencasts`.
 
@@ -229,8 +229,8 @@ dma-buf fd. If PipeWire closed it while a frame was still queued, the import
 used a dead or reused fd. The log then shows
 `Failed to import DMA buffer as EGL image: 12291` followed by
 `ERRINFO_GRAPHICS_SUBSYSTEM_FAILED`, and the client disconnects. Patch 007
-(`gnome-remote-desktop` 51.0-r8) keeps the server's own duplicate of each
-dma-buf fd for the buffer's lifetime. See the
+(present in `gnome-remote-desktop` 51.1-r1) keeps the server's own duplicate of
+each dma-buf fd for the buffer's lifetime. See the
 [r8 validation](gnome-desktop-validation.md#rdp-mode-changes-during-a-session--2026-11-12).
 
 `gnome-remote-desktop` requires a working Vulkan device before it initializes

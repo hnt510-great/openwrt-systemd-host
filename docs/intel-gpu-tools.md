@@ -4,7 +4,7 @@ Select `CONFIG_PACKAGE_intel-gpu-tools=y` on the x86_64/glibc target with
 `CONFIG_KERNEL_PERF_EVENTS=y`. The desktop configuration includes it; the
 standalone selection is in `configs/intel-gpu-tools.config`.
 
-The package builds `intel_gpu_top` from upstream IGT GPU Tools 2.6 using the
+The package builds `intel_gpu_top` from upstream IGT GPU Tools 2.7 using the
 target toolchain. It ships the monitor and license, without driver tests or
 the shared IGT test library. Existing DRM, PCI, udev and GLib libraries supply
 its runtime dependencies. Cairo, pixman, libdw and libkmod are needed only by
@@ -46,7 +46,8 @@ Upstream sources and documentation:
 
 ## Historical validation note (2026-10-15)
 
-Initial build and physical checks passed for `intel-gpu-tools` (current recipe
-`2.6-r4`) on an Intel Jasper Lake (Gen11) host (`intel_gpu_top -L`, idle and
-offscreen EGL JSON sampling across Render/3D, Blitter, Video, and VideoEnhance
-engines). Evidence: `/srv/openwrt-validation/intel-gpu-top-validation-20261015/`.
+Initial build and physical checks passed for `intel-gpu-tools` (recipe
+`2.6-r4` at the time) on an Intel Jasper Lake (Gen11) host (`intel_gpu_top -L`,
+idle and offscreen EGL JSON sampling across Render/3D, Blitter, Video, and
+VideoEnhance engines). Evidence:
+`/srv/openwrt-validation/intel-gpu-top-validation-20261015/`.

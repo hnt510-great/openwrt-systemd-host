@@ -1,6 +1,6 @@
 # Desktop-style Podman on the native-systemd image
 
-The x86_64/glibc desktop image builds Podman (`6.1.2-r5`) with the upstream
+The x86_64/glibc desktop image builds Podman (`6.1.2-r1`) with the upstream
 `systemd` Go tag, builds conmon with `libsystemd` (journald container logs) and
 installs the upstream systemd units, Quadlet generator and tmpfiles fragment.
 crun already builds with systemd support. This is the same shape a Fedora or

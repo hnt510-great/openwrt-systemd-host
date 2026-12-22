@@ -41,11 +41,11 @@ system and user unit trees, the Quadlet generator symlinks and
 libsystemd 262 and links `libsystemd.so.0`. `docker-compose` no longer depends
 on the Docker CLI.
 
-The feed changes are in
-`patches/feeds/0013-packages-podman-systemd.patch`, from feed base
+The original per-feature feed patch, from feed base
 `454b8c82dd468b3896bcabe50d34871f7614b103` to local commit
-`ad79cb8b4cad6a77b8d9449a2f6704c1768d6242`, recorded in
-`configs/podman-systemd-feeds.json`.
+`ad79cb8b4cad6a77b8d9449a2f6704c1768d6242`, is now part of the cumulative
+`patches/feeds/0056-packages-local-snapshot.patch`, with the feed manifest in
+`configs/feed-mirrors-snapshot.json`.
 
 ## VM results
 

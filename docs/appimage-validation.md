@@ -15,8 +15,9 @@ No downloaded application, printing daemon or application registration helper
 is embedded.
 
 Video-feed base: `288abd790da3944875ca0b714d64036773448b3d`.
-Apply `patches/feeds/0005-video-appimage.patch` to that feed; provenance is in
-`configs/appimage-feeds.json`. Main-tree and feed changes remain separate.
+The historical incremental feed patch and manifest were retired; feed
+provenance is now carried by the cumulative snapshots in
+`configs/feed-mirrors-snapshot.json`. Main-tree and feed changes remain separate.
 The validated image reports `r37224+49-0ad1348fb2`; concurrent main-tree
 history updates were preserved.
 

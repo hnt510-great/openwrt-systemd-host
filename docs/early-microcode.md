@@ -65,8 +65,7 @@ is the same one Debian and dracut use.
   configuration allows it.
 
 The kernel already has `CONFIG_MICROCODE=y` and `CONFIG_BLK_DEV_INITRD=y`, so
-this needs no new kernel generation. It ships in `openwrt-kernel-upgrade`
-`1-r21`.
+this needs no new kernel generation. It ships in `openwrt-kernel-upgrade`.
 
 ## Deployment
 

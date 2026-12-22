@@ -46,7 +46,7 @@ the fragments, the generated kernel configuration and `modinfo MODULE`.
 Check `modules.builtin` for built-in functionality. An old `kmod-*`
 selection alone cannot establish that a driver was compiled.
 
-The generation 105 kernel configuration also includes these features.
+The current x86/64 kernel configuration also includes these features.
 
 - **Security and hardening**: `CONFIG_SECURITY=y`, `CONFIG_SECURITYFS=y`,
   `CONFIG_SECURITY_LANDLOCK=y`, `CONFIG_SECURITY_YAMA=y` (default
