@@ -1,11 +1,7 @@
 Package/ibt-firmware = $(call Package/firmware-default,Intel bluetooth firmware)
 define Package/ibt-firmware/install
-	$(INSTALL_DIR) $(1)/lib/firmware/intel
-	$(CP) \
-		$(PKG_BUILD_DIR)/intel/*.bseq \
-		$(PKG_BUILD_DIR)/intel/ibt*.sfi \
-		$(PKG_BUILD_DIR)/intel/ibt*.ddc \
-		$(1)/lib/firmware/intel
+	# Include the Bluetooth firmware aliases declared in WHENCE.
+	cd $(PKG_BUILD_DIR) && ./copy-firmware.sh -p intel/ibt- $(1)/lib/firmware
 endef
 $(eval $(call BuildPackage,ibt-firmware))
 
