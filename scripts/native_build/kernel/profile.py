@@ -66,7 +66,7 @@ def validate_config(config: Path) -> None:
         'CONFIG_TARGET_BOARD': '"x86"',
         'CONFIG_TARGET_SUBTARGET': '"64"',
         **dict.fromkeys((
-            'CONFIG_LINUX_7_3', 'CONFIG_OPENWRT_SYSTEMD', 'CONFIG_OPENWRT_KERNEL_UPGRADE',
+            'CONFIG_LINUX_7_4', 'CONFIG_OPENWRT_SYSTEMD', 'CONFIG_OPENWRT_KERNEL_UPGRADE',
             'CONFIG_USE_APK', 'CONFIG_SIGNED_PACKAGES', 'CONFIG_GRUB_EFI_IMAGES',
         ), 'y'),
     }

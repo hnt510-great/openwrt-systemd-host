@@ -8,7 +8,7 @@ Desktop, and KDE Plasma KRdp use. Without it, `VAEntrypointEncSliceLP` encoding
 is missing or limited to constant QP. (Gen12+ hosts such as Raptor Lake-P are
 untouched by this patch and keep their upstream defaults.)
 
-`target/linux/x86/patches-7.3/992-drm-i915-load-huc-on-gen9-11.patch` changes
+`target/linux/x86/patches-7.4/992-drm-i915-load-huc-on-gen9-11.patch` changes
 only the driver's default (`enable_guc=-1`):
 
 | Graphics version | Upstream default | With this patch |
@@ -21,7 +21,7 @@ It is adapted from coolsnowwolf/lede `x86/patches-6.18/992-enable-intel-guc.patc
 which also turned on GuC *submission* for Gen11; upstream does not support
 that, so it is not carried. An explicit `i915.enable_guc=` value still
 overrides the default. The [kernel patch review](mainline-kernel-patch-review.md)
-lists the patch with the other local Linux 7.3 changes.
+lists the patch with the other local Linux 7.4 changes.
 
 The i915 profile selection pulls in `i915-firmware-guc` and `i915-firmware-huc`
 (about 10 MB compressed together, every platform's blobs) next to

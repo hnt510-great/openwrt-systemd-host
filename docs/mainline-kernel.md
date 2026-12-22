@@ -1,11 +1,11 @@
 # x86-64 mainline kernel
 
-The x86/64 subtarget selects Linux 7.3, currently `7.3.9`. Other x86
+The x86/64 subtarget selects Linux 7.4. Other x86
 subtargets and boards retain their existing kernel selection. The versioned 6.18 configuration and patch
 directories remain available.
 
-The port retains the selected router/desktop modules and built-in KVM,
-including Hyper-V support. The x86/64 desktop kernel enables dynamic full
+The profiles retain built-in KVM with Hyper-V support. Linux 7.4 removed
+the VUB300 USB-to-SDIO driver previously built into the amd64 kernel. The x86/64 desktop kernel enables dynamic full
 preemption (`CONFIG_PREEMPT=y`, `CONFIG_PREEMPT_DYNAMIC=y`, `CONFIG_HZ_1000=y`,
 and `CONFIG_RT_GROUP_SCHED_DEFAULT_DISABLED=y`; runtime preemption remains
 selectable via `preempt=` / `/sys/kernel/debug/sched/preempt`, see
@@ -20,10 +20,13 @@ ship in `linux-modules-<release>`. Changes to legacy OpenWrt driver
 packaging or the mac80211 backports recipe alone do not change that
 kernel. Check the selected layout when reviewing upstream changes.
 
-The current tracked source in `target/linux/generic/kernel-7.3` is Linux
-`7.3.9` (`https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz`,
-SHA-256 `0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae`,
+The current tracked source in `target/linux/generic/kernel-7.4` is Linux
+`7.4` (`https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.xz`,
+SHA-256 `59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6`,
 verified against kernel.org's `v7.x/sha256sums.asc`).
+The initial release has an empty version suffix. The UAPI recipe uses
+`7.4`, while the amd64 package builder reads `7.4.0` from the Linux Makefile.
+Build and boot validation of this series are pending.
 
 ## Explicit synchronization
 
@@ -55,7 +58,7 @@ pending, hack, and x86 patch stacks in build order with zero fuzz. Only after
 that succeeds does it replace the version/hash metadata. This validates
 source preparation; it does not prove compilation or runtime compatibility.
 
-An unported series such as 7.4 requires an explicit configuration, patch,
+An unported series requires an explicit configuration, patch,
 driver, build, and VM port. The updater reports `port-required` and leaves
 the working kernel selected. It does not copy the previous patch stack and
 claim that the new series is supported.
@@ -89,6 +92,6 @@ procedures; include a real reboot and recovery/rollback checks. Keep existing
 host VMs and the physical router independent of validation. Physical
 peripherals require separate hardware acceptance.
 
-See the [7.3 patch review](mainline-kernel-patch-review.md) for the current
-patch stack and signed Track 1 results. The [mainline validation report](mainline-kernel-validation.md)
+See the [7.4 patch review](mainline-kernel-patch-review.md) for source checks
+and outstanding hardware coverage. The [mainline validation report](mainline-kernel-validation.md)
 records the earlier builds and their individual test scope.

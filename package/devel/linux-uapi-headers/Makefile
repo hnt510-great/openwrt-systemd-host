@@ -3,13 +3,13 @@
 # Linux kernel UAPI headers package for native userspace builds.
 
 include $(TOPDIR)/rules.mk
-UAPI_VERSION_FILE:=$(TOPDIR)/target/linux/generic/kernel-7.3
+UAPI_VERSION_FILE:=$(TOPDIR)/target/linux/generic/kernel-7.4
 include $(UAPI_VERSION_FILE)
 PKG_FILE_DEPENDS:=$(UAPI_VERSION_FILE)
 NATIVE_INPUT_FILES:=$(UAPI_VERSION_FILE)
 
 PKG_NAME:=linux-uapi-headers
-PKG_VERSION:=7.3$(LINUX_VERSION-7.3)
+PKG_VERSION:=7.4$(LINUX_VERSION-7.4)
 PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
 
 PKG_SOURCE:=linux-$(PKG_VERSION).tar.xz

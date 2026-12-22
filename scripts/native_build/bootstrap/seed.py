@@ -181,13 +181,13 @@ def check_config_blacklist(config_path: Path) -> list[str]:
 
 
 def read_kernel_uapi_version(repo: Path) -> str:
-    kernel_mk = repo / 'target/linux/generic/kernel-7.3'
-    text = kernel_mk.read_text()
-    m = re.search(r'^LINUX_VERSION-7\.3\s*=\s*(\S+)', text, re.MULTILINE)
-    if not m:
-        raise ValueError(f'Unable to parse LINUX_VERSION-7.3 from {kernel_mk}')
-    suffix = m.group(1).strip()
-    return f'7.3{suffix}'
+    series = '7.4'
+    kernel_mk = repo / f'target/linux/generic/kernel-{series}'
+    suffixes = re.findall(rf'^LINUX_VERSION-{re.escape(series)}[ \t]*=[ \t]*(\.[0-9]+)?[ \t]*$',
+                          kernel_mk.read_text(), re.MULTILINE)
+    if len(suffixes) != 1:
+        raise ValueError(f'Unable to parse LINUX_VERSION-{series} from {kernel_mk}')
+    return series + suffixes[0]
 
 
 def freeze_tree_readonly(root: Path) -> None:

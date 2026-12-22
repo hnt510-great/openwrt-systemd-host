@@ -236,9 +236,22 @@ class TestNativeSeed(unittest.TestCase):
             self.assertNotEqual(res.returncode, 0)
             self.assertNotIn('SHOULD_NOT_RUN', res.stdout)
 
-    def test_kernel_uapi_version_matches_kernel_7_3(self):
-        ver = native_seed.read_kernel_uapi_version(REPO_ROOT)
-        self.assertTrue(ver.startswith('7.3.'), ver)
+    def test_kernel_uapi_version_matches_source(self):
+        version = native_seed.read_kernel_uapi_version(REPO_ROOT)
+        metadata = (REPO_ROOT / 'target/linux/generic/kernel-7.4').read_text()
+        self.assertIn(f'LINUX_KERNEL_HASH-{version} = ', metadata)
+
+    def test_kernel_uapi_version_accepts_empty_and_point_suffixes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            metadata = root / 'target/linux/generic/kernel-7.4'
+            metadata.parent.mkdir(parents=True)
+            for suffix in ('', '.1', '.10'):
+                metadata.write_text(f'LINUX_VERSION-7.4 = {suffix}\nLINUX_KERNEL_HASH-7.4{suffix} = abc\n')
+                self.assertEqual(native_seed.read_kernel_uapi_version(root), '7.4' + suffix)
+            metadata.write_text('LINUX_VERSION-7.4 = .1-rc1\n')
+            with self.assertRaises(ValueError):
+                native_seed.read_kernel_uapi_version(root)
 
     def test_refresh_target_rejects_non_m1_target(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -5,7 +5,7 @@ filtering (RFC 4787, "full cone" or NAT1). Once a LAN host has sent from a
 UDP port, any remote host can reach that host through the router's external
 port, which games, VoIP and peer-to-peer applications use for direct
 connections. The feature is backported from coolsnowwolf/lede and ported to
-Linux 7.3. It is **off by default**.
+Linux 7.4. It is **off by default**.
 
 ## Enable
 
@@ -55,7 +55,7 @@ and an old kernel ignores the `fullcone` attribute and masquerades normally.
 
 ## How mode 2 works
 
-- The kernel (`target/linux/generic/hack-7.3/982-…`, `983-…`) adds a
+- The kernel (`target/linux/generic/hack-7.4/982-…`, `983-…`) adds a
   `BCM-NAT` conntrack helper that is registered while a masquerade user
   (nft or iptables) is loaded.
 - The first UDP flow of an internal `address:port` picks an external port,
@@ -113,8 +113,8 @@ and an old kernel ignores the `fullcone` attribute and masquerades normally.
 
 | Component | Change |
 | --- | --- |
-| Kernel | `hack-7.3/982-netfilter-add-bcm-fullcone-masquerade.patch` (ported to the refcounted 7.3 helper API; LEDE 982 + 985; adds `CONFIG_NF_NAT_MASQUERADE_FULLCONE`), `983-netfilter-nft_masq-add-fullcone-attribute.patch` (LEDE 983) |
-| Kernel config | `CONFIG_NF_NAT_MASQUERADE_FULLCONE=y` in `target/linux/generic/config-7.3`; without it the code is not built and `masquerade fullcone` behaves like `masquerade` |
+| Kernel | `hack-7.4/982-netfilter-add-bcm-fullcone-masquerade.patch` (ported to the refcounted 7.3 helper API; LEDE 982 + 985; adds `CONFIG_NF_NAT_MASQUERADE_FULLCONE`), `983-netfilter-nft_masq-add-fullcone-attribute.patch` (LEDE 983) |
+| Kernel config | `CONFIG_NF_NAT_MASQUERADE_FULLCONE=y` in `target/linux/generic/config-7.4`; without it the code is not built and `masquerade fullcone` behaves like `masquerade` |
 | libnftnl | `002` (`1.3.2-r6`) |
 | nftables | `103` (`1.1.7-r6`, rebased onto 1.1.7) |
 | firewall4 | `001-firewall4-add-brcm-fullcone-mode.patch` (`r4`, Broadcom `fullcone=2` only, shipped disabled) |
