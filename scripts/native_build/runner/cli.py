@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import fcntl
 import native_flags
 import os
@@ -121,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     os.umask(0o022)
 
     try:
-        with lock_ctx:
+        with lock_ctx, ExitStack() as stack:
             if stage == 'm1-host-tools':
                 if not cmd or args.work is None or args.config is None:
                     raise ValueError('M1 host tools require a command, workspace and effective configuration')
@@ -236,13 +237,11 @@ def main(argv: list[str] | None = None) -> int:
                 1000 if stage in ('native', 'm3-wave1-bootstrap', 'm3-wave1', 'm3') else None
             )
 
-            tmp_overlay_ctx = None
             eff_overlay_upper = args.overlay_upper
             if args.overlay_pkg:
                 if eff_overlay_upper is not None:
                     raise ValueError('Cannot combine --overlay-pkg with --overlay-upper')
-                tmp_overlay_ctx = tempfile.TemporaryDirectory(prefix='native-shell-ovl.')
-                ovl_base = Path(tmp_overlay_ctx.name)
+                ovl_base = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='native-shell-ovl.')))
                 ovl_upper = ovl_base / 'upper'
                 ovl_work = ovl_base / 'work'
                 ovl_mnt = ovl_base / 'mnt'
@@ -266,7 +265,6 @@ def main(argv: list[str] | None = None) -> int:
                     if cand is not None and (cand / 'packages.adb').is_file() and cand.resolve() not in repo_candidates:
                         repo_candidates.append(cand.resolve())
                 if not repo_candidates:
-                    tmp_overlay_ctx.cleanup()
                     raise ValueError('No packages.adb found for --overlay-pkg')
                 ovl_cmd = build_bwrap_apk_overlay_cmd(
                     seed_root=seed_root,
@@ -285,53 +283,31 @@ def main(argv: list[str] | None = None) -> int:
                     fcntl.flock(rlf, fcntl.LOCK_SH)
                     ovl_res = subprocess.run(ovl_cmd)
                 if ovl_res.returncode != 0:
-                    tmp_overlay_ctx.cleanup()
                     return ovl_res.returncode
                 eff_overlay_upper = ovl_upper
 
-            try:
-                if args.work is not None:
-                    args.work.mkdir(parents=True, exist_ok=True)
-                    if jobserver_fifo is not None:
-                        (args.work / '.jobserver-fifo').touch()
-                    bwrap_cmd = build_bwrap_ro_cmd(
-                        seed_root=seed_root,
-                        work_dir=args.work,
-                        sandbox_env=sandbox_env,
-                        command=cmd,
-                        overlay_upper=eff_overlay_upper,
-                        ro_binds=ro_binds,
-                        rw_binds=rw_binds,
-                        chdir_sandbox=chdir_norm,
-                        uid=eff_uid,
-                        gid=eff_gid,
-                        jobserver_fifo=jobserver_fifo, private_pid=args.private_pid,
-                    )
-                    res = subprocess.run(bwrap_cmd)
-                    return res.returncode
-
-                with tempfile.TemporaryDirectory(prefix='native-run-work.') as tmp_work:
-                    tmp_work_path = Path(tmp_work)
-                    if jobserver_fifo is not None:
-                        (tmp_work_path / '.jobserver-fifo').touch()
-                    bwrap_cmd = build_bwrap_ro_cmd(
-                        seed_root=seed_root,
-                        work_dir=tmp_work_path,
-                        sandbox_env=sandbox_env,
-                        command=cmd,
-                        overlay_upper=eff_overlay_upper,
-                        ro_binds=ro_binds,
-                        rw_binds=rw_binds,
-                        chdir_sandbox=chdir_norm,
-                        uid=eff_uid,
-                        gid=eff_gid,
-                        jobserver_fifo=jobserver_fifo, private_pid=args.private_pid,
-                    )
-                    res = subprocess.run(bwrap_cmd)
-                    return res.returncode
-            finally:
-                if tmp_overlay_ctx is not None:
-                    tmp_overlay_ctx.cleanup()
+            work = args.work
+            if work is None:
+                work = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='native-run-work.')))
+            else:
+                work.mkdir(parents=True, exist_ok=True)
+            if jobserver_fifo is not None:
+                (work / '.jobserver-fifo').touch()
+            bwrap_cmd = build_bwrap_ro_cmd(
+                seed_root=seed_root,
+                work_dir=work,
+                sandbox_env=sandbox_env,
+                command=cmd,
+                overlay_upper=eff_overlay_upper,
+                ro_binds=ro_binds,
+                rw_binds=rw_binds,
+                chdir_sandbox=chdir_norm,
+                uid=eff_uid,
+                gid=eff_gid,
+                jobserver_fifo=jobserver_fifo,
+                private_pid=args.private_pid,
+            )
+            return subprocess.run(bwrap_cmd).returncode
     except BlockingIOError as exc:
         print(f'native-run ERROR: checkout lock busy: {exc}', file=sys.stderr)
         return 1

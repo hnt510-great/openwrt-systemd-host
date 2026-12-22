@@ -22,11 +22,11 @@ from native_build.paths import (
 )
 from native_build.root.assembly import apply_bootstrap_base_files
 from native_build.root.policy import (
-    STATIC_GROUP, STATIC_HOSTS, STATIC_PASSWD, STATIC_SHELLS, WAVE1_ROOT_PACKAGES,
-    builder_m2_packages, is_wave1_forbidden,
+    WAVE1_ROOT_PACKAGES, builder_m2_packages, is_wave1_forbidden,
 )
 from native_build.root.verification import (
     audit_apk_root, audit_bootstrap_root_files, expected_wave1_audit_added_paths,
+    verify_root_layout,
 )
 
 
@@ -290,52 +290,9 @@ def verify_wave1_root(
     if manifest.get('m1_packages_count') != 0:
         errors.append(f"Expected m1_packages_count=0, got {manifest.get('m1_packages_count')!r}")
 
-    for rel, target in (
-        ('bin', 'usr/bin'),
-        ('sbin', 'usr/sbin'),
-        ('lib', 'usr/lib'),
-        ('lib64', 'usr/lib'),
-        ('usr/lib64', 'lib'),
-    ):
-        p = root_dir / rel
-        if not p.is_symlink() or os.readlink(p) != target:
-            errors.append(f'Expected symlink {rel} -> {target}')
-
-    sh_path = root_dir / 'usr/bin/sh'
-    bash_path = root_dir / 'usr/bin/bash'
-    if not sh_path.is_symlink() or not bash_path.is_file() or sh_path.resolve() != bash_path.resolve():
-        errors.append('/usr/bin/sh does not resolve to /usr/bin/bash')
-
-    for rel, expected in (
-        ('etc/passwd', STATIC_PASSWD),
-        ('etc/group', STATIC_GROUP),
-        ('etc/shells', STATIC_SHELLS),
-        ('etc/hosts', STATIC_HOSTS),
-    ):
-        p = root_dir / rel
-        if not p.is_file() or p.read_text() != expected:
-            errors.append(f'Static /{rel} missing or does not match Contract A')
-
-    if not (root_dir / 'etc/nsswitch.conf').is_file():
-        errors.append('Missing /etc/nsswitch.conf inherited from M2 libc')
-
-    if (root_dir / 'usr/bin/apk').exists() or (root_dir / 'usr/bin/apk').is_symlink():
-        errors.append('Forbidden /usr/bin/apk present in m3-wave1-root')
-
-    etc_apk = root_dir / 'etc/apk'
-    if not etc_apk.is_dir():
-        errors.append('Missing /etc/apk')
-    else:
-        entries = sorted(p.name for p in etc_apk.iterdir())
-        if entries != ['arch', 'keys', 'world']:
-            errors.append(f'/etc/apk entries {entries} != [arch, keys, world]')
-
-    keys_dir = root_dir / 'etc/apk/keys'
-    pub_key = keys_dir / 'public-key.pem'
-    if not keys_dir.is_dir() or sorted(p.name for p in keys_dir.iterdir()) != ['public-key.pem']:
-        errors.append('/etc/apk/keys must contain only public-key.pem')
-    elif hashing.sha256_file(pub_key) != manifest.get('public_key_sha256'):
-        errors.append('public-key.pem SHA-256 mismatch against m3-wave1 manifest')
+    errors.extend(verify_root_layout(
+        root_dir, manifest, root_name='m3-wave1-root', manifest_name='m3-wave1',
+    ))
 
     installed_db = root_dir / 'usr/lib/apk/db/installed'
     if not installed_db.is_file():
@@ -361,7 +318,7 @@ def verify_wave1_root(
         host_apk = find_host_apk(base_repo)
         wave1_repo = output_dir / WAVE1_REPO_NAME
         try:
-            verify_signed_apk_repo(host_apk, wave1_repo, keys_dir)
+            verify_signed_apk_repo(host_apk, wave1_repo, root_dir / 'etc/apk/keys')
             versions = repo_pkg_versions(host_apk, wave1_repo)
             if {p: versions.get(p) for p in WAVE1_ROOT_PACKAGES} != manifest.get('wave1_packages'):
                 errors.append('m3-wave1-root package versions do not match signed Wave 1 repository')

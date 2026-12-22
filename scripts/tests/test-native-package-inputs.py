@@ -17,6 +17,25 @@ from native_build.root.metadata import (
 )
 
 
+class AutotoolsHooks(unittest.TestCase):
+    def test_autoreconf_runs_once_at_first_request(self):
+        probe = ('include include/autotools.mk\n'
+                 '$(info $(Hooks/Configure/Pre)|$(Hooks/HostConfigure/Pre))\nprobe:\n')
+        for fixups, expected in (
+            ('gettext-version autoreconf', 'gettext_version_target autoreconf_target|autoreconf_host'),
+            ('libtool autoreconf', 'autoreconf_target|autoreconf_host'),
+            ('gettext-version libtool patch-libtool autoreconf',
+             'gettext_version_target autoreconf_target patch_libtool_target|patch_libtool_host autoreconf_host'),
+            ('gettext-version libtool no-autoreconf', 'gettext_version_target|'),
+            ('libtool no-autoreconf autoreconf', 'autoreconf_target|autoreconf_host'),
+        ):
+            with self.subTest(fixups=fixups):
+                output = subprocess.check_output(
+                    ['make', '-srR', '-f', '-', 'probe', 'PKG_FIXUP=' + fixups],
+                    input=probe, text=True, cwd=ROOT)
+                self.assertEqual(output.strip(), expected)
+
+
 class PackageInputs(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

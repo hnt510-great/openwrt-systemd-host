@@ -778,12 +778,26 @@ sub gen_package_mk_selective() {
 		}
 		return values %runtime;
 	};
-	my $add_kernel_runtime_edges = sub {
-		my ($name, $cur_srcname, $deplines_ref) = @_;
-		for my $kp ($kernel_runtime_deps->($name)) {
-			next if $cur_srcname eq $kp->{src}{name};
-			my $depstr = sprintf '$(curdir)/%s/compile', $kp->{src}{path};
-			$deplines_ref->{''}{$depstr}++;
+	# Resolve in activation order: an earlier dependency can select the
+	# provider for a later one. Only report missing dependencies when emitting edges.
+	my $each_native_dep = sub {
+		my ($visit, $makefile, @owners) = @_;
+		for my $kind (qw(native_dev_depends native_tool_depends)) {
+			my $tool = $kind eq 'native_tool_depends';
+			for my $tok (map { @{$_->{$kind} || []} } @owners) {
+				my ($cond, $dep) = $tok =~ /^(.+):(.+)$/ ? ($1, $2) : ('', $tok);
+				next if $cond ne '' && !eval_config_expr($cond, \%cfg);
+				next if $tool && $root_pkgs{$dep};
+				my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
+				unless (defined $dp) {
+					next unless defined $makefile;
+					warn sprintf "WARNING: Makefile '%s' has a %s dependency on '%s', which does not exist\n",
+						$makefile, $tool ? 'native tool' : 'native', $dep;
+					next;
+				}
+				next if $tool && $root_pkgs{$dp->{name}};
+				$visit->($dp);
+			}
 		}
 	};
 	for my $pname (keys %package) {
@@ -802,6 +816,11 @@ sub gen_package_mk_selective() {
 		$extra_pkg{$name} = 1;
 		$changed = 1;
 	};
+	my $activate_native_dep = sub {
+		my ($dp) = @_;
+		$activate->($dp->{name});
+		$activate->($_->{name}) for $kernel_runtime_deps->($dp->{name});
+	};
 	while ($changed) {
 		$changed = 0;
 		for my $pname (sort keys %active_pkg) {
@@ -813,38 +832,7 @@ sub gen_package_mk_selective() {
 			next unless $pkg;
 			my $src = $pkg->{src};
 
-			my @native_dev_reqs = (
-				@{$src->{native_dev_depends} || []},
-				@{$pkg->{native_dev_depends} || []},
-			);
-			my @native_tool_reqs = (
-				@{$src->{native_tool_depends} || []},
-				@{$pkg->{native_tool_depends} || []},
-			);
-			for my $tok (@native_dev_reqs) {
-				my ($cond, $dep) = ('', $tok);
-				if ($dep =~ /^(.+):(.+)$/) {
-					($cond, $dep) = ($1, $2);
-				}
-				next if $cond ne '' && !eval_config_expr($cond, \%cfg);
-				my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
-				next unless defined $dp;
-				$activate->($dp->{name});
-				$activate->($_->{name}) for $kernel_runtime_deps->($dp->{name});
-			}
-			for my $tok (@native_tool_reqs) {
-				my ($cond, $dep) = ('', $tok);
-				if ($dep =~ /^(.+):(.+)$/) {
-					($cond, $dep) = ($1, $2);
-				}
-				next if $cond ne '' && !eval_config_expr($cond, \%cfg);
-				next if $root_pkgs{$dep};
-				my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
-				next unless defined $dp;
-				next if $root_pkgs{$dp->{name}};
-				$activate->($dp->{name});
-				$activate->($_->{name}) for $kernel_runtime_deps->($dp->{name});
-			}
+			$each_native_dep->($activate_native_dep, undef, $src, $pkg);
 
 			if ($extra_pkg{$pname}) {
 				for my $raw_dep (@{$pkg->{depends} || []}) {
@@ -906,6 +894,17 @@ sub gen_package_mk_selective() {
 				$src->{path}, join(' ', sort @outputs);
 		}
 
+		my $add_native_edge = sub {
+			my ($dp) = @_;
+			my @deps = $kernel_runtime_deps->($dp->{name});
+			push @deps, $dp unless $kernel_pkgs{$dp->{name}};
+			for my $dep (@deps) {
+				next if $srcname eq $dep->{src}{name};
+				my $depstr = sprintf '$(curdir)/%s/compile', $dep->{src}{path};
+				$deplines{''}{$depstr}++;
+			}
+		};
+
 		foreach my $pkg (@{$src->{packages}}) {
 			if ($pkg->{variant}) {
 				if (!defined($variant_default) or $pkg->{variant_default}) {
@@ -963,84 +962,14 @@ sub gen_package_mk_selective() {
 					}
 				}
 
-				for my $tok (@{$pkg->{native_dev_depends} || []}) {
-					my ($cond, $dep) = ('', $tok);
-					if ($dep =~ /^(.+):(.+)$/) {
-						($cond, $dep) = ($1, $2);
-					}
-					next if $cond ne '' && !eval_config_expr($cond, \%cfg);
-					my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
-					unless (defined $dp) {
-						warn sprintf "WARNING: Makefile '%s' has a native dependency on '%s', which does not exist\n",
-							$src->{makefile}, $dep;
-						next;
-					}
-					$add_kernel_runtime_edges->($dp->{name}, $srcname, \%deplines);
-					next if $srcname eq $dp->{src}{name} || $kernel_pkgs{$dp->{name}};
-					my $depstr = sprintf '$(curdir)/%s/compile', $dp->{src}{path};
-					$deplines{''}{$depstr}++;
-				}
-				for my $tok (@{$pkg->{native_tool_depends} || []}) {
-					my ($cond, $dep) = ('', $tok);
-					if ($dep =~ /^(.+):(.+)$/) {
-						($cond, $dep) = ($1, $2);
-					}
-					next if $cond ne '' && !eval_config_expr($cond, \%cfg);
-					next if $root_pkgs{$dep};
-					my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
-					unless (defined $dp) {
-						warn sprintf "WARNING: Makefile '%s' has a native tool dependency on '%s', which does not exist\n",
-							$src->{makefile}, $dep;
-						next;
-					}
-					next if $root_pkgs{$dp->{name}};
-					$add_kernel_runtime_edges->($dp->{name}, $srcname, \%deplines);
-					next if $srcname eq $dp->{src}{name} || $kernel_pkgs{$dp->{name}};
-					my $depstr = sprintf '$(curdir)/%s/compile', $dp->{src}{path};
-					$deplines{''}{$depstr}++;
-				}
+				$each_native_dep->($add_native_edge, $src->{makefile}, $pkg);
 			}
 
 			my $config = sprintf '$(CONFIG_PACKAGE_%s)', $pkg->{name};
 			$pkg->{prereq} and printf "prereq-%s += %s\n", $config, $src->{path};
 		}
 
-		for my $tok (@{$src->{native_dev_depends} || []}) {
-			my ($cond, $dep) = ('', $tok);
-			if ($dep =~ /^(.+):(.+)$/) {
-				($cond, $dep) = ($1, $2);
-			}
-			next if $cond ne '' && !eval_config_expr($cond, \%cfg);
-			my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
-			unless (defined $dp) {
-				warn sprintf "WARNING: Makefile '%s' has a native dependency on '%s', which does not exist\n",
-					$src->{makefile}, $dep;
-				next;
-			}
-			$add_kernel_runtime_edges->($dp->{name}, $srcname, \%deplines);
-			next if $srcname eq $dp->{src}{name} || $kernel_pkgs{$dp->{name}};
-			my $depstr = sprintf '$(curdir)/%s/compile', $dp->{src}{path};
-			$deplines{''}{$depstr}++;
-		}
-		for my $tok (@{$src->{native_tool_depends} || []}) {
-			my ($cond, $dep) = ('', $tok);
-			if ($dep =~ /^(.+):(.+)$/) {
-				($cond, $dep) = ($1, $2);
-			}
-			next if $cond ne '' && !eval_config_expr($cond, \%cfg);
-			next if $root_pkgs{$dep};
-			my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
-			unless (defined $dp) {
-				warn sprintf "WARNING: Makefile '%s' has a native tool dependency on '%s', which does not exist\n",
-					$src->{makefile}, $dep;
-				next;
-			}
-			next if $root_pkgs{$dp->{name}};
-			$add_kernel_runtime_edges->($dp->{name}, $srcname, \%deplines);
-			next if $srcname eq $dp->{src}{name} || $kernel_pkgs{$dp->{name}};
-			my $depstr = sprintf '$(curdir)/%s/compile', $dp->{src}{path};
-			$deplines{''}{$depstr}++;
-		}
+		$each_native_dep->($add_native_edge, $src->{makefile}, $src);
 
 		if ($has_track1_active && !$has_track2_active) {
 			push @kernel_satisfied_dirs, $src->{path};

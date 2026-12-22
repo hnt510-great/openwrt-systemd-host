@@ -8,12 +8,29 @@ import runpy
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
-from vm_helpers import alternate_kernel, extract_base, serial_command
+from vm_helpers import alternate_kernel, extract_base, serial_command, serial_control
 
 
 class VmHelpers(unittest.TestCase):
+    def test_serial_control_distinguishes_keys_and_reboots(self):
+        console = Mock()
+        self.assertIsNone(serial_control(console, {'command': 'true'}, console.connect))
+        self.assertEqual(serial_control(console, {'keys': 'x'}, console.connect), {'keys_sent': True})
+        self.assertEqual(console.mock_calls, [call.send('x')])
+        reboot = [call.sendline('sync; systemctl reboot'),
+                  call.expect(r'Rebooting|Restarting system|GNU GRUB', timeout=120)]
+        for request, menu in (
+            ({'reboot': True}, []),
+            ({'reboot_keys': 'down'}, [
+                call.expect('highlighted entry will be executed automatically', timeout=60),
+                call.send('down')]),
+        ):
+            console.reset_mock()
+            self.assertEqual(serial_control(console, request, console.connect), {'ready': True})
+            self.assertEqual(console.mock_calls, [*reboot, *menu, call.connect()])
+
     def test_serial_command_without_a_following_prompt(self):
         console = Mock()
 

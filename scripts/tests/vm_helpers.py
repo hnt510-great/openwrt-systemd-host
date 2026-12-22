@@ -26,6 +26,23 @@ def step(label):
             stream.write(label + '\n')
 
 
+def serial_control(console, request, connect):
+    """Handle reboot and key requests, leaving shell commands to the VM driver."""
+    reboot = request.get('reboot')
+    if reboot or 'reboot_keys' in request:
+        console.sendline('sync; systemctl reboot')
+        console.expect(r'Rebooting|Restarting system|GNU GRUB', timeout=120)
+        if not reboot:
+            console.expect('highlighted entry will be executed automatically', timeout=60)
+            console.send(request['reboot_keys'])
+        connect()
+        return {'ready': True}
+    if 'keys' in request:
+        console.send(request['keys'])
+        return {'keys_sent': True}
+    return None
+
+
 def serial_command(console, command, timeout):
     """Read one command's output and full exit status without waiting for a new shell prompt."""
     # A prompt can be lost among boot messages. Never retry the command itself,

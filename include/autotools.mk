@@ -157,11 +157,18 @@ define gettext_version_target
 endef
 endif
 
+# no-autoreconf suppresses implicit requests only. A custom autoreconf
+# hook already satisfies an explicit request.
+autotools_needs_autoreconf = $(strip \
+  $(if $(filter no-autoreconf,$(1)),,$(filter libtool,$(1))) \
+  $(if $(filter autoreconf,$(2)),,$(filter autoreconf,$(1))))
+
+# Keep gettext's implicit autoreconf before patch-libtool.
 ifneq ($(filter gettext-version,$(PKG_FIXUP)),)
   Hooks/Configure/Pre += gettext_version_target
- ifeq ($(filter no-autoreconf,$(PKG_FIXUP)),)
-  Hooks/Configure/Pre += autoreconf_target
- endif
+  ifeq ($(filter no-autoreconf,$(PKG_FIXUP))$(filter autoreconf_target,$(Hooks/Configure/Pre)),)
+    Hooks/Configure/Pre += autoreconf_target
+  endif
 endif
 
 ifneq ($(filter patch-libtool,$(PKG_FIXUP)),)
@@ -170,17 +177,14 @@ endif
 
 ifneq ($(filter libtool,$(PKG_FIXUP)),)
   PKG_BUILD_DEPENDS += libtool
- ifeq ($(filter no-autoreconf,$(PKG_FIXUP)),)
-  Hooks/Configure/Pre += autoreconf_target
- endif
 endif
 
 ifneq ($(filter libtool-abiver,$(PKG_FIXUP)),)
   Hooks/Configure/Post += set_libtool_abiver
 endif
 
-ifneq ($(filter autoreconf,$(PKG_FIXUP)),)
-  ifeq ($(filter autoreconf,$(Hooks/Configure/Pre)),)
+ifneq ($(call autotools_needs_autoreconf,$(PKG_FIXUP),$(Hooks/Configure/Pre)),)
+  ifeq ($(filter autoreconf_target,$(Hooks/Configure/Pre)),)
     Hooks/Configure/Pre += autoreconf_target
   endif
 endif
@@ -208,14 +212,8 @@ ifneq ($(filter patch-libtool,$(HOST_FIXUP)),)
   Hooks/HostConfigure/Pre += patch_libtool_host
 endif
 
-ifneq ($(filter libtool,$(HOST_FIXUP)),)
- ifeq ($(filter no-autoreconf,$(HOST_FIXUP)),)
-  Hooks/HostConfigure/Pre += autoreconf_host
- endif
-endif
-
-ifneq ($(filter autoreconf,$(HOST_FIXUP)),)
-  ifeq ($(filter autoreconf,$(Hooks/HostConfigure/Pre)),)
+ifneq ($(call autotools_needs_autoreconf,$(HOST_FIXUP),$(Hooks/HostConfigure/Pre)),)
+  ifeq ($(filter autoreconf_host,$(Hooks/HostConfigure/Pre)),)
     Hooks/HostConfigure/Pre += autoreconf_host
   endif
 endif
