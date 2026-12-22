@@ -1,0 +1,10 @@
+[Unit]
+Description=Review one OpenWrt candidate with Gemini
+
+[Service]
+Type=oneshot
+User=jenkins
+WorkingDirectory=/var/lib/jenkins
+ExecStart=/usr/bin/python3 -B /opt/jenkins/openwrt/scripts/jenkins-push.py --review-next
+TimeoutStartSec=10min
+Nice=10

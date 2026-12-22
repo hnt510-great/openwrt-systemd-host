@@ -12,6 +12,7 @@ import time
 import xml.etree.ElementTree as ET
 
 CACHE = Path.home() / 'gated.git'
+QUEUE = Path.home() / 'openwrt-reviews'
 TARGET = 'main'
 LOGS = Path.cwd() / 'logs'
 CHECKS = Path('/var/lib/openwrt-ci/checks')
@@ -81,10 +82,73 @@ def dependency(name, revision, destination):
     subprocess.run(['tar', '-xf', archive, '-C', destination], check=True)
 
 
-def check(sha, base, directory, report):
+def checkout(sha, directory):
     source = directory / 'tree'
     subprocess.run(['git', 'clone', '-qn', CACHE, source], check=True)
     subprocess.run(['git', '-C', source, 'checkout', '-q', '--detach', sha], check=True)
+    return source
+
+
+def restore_dependencies(source, sha):
+    for name, spec in json.loads((source / 'configs/feed-mirrors-snapshot.json').read_text()).items():
+        dependency(name, spec['commit'], source / 'feeds' / name)
+    theme = 'package/custom/luci-theme-argon'
+    dependency('luci-theme-argon', git('rev-parse', sha + ':' + theme), source / theme)
+
+
+def enqueue_review(base, sha, report):
+    try:
+        job = QUEUE / f"{report['build_number']}-{sha}.json"
+        tmp = job.with_suffix('.tmp')
+        tmp.write_text(json.dumps(dict(base=base, commit=sha, build_number=report['build_number'])))
+        tmp.replace(job)
+        report['review'] = dict(mode='advisory', queued=True, base=base)
+        print('Gemini review queued:', CHECKS / sha / 'review.json', flush=True)
+    except OSError as exc:
+        report['review'] = dict(mode='advisory', queued=False)
+        print('Gemini review queue unavailable:', type(exc).__name__, flush=True)
+
+
+def review_next():
+    from jenkins_review import review
+    jobs = QUEUE.glob('*.json')
+    job = min(jobs, key=lambda p: p.stat().st_mtime_ns, default=None)
+    if not job:
+        return
+    try:
+        data = json.loads(job.read_text())
+        base, sha = data['base'], data['commit']
+        if not all(re.fullmatch('[0-9a-f]{40}', value) for value in (base, sha)):
+            raise ValueError('Invalid review revision')
+        destination = CHECKS / sha
+        print('Reviewing', base, sha, flush=True)
+        try:
+            with tempfile.TemporaryDirectory(dir='/var/lib/openwrt-check') as tmp:
+                directory = Path(tmp)
+                source = checkout(sha, directory)
+                restore_dependencies(source, sha)
+                directory.chmod(0o755)
+                review(source, base, sha, directory, redact)
+                result = json.loads((directory / 'review.json').read_text())
+                markdown = (directory / 'review.md').read_text()
+        except Exception as exc:
+            result = dict(verdict='incomplete', summary=f'审查环境异常 ({type(exc).__name__})',
+                          findings=[], mode='advisory')
+            markdown = result['summary'] + '\n'
+        result.update(data)
+        # Keep the CI summary owned exclusively by the push job. Publish JSON last.
+        for name, content in [('review.md', markdown),
+                              ('review.json', json.dumps(result, ensure_ascii=False, indent=2) + '\n')]:
+            tmp = destination / (name + '.tmp')
+            tmp.write_text(content)
+            tmp.replace(destination / name)
+        print(sha, result['verdict'], flush=True)
+    finally:
+        job.unlink()
+
+
+def check(sha, base, directory, report):
+    source = checkout(sha, directory)
     report['stage'] = 'static'
     save(report)
     with (LOGS / 'static.log').open('w') as log:
@@ -94,10 +158,9 @@ def check(sha, base, directory, report):
                 raise CheckFailed('Static checks failed')
     report.update(static='success', stage='dependencies')
     save(report)
-    for name, spec in json.loads((source / 'configs/feed-mirrors-snapshot.json').read_text()).items():
-        dependency(name, spec['commit'], source / 'feeds' / name)
-    theme = 'package/custom/luci-theme-argon'
-    dependency('luci-theme-argon', git('rev-parse', sha + ':' + theme), source / theme)
+    restore_dependencies(source, sha)
+    enqueue_review(base, sha, report)
+    directory.chmod(0o755)
 
     # Only the reporter directory is writable by the unprivileged host tests.
     output = source / 'logs'
@@ -106,7 +169,6 @@ def check(sha, base, directory, report):
     lock = source / '.git/openwrt-checkout.lock'
     lock.touch()
     subprocess.run(['setfacl', '-m', 'u:owrt-check:rw', lock], check=True)
-    directory.chmod(0o755)
     command = ['sudo', '-n', '-u', 'owrt-check', '/usr/bin/python3', '-B', 'scripts/tests/run-host-tests.py',
                '--gate', 'commit', '-j4', '--junit', 'logs/host.xml']
     report['stage'] = 'host-tests'
@@ -169,4 +231,7 @@ def main():
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    if sys.argv[1:] == ['--review-next']:
+        review_next()
+    else:
+        sys.exit(main())

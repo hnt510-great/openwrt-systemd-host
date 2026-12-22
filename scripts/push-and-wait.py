@@ -30,6 +30,13 @@ def wait(sha, timeout):
                 if key in data and key not in announced:
                     print('✓', label, flush=True)
                     announced.add(key)
+            if 'review' in data and 'review' not in announced:
+                if data['review']['queued']:
+                    print('Gemini 已排队后台审查，不影响合入。报告完成后可查看',
+                          directory / 'review.md', flush=True)
+                else:
+                    print('Gemini 审查未能入队', flush=True)
+                announced.add('review')
             if data['status'] != 'pending':
                 if data['status'] == 'success' and data['merged']:
                     print(f"✓ 已合入 {TARGET}，耗时 {data['duration']} 秒")
