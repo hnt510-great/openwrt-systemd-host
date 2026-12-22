@@ -11142,42 +11142,33 @@ index dc86cef02c0b060f3776a37bac4b006017cfc276..3071187aae9ae25df32f99b6fc3f3786
  
  define Package/gophish/conffiles
 diff --git a/multimedia/ffmpeg/Config.in b/multimedia/ffmpeg/Config.in
-index ba8f2d698c7fd8d894b8ed83bed0053dc7deae5b..a98d8ee756cc7ac808205d273b870a640c6ea91c 100644
+index 482b87e5ecc76cb62d8c25e10dd1c77db2b11705..1ae8b6667981d1b6537857fbdaf9c9384a717021 100644
 --- a/multimedia/ffmpeg/Config.in
 +++ b/multimedia/ffmpeg/Config.in
-@@ -72,11 +72,13 @@ config FFMPEG_V4L2_REQUEST
- 	  Stateless V4L2 hardware decoding (cedrus, hantro, rkvdec, ...)
+@@ -73,13 +73,13 @@ config FFMPEG_V4L2_REQUEST
  	  exporting DRM_PRIME frames. Requires libdrm and libudev.
  
--# VA-API support is prepared but disabled until a libva package exists in
--# the feeds; uncomment (and the DEPENDS line in the Makefile) once it does.
--#config FFMPEG_VAAPI
--#	bool "VA-API hardware acceleration"
--#	default n
-+config FFMPEG_VAAPI
+ config FFMPEG_VAAPI
+-	bool "VA-API hwaccels"
 +	bool "VA-API hardware acceleration"
+ 	depends on HAVE_LIBVA
+-	default y if x86_64
 +	select FFMPEG_LIBDRM
 +	default n
-+	help
+ 	help
+-	  Hardware decoding through VA-API, with the Intel media driver,
+-	  Mesa's drivers for AMD GPUs or virtio-gpu in a VirGL guest.
+-	  libva comes from the video feed.
 +	  Enable VA-API through libva's DRM backend. A hardware-specific VA-API
 +	  driver and access to a DRM render node are required at runtime.
  
  comment "Transport layer security"
  
 diff --git a/multimedia/ffmpeg/Makefile b/multimedia/ffmpeg/Makefile
-index 137dba16d05e6d91e527636febceab9fc1f144a3..9d33a28d7a8cc1e8bcb09bb32f247b7f674e3a88 100644
+index 09a749d9f1ff40c1bb37babfbfd8deafbd0d8ee7..65586a26c87bc80883745c40b296abfc1107ce7e 100644
 --- a/multimedia/ffmpeg/Makefile
 +++ b/multimedia/ffmpeg/Makefile
-@@ -25,7 +25,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=ffmpeg
- PKG_VERSION:=9.1
--PKG_RELEASE:=3
-+PKG_RELEASE:=4
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://ffmpeg.org/releases/
-@@ -38,6 +38,20 @@ PKG_LICENSE_FILES:=COPYING.GPLv2 COPYING.GPLv3 COPYING.LGPLv2.1 COPYING.LGPLv3
+@@ -38,6 +38,21 @@ PKG_LICENSE_FILES:=COPYING.GPLv2 COPYING.GPLv3 COPYING.LGPLv2.1 COPYING.LGPLv3
  PKG_CPE_ID:=cpe:/a:ffmpeg:ffmpeg
  
  PKG_BUILD_PARALLEL:=1
@@ -11195,28 +11186,22 @@ index 137dba16d05e6d91e527636febceab9fc1f144a3..9d33a28d7a8cc1e8bcb09bb32f247b7f
 +	FFMPEG_LAME:lame-lib-dev FFMPEG_SHINE:shine-dev FFMPEG_LIBX264:libx264-dev \
 +	FFMPEG_FDK_AAC:fdk-aac-dev
 +NATIVE_TOOL_DEPENDS:=FFMPEG_X86ASM:nasm
++NATIVE_MAKE_FLAGS += CC=gcc CXX=g++ AS=gcc LD=gcc
  
  FFMPEG_ENCODERS:= \
  	ac3 \
-@@ -300,6 +314,7 @@ $(call Package/libffmpeg/Default)
+@@ -300,9 +315,9 @@ $(call Package/libffmpeg/Default)
  	+FFMPEG_BZLIB:libbz2 \
  	+FFMPEG_LZMA:liblzma \
  	+FFMPEG_LIBDRM:libdrm \
 +	+FFMPEG_VAAPI:libva \
  	+FFMPEG_V4L2_REQUEST:libdrm \
  	+FFMPEG_V4L2_REQUEST:libudev \
+-	+FFMPEG_VAAPI:libva \
  	+FFMPEG_LIBV4L2:libv4l \
-@@ -317,9 +332,6 @@ $(call Package/libffmpeg/Default)
- 	+FFMPEG_SHINE:shine \
- 	+FFMPEG_LIBX264:libx264 \
- 	+FFMPEG_FDK_AAC:fdk-aac
--  # prepared, disabled until the libva package exists in the feeds
--  # (the matching option in Config.in is commented out as well):
--  #	+FFMPEG_VAAPI:libva
-   VARIANT:=default
-   # libffmpeg is a superset of libffmpeg-mini, so let it provide that and
-   # transitional aliases for packages still depending on the now gone ones
-@@ -369,11 +381,7 @@ REAL_CPU_TYPE:=$(subst octeonplus,octeon+,$(REAL_CPU_TYPE))
+ 	+FFMPEG_TLS_GNUTLS:libgnutls \
+ 	+FFMPEG_TLS_OPENSSL:libopenssl \
+@@ -367,11 +382,7 @@ REAL_CPU_TYPE:=$(subst octeonplus,octeon+,$(REAL_CPU_TYPE))
  # is requested explicitly below; a requested but missing library is a
  # configure error rather than a silently missing feature.
  FFMPEG_CONFIGURE:= \
@@ -11229,7 +11214,7 @@ index 137dba16d05e6d91e527636febceab9fc1f144a3..9d33a28d7a8cc1e8bcb09bb32f247b7f
  	--arch="$(ARCH)" \
  	$(if $(REAL_CPU_TYPE),--cpu=$(REAL_CPU_TYPE),) \
  	--target-os=linux \
-@@ -385,6 +393,7 @@ FFMPEG_CONFIGURE:= \
+@@ -383,6 +394,7 @@ FFMPEG_CONFIGURE:= \
  	--enable-pthreads \
  	--enable-zlib \
  	--disable-doc \
@@ -11237,7 +11222,7 @@ index 137dba16d05e6d91e527636febceab9fc1f144a3..9d33a28d7a8cc1e8bcb09bb32f247b7f
  	--disable-debug \
  	--disable-checkasm \
  	--disable-vdpau \
-@@ -466,6 +475,8 @@ endif
+@@ -464,6 +476,8 @@ endif
  
  ifeq ($(ARCH),x86_64)
  	FFMPEG_CONFIGURE+= --enable-lto
@@ -11246,34 +11231,7 @@ index 137dba16d05e6d91e527636febceab9fc1f144a3..9d33a28d7a8cc1e8bcb09bb32f247b7f
  endif
  
  # e500 cores (8540, 8548) trap on dcbzl and on the 4xx maclhw/mullhw.
-@@ -511,9 +522,6 @@ ifeq ($(BUILD_VARIANT),default)
-   # option. Kodi requires it.
-   # v4l2-request/libudev: options from patches/120-v4l2-request-*.patch, see
-   # the common block above.
--  # vaapi: literal --disable until the libva package exists in the feeds;
--  # then restore $(call FFMPEG_OPT,FFMPEG_VAAPI,vaapi) and, for manual
--  # component selection, --enable-hwaccel=*_vaapi.
-   FFMPEG_CONFIGURE+= \
- 	$(call FFMPEG_OPT,FFMPEG_GPL,gpl) \
- 	$(call FFMPEG_OPT,FFMPEG_GPL,postproc) \
-@@ -525,7 +533,7 @@ ifeq ($(BUILD_VARIANT),default)
- 	$(call FFMPEG_OPT,FFMPEG_V4L2_M2M,v4l2-m2m) \
- 	$(call FFMPEG_OPT,FFMPEG_V4L2_REQUEST,v4l2-request) \
- 	$(call FFMPEG_OPT,FFMPEG_V4L2_REQUEST,libudev) \
--	--disable-vaapi \
-+	$(call FFMPEG_OPT,FFMPEG_VAAPI,vaapi) \
- 	$(call FFMPEG_OPT,FFMPEG_LIBV4L2,libv4l2) \
- 	$(call FFMPEG_OPT,FFMPEG_TLS_GNUTLS,gnutls) \
- 	$(call FFMPEG_OPT,FFMPEG_TLS_OPENSSL,openssl) \
-@@ -574,6 +582,7 @@ ifeq ($(BUILD_VARIANT),default)
- 		$(if $(CONFIG_FFMPEG_TLS_NONE),,--enable-protocol=tls --enable-protocol=https) \
- 		$(if $(CONFIG_FFMPEG_V4L2_M2M),--enable-decoder=*_v4l2m2m --enable-encoder=*_v4l2m2m) \
- 		$(if $(CONFIG_FFMPEG_V4L2_REQUEST),--enable-hwaccel=*_v4l2request) \
-+		$(if $(CONFIG_FFMPEG_VAAPI),--enable-hwaccel=*_vaapi) \
- 		$(if $(CONFIG_FFMPEG_LIBOPUS),--enable-decoder=libopus --enable-encoder=libopus) \
- 		$(if $(CONFIG_FFMPEG_LIBVORBIS),--enable-encoder=libvorbis) \
- 		$(if $(CONFIG_FFMPEG_LIBVPX),--enable-decoder=libvpx_vp8 --enable-decoder=libvpx_vp9 --enable-encoder=libvpx_vp8 --enable-encoder=libvpx_vp9) \
-@@ -621,38 +630,29 @@ ifneq ($(CONFIG_TARGET_x86),)
+@@ -617,42 +631,29 @@ ifneq ($(CONFIG_TARGET_x86),)
  endif
  
  define Build/Configure
@@ -11283,6 +11241,10 @@ index 137dba16d05e6d91e527636febceab9fc1f144a3..9d33a28d7a8cc1e8bcb09bb32f247b7f
  
 -define Build/Compile
 -	+$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
+-		CC="$(TARGET_CC)" \
+-		CXX="$(TARGET_CXX)" \
+-		AS="$(TARGET_CC)" \
+-		LD="$(TARGET_CC)" \
 -		DESTDIR="$(PKG_INSTALL_DIR)" \
 -		all install
 +# Static consumers use the private link flags exported by the .pc files.
@@ -11328,7 +11290,7 @@ index 137dba16d05e6d91e527636febceab9fc1f144a3..9d33a28d7a8cc1e8bcb09bb32f247b7f
  define Package/ffmpeg/install
  	$(INSTALL_DIR) $(1)/usr/bin
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/ffmpeg $(1)/usr/bin/ffmpeg
-@@ -675,4 +675,5 @@ Package/libffmpeg-mini/install = $(Package/libffmpeg/install/Default)
+@@ -675,4 +676,5 @@ Package/libffmpeg-mini/install = $(Package/libffmpeg/install/Default)
  $(eval $(call BuildPackage,ffmpeg))
  $(eval $(call BuildPackage,ffprobe))
  $(eval $(call BuildPackage,libffmpeg))
@@ -16087,18 +16049,9 @@ index 8ff34ec07ef5be8d3edb351f2fa9dffb89fdb0ca..f5a1a14b73a18aba92cd59b097461e37
 -
  $(eval $(call BuildPackage,crun))
 diff --git a/utils/dbus/Makefile b/utils/dbus/Makefile
-index 0e20bb1a082193db02cd4ebac53110f2404b006c..f5d3e525b64e05f2ac84e3b44fb79e35494af78e 100644
+index 908c3c43be10655f834bc108f00274dbfec93a7c..346659f25872d1c1bf5f85f5a3373f4023137712 100644
 --- a/utils/dbus/Makefile
 +++ b/utils/dbus/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=dbus
- PKG_VERSION:=1.16.2
--PKG_RELEASE:=4
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://dbus.freedesktop.org/releases/dbus
 @@ -24,7 +24,7 @@ PKG_BUILD_PARALLEL:=1
  PKG_INSTALL:=1
  
@@ -16191,7 +16144,7 @@ index 0e20bb1a082193db02cd4ebac53110f2404b006c..f5d3e525b64e05f2ac84e3b44fb79e35
  define Package/libdbus/install
  	$(INSTALL_DIR) $(1)/usr/lib
  	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libdbus-1.so.* $(1)/usr/lib/
-@@ -139,15 +142,17 @@ define Package/dbus/install
+@@ -139,16 +142,18 @@ define Package/dbus/install
  	$(INSTALL_DIR) $(1)/usr/bin
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/dbus-cleanup-sockets $(1)/usr/bin/
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/dbus-daemon $(1)/usr/bin/
@@ -16204,13 +16157,14 @@ index 0e20bb1a082193db02cd4ebac53110f2404b006c..f5d3e525b64e05f2ac84e3b44fb79e35
  	$(INSTALL_DIR) $(1)/etc/init.d
 -	$(INSTALL_BIN) ./files/dbus.init $(1)/etc/init.d/dbus
 +	$(INSTALL_BIN) ./files/$(if $(CONFIG_OPENWRT_SYSTEMD),dbus-native.init,dbus.init) $(1)/etc/init.d/dbus
+ 	$(INSTALL_DIR) $(1)/etc/dbus-1/system.d
  	$(INSTALL_DIR) $(1)/usr/share/dbus-1
  	$(CP) $(PKG_INSTALL_DIR)/usr/share/dbus-1 $(1)/usr/share/
 +	$(if $(CONFIG_OPENWRT_SYSTEMD),$(SED) 's|/usr/libexec/dbus-daemon-launch-helper|/usr/lib/dbus-daemon-launch-helper|g' $(1)/usr/share/dbus-1/system.conf)
  	$(INSTALL_DIR) $(1)/etc/capabilities
  	$(INSTALL_DATA) ./files/dbus.json $(1)/etc/capabilities
  endef
-@@ -162,3 +167,4 @@ endef
+@@ -163,3 +168,4 @@ endef
  $(eval $(call BuildPackage,libdbus))
  $(eval $(call BuildPackage,dbus))
  $(eval $(call BuildPackage,dbus-utils))
@@ -16480,9 +16434,18 @@ index 309c41904483f15408d9be554bd77af348408145..989ea37c593915f85e4934571c95eca0
  	--enable-static \
  	--enable-lib \
 diff --git a/utils/fuse3/Makefile b/utils/fuse3/Makefile
-index 626d10dba726b883daac71c08c791f140caba555..29806997b8897d68441280aeef9aae110cc2897a 100644
+index 0bf78d664011933351a9fce6ae7db87bc29d6080..f5717abe6d2a9045cd8360397c2ab5df77579163 100644
 --- a/utils/fuse3/Makefile
 +++ b/utils/fuse3/Makefile
+@@ -10,7 +10,7 @@ include $(INCLUDE_DIR)/kernel.mk
+ 
+ PKG_NAME:=fuse3
+ PKG_VERSION:=3.18.3
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE:=fuse-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://github.com/libfuse/libfuse/releases/download/fuse-$(PKG_VERSION)
 @@ -20,7 +20,7 @@ PKG_BUILD_DIR:=$(BUILD_DIR)/fuse-$(PKG_VERSION)
  PKG_MAINTAINER:=Alexandru Ardelean <ardeleanalex@gmail.com>
  PKG_CPE_ID:=cpe:/a:fuse_project:fuse
@@ -16531,8 +16494,8 @@ index 626d10dba726b883daac71c08c791f140caba555..29806997b8897d68441280aeef9aae11
  	$(INSTALL_DIR) $(1)/usr/bin
  	$(CP) $(PKG_INSTALL_DIR)/usr/bin/fusermount3 $(1)/usr/bin/
 +	$(if $(CONFIG_FUSE3_UTILS_SETUID),chmod 4755 $(1)/usr/bin/fusermount3)
- 	$(INSTALL_DIR) $(1)/usr/sbin
- 	$(CP) $(PKG_INSTALL_DIR)/usr/sbin/mount.fuse3 $(1)/usr/sbin/
+ 	$(INSTALL_DIR) $(1)/sbin
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/sbin/mount.fuse3 $(1)/sbin/
  endef
  
 +define Package/libfuse3-dev
@@ -17487,7 +17450,7 @@ index fd8c438135381e95d976c59951f8459b56fdc0de..3c0cba1413d17d34b095bf4822d1f3f7
  
  define Package/moreutils/description
 diff --git a/utils/nano/Makefile b/utils/nano/Makefile
-index 149902b787fad20150027d413750844b3abfb32a..ba978291084896d6d104b615a02294b6a10270f1 100644
+index d2dd6ada46138aa8a1c32b92b523588fcc7aaae1..868b6a329d8069779e23d9287dde57cb8d04947c 100644
 --- a/utils/nano/Makefile
 +++ b/utils/nano/Makefile
 @@ -23,6 +23,8 @@ PKG_CPE_ID:=cpe:/a:gnu:nano
