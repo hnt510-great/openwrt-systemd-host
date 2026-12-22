@@ -360,11 +360,14 @@ guards both the clear and the conntrack fixup. The three accompanying
 6.18 patch changes only adjust hunk offsets. Qualcomm PPE preinit and
 Exynos display dependencies concern other targets.
 
-The x86/64 stack carries 331 patches. Of the previous 359, 13 are now
+The x86/64 stack carries 333 patches. Of the previous 359, 11 are now
 covered by 7.4, including the PHY interrupt fixes, RTL8261CE support,
-the Quectel RM500Q-AE entry, two SFP quirks and GD25Q05. The 16 YT922x
-switch and MediaTek tag handling patches depend on the old YT921x
-driver layout. Linux 7.4 split that driver under `drivers/net/dsa/motorcomm`.
+the Quectel RM500Q-AE entry and the TP-LINK TL-SM410U quirk. Retain
+the OEM SFP+ONU-XGSPON quirk because 7.4 only matches vendor YV for
+this part number. Keep GD25Q05 support for JEDEC ID c8 40 10.
+
+The 16 YT922x switch and MediaTek tag handling patches depend on the
+old YT921x driver layout. Linux 7.4 split that driver under `drivers/net/dsa/motorcomm`.
 The x86/64 stack omits those patches and retains the separate YT8824 PHY
 and PPE subflow fixes. The 6.18 stack keeps its YT922x support.
 
@@ -380,7 +383,7 @@ and PPE subflow fixes. The 6.18 stack keeps its YT922x support.
   disabled DSA. Its 390-module inventory includes phylink, realtek,
   nf_flow_table and button-hotplug. No native profile selects YT922x,
   mwlwifi or rtw89. The 7.4 source no longer provides VUB300.
-- All 331 patches applied with zero fuzz after the overlays on the
+- All 333 patches applied with zero fuzz after the overlays on the
   [SHA-256-verified archive](https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc).
   The separate mac80211 7.2 and mwlwifi stacks applied with zero fuzz
   (446 and 8 patches respectively). Native amd64 uses in-tree wireless.
