@@ -250,8 +250,6 @@ ifeq ($(strip $(QUILT)$(NO_DEPS)$(DEVELOPER)),)
 endif
 
 NATIVE_IMAGES_DIR ?= $(TOPDIR)/bin/systemd/targets/x86/64-glibc
-NATIVE_KERNEL_DIR ?= $(NATIVE_WORK_DIR)/kernel
-NATIVE_KERNEL_MANIFEST ?= $(NATIVE_KERNEL_DIR)/kernel-manifest.json
 
 world: $(curdir)/compile
 	@python3 "$(TOPDIR)/scripts/native-image.py" build \

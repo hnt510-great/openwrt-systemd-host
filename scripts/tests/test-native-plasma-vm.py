@@ -327,7 +327,6 @@ def main():
             if peer:
                 peer.close(discard=True)
             guest.close(discard=True)
-    (work / 'results.json').write_text(json.dumps(results, indent=2, ensure_ascii=False) + '\n')
     if failed:
         step('Plasma failed: ' + ', '.join(failed))
         raise RuntimeError(f'Some desktop checks failed, see {work / "results.json"}')

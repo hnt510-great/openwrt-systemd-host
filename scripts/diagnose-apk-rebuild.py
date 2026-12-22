@@ -655,7 +655,6 @@ def dt_needed_diff_lines(old_list, new_list):
 
 DERIVED_SECTIONS = {'.note.gnu.build-id', '.note.go.buildid', '.gnu_debuglink'}
 ID_SECTIONS = {'.BTF.ext', '.rel.BTF', '.rel.BTF.ext'}
-IMPL_DERIVED_SECTIONS = {'.gnu.version_r', '.gnu.version_d', '.gnu.version', '.dynstr', '.dynamic'}
 
 
 def analyze_elf(path, a, b, depth, elf_summaries=None, abi_store=None, expected_abi_tool_version=None):

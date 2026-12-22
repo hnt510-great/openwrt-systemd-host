@@ -264,7 +264,6 @@ def main():
                     if a.media == 'cdrom':
                         live.run('test "$(findmnt -nro SOURCE /rom)" = /dev/loop0; test "$(cat /sys/class/block/loop0/ro)" = 1; test "$(cat /sys/class/block/loop0/loop/backing_file)" = /dev/sr0')
                     if a.boot_only: continue
-                    target = {'nvme': '/dev/nvme0n1', 'sata': '/dev/sda', 'virtio': '/dev/vda'}[bus]
                     # SATA order is discovered rather than assuming the USB enumeration order.
                     listing = json.loads(live.run('lsblk -J -b -o NAME,PATH,SIZE,TYPE,TRAN'))
                     candidates = [d['path'] for d in listing['blockdevices'] if d['type'] == 'disk' and int(d['size']) == 16*1024**3]

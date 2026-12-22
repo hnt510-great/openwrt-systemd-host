@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Offline final-release selection and transactional kernel metadata updates."""
-import fcntl
 import hashlib
 import importlib.util
 import io

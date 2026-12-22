@@ -1,12 +1,9 @@
 #!/usr/bin/python3
 """Read-only feature/default checks inside the built native-systemd firmware."""
 import importlib
-import os
-import stat
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
-from unittest.mock import patch
 
 import gi
 import libvirt

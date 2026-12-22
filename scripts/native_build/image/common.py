@@ -17,7 +17,6 @@ from native_build.root.repository.producers import PRODUCERS_LEDGER_NAME
 DEFAULT_REPO_DIR_REL = 'bin/systemd/packages/x86_64'
 DEFAULT_IMAGES_DIR_REL = 'bin/systemd/targets/x86/64-glibc'
 DEFAULT_WORK_DIR_REL = 'build_dir/native'
-DEFAULT_KEYS_DIR_REL = 'build_dir/native-host/keys'
 DEFAULT_IMAGE_FILENAME = 'openwrt-x86-64-generic-squashfs-combined-efi.img.gz'
 DEFAULT_INSTALLER_FILENAME = 'openwrt-x86-64-generic-installer.iso'
 REQUIRED_HOST_TOOLS = (

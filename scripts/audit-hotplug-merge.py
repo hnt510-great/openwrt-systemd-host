@@ -13,7 +13,6 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CLASSIFICATIONS = ROOT / 'configs/hotplug-merge-classifications.json'
@@ -48,14 +47,6 @@ def git_diff_name_status(repo_path, base_ref, head_ref):
 def git_show_text(repo_path, ref, rel_path):
     rc, out, _ = run_git(repo_path, 'show', f'{ref}:{rel_path}')
     return out if rc == 0 else None
-
-
-def git_show_bytes(repo_path, ref, rel_path):
-    res = subprocess.run(
-        ['git', '-C', str(repo_path), 'show', f'{ref}:{rel_path}'],
-        capture_output=True, check=False,
-    )
-    return res.stdout if res.returncode == 0 else None
 
 
 def discover_hotplug_json_files(root):

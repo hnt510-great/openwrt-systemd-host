@@ -34,16 +34,10 @@ from elftools.elf.sections import SymbolTableSection
 
 SCHEMA_VERSION = 1
 
-ABIDIFF_OK = 0
 ABIDIFF_ERROR = 1
 ABIDIFF_USAGE_ERROR = 2
 ABIDIFF_ABI_CHANGE = 4
 ABIDIFF_ABI_INCOMPATIBLE_CHANGE = 8
-
-
-def sha256_file(path):
-    with Path(path).open('rb') as stream:
-        return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
 def atomic_write_text(path, text):

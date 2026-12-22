@@ -1108,126 +1108,125 @@ def build(tree, make_args, publish_after=True, artifact_directory=None, lock_fd=
 
 def _build_locked(tree, make_args, data, lockdir, publish_after, artifact_directory,
                   allocate_rebuilds, rolling, dry_run, vm_artifacts):
-    if True:
-        targets = [arg for arg in make_args if not arg.startswith('-') and '=' not in arg
-                   and not arg.isdigit()]
-        enabled = configuration(tree).get('CONFIG_OPENWRT_KERNEL_UPGRADE') == 'y'
-        full = not targets or targets == ['world']
-        if rolling and (targets or not enabled or any(
-                arg.startswith(('CONFIG_', 'ROLLING_APK_DIR=', 'VM_MEDIA_DIR=', 'KERNEL_REUSE_DIR=')) for arg in make_args)):
-            raise ValueError('--rolling requires the configured kernel-upgrade target and no make targets or config overrides')
+    targets = [arg for arg in make_args if not arg.startswith('-') and '=' not in arg
+               and not arg.isdigit()]
+    enabled = configuration(tree).get('CONFIG_OPENWRT_KERNEL_UPGRADE') == 'y'
+    full = not targets or targets == ['world']
+    if rolling and (targets or not enabled or any(
+            arg.startswith(('CONFIG_', 'ROLLING_APK_DIR=', 'VM_MEDIA_DIR=', 'KERNEL_REUSE_DIR=')) for arg in make_args)):
+        raise ValueError('--rolling requires the configured kernel-upgrade target and no make targets or config overrides')
+    if vm_artifacts is not None:
+        if not full or not enabled or any(
+                arg.startswith(('CONFIG_', 'ROLLING_APK_DIR=', 'VM_MEDIA_DIR=', 'KERNEL_REUSE_DIR=')) for arg in make_args):
+            raise ValueError('--vm-artifacts requires the configured full build')
+        config = configuration(tree)
+        if any(config.get(key) != 'y' for key in (
+                'CONFIG_INSTALLER_ISO_IMAGES', 'CONFIG_GRUB_EFI_IMAGES', 'CONFIG_TARGET_IMAGES_GZIP')):
+            raise ValueError('--vm-artifacts requires the configured installer ISO and compressed EFI image')
+        if vm_artifacts.exists() or vm_artifacts.is_symlink():
+            raise ValueError(f'Artifact directory already exists: {vm_artifacts}')
+    plan = None
+    if full or (enabled and state_path(tree).exists()):
+        run_make(tree, ['prepare-tmpinfo'])
+    if enabled and full:
+        prepare_sequence(tree, data['destination'], make_args)
+        plan = json.loads(state_path(tree).read_text())
+    elif enabled and state_path(tree).exists():
+        plan = json.loads(state_path(tree).read_text())
+        if not INPUTS.same_inputs(plan['inputs'], INPUTS.fingerprint(tree, configuration(tree), make_args)):
+            raise ValueError('Kernel inputs changed; run a complete build to reserve a new generation')
+    arguments = list(make_args)
+    if full:
+        migrations = retained_migration_options(tree, make_args, data['destination'])
+        if migrations:
+            print('Including retained ELF migration packages: ' + ' '.join(migrations), file=sys.stderr)
+            arguments.extend(migrations)
+    if plan and not any(arg.startswith('KBUILD_BUILD_TIMESTAMP=') for arg in arguments):
+        arguments.append('KBUILD_BUILD_TIMESTAMP=' + plan['timestamp'])
+    reuse_tmp = None
+    reused_kernel = None
+    pinned_snapshots = None
+    try:
+        if plan and plan.get('reuse_source') == 'published':
+            pinned_snapshots = plan.get('snapshots')
+            k_snap = Path(pinned_snapshots['kernel_snapshot'])
+            manifest = json.loads((k_snap / 'manifest.json').read_text())
+            record = (manifest.get('generations') or {}).get(str(plan['sequence']))
+            if not record:
+                raise ValueError(f"Published generation record missing for sequence {plan['sequence']}")
+            reuse_tmp = tempfile.TemporaryDirectory(prefix='kernel-reuse-', dir=lockdir)
+            reused_kernel = Path(reuse_tmp.name)
+            REUSE.stage_reused_kernel(
+                tree, data['destination'], record, configuration(tree),
+                TREE / 'staging_dir/host/bin/apk', reused_kernel,
+                pinned_snapshots=pinned_snapshots, manifest=manifest, keys_dir=TREE,
+            )
+            arguments.append(f'KERNEL_REUSE_DIR={reused_kernel}')
+        expected = None
+        if rolling:
+            expected = rolling_inventory(tree, arguments)
+        elif vm_artifacts is not None:
+            with tempfile.TemporaryDirectory(prefix='vm-media-', dir=lockdir) as directory:
+                media = Path(directory) / 'media'
+                inventory = Path(directory) / 'inventory'
+                media.mkdir()
+                inventory.mkdir()
+                run_make(tree, [*arguments, f'VM_MEDIA_DIR={media}', f'ROLLING_APK_DIR={inventory}'])
+                if any(not (media / name).is_file() for name in (VM_IMAGE, VM_ISO)):
+                    raise ValueError('The build did not produce both required VM media files')
+                expected = read_apk_inventory(tree, inventory)
+        else:
+            run_make(tree, arguments)
+        if plan:
+            after = INPUTS.fingerprint(tree, configuration(tree), make_args)
+            if after['source'] != plan['inputs']['source']:
+                raise ValueError('Kernel source/configuration changed during build; retry before publishing')
+            # A newly built toolchain may first appear during a fresh build.
+            # Replacing tools under an existing published generation is refused.
+            manifest_path = data['destination'] / 'public/kernel-upgrades/manifest.json'
+            published = json.loads(manifest_path.read_text())['sequence'] if manifest_path.exists() else 0
+            if not INPUTS.same_tools(plan['inputs'], after) and plan['sequence'] <= published:
+                raise ValueError('Kernel build tools changed; retry with a new generation')
+            plan.update(inputs=after, phase='reused' if reused_kernel is not None else 'built')
+            save_state(tree, plan)
+        if artifact_directory is not None:
+            capture_artifacts(tree, artifact_directory, reused_kernel=reused_kernel)
         if vm_artifacts is not None:
-            if not full or not enabled or any(
-                    arg.startswith(('CONFIG_', 'ROLLING_APK_DIR=', 'VM_MEDIA_DIR=', 'KERNEL_REUSE_DIR=')) for arg in make_args):
-                raise ValueError('--vm-artifacts requires the configured full build')
-            config = configuration(tree)
-            if any(config.get(key) != 'y' for key in (
-                    'CONFIG_INSTALLER_ISO_IMAGES', 'CONFIG_GRUB_EFI_IMAGES', 'CONFIG_TARGET_IMAGES_GZIP')):
-                raise ValueError('--vm-artifacts requires the configured installer ISO and compressed EFI image')
-            if vm_artifacts.exists() or vm_artifacts.is_symlink():
-                raise ValueError(f'Artifact directory already exists: {vm_artifacts}')
-        plan = None
-        if full or (enabled and state_path(tree).exists()):
-            run_make(tree, ['prepare-tmpinfo'])
-        if enabled and full:
-            prepare_sequence(tree, data['destination'], make_args)
-            plan = json.loads(state_path(tree).read_text())
-        elif enabled and state_path(tree).exists():
-            plan = json.loads(state_path(tree).read_text())
-            if not INPUTS.same_inputs(plan['inputs'], INPUTS.fingerprint(tree, configuration(tree), make_args)):
-                raise ValueError('Kernel inputs changed; run a complete build to reserve a new generation')
-        arguments = list(make_args)
-        if full:
-            migrations = retained_migration_options(tree, make_args, data['destination'])
-            if migrations:
-                print('Including retained ELF migration packages: ' + ' '.join(migrations), file=sys.stderr)
-                arguments.extend(migrations)
-        if plan and not any(arg.startswith('KBUILD_BUILD_TIMESTAMP=') for arg in arguments):
-            arguments.append('KBUILD_BUILD_TIMESTAMP=' + plan['timestamp'])
-        reuse_tmp = None
-        reused_kernel = None
-        pinned_snapshots = None
-        try:
-            if plan and plan.get('reuse_source') == 'published':
-                pinned_snapshots = plan.get('snapshots')
-                k_snap = Path(pinned_snapshots['kernel_snapshot'])
-                manifest = json.loads((k_snap / 'manifest.json').read_text())
-                record = (manifest.get('generations') or {}).get(str(plan['sequence']))
-                if not record:
-                    raise ValueError(f"Published generation record missing for sequence {plan['sequence']}")
-                reuse_tmp = tempfile.TemporaryDirectory(prefix='kernel-reuse-', dir=lockdir)
-                reused_kernel = Path(reuse_tmp.name)
-                REUSE.stage_reused_kernel(
-                    tree, data['destination'], record, configuration(tree),
-                    TREE / 'staging_dir/host/bin/apk', reused_kernel,
-                    pinned_snapshots=pinned_snapshots, manifest=manifest, keys_dir=TREE,
-                )
-                arguments.append(f'KERNEL_REUSE_DIR={reused_kernel}')
-            expected = None
-            if rolling:
+            capture_artifacts(tree, vm_artifacts, include_iso=True, expected=expected,
+                              reused_kernel=reused_kernel)
+        if rolling and publish_after:
+            def rebuild_rolling():
+                nonlocal expected
                 expected = rolling_inventory(tree, arguments)
-            elif vm_artifacts is not None:
-                with tempfile.TemporaryDirectory(prefix='vm-media-', dir=lockdir) as directory:
-                    media = Path(directory) / 'media'
-                    inventory = Path(directory) / 'inventory'
-                    media.mkdir()
-                    inventory.mkdir()
-                    run_make(tree, [*arguments, f'VM_MEDIA_DIR={media}', f'ROLLING_APK_DIR={inventory}'])
-                    if any(not (media / name).is_file() for name in (VM_IMAGE, VM_ISO)):
-                        raise ValueError('The build did not produce both required VM media files')
-                    expected = read_apk_inventory(tree, inventory)
-            else:
-                run_make(tree, arguments)
-            if plan:
                 after = INPUTS.fingerprint(tree, configuration(tree), make_args)
-                if after['source'] != plan['inputs']['source']:
-                    raise ValueError('Kernel source/configuration changed during build; retry before publishing')
-                # A newly built toolchain may first appear during a fresh build.
-                # Replacing tools under an existing published generation is refused.
-                manifest_path = data['destination'] / 'public/kernel-upgrades/manifest.json'
-                published = json.loads(manifest_path.read_text())['sequence'] if manifest_path.exists() else 0
-                if not INPUTS.same_tools(plan['inputs'], after) and plan['sequence'] <= published:
-                    raise ValueError('Kernel build tools changed; retry with a new generation')
-                plan.update(inputs=after, phase='reused' if reused_kernel is not None else 'built')
-                save_state(tree, plan)
-            if artifact_directory is not None:
-                capture_artifacts(tree, artifact_directory, reused_kernel=reused_kernel)
-            if vm_artifacts is not None:
-                capture_artifacts(tree, vm_artifacts, include_iso=True, expected=expected,
-                                  reused_kernel=reused_kernel)
-            if rolling and publish_after:
-                def rebuild_rolling():
-                    nonlocal expected
-                    expected = rolling_inventory(tree, arguments)
-                    after = INPUTS.fingerprint(tree, configuration(tree), make_args)
-                    if not INPUTS.same_inputs(plan['inputs'], after):
-                        raise ValueError('Kernel inputs changed during allocation retry')
+                if not INPUTS.same_inputs(plan['inputs'], after):
+                    raise ValueError('Kernel inputs changed during allocation retry')
 
-                with Progress() as progress:
-                    return publish_allocating(tree, data,
-                        lambda: publish(tree, data, dry_run, progress, expected=expected,
-                                        reused_kernel=reused_kernel, pinned_snapshots=pinned_snapshots),
-                        make_args, allocate_rebuilds, rebuild=rebuild_rolling)
-            if rolling:
-                for path, metadata in LAN.dump_indexes(TREE / 'staging_dir/host/bin/apk', sorted(expected)):
-                    info = metadata['info']
-                    if (info['name'], info['version'], info['arch']) != expected[path]:
-                        raise ValueError(f'Unexpected built APK identity: {path}')
-            if publish_after:
+            with Progress() as progress:
                 return publish_allocating(tree, data,
-                    lambda: publish(tree, data, reused_kernel=reused_kernel,
-                                    pinned_snapshots=pinned_snapshots),
-                    make_args, allocate_rebuilds)
-            result = {'status': 'built', 'tree': str(tree),
-                      'sequence': plan['sequence'] if plan else None}
-            if reused_kernel is not None:
-                result['reused_generation'] = plan['sequence']
-            if rolling:
-                result['expected_apks'] = len(expected)
-            return result
-        finally:
-            if reuse_tmp is not None:
-                reuse_tmp.cleanup()
+                    lambda: publish(tree, data, dry_run, progress, expected=expected,
+                                    reused_kernel=reused_kernel, pinned_snapshots=pinned_snapshots),
+                    make_args, allocate_rebuilds, rebuild=rebuild_rolling)
+        if rolling:
+            for path, metadata in LAN.dump_indexes(TREE / 'staging_dir/host/bin/apk', sorted(expected)):
+                info = metadata['info']
+                if (info['name'], info['version'], info['arch']) != expected[path]:
+                    raise ValueError(f'Unexpected built APK identity: {path}')
+        if publish_after:
+            return publish_allocating(tree, data,
+                lambda: publish(tree, data, reused_kernel=reused_kernel,
+                                pinned_snapshots=pinned_snapshots),
+                make_args, allocate_rebuilds)
+        result = {'status': 'built', 'tree': str(tree),
+                  'sequence': plan['sequence'] if plan else None}
+        if reused_kernel is not None:
+            result['reused_generation'] = plan['sequence']
+        if rolling:
+            result['expected_apks'] = len(expected)
+        return result
+    finally:
+        if reuse_tmp is not None:
+            reuse_tmp.cleanup()
 
 
 def main():

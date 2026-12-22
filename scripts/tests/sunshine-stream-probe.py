@@ -16,7 +16,6 @@ from pathlib import Path
 import secrets
 import ssl
 import time
-import urllib.parse
 import uuid
 import xml.etree.ElementTree as ET
 

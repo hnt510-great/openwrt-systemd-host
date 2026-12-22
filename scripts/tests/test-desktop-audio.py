@@ -8,7 +8,6 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-DESKTOP = ROOT / 'package/custom/openwrt-desktop/files'
 AUDIO = ROOT / 'package/custom/openwrt-desktop-audio/files'
 
 

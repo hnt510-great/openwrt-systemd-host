@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Source preservation, recurrence, merge provenance and fail-closed publication."""
-import argparse
 from datetime import datetime
 import importlib.util
 import json
-import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import types

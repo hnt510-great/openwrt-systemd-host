@@ -34,7 +34,6 @@ SPEC = importlib.util.spec_from_file_location('image_network', HERE.parents[1] /
 NET = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(NET)
 
-DIRECT = '10.203.0.100'
 PROXY1 = '10.203.0.101'
 PROXY2 = '10.203.0.102'
 MOCK_HTTP = '10.203.0.103'

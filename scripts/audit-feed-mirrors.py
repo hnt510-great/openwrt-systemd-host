@@ -9,7 +9,6 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MANIFEST = ROOT / 'configs/feed-mirrors-snapshot.json'
 
 
 def replay_and_verify(root, feed, spec):

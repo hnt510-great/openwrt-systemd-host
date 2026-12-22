@@ -6,7 +6,6 @@
 .PHONY: FORCE native-prep-kconfig native-defconfig native-menuconfig native-oldconfig native-nconfig native-config native-prep native-prep-world
 FORCE: ;
 
-NATIVE_WORK_DIR ?= $(TOPDIR)/build_dir/native
 NATIVE_TMP_DIR := $(NATIVE_WORK_DIR)/tmp
 NATIVE_ROOT_DIR ?= $(TOPDIR)/build_dir/native-root
 NATIVE_ROOT_MANIFEST ?= $(TOPDIR)/build_dir/native-root.manifest.json
@@ -15,8 +14,6 @@ NATIVE_HOST_DIR := $(NATIVE_HOST_ROOT)/staging_dir/host
 export OPENWRT_KCONFIG_HOSTCXX := $(or $(wildcard $(NATIVE_HOST_DIR)/bin/g++),g++)
 NATIVE_M2_DIR ?= $(TOPDIR)/build_dir/native-m2
 NATIVE_M2_MANIFEST := $(NATIVE_M2_DIR)/m2-manifest.json
-NATIVE_KERNEL_DIR ?= $(NATIVE_WORK_DIR)/kernel
-NATIVE_KERNEL_MANIFEST ?= $(NATIVE_KERNEL_DIR)/kernel-manifest.json
 NATIVE_REPO_DIR ?= $(TOPDIR)/bin/systemd/packages/x86_64
 NATIVE_CONFIG_FILE := $(if $(NATIVE_CONFIG),$(if $(filter /%,$(NATIVE_CONFIG)),$(NATIVE_CONFIG),$(TOPDIR)/$(NATIVE_CONFIG)),$(TOPDIR)/.config)
 

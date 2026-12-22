@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Distribution-style kernel packages: adoption, boot counting, retention and channel."""
-import argparse
-from contextlib import contextmanager, redirect_stderr
+from contextlib import redirect_stderr
 import errno
-import fcntl
 import gzip
 import importlib.machinery
 import importlib.util
@@ -15,7 +13,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import unittest
 from unittest.mock import patch
 
@@ -592,7 +589,6 @@ class RuntimeTests(unittest.TestCase):
         self.boot(three)
         self.packages['linux-image-openwrt'] = '6.18.55-r3'
         self.database()
-        records = self.manager.installed()
         db = (self.root / 'usr/lib/apk/db/installed')
         db.write_text(db.read_text().replace('P:linux-image-openwrt\nV:6.18.55-r3\n',
                       'P:linux-image-openwrt\nV:6.18.55-r3\nD:linux-image-' + three + '=6.18.55-r3\n'))

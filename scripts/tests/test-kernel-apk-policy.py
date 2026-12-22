@@ -12,7 +12,6 @@ import unittest
 
 from native_test import APK as BUILDER
 
-TREE = Path(__file__).resolve().parents[2]
 APK = os.environ.get('KERNEL_POLICY_APK')
 
 

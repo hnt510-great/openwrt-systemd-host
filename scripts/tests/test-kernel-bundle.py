@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Stage kernel/kmod/header payloads and build distribution-style kernel packages."""
 import json
-import os
 from pathlib import Path
 import subprocess
 import tempfile

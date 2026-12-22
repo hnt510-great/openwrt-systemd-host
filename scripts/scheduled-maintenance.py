@@ -317,12 +317,8 @@ def verify_feature_config(original, worker):
     features = ['CONFIG_OPENWRT_SYSTEMD', 'CONFIG_USE_GLIBC', 'CONFIG_USE_APK',
                 'CONFIG_TARGET_x86_64', 'CONFIG_OPENWRT_KERNEL_UPGRADE',
                 'CONFIG_WESTON_XWAYLAND', 'CONFIG_WESTON_VNC', 'CONFIG_WESTON_RDP',
-                'CONFIG_QEMU_OPENGL', 'CONFIG_QEMU_VIRGLRENDERER']
-    features += ['CONFIG_PACKAGE_' + name for name in (
-        'openwrt-desktop', 'libvirt-daemon', 'openwrt-flatpak', 'podman',
-        'openwrt-appimage', 'distrobox', 'gcc', 'native-libs-dev',
-        'virt-manager', 'firefox-esr-bin', 'openwrt-podman-rootless')]
-    features += ['CONFIG_SIGNED_PACKAGES', 'CONFIG_OPENWRT_SYSTEMD_SERVICE_BRIDGE']
+                'CONFIG_QEMU_OPENGL', 'CONFIG_QEMU_VIRGLRENDERER',
+                'CONFIG_SIGNED_PACKAGES', 'CONFIG_OPENWRT_SYSTEMD_SERVICE_BRIDGE']
     features += [name for name in required if name.startswith('CONFIG_PACKAGE_')]
     for name in features:
         if required.get(name) in ('y', 'm') and actual.get(name) != required[name]:
