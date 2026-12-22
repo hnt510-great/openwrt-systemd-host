@@ -82,6 +82,13 @@ should have one `ParametersDefinitionProperty` and disallow concurrent builds.
 The push script also registers the polling timer at startup. Replaying that
 timer block on a running controller would add a second poller.
 
+Install [jenkins-review.groovy](../scripts/jenkins-review.groovy) separately
+as `$JENKINS_HOME/init.groovy.d/review.groovy`. This hook checks completed
+`openwrt-ci` builds every ten seconds. It matches the archived summary,
+build number, candidate SHA and base SHA before attaching the background
+Gemini report. It updates the build description and preserves the CI result.
+Loading this hook again replaces its own timer. It does not schedule builds.
+
 ## Choose an operation
 
 | Goal | Entry point | Effect |

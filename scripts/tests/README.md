@@ -49,7 +49,11 @@ used by `owrt-review` consumes Antigravity quota and review materials can
 be sent to Google. Only submit code suitable for that service.
 
 Read `review.md` or `review.json` under `/var/lib/openwrt-ci/checks/<sha>/`.
-These reports can arrive after Jenkins archives the build. The CI summary
+The Jenkins build page shows the advisory verdict, finding count and
+elapsed time in its description. Open `logs/review.md` or `logs/review.json`
+in the build artifacts for details. Refresh the page if the review is still
+pending. The [controller hook](../../docs/lan-apk-feeds.md#controller-job-definitions)
+attaches these files after the worker finishes. The CI summary
 records queue submission only. Match the build number in `review.json`
 before using a result for a retried SHA. Check `journalctl -u openwrt-review`
 for worker errors.
