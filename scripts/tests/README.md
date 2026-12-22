@@ -37,6 +37,60 @@ reports `success`. This job never builds or publishes APKs. See the separate
 | 1 | A check failed | Read the failed stage and any test names printed in the terminal. Inspect the logs, fix the cause, commit and repeat `git push-and-wait`. |
 | 2 | Push, CI, report or timeout error | Check the candidate SHA, Jenkins run and protected branch before retrying. A newer push may have superseded the candidate. |
 
+After static checks and dependency restoration, Jenkins checks the full diff
+from `main` to the candidate SHA. If every changed path is a non-executable
+regular document, Jenkins skips Gemini and sets `review.skipped` to
+`docs-only` in `summary.json`. Static checks, host tests and merge rules
+still apply. No review report is expected for a skipped build.
+
+Recognized documents include `.md`, `.markdown`, `.rst`, `.adoc`, plain
+`README`, `CHANGELOG`, `CONTRIBUTING`, `AUTHORS`, `NEWS` and `.txt` files
+under `docs/`. Both paths of a rename must qualify. Mixed changes, scripts,
+configuration files, symlinks and executable mode changes still get reviewed.
+
+For other changes Jenkins queues the base and candidate SHAs in
+`/var/lib/jenkins/openwrt-reviews/`. The host tests and
+merge proceed immediately. A serial [worker](../../configs/openwrt-review.service)
+restores a separate checkout and asks the [reviewer](../jenkins_review.py)
+to run Gemini Neon Medium in the background.
+It can read the cumulative diff, candidate messages, commit subjects, source
+and pinned feeds. It has no shell tool or writable checkout. Symlinks and
+Git metadata are excluded from the source snapshot. The Google account
+used by `owrt-review` consumes Antigravity quota and review materials can
+be sent to Google. Only submit code suitable for that service.
+
+Read `review.md` or `review.json` under `/var/lib/openwrt-ci/checks/<sha>/`.
+The Jenkins build page shows the advisory verdict, finding count and
+elapsed time in its description. Open `logs/review.md` or `logs/review.json`
+in the build artifacts for details. Refresh the page if the review is still
+pending. The [controller hook](../../docs/lan-apk-feeds.md#controller-job-definitions)
+attaches these files after the worker finishes. The CI summary
+records queue submission only. Match the build number in `review.json`
+before using a result for a retried SHA. Check `journalctl -u openwrt-review`
+for worker errors.
+`request_changes` is advice. `incomplete` includes authentication errors,
+timeouts (240 seconds for the CLI) and invalid responses. Neither blocks
+the existing checks or merge. Static failures skip review entirely.
+
+The Jenkins node runs the root-owned copies of `jenkins-push.py` and
+`jenkins_review.py` in `/opt/jenkins/openwrt/scripts`. Install the helper
+before switching the push script. Keep the official CLI at `/opt/jenkins/agy`
+and Bubblewrap at `/usr/bin/bwrap`. The system user `owrt-review` has a
+private home and traverse-only ACL on `/var/lib/openwrt-check`. The sudoers
+entry in `/etc/sudoers.d/openwrt-review` grants Jenkins just this command:
+
+```text
+jenkins ALL=(owrt-review) NOPASSWD: /usr/bin/python3 -I -B /opt/jenkins/openwrt/scripts/jenkins_review.py
+```
+
+Create the queue directory owned by Jenkins (0700). Install both
+`configs/openwrt-review.{service,path}` under `/etc/systemd/system/`,
+run `systemctl daemon-reload` and enable `systemctl enable --now openwrt-review.path`.
+
+To renew authorization on the Jenkins host, run
+`cd /tmp && sudo -Hu owrt-review /opt/jenkins/agy login --no-browser`
+in a private terminal. Keep the authorization code out of build logs.
+
 The default wait is 600 seconds. Use `git push-and-wait --timeout 900` to
 allow 15 minutes. A timeout leaves Jenkins running. The poller skips the
 last scheduled SHA, so pushing the same commit again may reuse its report.
@@ -126,7 +180,7 @@ run `test-native-publish-plan.py` and `test-native-release.py`.
 
 Register each new `test-*.py`, `test-*.js` or `test-*.sh` once in
 [the runner](run-host-tests.py). Inventory errors exit with code 2. Failures,
-timeouts (default 300 seconds per script) and unexpected skips in a gate exit
+timeouts (default 300 seconds per host script, 3600 seconds for VM tests) and unexpected skips in a gate exit
 with code 1. Known optional checks such as BusyBox ash, whiptail, an old Git
 commit or replay APKs remain visible as `SKIP` or `PARTIAL`. Run with `-v` to see
 individual cases. JUnit records a separate skipped entry for partial scripts.
@@ -158,7 +212,8 @@ Do not populate the native workspace with cross-toolchain links.
 
 | Selection | Scope |
 | --- | --- |
-| `--suite audit` | Disabled router-audit feature only. UCI history stays active. |
+| `--suite compiler` | LuCI Podman runtime fixture. Run the parallel staging script directly for its compiler checks. |
+| `--suite audit` | Router audit tests. The desktop profile includes the package with collection off by default. UCI history stays in the commit gate. |
 | `--suite legacy` | Old build/publish wrapper, split feed layouts, legacy scheduler and desktop launcher fixtures. |
 | `--suite staged` | Custom branch upgrade check for an older staged desktop. |
 | Manual | Privileged checks, patched APK journal, nginx, optical tests and upgrade drivers with explicit inputs. See `NON_HOST_TESTS` in the runner. |

@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch the OpenWrt advisory review queue
+
+[Path]
+PathExistsGlob=/var/lib/jenkins/openwrt-reviews/*.json
+
+[Install]
+WantedBy=multi-user.target

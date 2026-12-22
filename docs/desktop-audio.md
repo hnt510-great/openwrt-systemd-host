@@ -120,7 +120,7 @@ remote audio. On Windows, use a shell which preserves binary pipeline data
 
 ## Sunshine and Moonlight
 
-Sunshine (`2026.914.233613`, depending on `openwrt-desktop-audio`) is
+Sunshine (which depends on `openwrt-desktop-audio`) is
 source-built without a system tray, using the tree's target libraries. It
 captures the active GNOME or KDE Plasma Wayland display via `xdg-desktop-portal`
 by default (`--capture=portal`), or optionally via KMS (`--enable-kms`), and

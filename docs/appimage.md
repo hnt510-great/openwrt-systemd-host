@@ -1,6 +1,6 @@
 # AppImage applications on the systemd desktop
 
-`openwrt-appimage` (`1-r1`) supports downloaded x86_64 AppImages on this
+`openwrt-appimage` supports downloaded x86_64 AppImages on this
 checkout's glibc/native-systemd desktop (both GNOME 51 and KDE Plasma 6.8.4).
 It depends on `openwrt-desktop-base`, `xwayland`, and `glibc-distro-compat`,
 and supplies FUSE 2 and FUSE 3, Mozilla NSS/NSPR, the CUPS client library and

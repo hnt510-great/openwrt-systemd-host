@@ -322,8 +322,8 @@ until the download direction read something or 128 KiB had accumulated.
 
 - `/etc/init.d/daed stop` detaches the BPF programs, removes `dae0` and the
   `daens` namespace, and traffic is routed normally again.
-- On Linux 7.4 dae attaches with **tcx** BPF links, not `cls_bpf` filters, so
-  `tc filter show dev br-lan ingress` stays empty while dae is active. Check
+- When dae attaches with **tcx** BPF links,
+  `tc filter show dev br-lan ingress` can stay empty while dae is active. Check
   the daemon's links instead:
   `grep -l '^link_type:.*tcx' /proc/$(pidof daed)/fdinfo/*`, or install
   `bpftool` and run `bpftool net show dev br-lan`. The link into `daens` is a

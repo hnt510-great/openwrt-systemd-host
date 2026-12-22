@@ -44,7 +44,8 @@ make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
 使用已选中 amd64 的本地 `.config` 时，直接执行 `make -j16 V=s`。
 日常通过协调器只构建时，使用 `python3 scripts/build-and-publish.py build-only -j16 V=s`。
 只构建也可能分配内核代次。发布入口的区别见[操作选择](lan-apk-feeds.md#choose-an-operation)。
-正式发布由 `scripts/native-release.py` 选择代次，输入的序号只给出下限。
+协调器按 Linux 主次版本（如 `7.4`）分别为 amd64 分配代次，输入的序号只给出下限。
+新系列从 1 开始，同系列的补丁版本沿用计数。参见[内核代次选择](kernel-generation-reuse-plan.md)。
 可运行 `./scripts/build-and-publish.sh --explain-kernel` 核对。
 
 构建时会归一化配置并保存实际使用的副本 `build_dir/native/tmp/.effective.config`。
@@ -75,7 +76,7 @@ work=$(mktemp -d) &&
 ## 构建组件与产物
 
 顶层 Make 在同一个 checkout 中协调六个组件。`native-host` 准备制包和制镜工具，
-`native-m2` 自举工具链，`native-root` 提供只读构建根。`kernel-tree` 是
+`make native-bootstrap` 准备 M2 自举工具链和只读构建根。`kernel-tree` 是
 `make native-kernel` 的别名，内核阶段在主仓库中运行。`packages` 将签名 APK
 归入统一仓库，`images` 用同一次构建的有效配置、已验证内核和签名包组装介质。
 启动构建时使用上面的顶层命令，无需手动依次执行六个组件。
@@ -206,7 +207,7 @@ work=$(mktemp -d) &&
 `patches/feeds/` 和 `configs/feed-mirrors-snapshot.json` 保存历史 feed 补丁及其基线。
 仅在复现清单对应的历史 checkout 时，向干净且基线匹配的 feed 应用其中的累积快照。
 `python3 scripts/audit-feed-mirrors.py` 在临时索引重放补丁，并与 feed 的 HEAD 树及上游引用比较。公开镜像与快照不同时，可直接核对清单中的 `tree`。
-本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[同步记录](gitea-source-sync-20261222-validation.md#matching-source-revisions)从清单基线重放快照。
+本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[同步记录](gitea-source-sync-20261222b-validation.md#matching-source-revisions)从清单基线重放快照。
 早期版本见 [M9 交接](archive/native/native-userspace-build-validation.md#m9-原生-gnome-与双桌面实施记录)。
 
 ## SPICE / VirtIO / OpenGL
@@ -240,7 +241,7 @@ Argon 保留独立 Git 仓库，追踪 `jerrykuku/luci-theme-argon` 的 `master`
 同版本源码更新会递增 `PKG_RELEASE`，该工作区改动应在下次更新前于
 Argon 仓库单独审阅并提交。版本或内容冲突需要人工解决。
 
-仅检查这两个包，不更新其他 custom 包：
+以下操作限定在这两个包。只检查时执行第一行即可。确认需要更新后再执行后续命令，最后两行会编译包。
 
 ```sh
 python3 scripts/update-custom-packages.py --check --package fastfetch --package luci-theme-argon
@@ -251,5 +252,4 @@ make package/custom/fastfetch/compile V=s
 make package/custom/luci-theme-argon/compile V=s
 ```
 
-更新新迁移但尚未提交的 Fastfetch 配方时，现有的脏配方保护仍然生效；
-先审阅并提交主仓库中的迁移，再让后续 feed 更新修改该配方。
+更新前先审阅并提交 Fastfetch 配方的本地修改，避免触发更新器的脏配方保护。

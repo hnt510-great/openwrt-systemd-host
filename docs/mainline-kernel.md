@@ -24,8 +24,11 @@ The current tracked source in `target/linux/generic/kernel-7.4` is Linux
 `7.4` (`https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.xz`,
 SHA-256 `59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6`,
 verified against kernel.org's `v7.x/sha256sums.asc`).
-The initial release has an empty version suffix. The UAPI recipe uses
-`7.4`, while the amd64 package builder reads `7.4.0` from the Linux Makefile.
+The initial release has an empty version suffix. The amd64 package builder
+reads `7.4.0` from the Linux Makefile. The [userspace UAPI recipe](../package/devel/linux-uapi-headers/Makefile)
+pins its own source version and hash. Leave both unchanged during a kernel
+update unless userspace needs new interfaces. External modules still use
+headers from the selected kernel generation.
 Build and boot validation of this series are pending.
 
 ## Explicit synchronization
@@ -81,7 +84,7 @@ python3 scripts/build-and-publish.py build-only -j12 V=s
 
 The native release wrapper compares Track 1 inputs and selects the kernel
 generation. The top-level build runs the isolated kernel builder and emits
-matching signed image, module configuration and development-header APKs into
+matching signed image, module and development-header APKs into
 the unified repository. Check the assets with
 `python3 scripts/native-kernel-track.py --verify-only`. Use the same generation
 for the image, modules and headers. Publication is a separate operation.

@@ -18,8 +18,8 @@ utilities. No individual `kmod-*` driver packages are needed in a new image.
 
 ## Package layout
 
-All three x86_64 profiles use the same release R, formatted as V-N-amd64.
-Every package in a build has version V-rN. Never reuse an allocated identity.
+All three x86_64 profiles use the release format R = V-N-amd64.
+The seven Linux packages below have version V-rN. Never reuse an allocated identity.
 
 | Package | Contents or exact dependency |
 | --- | --- |
@@ -58,8 +58,15 @@ published identity. See [generation selection](kernel-generation-reuse-plan.md).
 python3 scripts/build-and-publish.py build-only -j16 V=s native-kernel
 python3 scripts/build-and-publish.py build-only -j16 V=s
 python3 scripts/native-kernel-track.py --verify-only
+# Optional comparison with retained schema 2 assets
 python3 scripts/tests/test-amd64-group.py build_dir/native/kernel-amd64
 ```
+
+The group test needs the signed repository and a verified baseline. It reads
+module names from the baseline `linux-image-R` APK. It defaults to
+`build_dir/native/kernel/kernel-manifest.json`. Use `--baseline PATH` for a
+retained schema 2 manifest elsewhere. A schema 3 image is a metapackage, so
+using it as the baseline would leave the old module list empty.
 
 The signed manifest and immutable assets live in
 `build_dir/native/kernel-amd64/`. The disposable Linux tree is under
@@ -80,15 +87,18 @@ checks and promotion follow [the native feed workflow](lan-apk-feeds.md).
 
 ## Isolated development
 
-The separate M12 targets still use a prepared Linux tree and verified GRUB
-assets. Select an unused development sequence in a disposable workspace.
+The separate M12 targets require exactly one prepared `linux-[0-9]*` tree
+under `build_dir/native/build_dir/linux-x86_64/kernel-phase/`. The build target
+also verifies GRUB assets from the manifest in `NATIVE_KERNEL_DIR`. A schema 3
+build prepares its tree under `amd64-phase/` and cannot supply that source
+directory on its own. Select an unused development sequence in a disposable workspace.
 Replace `N` with that sequence. These targets do not allocate formal releases.
 
 ```sh
 make native-kernel-config NATIVE_AMD64_SEQUENCE=N
 make native-kernel-check NATIVE_AMD64_SEQUENCE=N
 make native-kernel-amd64 NATIVE_AMD64_SEQUENCE=N NATIVE_JOBS=16
-group=build_dir/native/m12/7.4.0-N-amd64
+group="build_dir/native/m12/$(cat build_dir/native/m12/linux/include/config/kernel.release)"
 python3 scripts/native-kernel-track.py --verify-only --manifest "$group/kernel-manifest.json"
 python3 scripts/tests/test-amd64-group.py "$group"
 ```
@@ -96,9 +106,9 @@ python3 scripts/tests/test-amd64-group.py "$group"
 For interactive changes use `native-kernel-menuconfig` followed by
 `native-kernel-savedefconfig` before rebuilding. The latter writes the
 tracked defconfig. The check target checks the prepared config. The signed
-group verifier checks the actual packages, the regenerated index and the
-loose boot files. The group test additionally compares module names with
-the previous verified generation and checks headers and channel assembly.
+group verifier checks the actual packages and loose boot files. The group
+test also regenerates the index, compares modules with the baseline and
+checks headers and channel assembly.
 
 To import a development group read-only, point `NATIVE_KERNEL_MANIFEST`
 at its manifest and use fresh `NATIVE_WORK_DIR`, `NATIVE_REPO_DIR` and
