@@ -15978,9 +15978,18 @@ index 8ff34ec07ef5be8d3edb351f2fa9dffb89fdb0ca..f5a1a14b73a18aba92cd59b097461e37
 -
  $(eval $(call BuildPackage,crun))
 diff --git a/utils/dbus/Makefile b/utils/dbus/Makefile
-index f77dc65f228104e3d9a37c7ac3aad87f65d4e578..bae4e749637b67f12ea8bd978b8f0fa1c04837d4 100644
+index f77dc65f228104e3d9a37c7ac3aad87f65d4e578..1f0a526446a8dda10a9b8899313026db8c5771eb 100644
 --- a/utils/dbus/Makefile
 +++ b/utils/dbus/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=dbus
+ PKG_VERSION:=1.16.6
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
+ PKG_SOURCE_URL:=https://dbus.freedesktop.org/releases/dbus
 @@ -24,7 +24,7 @@ PKG_BUILD_PARALLEL:=1
  PKG_INSTALL:=1
  
@@ -15990,25 +15999,41 @@ index f77dc65f228104e3d9a37c7ac3aad87f65d4e578..bae4e749637b67f12ea8bd978b8f0fa1
  
  include $(INCLUDE_DIR)/package.mk
  include $(INCLUDE_DIR)/meson.mk
-@@ -49,7 +49,7 @@ define Package/libdbus
+@@ -45,11 +45,14 @@ define Package/dbus/Default/description
+  their services are needed.
+ endef
+ 
++# The daemon and tools import LIBDBUS_PRIVATE_<version>. Older APKs
++# have no version pins, so reject them on the provider side as well.
+ define Package/libdbus
  $(call Package/dbus/Default)
    CATEGORY:=Libraries
    TITLE+= (library)
 -  DEPENDS:= +libpthread
 +  DEPENDS:= +libpthread +OPENWRT_SYSTEMD:libsystemd
++  EXTRA_DEPENDS:=$(if $(CONFIG_USE_APK),!dbus (<$(PKG_VERSION))$(comma) !dbus-utils (<$(PKG_VERSION)))
  endef
  
  define Package/libdbus/Description
-@@ -60,7 +60,7 @@ endef
+@@ -60,7 +63,8 @@ endef
  define Package/dbus
  $(call Package/dbus/Default)
   TITLE+= (daemon)
 - DEPENDS:= +libexpat +libdbus
 + DEPENDS:= +libexpat +libdbus +OPENWRT_SYSTEMD:libsystemd
++ EXTRA_DEPENDS:=$(if $(CONFIG_USE_APK),libdbus (=$(PKG_VERSION)-r$(PKG_RELEASE))$(comma) !dbus-utils (<$(PKG_VERSION)))
  endef
  
  define Package/dbus/Description
-@@ -83,6 +83,25 @@ define Package/dbus/config
+@@ -72,6 +76,7 @@ define Package/dbus-utils
+ $(call Package/dbus/Default)
+  TITLE+= (utilities)
+  DEPENDS:= +dbus
++ EXTRA_DEPENDS:=$(if $(CONFIG_USE_APK),dbus (=$(PKG_VERSION)-r$(PKG_RELEASE)))
+ endef
+ 
+ define Package/dbus-utils/Description
+@@ -83,6 +88,25 @@ define Package/dbus/config
    source "$(SOURCE)/Config.in"
  endef
  
@@ -16034,7 +16059,7 @@ index f77dc65f228104e3d9a37c7ac3aad87f65d4e578..bae4e749637b67f12ea8bd978b8f0fa1
  MESON_ARGS += \
  	-Ddbus_user=root \
  	-Dsession_socket_dir=/tmp \
-@@ -98,13 +117,13 @@ MESON_ARGS += \
+@@ -98,13 +122,13 @@ MESON_ARGS += \
  	-Dlibaudit=disabled \
  	-Dinotify=enabled \
  	-Dkqueue=disabled \
@@ -16050,7 +16075,7 @@ index f77dc65f228104e3d9a37c7ac3aad87f65d4e578..bae4e749637b67f12ea8bd978b8f0fa1
  	-Dmessage_bus=true \
  	-Dstats=false
  
-@@ -114,22 +133,6 @@ else
+@@ -114,22 +138,6 @@ else
    MESON_ARGS += -Dverbose_mode=false
  endif
  
@@ -16073,7 +16098,7 @@ index f77dc65f228104e3d9a37c7ac3aad87f65d4e578..bae4e749637b67f12ea8bd978b8f0fa1
  define Package/libdbus/install
  	$(INSTALL_DIR) $(1)/usr/lib
  	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libdbus-1.so.* $(1)/usr/lib/
-@@ -139,16 +142,18 @@ define Package/dbus/install
+@@ -139,16 +147,18 @@ define Package/dbus/install
  	$(INSTALL_DIR) $(1)/usr/bin
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/dbus-cleanup-sockets $(1)/usr/bin/
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/dbus-daemon $(1)/usr/bin/
@@ -16093,7 +16118,7 @@ index f77dc65f228104e3d9a37c7ac3aad87f65d4e578..bae4e749637b67f12ea8bd978b8f0fa1
  	$(INSTALL_DIR) $(1)/etc/capabilities
  	$(INSTALL_DATA) ./files/dbus.json $(1)/etc/capabilities
  endef
-@@ -163,3 +168,4 @@ endef
+@@ -163,3 +173,4 @@ endef
  $(eval $(call BuildPackage,libdbus))
  $(eval $(call BuildPackage,dbus))
  $(eval $(call BuildPackage,dbus-utils))
