@@ -53,8 +53,12 @@ For other changes Jenkins queues the base and candidate SHAs in
 merge proceed immediately. A serial [worker](../../configs/openwrt-review.service)
 restores a separate checkout and asks the [reviewer](../jenkins_review.py)
 to run Gemini Neon Medium in the background.
-It can read the cumulative diff, candidate messages, commit subjects, source
-and pinned feeds. It has no shell tool or writable checkout. Symlinks and
+Gemini receives the full cumulative diff, candidate messages, commit subjects,
+source and pinned feeds. The prompt asks it to skip unchanged upstream patches
+and review local changes, conflict resolutions and integration risks. It reviews
+changes of uncertain origin. A pure upstream sync still uses quota and can
+return `approve` with a summary explaining that upstream code was skipped.
+It has no shell tool or writable checkout. Symlinks and
 Git metadata are excluded from the source snapshot. The Google account
 used by `owrt-review` consumes Antigravity quota and review materials can
 be sent to Google. Only submit code suitable for that service.
@@ -69,8 +73,9 @@ records queue submission only. Match the build number in `review.json`
 before using a result for a retried SHA. Check `journalctl -u openwrt-review`
 for worker errors.
 `request_changes` is advice. `incomplete` includes authentication errors,
-timeouts (240 seconds for the CLI) and invalid responses. Neither blocks
-the existing checks or merge. Static failures skip review entirely.
+timeouts (600 seconds for the CLI) and invalid responses. The worker has
+15 minutes total for checkout, dependency restoration, review and reporting.
+Neither verdict blocks the existing checks or merge. Static failures skip review entirely.
 
 The Jenkins node runs the root-owned copies of `jenkins-push.py` and
 `jenkins_review.py` in `/opt/jenkins/openwrt/scripts`. Install the helper

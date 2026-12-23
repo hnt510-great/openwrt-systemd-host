@@ -6,5 +6,5 @@ Type=oneshot
 User=jenkins
 WorkingDirectory=/var/lib/jenkins
 ExecStart=/usr/bin/python3 -B /opt/jenkins/openwrt/scripts/jenkins-push.py --review-next
-TimeoutStartSec=10min
+TimeoutStartSec=15min
 Nice=10
