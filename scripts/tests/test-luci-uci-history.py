@@ -1,53 +1,20 @@
 #!/usr/bin/env python3
 """Run the actual ucode backend with a stub CLI, preserving the command boundary."""
 import json
-import os
 from pathlib import Path
-import subprocess
-import tempfile
 import unittest
 
+from luci_backend import LuciBackendTest
 from native_test import in_native
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 'package/custom/luci-app-uci-history/root/usr/share/rpcd/ucode/luci.uci-history'
 
-UCODE = Path('/usr/bin/ucode')
 
-
-class BackendTest(unittest.TestCase):
+class BackendTest(LuciBackendTest):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.work = Path(self.temp.name)
-        self.calls = self.work / 'calls.json'
-        fake = self.work / 'cli'
-        fake.write_text('''#!/usr/bin/env python3
-import json, os, sys
-with open(os.environ['HISTORY_CALLS'], 'w') as f:
-    json.dump(sys.argv[1:], f)
-mode = os.environ.get('HISTORY_MODE', '')
-if mode == 'large':
-    print('x' * 1100000)
-elif mode == 'invalid':
-    print('{}')
-elif mode == 'error':
-    print(json.dumps(dict(schema_version=1, ok=False, error=dict(code=3, message='Conflict'))))
-    sys.exit(3)
-else:
-    print(json.dumps(dict(schema_version=1, ok=True, error=None)))
-''')
-        fake.chmod(0o755)
-        source = SOURCE.read_text().replace('/usr/sbin/uci-history', str(fake))
-        self.source = source.replace("return { 'luci.uci-history': {", "const methods = {").rsplit('} };', 1)[0] + '};\n'
-        self.env = dict(os.environ, HISTORY_CALLS=str(self.calls))
-
-    def call(self, method, **args):
-        script = self.work / 'run.uc'
-        script.write_text(self.source + 'print(sprintf("%J", methods.' + method + '.call(' + json.dumps(dict(args=args)) + ')));\n')
-        p = subprocess.run([str(UCODE), str(script)], env=self.env, capture_output=True, text=True, timeout=5)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        return json.loads(p.stdout)
+        self.setup_backend(SOURCE, '/usr/sbin/uci-history', large_size=1_100_000,
+                           error_code=3, error_message='Conflict')
 
     def test_fixed_methods_and_argv(self):
         for method in ('status', 'log'):
@@ -72,12 +39,7 @@ else:
         self.assertFalse(self.calls.exists())
 
     def test_cap_invalid_and_failure(self):
-        for mode in ('large', 'invalid', 'error'):
-            self.env['HISTORY_MODE'] = mode
-            data = self.call('status')
-            self.assertFalse(data['ok'], mode)
-            self.assertEqual(data['schema_version'], 1)
-        self.assertEqual(data['error']['code'], 3)
+        self.check_cli_failures(3)
 
     def test_acl_separates_write(self):
         acl = json.loads((SOURCE.parent.parent / 'acl.d/luci-app-uci-history.json').read_text())['luci-app-uci-history']

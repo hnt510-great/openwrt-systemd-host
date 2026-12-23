@@ -61,10 +61,6 @@ def support_digest(record, version=AMD64_VERSION):
     return digest(dict(kernel_inputs_version=version, support=record))
 
 
-def support_inputs_sha256(repo, selection, tools):
-    return support_digest(support_inputs(repo, selection, tools))
-
-
 def firmware_only_change(previous, current):
     """Permit boot asset reuse only with the exact previous input record."""
     if not previous or previous.get('schema') != 3 or current.get('schema') != 3:
@@ -206,10 +202,6 @@ def validate_input_record(manifest):
         parts = {k: manifest[k] for k in ('kernel_inputs_version', 'linux_inputs_sha256', 'packaging_inputs_sha256')}
         if digest(parts) != manifest['kernel_inputs_sha256']:
             raise ValueError('Inconsistent kernel input digests')
-
-
-def compute_kernel_build_inputs_sha256(repo, config_path, selection=None, tools=None):
-    return manifest_inputs(kernel_build_inputs(repo, config_path, selection, tools))['kernel_inputs_sha256']
 
 
 def linux_object_inputs(inputs: dict) -> str:

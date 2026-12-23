@@ -16,7 +16,7 @@ import time
 import pexpect
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from vm_helpers import ovmf_files, serial_command
+from vm_helpers import ovmf_files, serial_command, serial_control
 
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -132,23 +132,9 @@ try:
             connect(request.get('timeout', 180))
             print(json.dumps({'ready': True}), flush=True)
             continue
-        if request.get('reboot'):
-            child.sendline('sync; systemctl reboot')
-            child.expect(r'Rebooting|Restarting system|GNU GRUB', timeout=120)
-            connect()
-            print(json.dumps({'ready': True}), flush=True)
-            continue
-        if 'reboot_keys' in request:
-            child.sendline('sync; systemctl reboot')
-            child.expect(r'Rebooting|Restarting system|GNU GRUB', timeout=120)
-            child.expect('highlighted entry will be executed automatically', timeout=60)
-            child.send(request['reboot_keys'])
-            connect()
-            print(json.dumps({'ready': True}), flush=True)
-            continue
-        if 'keys' in request:
-            child.send(request['keys'])
-            print(json.dumps({'keys_sent': True}), flush=True)
+        reply = serial_control(child, request, connect)
+        if reply is not None:
+            print(json.dumps(reply), flush=True)
             continue
         try:
             output, status = serial_command(child, request['command'], request.get('timeout', 120))

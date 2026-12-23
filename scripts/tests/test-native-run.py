@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -17,6 +18,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 import native_flags  # noqa: E402
 from native_build.compat import checkout_lock
+from native_build.runner import cli
 from native_build.runner.sandbox import build_bwrap_ro_cmd
 
 
@@ -92,6 +94,30 @@ class TestNativeFlags(unittest.TestCase):
 
 
 class TestNativeRun(unittest.TestCase):
+    def test_work_directory_lifetime_on_command_failure(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(cli, 'verify_unified_native_root', return_value=[]), \
+                patch.object(cli.os, 'umask'), patch.object(cli.subprocess, 'run') as run:
+            fifo = Path(tmp) / 'fifo'
+            os.mkfifo(fifo)
+            args = ['--repo', tmp, '--config', str(REPO_ROOT / 'configs/native-seed.config'),
+                    '--jobserver-fifo', str(fifo)]
+            run.return_value.returncode = 17
+
+            def sandbox(**kwargs):
+                self.assertEqual(kwargs['jobserver_fifo'], fifo)
+                self.assertTrue((kwargs['work_dir'] / '.jobserver-fifo').is_file())
+                return ['bwrap']
+
+            for work in (None, Path(tmp) / 'persistent'):
+                options = [] if work is None else ['--work', str(work)]
+                with self.subTest(work=work), patch.object(cli, 'build_bwrap_ro_cmd', side_effect=sandbox) as build:
+                    self.assertEqual(cli.main([*args, *options, '--', 'false']), 17)
+                    directory = build.call_args.kwargs['work_dir']
+                    self.assertEqual(directory.exists(), work is not None)
+                    if work is not None:
+                        self.assertEqual(directory, work)
+
     def test_reject_native_root_env(self):
         env = dict(os.environ, NATIVE_ROOT='/tmp/arbitrary-root')
         res = subprocess.run(

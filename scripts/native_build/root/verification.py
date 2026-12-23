@@ -188,6 +188,60 @@ def audit_apk_root(
     return errors, evidence
 
 
+def verify_root_layout(
+    root_dir: Path, manifest: dict, *, root_name: str, manifest_name: str, shell: str = 'usr/bin/sh',
+) -> list[str]:
+    """Check the filesystem contract shared by bootstrap and native roots."""
+    errors: list[str] = []
+    for rel, target in (
+        ('bin', 'usr/bin'),
+        ('sbin', 'usr/sbin'),
+        ('lib', 'usr/lib'),
+        ('lib64', 'usr/lib'),
+        ('usr/lib64', 'lib'),
+    ):
+        p = root_dir / rel
+        if not p.is_symlink() or os.readlink(p) != target:
+            errors.append(f'Expected symlink {rel} -> {target}')
+
+    sh_path = root_dir / shell
+    bash_path = root_dir / 'usr/bin/bash'
+    if not sh_path.is_symlink() or not bash_path.is_file() or sh_path.resolve() != bash_path.resolve():
+        errors.append(f'/{shell} does not resolve to /usr/bin/bash')
+
+    for rel, expected in (
+        ('etc/passwd', STATIC_PASSWD),
+        ('etc/group', STATIC_GROUP),
+        ('etc/shells', STATIC_SHELLS),
+        ('etc/hosts', STATIC_HOSTS),
+    ):
+        p = root_dir / rel
+        if not p.is_file() or p.read_text() != expected:
+            errors.append(f'Static /{rel} missing or does not match Contract A')
+
+    if not (root_dir / 'etc/nsswitch.conf').is_file():
+        errors.append('Missing /etc/nsswitch.conf inherited from M2 libc')
+
+    if (root_dir / 'usr/bin/apk').exists() or (root_dir / 'usr/bin/apk').is_symlink():
+        errors.append(f'Forbidden /usr/bin/apk present in {root_name}')
+
+    etc_apk = root_dir / 'etc/apk'
+    if not etc_apk.is_dir():
+        errors.append('Missing /etc/apk')
+    else:
+        entries = sorted(p.name for p in etc_apk.iterdir())
+        if entries != ['arch', 'keys', 'world']:
+            errors.append(f'/etc/apk entries {entries} != [arch, keys, world]')
+
+    keys_dir = etc_apk / 'keys'
+    pub_key = keys_dir / 'public-key.pem'
+    if not keys_dir.is_dir() or sorted(p.name for p in keys_dir.iterdir()) != ['public-key.pem']:
+        errors.append('/etc/apk/keys must contain only public-key.pem')
+    elif hashing.sha256_file(pub_key) != manifest.get('public_key_sha256'):
+        errors.append(f'public-key.pem SHA-256 mismatch against {manifest_name} manifest')
+    return errors
+
+
 def verify_native_root(
     root_dir: Path,
     manifest_path: Path,
@@ -217,52 +271,9 @@ def verify_native_root(
     if not str(manifest.get('generation_id', '')).startswith('root-'):
         errors.append(f"Invalid generation_id: {manifest.get('generation_id')!r}")
 
-    for rel, target in (
-        ('bin', 'usr/bin'),
-        ('sbin', 'usr/sbin'),
-        ('lib', 'usr/lib'),
-        ('lib64', 'usr/lib'),
-        ('usr/lib64', 'lib'),
-    ):
-        p = root_dir / rel
-        if not p.is_symlink() or os.readlink(p) != target:
-            errors.append(f'Expected symlink {rel} -> {target}')
-
-    sh_path = root_dir / 'bin/sh'
-    bash_path = root_dir / 'usr/bin/bash'
-    if not sh_path.is_symlink() or not bash_path.is_file() or sh_path.resolve() != bash_path.resolve():
-        errors.append('/bin/sh does not resolve to /usr/bin/bash')
-
-    for rel, expected in (
-        ('etc/passwd', STATIC_PASSWD),
-        ('etc/group', STATIC_GROUP),
-        ('etc/shells', STATIC_SHELLS),
-        ('etc/hosts', STATIC_HOSTS),
-    ):
-        p = root_dir / rel
-        if not p.is_file() or p.read_text() != expected:
-            errors.append(f'Static /{rel} missing or does not match Contract A')
-
-    if not (root_dir / 'etc/nsswitch.conf').is_file():
-        errors.append('Missing /etc/nsswitch.conf inherited from M2 libc')
-
-    if (root_dir / 'usr/bin/apk').exists() or (root_dir / 'usr/bin/apk').is_symlink():
-        errors.append('Forbidden /usr/bin/apk present in native-root')
-
-    etc_apk = root_dir / 'etc/apk'
-    if not etc_apk.is_dir():
-        errors.append('Missing /etc/apk')
-    else:
-        entries = sorted(p.name for p in etc_apk.iterdir())
-        if entries != ['arch', 'keys', 'world']:
-            errors.append(f'/etc/apk entries {entries} != [arch, keys, world]')
-
-    keys_dir = root_dir / 'etc/apk/keys'
-    pub_key = keys_dir / 'public-key.pem'
-    if not keys_dir.is_dir() or sorted(p.name for p in keys_dir.iterdir()) != ['public-key.pem']:
-        errors.append('/etc/apk/keys must contain only public-key.pem')
-    elif hashing.sha256_file(pub_key) != manifest.get('public_key_sha256'):
-        errors.append('public-key.pem SHA-256 mismatch against native-root manifest')
+    errors.extend(verify_root_layout(
+        root_dir, manifest, root_name='native-root', manifest_name='native-root', shell='bin/sh',
+    ))
 
     installed_db = root_dir / 'usr/lib/apk/db/installed'
     if not installed_db.is_file():

@@ -99,6 +99,33 @@ assert seed.TOPDIR_NAME == paths.SEED_TOPDIR_NAME
 
 
 class ActivationTests(unittest.TestCase):
+    def test_shared_root_layout_preserves_shell_and_key_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'usr/bin').mkdir(parents=True)
+            (root / 'usr/bin/bash').touch()
+            assembly.apply_bootstrap_base_files(root)
+            for name in ('bin', 'sbin', 'lib'):
+                (root / name).symlink_to('usr/' + name)
+            (root / 'lib64').symlink_to('usr/lib')
+            (root / 'usr/lib64').symlink_to('lib')
+            (root / 'etc/nsswitch.conf').touch()
+            key = root / 'etc/apk/keys/public-key.pem'
+            key.parent.mkdir(parents=True)
+            key.write_text('fixture')
+            for name in ('arch', 'world'):
+                (root / 'etc/apk' / name).touch()
+            manifest = {'public_key_sha256': sha256_file(key)}
+            labels = dict(root_name='bootstrap root', manifest_name='bootstrap')
+            self.assertEqual(verification.verify_root_layout(root, manifest, **labels), [])
+            (root / 'bin').unlink()
+            key.write_text('changed')
+            errors = verification.verify_root_layout(root, manifest, **labels)
+            self.assertEqual(errors, ['Expected symlink bin -> usr/bin',
+                                      'public-key.pem SHA-256 mismatch against bootstrap manifest'])
+            errors = verification.verify_root_layout(root, manifest, shell='bin/sh', **labels)
+            self.assertIn('/bin/sh does not resolve to /usr/bin/bash', errors)
+
     def test_signed_uapi_refresh_keeps_the_installed_tools(self):
         keys = test_keys(self)
         key = keys / 'private-key.pem'

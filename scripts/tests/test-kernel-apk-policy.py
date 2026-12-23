@@ -233,7 +233,7 @@ int main(int argc, char **argv) {
         self.preupgrade_probe()
         contract = self.root / 'run/policy-contract'
         contract.unlink(missing_ok=True)
-        result = self.apk('upgrade', '--preupgrade-only', '--preupgrade-depends', 'preupgrade-probe')
+        self.apk('upgrade', '--preupgrade-only', '--preupgrade-depends', 'preupgrade-probe')
         self.assertEqual(self.installed()['preupgrade-probe']['V'], '1-r2')
         self.assertNotIn('linux-image-generation-two', self.installed())
         self.assertIn('apk-pre 0 live 0', contract.read_text())

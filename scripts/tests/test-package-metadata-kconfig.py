@@ -240,6 +240,34 @@ class PackageMetadataKconfigTests(unittest.TestCase):
         output = subprocess.check_output(command, cwd=self.root, text=True)
         self.assertIn('$(curdir)/decoder/compile += $(curdir)/alternative/compile\n', output)
 
+    def test_native_source_and_package_dependencies_respect_root_tools(self):
+        packageinfo = self.root / 'metadata'
+        packageinfo.write_text(
+            'Source-Makefile: package/consumer/Makefile\n'
+            'Source-Native-Dev-Depends: ENABLE:headers DISABLED:missing\n'
+            'Source-Native-Tool-Depends: generator installed-tool\n'
+            'Package: consumer\n'
+            'Native-Dev-Depends: sdk\n'
+            'Native-Tool-Depends: ENABLE:compiler tool-alias missing-tool\n'
+            'Package: inactive\nNative-Dev-Depends: unused\n'
+            'Source-Makefile: package/tool/Makefile\n'
+            'Package: installed-tool\nProvides: @tool-alias\n' +
+            ''.join(f'Source-Makefile: package/{name}/Makefile\nPackage: {name}\n'
+                    for name in ('headers', 'generator', 'sdk', 'compiler')))
+        config = self.root / '.config'
+        config.write_text('CONFIG_PACKAGE_consumer=y\nCONFIG_ENABLE=y\n')
+        manifest = self.root / 'root.json'
+        manifest.write_text(json.dumps({'installed_packages': {'installed-tool': '1', 'headers': '1'}}))
+        result = subprocess.run(
+            ['perl', str(GENERATOR), '--selective', '--config', config, '--root-manifest', manifest,
+             'mk', packageinfo], cwd=self.root, text=True, capture_output=True, check=True)
+        self.assertIn('$(curdir)/consumer/compile += $(curdir)/compiler/compile $(curdir)/generator/compile '
+                      '$(curdir)/headers/compile $(curdir)/sdk/compile\n', result.stdout)
+        self.assertNotIn('$(curdir)/tool/native-extra-pkgs', result.stdout)
+        self.assertEqual(result.stderr.splitlines(), [
+            "WARNING: Makefile 'package/consumer/Makefile' has a native tool dependency "
+            "on 'missing-tool', which does not exist"])
+
     def test_native_overlay_follows_signed_track1_runtime_dependencies(self):
         packageinfo = self.root / 'metadata'
         packageinfo.write_text(

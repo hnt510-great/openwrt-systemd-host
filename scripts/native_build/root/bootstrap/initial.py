@@ -17,10 +17,9 @@ from native_build.filesystem import rm_tree, write_text_atomic
 from native_build.paths import BOOTSTRAP_MANIFEST_NAME, BOOTSTRAP_ROOT_NAME, find_host_apk
 from native_build.root.assembly import apply_bootstrap_base_files
 from native_build.root.policy import (
-    M1_LEGACY_DEV_SO_LINKS, M1_SCAFFOLD_EXACT, STATIC_GROUP, STATIC_HOSTS, STATIC_PASSWD,
-    STATIC_SHELLS, builder_m2_packages, is_bootstrap_forbidden,
+    M1_LEGACY_DEV_SO_LINKS, M1_SCAFFOLD_EXACT, builder_m2_packages, is_bootstrap_forbidden,
 )
-from native_build.root.verification import audit_bootstrap_root_files
+from native_build.root.verification import audit_bootstrap_root_files, verify_root_layout
 
 
 def assemble_bootstrap_root(
@@ -252,52 +251,9 @@ def verify_bootstrap_root(
     if manifest.get('stage') != 'm3-wave1-bootstrap':
         errors.append(f"Unexpected stage {manifest.get('stage')!r}, expected 'm3-wave1-bootstrap'")
 
-    for rel, target in (
-        ('bin', 'usr/bin'),
-        ('sbin', 'usr/sbin'),
-        ('lib', 'usr/lib'),
-        ('lib64', 'usr/lib'),
-        ('usr/lib64', 'lib'),
-    ):
-        p = root_dir / rel
-        if not p.is_symlink() or os.readlink(p) != target:
-            errors.append(f'Expected symlink {rel} -> {target}')
-
-    sh_path = root_dir / 'usr/bin/sh'
-    bash_path = root_dir / 'usr/bin/bash'
-    if not sh_path.is_symlink() or not bash_path.is_file() or sh_path.resolve() != bash_path.resolve():
-        errors.append('/usr/bin/sh does not resolve to /usr/bin/bash')
-
-    for rel, expected in (
-        ('etc/passwd', STATIC_PASSWD),
-        ('etc/group', STATIC_GROUP),
-        ('etc/shells', STATIC_SHELLS),
-        ('etc/hosts', STATIC_HOSTS),
-    ):
-        p = root_dir / rel
-        if not p.is_file() or p.read_text() != expected:
-            errors.append(f'Static /{rel} missing or does not match Contract A')
-
-    if not (root_dir / 'etc/nsswitch.conf').is_file():
-        errors.append('Missing /etc/nsswitch.conf inherited from M2 libc')
-
-    if (root_dir / 'usr/bin/apk').exists() or (root_dir / 'usr/bin/apk').is_symlink():
-        errors.append('Forbidden /usr/bin/apk present in bootstrap root')
-
-    etc_apk = root_dir / 'etc/apk'
-    if not etc_apk.is_dir():
-        errors.append('Missing /etc/apk')
-    else:
-        entries = sorted(p.name for p in etc_apk.iterdir())
-        if entries != ['arch', 'keys', 'world']:
-            errors.append(f'/etc/apk entries {entries} != [arch, keys, world]')
-
-    keys_dir = root_dir / 'etc/apk/keys'
-    pub_key = keys_dir / 'public-key.pem'
-    if not keys_dir.is_dir() or sorted(p.name for p in keys_dir.iterdir()) != ['public-key.pem']:
-        errors.append('/etc/apk/keys must contain only public-key.pem')
-    elif hashing.sha256_file(pub_key) != manifest.get('public_key_sha256'):
-        errors.append('public-key.pem SHA-256 mismatch against bootstrap manifest')
+    errors.extend(verify_root_layout(
+        root_dir, manifest, root_name='bootstrap root', manifest_name='bootstrap',
+    ))
 
     installed_db = root_dir / 'usr/lib/apk/db/installed'
     if not installed_db.is_file():
