@@ -390,3 +390,31 @@ and PPE subflow fixes. The 6.18 stack keeps its YT922x support.
 
 This was a source-only port. No generation was allocated. Kernel and
 external module builds, boot, upgrade and hardware checks remain pending.
+
+## OpenWrt upstream sync through `dad8b7a101`, 2026-12-23
+
+The [OpenWrt range](https://github.com/openwrt/openwrt/compare/4c9b8b49c4...dad8b7a101)
+leaves `target/linux/x86`, `target/linux/generic` and the 6.18.68 pin
+unchanged. [Kernel.org](https://www.kernel.org/releases.json) lists 7.4
+and 6.18.70. The stable branch tips match the corresponding tags at
+`87b69755cfd3` and `faea3d7bf80f`. The previous review covers 6.18.70.
+No additional x86/64 backport is needed.
+
+The mac80211 recipe now splits the mwifiex core from its PCIe and SDIO
+drivers and backports the ath6kl RTNL fix. In Linux 7.4,
+`ath6kl_cfg80211_del_iface()` already calls the cleanup function without
+reacquiring RTNL. The amd64 config disables both wireless vendors.
+Neither driver is selected in the three profiles or listed in the
+existing `7.4.0-1-amd64` manifest.
+
+The same 390-module manifest includes btusb and btrtl. Linux 7.4's
+`btrtl.c` requests the two RTL8851BU filenames supplied by the new
+optional firmware package. The verified 20261124 firmware archive contains
+`rtl8851bu_fw.bin` and the shared `rtl8761bu_config.bin` installed as
+`rtl8851bu_config.bin`. The Intel microcode 20261110 archive matches the
+recipe hash and contains both microcode input directories.
+
+All 333 kernel patches applied with zero fuzz after the overlays on the
+SHA-256-verified Linux 7.4 source. All 447 mac80211 patches applied with
+zero fuzz to the verified backports 7.2 source. These were static checks.
+No kernel generation was allocated.
