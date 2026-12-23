@@ -5713,27 +5713,16 @@ index 0000000000000000000000000000000000000000..e450a474a7d6f2d92a0e394348fbf167
 + ;
 + int const gdbm_version_number[3] = {
 diff --git a/libs/giflib/Makefile b/libs/giflib/Makefile
-index c5b396cbac465433bd8d9659a23326102054b110..80458d5c6ed0492586d3a80f1fa2ad4457102278 100644
+index 9f1540ad55159ee3623d438d3cb9d3d51691731d..1b472cde50f9c8af3d79bffd579efa9443d514de 100644
 --- a/libs/giflib/Makefile
 +++ b/libs/giflib/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=giflib
- PKG_VERSION:=5.2.2
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
- PKG_SOURCE_URL:=@SF/giflib
 @@ -49,30 +49,26 @@ define Package/giflib-utils/description
    These are the utilities that come with giflib.
  endef
  
 -TARGET_CFLAGS += $(FPIC)
 -TARGET_LDFLAGS += -Wl,--as-needed
-+NATIVE_EXTRA_LDFLAGS += -Wl,--as-needed
-+NATIVE_MAKE_INSTALL_FLAGS += PREFIX=/usr
- 
+-
 -MAKE_FLAGS += \
 -	CFLAGS="$(TARGET_CFLAGS)" \
 -	LDFLAGS="$(TARGET_LDFLAGS)" \
@@ -5743,6 +5732,9 @@ index c5b396cbac465433bd8d9659a23326102054b110..80458d5c6ed0492586d3a80f1fa2ad44
 -define Build/Prepare
 -	$(call Build/Prepare/Default)
 -	touch $(PKG_BUILD_DIR)/doc/giflib-logo.gif
++NATIVE_EXTRA_LDFLAGS += -Wl,--as-needed
++NATIVE_MAKE_INSTALL_FLAGS += PREFIX=/usr
++
 +define Package/giflib-dev
 +  SECTION:=devel
 +  CATEGORY:=Development
@@ -5777,7 +5769,7 @@ index c5b396cbac465433bd8d9659a23326102054b110..80458d5c6ed0492586d3a80f1fa2ad44
  $(eval $(call BuildPackage,giflib-utils))
 diff --git a/libs/giflib/patches/210-skip-unpackaged-manuals.patch b/libs/giflib/patches/210-skip-unpackaged-manuals.patch
 new file mode 100644
-index 0000000000000000000000000000000000000000..43121fe035218738654d0c334b949e0739d0e0c6
+index 0000000000000000000000000000000000000000..b0c166c0ca2f3a0a42e4fe415fee22cb9eff82e2
 --- /dev/null
 +++ b/libs/giflib/patches/210-skip-unpackaged-manuals.patch
 @@ -0,0 +1,28 @@
@@ -5786,25 +5778,25 @@ index 0000000000000000000000000000000000000000..43121fe035218738654d0c334b949e07
 +
 +--- a/Makefile
 ++++ b/Makefile
-+@@ -88,10 +88,6 @@
-+ endif
++@@ -110,10 +110,6 @@
++ STATIC_LIBS = libgif.a libutil.a
 + 
-+ all: $(LIBGIFSO) libgif.a $(LIBUTILSO) libutil.a $(UTILS)
++ all: shared-lib static-lib $(UTILS)
 +-ifeq ($(UNAME), Darwin)
 +-else
 +-	$(MAKE) -C doc
 +-endif
 + 
-+ $(UTILS):: libgif.a libutil.a
++ $(UTILS):: $(STATIC_LIBS)
 + 
-+@@ -129,11 +125,7 @@
++@@ -166,11 +162,7 @@
 + 
-+ # Installation/uninstallation
++ # Install/uninstall
 + 
 +-ifeq ($(UNAME), Darwin)
 + install: all install-bin install-include install-lib
 +-else
-+-install: all install-bin install-include install-lib install-man
++-install: all install-bin install-include install-lib install-man install-doc
 +-endif
 + 
 + install-bin: $(INSTALLABLE)
@@ -6188,18 +6180,9 @@ index 0000000000000000000000000000000000000000..9be09e629e51b407fae1a37914642db1
 +done
 +exit 0
 diff --git a/libs/gnutls/Makefile b/libs/gnutls/Makefile
-index d6674ca3813b9b62ff4e81bf6b8eda78315cae02..b9fb2e758f2a875d4ebf8f20364b55f5bef75965 100644
+index a8a25396581cb2bc318dc3a110ad646c35a1a25c..12371ad9f9d3926cbbabc6c3e8e39bb4044e5e6e 100644
 --- a/libs/gnutls/Makefile
 +++ b/libs/gnutls/Makefile
-@@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=gnutls
- PKG_VERSION:=3.8.10
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- PKG_BUILD_FLAGS:=no-mips16
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 @@ -19,9 +19,8 @@ PKG_LICENSE:=LGPL-2.1-or-later
  PKG_LICENSE_FILES:=LICENSE
  PKG_CPE_ID:=cpe:/a:gnu:gnutls
@@ -6211,16 +6194,18 @@ index d6674ca3813b9b62ff4e81bf6b8eda78315cae02..b9fb2e758f2a875d4ebf8f20364b55f5
  PKG_INSTALL:=1
  PKG_LIBTOOL_PATHS:=. lib
  
-@@ -40,6 +39,8 @@ PKG_CONFIG_DEPENDS:= \
- 	CONFIG_LIBNETTLE_MINI \
- 	CONFIG_PACKAGE_libgnutls-dane \
- 
-+NATIVE_DEV_DEPENDS:=libnettle-dev libgmp-dev GNUTLS_EXT_LIBTASN1:libtasn1-dev GNUTLS_PKCS11:p11-kit-dev
+@@ -36,7 +35,9 @@ PKG_CONFIG_DEPENDS:= \
+ 	CONFIG_GNUTLS_PSK \
+ 	CONFIG_GNUTLS_SRP \
+ 	CONFIG_GNUTLS_TPM \
+-	CONFIG_PACKAGE_libgnutls-dane \
++	CONFIG_PACKAGE_libgnutls-dane
 +
++NATIVE_DEV_DEPENDS:=libnettle-dev libgmp-dev libtasn1-dev GNUTLS_PKCS11:p11-kit-dev
+ 
  include $(INCLUDE_DIR)/package.mk
  
- 
-@@ -116,7 +117,16 @@ endef
+@@ -114,7 +115,14 @@ endef
  # the use of configuration increases the non-shared memory used by
  # the library and we don't provide an openwrt-specific configuration
  # anyway.
@@ -6230,15 +6215,13 @@ index d6674ca3813b9b62ff4e81bf6b8eda78315cae02..b9fb2e758f2a875d4ebf8f20364b55f5
 +	# The bundled macro handles the disabled-doc options without running gtkdocize.
 +	$(SED) 's/GTK_DOC_CHECK/GNUTLS_GTK_DOC_CHECK/g' $(PKG_BUILD_DIR)/configure.ac $(PKG_BUILD_DIR)/m4/gtk-doc.m4
 +	$(SED) '/gl_LIBUNISTRING_OPTIONAL/d' $(PKG_BUILD_DIR)/configure.ac
-+	# Bundled gettext defines the macro. Autopoint counts its guard as a second call.
-+	$(SED) '/^m4_ifdef(\[AM_GNU_GETTEXT_REQUIRE_VERSION\],\[/,+2{ /^AM_GNU_GETTEXT_REQUIRE_VERSION(/!d; }' $(PKG_BUILD_DIR)/configure.ac
 +endef
 +
 +NATIVE_CONFIGURE_ARGS+= \
  	--enable-shared \
  	--enable-static \
  	--disable-doc \
-@@ -133,7 +143,6 @@ CONFIGURE_ARGS+= \
+@@ -131,7 +139,6 @@ CONFIGURE_ARGS+= \
  	--with-default-trust-store-dir=/etc/ssl/certs/ \
  	--with-included-unistring \
  	--with-included-libunistring \
@@ -6246,22 +6229,12 @@ index d6674ca3813b9b62ff4e81bf6b8eda78315cae02..b9fb2e758f2a875d4ebf8f20364b55f5
  	--with-pic \
  	--with-system-priority-file="" \
  	--without-brotli \
-@@ -141,71 +150,57 @@ CONFIGURE_ARGS+= \
+@@ -139,63 +146,49 @@ CONFIGURE_ARGS+= \
  	--without-zstd
- 
- ifneq ($(CONFIG_GNUTLS_EXT_LIBTASN1),y)
--CONFIGURE_ARGS += --with-included-libtasn1
-+NATIVE_CONFIGURE_ARGS += --with-included-libtasn1
- endif
  
  ifneq ($(CONFIG_GNUTLS_PKCS11),y)
 -CONFIGURE_ARGS += --without-p11-kit
 +NATIVE_CONFIGURE_ARGS += --without-p11-kit
- endif
- 
- ifeq ($(CONFIG_LIBNETTLE_MINI),y)
--CONFIGURE_ARGS += --with-nettle-mini
-+NATIVE_CONFIGURE_ARGS += --with-nettle-mini
  endif
  
  ifneq ($(CONFIG_GNUTLS_DTLS_SRTP),y)
@@ -6331,7 +6304,7 @@ index d6674ca3813b9b62ff4e81bf6b8eda78315cae02..b9fb2e758f2a875d4ebf8f20364b55f5
  define Package/certtool/conffiles
  /etc/gnutls/certtool.cfg
  endef
-@@ -266,5 +261,21 @@ endef
+@@ -256,5 +249,21 @@ endef
  
  $(eval $(call BuildPackage,certtool))
  $(eval $(call BuildPackage,gnutls-utils))
@@ -6340,7 +6313,7 @@ index d6674ca3813b9b62ff4e81bf6b8eda78315cae02..b9fb2e758f2a875d4ebf8f20364b55f5
 +  CATEGORY:=Development
 +  SUBMENU:=Libraries
 +  TITLE:=Development files for libgnutls
-+  DEPENDS:=+libgnutls +libnettle-dev
++  DEPENDS:=+libgnutls +libnettle-dev +libtasn1-dev
 +endef
 +
 +define Package/libgnutls-dev/install
@@ -6793,18 +6766,9 @@ index 9e03d81d48a009b7dff872ecfd7b74b4e28c44d1..0b5a1b779553fb1707c3fb70fe55bac1
  $(eval $(call BuildPackage,libaio))
 +$(eval $(call BuildPackage,libaio-dev))
 diff --git a/libs/libarchive/Makefile b/libs/libarchive/Makefile
-index feb38949243bd9ea786e55ec6680abef68e588a6..16ae33c736f60896ec79644a5d716cded9408577 100644
+index 438f6b3ca3c9e4138b24fa035aa421fc8c302be8..9a0321ae93c4f0651bd6e2225707eb97208bf8cf 100644
 --- a/libs/libarchive/Makefile
 +++ b/libs/libarchive/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=libarchive
- PKG_VERSION:=3.8.1
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://www.libarchive.org/downloads
 @@ -20,6 +20,8 @@ PKG_LICENSE:=BSD-2-Clause
  PKG_LICENSE_FILES:=COPYING
  PKG_CPE_ID:=cpe:/a:libarchive:libarchive
@@ -7717,18 +7681,9 @@ index 00f9c560c677bff334657f36a03dc63bccac0ff5..bf594b14d70255e24f8fa6fa1590c87b
  $(eval $(call BuildPackage,libinput))
 +$(eval $(call BuildPackage,libinput-dev))
 diff --git a/libs/libjpeg-turbo/Makefile b/libs/libjpeg-turbo/Makefile
-index 8fac6bded2a0c5215aa3a0c740ba84224970a7f3..effb4d8859241be35c99de1ce42eae001512706f 100644
+index 6e94cfec3a6a8f6512095edb0774cad1730ebaa4..23571b142c561ca2cfc3e949cab0a08fe86d5d26 100644
 --- a/libs/libjpeg-turbo/Makefile
 +++ b/libs/libjpeg-turbo/Makefile
-@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=libjpeg-turbo
- PKG_VERSION:=3.1.1
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
- PKG_SOURCE_URL:=https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$(PKG_VERSION)
 @@ -17,7 +17,6 @@ PKG_CPE_ID:=cpe:/a:libjpeg-turbo:libjpeg-turbo
  PKG_BUILD_FLAGS:=no-mips16
  
@@ -8116,18 +8071,9 @@ index 7d4b3ffe217fd2fe182a00dcdd4496e41101051c..2e9ad0f9de7e0e24f92259bd6df7cd46
  $(eval $(call BuildPackage,libogg))
 +$(eval $(call BuildPackage,libogg-dev))
 diff --git a/libs/libpam/Makefile b/libs/libpam/Makefile
-index 63ffcca1c543b9760d5ee60a2f72ed4ec72fef23..50c0ff64a984340d86451471e615f030304da869 100644
+index 60b24c5e3529b7590c5f560789f358a4a25eccf5..9221cb32574685ddf173dfe939799322f410dd2a 100644
 --- a/libs/libpam/Makefile
 +++ b/libs/libpam/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=libpam
- PKG_VERSION:=1.7.1
--PKG_RELEASE:=5
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=Linux-PAM-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://github.com/linux-pam/linux-pam/releases/download/v$(PKG_VERSION)
 @@ -21,7 +21,6 @@ PKG_LICENSE:=BSD-3-Clause GPL-2.0-or-later
  PKG_LICENSE_FILES:=COPYING Copyright libpamc/License
  PKG_CPE_ID:=cpe:/a:linux-pam:linux-pam
@@ -8136,7 +8082,7 @@ index 63ffcca1c543b9760d5ee60a2f72ed4ec72fef23..50c0ff64a984340d86451471e615f030
  PKG_INSTALL:=1
  PKG_BUILD_PARALLEL:=1
  
-@@ -40,37 +39,51 @@ define Package/libpam/description
+@@ -40,12 +39,33 @@ define Package/libpam/description
  	The Linux-PAM Pluggable Authentication Modules.
  endef
  
@@ -8168,10 +8114,11 @@ index 63ffcca1c543b9760d5ee60a2f72ed4ec72fef23..50c0ff64a984340d86451471e615f030
  	-Dlckpwdf=false \
 +	-Dlogind=disabled \
  	-Dnis=disabled \
+ 	-Dpwaccess=disabled \
  	-Dselinux=disabled \
- 	-Dmailspool=disabled \
- 	-Ddb=db \
- 	-Dxauth=disabled
+@@ -55,25 +75,18 @@ MESON_ARGS += \
+ 	-Drunstatedir=/var/run \
+ 	-Dvendordir=
  
 -define Build/InstallDev
 -	$(INSTALL_DIR) $(1)/usr/include
@@ -8263,7 +8210,7 @@ index a651b080553b4bddf036f8f1cb50e00fb0c05970..fea222ce78f207eb67200a05948d4f1c
 +
 +$(eval $(call BuildPackage,libpciaccess-dev))
 diff --git a/libs/libpng/Makefile b/libs/libpng/Makefile
-index 6ed61f35c0cc9bd70ac411ad05506bfcac40db92..2b6a518da1aa188699932b32f6df0ebf74d5fda0 100644
+index eff0a352a59a131c487353ad607b81d9b277ffc5..6db6ab650093894d0b0d0e726a96492b92ad944a 100644
 --- a/libs/libpng/Makefile
 +++ b/libs/libpng/Makefile
 @@ -20,6 +20,8 @@ PKG_LICENSE:=Libpng GPL-2.0-or-later BSD-3-Clause
@@ -8363,7 +8310,7 @@ index e554c007cac8ee0531407dab9be584e74df209b1..0e8cd980b303ba8613217f5a220c763b
  $(eval $(call BuildPackage,libpsl))
 +$(eval $(call BuildPackage,libpsl-dev))
 diff --git a/libs/libseccomp/Makefile b/libs/libseccomp/Makefile
-index df26514636f6f849f3ba758270b69b881267d7a9..38a3a75b6c03efbc1bb33a0d98855e7b82ea0e00 100644
+index cc83c819b6f7c9e48ae8032d783b2a80375e6b89..f3ab0270b41d2c31c56649e9956c578e56e730ac 100644
 --- a/libs/libseccomp/Makefile
 +++ b/libs/libseccomp/Makefile
 @@ -24,7 +24,6 @@ PKG_CPE_ID:=cpe:/a:libseccomp_project:libseccomp
@@ -8678,18 +8625,9 @@ index 6989ef540fa1ea75fc4c64ebc38985f7f50a07db..900e98bf251065ff4226d8a65ad6b381
  $(eval $(call BuildPackage,libssh2))
 +$(eval $(call BuildPackage,libssh2-dev))
 diff --git a/libs/libtasn1/Makefile b/libs/libtasn1/Makefile
-index 36116ad1a290e8540254cbbc7f5bbf845e106e23..676471a0e5587d808000950bc96c430ed1c28160 100644
+index e620d80d65c946dd193082bbcbc848ffe78474cb..eabacfca6b0c28ead22349dc63bd5188c03ef9d3 100644
 --- a/libs/libtasn1/Makefile
 +++ b/libs/libtasn1/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=libtasn1
- PKG_VERSION:=4.19.0
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
- PKG_SOURCE_URL:=@GNU/$(PKG_NAME)
 @@ -26,7 +26,6 @@ PKG_BUILD_PARALLEL:=1
  PKG_BUILD_FLAGS:=gc-sections
  
@@ -8814,18 +8752,9 @@ index 96f0731afe7b7c91de4b8e5a678b812db13db87b..940d66db7f0c488d9baa88ce0bcb7852
  $(eval $(call BuildPackage,libtheora))
 +$(eval $(call BuildPackage,libtheora-dev))
 diff --git a/libs/libtirpc/Makefile b/libs/libtirpc/Makefile
-index 0f77604bd9d4ac8b44a4fd535d65986b9969ff39..ee3695904152a297d4be7c2de24b2288dfac26c2 100644
+index 0f975b437baa9ce49f3ec774582de314a4e17dbd..2b991b08b061fc9d505e40683f3d7fea8c416694 100644
 --- a/libs/libtirpc/Makefile
 +++ b/libs/libtirpc/Makefile
-@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=libtirpc
- PKG_VERSION:=1.3.7
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE_URL:=@SF/libtirpc
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
 @@ -17,7 +17,6 @@ PKG_BUILD_PARALLEL:=1
  HOST_BUILD_PARALLEL:=1
  
@@ -10925,7 +10854,7 @@ index 6056d5d50ec853a350cf834f01e8658050a9a9f5..7d13593d413db0278eba81d83ae5b7ee
  
 +$(eval $(call BuildPackage,tdb-dev))
 diff --git a/libs/tiff/Makefile b/libs/tiff/Makefile
-index 0483ae7a43ff280bab1872e267ed3fadc4be46ef..205938d0f40123cbe8d5415c0971607eef426f71 100644
+index 7b48cc1d3e95ff5b1c8de8e4750f0a6357ba9de0..4744e2130a8ed912e365190fadfd5c5874839eb4 100644
 --- a/libs/tiff/Makefile
 +++ b/libs/tiff/Makefile
 @@ -20,7 +20,8 @@ PKG_LICENSE:=libtiff
@@ -13415,7 +13344,7 @@ index 0000000000000000000000000000000000000000..b277b433117ae1cd0ad57cd6f619b21f
 +[Install]
 +WantedBy=multi-user.target
 diff --git a/net/owipcalc/Makefile b/net/owipcalc/Makefile
-index e3049d4bac3d8cf800118cbed65aafba87d6b470..ab2266f7dfb82565bb3eac56d2a6ef085621608d 100644
+index 5d944a67e1cf34de1957b48a76d5761034dccfb5..2cef8a5982e7d005674ea5ea702ca75a5a7ac77a 100644
 --- a/net/owipcalc/Makefile
 +++ b/net/owipcalc/Makefile
 @@ -7,7 +7,7 @@
@@ -13425,7 +13354,7 @@ index e3049d4bac3d8cf800118cbed65aafba87d6b470..ab2266f7dfb82565bb3eac56d2a6ef08
 -PKG_RELEASE:=7
 +PKG_RELEASE:=1
  
- PKG_MAINTAINER:=Nick Hainke <vincent@systemli.org>
+ PKG_MAINTAINER:=Nick Hainke <nick.hainke@posteo.de>
  PKG_LICENSE:=Apache-2.0
 @@ -45,10 +45,9 @@ define Build/Configure
  endef
@@ -14678,7 +14607,7 @@ index d85fc977cf1ba72176bddfa4243d1d9fe5c5dfb2..e4a16225041acdd6decb7e72969d440a
  endef
  
 diff --git a/net/wg-installer/Makefile b/net/wg-installer/Makefile
-index bdca1a963e79ddb0f5f417790824114fad896c55..ddd9e9061329a85c15d59b5b2e2783758a112bec 100644
+index d8f3174fa61ce226df9f573cd2044a019a48f80a..76c4c5402f2ac79c8fdf0922a7c22ec7def4d09f 100644
 --- a/net/wg-installer/Makefile
 +++ b/net/wg-installer/Makefile
 @@ -1,7 +1,7 @@
@@ -14688,7 +14617,7 @@ index bdca1a963e79ddb0f5f417790824114fad896c55..ddd9e9061329a85c15d59b5b2e278375
 -PKG_RELEASE:=29
 +PKG_RELEASE:=1
  
- PKG_MAINTAINER:=Nick Hainke <vincent@systemli.org>
+ PKG_MAINTAINER:=Nick Hainke <nick.hainke@posteo.de>
  
 diff --git a/net/wget/Makefile b/net/wget/Makefile
 index d868becb40899ac6791a237e4bfddf5e5667c02e..ddae76a605f9ef5e2becb394b76bed692467c266 100644
@@ -16049,7 +15978,7 @@ index 8ff34ec07ef5be8d3edb351f2fa9dffb89fdb0ca..f5a1a14b73a18aba92cd59b097461e37
 -
  $(eval $(call BuildPackage,crun))
 diff --git a/utils/dbus/Makefile b/utils/dbus/Makefile
-index 908c3c43be10655f834bc108f00274dbfec93a7c..346659f25872d1c1bf5f85f5a3373f4023137712 100644
+index f77dc65f228104e3d9a37c7ac3aad87f65d4e578..bae4e749637b67f12ea8bd978b8f0fa1c04837d4 100644
 --- a/utils/dbus/Makefile
 +++ b/utils/dbus/Makefile
 @@ -24,7 +24,7 @@ PKG_BUILD_PARALLEL:=1
@@ -18763,7 +18692,7 @@ index 2dbd877a05ca58fbdbe39f8d2e7f85e91606224c..338de71e9bf5956dfb8d4661f8a100e1
  define Build/Compile
  	sed -i 's/SUBDIRS = po . gnulib-tests/SUBDIRS = po ./' $(PKG_BUILD_DIR)/Makefile
 diff --git a/utils/shadow/Makefile b/utils/shadow/Makefile
-index ea350a4415db31870b11eafc14b2434164090be9..f10c76f9dd45b57fdf747749adba5607a95be3d3 100644
+index 1a747c86c3fedffa0856e93d9dc5dcbdb8246fe5..fd5b6be1db62e1d318ff627abe4ebd7336f420bd 100644
 --- a/utils/shadow/Makefile
 +++ b/utils/shadow/Makefile
 @@ -22,19 +22,12 @@ PKG_CPE_ID:=cpe:/a:debian:shadow

@@ -369,7 +369,7 @@ index 043ecbc690f7a3702fc3eb383dbfdc19f534a768..053b594df3785b8b9f6825b87751f70e
  	$(call Build/Compile/smartdns-ui)
  	$(call Build/Compile/smartdns-webui)
 diff --git a/v2ray-geodata/Makefile b/v2ray-geodata/Makefile
-index 3e8eaeae51dba03950c35e98e58c76b6f8516492..1416f21f95ac82fb3744cf8b199dec40638bd718 100644
+index c4f0cba4e7f9de9b8d4df73ea9af2f9b5f0226e9..465f567b5807c3bcb63bdaea86aebf28abf7b3a2 100644
 --- a/v2ray-geodata/Makefile
 +++ b/v2ray-geodata/Makefile
 @@ -52,15 +52,12 @@ define Package/v2ray-geosite
@@ -403,7 +403,7 @@ index a59ca1cb3d3a6dcea9195a4f988f7203ff28288a..81a00d6fb220f62aa11efbfce396639b
  PKG_USE_MIPS16:=0
  PKG_BUILD_FLAGS:=no-mips16
 diff --git a/xray-core/Makefile b/xray-core/Makefile
-index b982ee74f37ffaf6bede32e14875bdb489a02030..b86bfd0c32c7997c555bc5953b549b94a2264c65 100644
+index f7aca8a8d07a5b03bee266a56dcf22d2821b73bd..123416fb5360d6c6e5feb901ffb8ba012eb44645 100644
 --- a/xray-core/Makefile
 +++ b/xray-core/Makefile
 @@ -12,7 +12,6 @@ PKG_MAINTAINER:=Tianling Shen <cnsztl@immortalwrt.org>
