@@ -13,7 +13,7 @@ from native_build.kernel import profile
 from native_build.kernel.cache import (
     check_ownership, prepared_timestamp, rotate_batch, rotate_support, stage_verified_grub,
 )
-from native_build.kernel.inputs import kernel_build_inputs, manifest_inputs
+from native_build.kernel.inputs import manifest_inputs
 from native_build.kernel.legacy import build_kernel_config_text
 from native_build.kernel.process import clean_host_env, phase_parallelism, run_logged
 from native_build.kernel.profile import amd64_enabled, select_packages
@@ -46,7 +46,7 @@ def normalize_phase(repo, effective, packageinfo, output):
 
 
 def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, inputs, *,
-                  reuse_linux=False, previous_manifest=None, verified_grub=None):
+                  collect, reuse_linux=False, previous_manifest=None, verified_grub=None):
     work = packageinfo.parent.parent
     modern = amd64_enabled(effective)
     phase = directory / 'cache'
@@ -130,6 +130,6 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
             if modern:
                 check_grub_modules(phase / 'boot' / f'grub-{variant}')
     if (kernel_host_inputs(native_host_root(repo)) != tools['host']
-            or inputs != kernel_build_inputs(repo, config, selected, tools, previous=inputs)):
+            or inputs != collect(config, selected, tools, inputs)):
         raise RuntimeError('Kernel inputs changed during build')
     return phase, linux

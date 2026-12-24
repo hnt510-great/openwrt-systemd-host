@@ -158,6 +158,18 @@ work=$(mktemp -d) &&
 `missing_inputs` 列出缺失或过期的证据，`blockers` 列出需要处理的资产或事务冲突。
 只有 `direct_reuse=true` 才表示本地整批签名资产可直接复用。`decision=support` 表示
 保留原代的 Linux 七包、索引、配置和启动内核，只更新固件和 GRUB。
+
+对 amd64（schema 3），Linux 编译指纹按工具闭包中的包名和签名 APK 的文件载荷计算。
+包版本、许可证或依赖版本约束变化后，如果实际选中的包名、文件内容、权限和链接目标
+都没变，工具更新本身不会升代。`comparisons.local` 和 `comparisons.published` 分别列出
+`equivalent_tool_packages`。例如 `elfutils 0.197-r1` 更新到 `0.197-r2` 时，
+`elfutils-dev`、`libasm1`、`libdw1` 和 `libelf1` 可保留原代。改动头文件、库或可执行文件
+仍需新代。工具准备后由协调器重新检查，实际选择的 APK 与计划不同会中止构建。
+
+历史清单的 `kbuild_tools` 保留当时的 APK 身份。比较旧指纹时，若找不到与记录完全一致的
+签名包，就保守地比较该包的完整身份。当前工具的验签、构建根和覆盖层校验仍然必需。
+详见 [M15 工具指纹规则](native-build-m15-plan.md#kbuild-工具包)。
+
 如果前一批的输入记录与已验证清单匹配，且只有固件配方或其许可证生成规则变动，
 会从该批持久资产中复制并复核 GRUB 启动文件和两个签名 APK。选包、公共规则、
 工具或 GRUB 自身变化时仍走正常构建流程。amd64 的 `--verify-only` 输出

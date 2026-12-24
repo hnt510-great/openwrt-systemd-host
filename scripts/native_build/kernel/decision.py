@@ -61,7 +61,7 @@ def reuse_action(local, sequence, schema, fields):
     return 'reuse'
 
 
-def choose_sequence(floor, schema, fields, active, history, local, reserved):
+def choose_sequence(floor, schema, fields, active, history, local, reserved, *, active_fields=None):
     """The configured sequence is a floor, not a request to overwrite a signed batch."""
     taken = set(reserved) | set(history)
     minimum = max(floor, active.get('sequence', 0))
@@ -73,7 +73,7 @@ def choose_sequence(floor, schema, fields, active, history, local, reserved):
             raise ValueError(f'Local and published kernel originals conflict at sequence {candidate}')
         if candidate >= minimum and candidate not in reserved and same_inputs(local, schema, fields):
             return candidate, 'published inputs match' if published else 'retry verified local candidate'
-    if (same_inputs(active, schema, fields) and active['sequence'] >= minimum
+    if (same_inputs(active, schema, active_fields or fields) and active['sequence'] >= minimum
             and active['sequence'] not in reserved):
         return active['sequence'], 'published inputs match, restore signed originals'
     sequence = max(minimum, max(taken, default=0) + 1)

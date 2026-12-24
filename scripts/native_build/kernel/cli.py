@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from functools import partial
 import json
 import os
 import sys
@@ -18,13 +19,15 @@ from native_build.kernel.assets import (
 )
 from native_build.kernel.cache import record_objects
 from native_build.kernel.decision import check_plan, input_series, manifest_series, reuse_action
-from native_build.kernel.inputs import cached_inputs, firmware_only_change, kernel_build_inputs, manifest_inputs
+from native_build.kernel.inputs import (
+    cached_inputs, firmware_only_change, kernel_build_inputs, manifest_inputs, original_inputs,
+)
 from native_build.kernel.evidence import verify_overlay, verify_roots
 from native_build.kernel.history import check_allocation, default_public
 from native_build.kernel.legacy import extract_kernel_config_signature
 from native_build.kernel.phase import build_unified, normalize_phase
 from native_build.kernel.profile import amd64_enabled, default_kernel_dir, select_packages, validate_config
-from native_build.kernel.tools import prepare_kernel_tools
+from native_build.kernel.tools import package_input, prepare_kernel_tools
 from native_build.kernel.verification import (
     MANIFEST_NAME, collect_and_verify_track1, resolve_assets, verify_assets,
 )
@@ -154,7 +157,27 @@ def main(argv: list[str] | None = None) -> int:
     original = sha256_file(manifest_path) if manifest_path.is_file() else None
     existing = verify_assets(repo, manifest_path, pub_key, host_apk) if original else {}
     previous = cached_inputs(topdir / 'cache/inputs.json', existing) if existing else None
-    batch_inputs = kernel_build_inputs(repo, phase_config, wanted, tools, previous=previous)
+    plan = None
+    if plan_path := os.environ.get('NATIVE_KERNEL_PLAN'):
+        plan = json.loads(Path(plan_path).read_text())
+        if not isinstance(plan, dict) or 'original' not in plan or not plan.get('public'):
+            raise RuntimeError('Incomplete kernel plan. Run the release coordinator again')
+        if plan['original'] != original:
+            raise RuntimeError('Local kernel manifest changed since planning')
+        public = Path(plan['public'])
+    else:
+        public = default_public(repo)
+    paths = argparse.Namespace(work=work.parent, root=root, m2=m2_dir, root_manifest=root_manifest,
+                               apk=host_apk, keys=host_root / 'keys', repo=apk_repo)
+    resolve = partial(package_input, paths, public)
+
+    def collect(config, selection, record, previous):
+        inputs = kernel_build_inputs(repo, config, selection, record, previous=previous, package_input=resolve)
+        if existing.get('sequence') == sequence:
+            return original_inputs(inputs, existing, record, resolve)
+        return inputs
+
+    batch_inputs = collect(phase_config, wanted, tools, previous)
     fields = manifest_inputs(batch_inputs)
     build_inputs_sha256 = fields['kernel_inputs_sha256']
     schema = batch_inputs['schema']
@@ -163,16 +186,8 @@ def main(argv: list[str] | None = None) -> int:
     action = reuse_action(local, sequence, schema, fields)
     if args.reset and action != 'build':
         raise ValueError('Reset requires an unallocated kernel sequence')
-    if plan_path := os.environ.get('NATIVE_KERNEL_PLAN'):
-        plan = json.loads(Path(plan_path).read_text())
+    if plan is not None:
         check_plan(plan, sequence, schema, fields, digest(tools), action)
-        if 'original' not in plan or not plan.get('public'):
-            raise RuntimeError('Incomplete kernel plan. Run the release coordinator again')
-        if plan['original'] != original:
-            raise RuntimeError('Local kernel manifest changed since planning')
-        public = Path(plan['public'])
-    else:
-        public = default_public(repo)
 
     def check_originals(*, committing=False):
         if original != (sha256_file(manifest_path) if manifest_path.is_file() else None):
@@ -191,15 +206,13 @@ def main(argv: list[str] | None = None) -> int:
 
     def recheck():
         check_originals(committing=True)
-        paths = argparse.Namespace(work=work.parent, root=root, m2=m2_dir, root_manifest=root_manifest,
-                                   apk=host_apk, keys=host_root / 'keys', repo=apk_repo)
         with tempfile.TemporaryDirectory() as td:
             scratch = Path(td)
             verify_roots(repo, paths, cfg_path, scratch, {})
             current = verify_overlay(repo, paths, cfg_path, scratch)
         if (current != tools or effective_sha != sha256_file(cfg_path) or phase_sha != sha256_file(phase_config)
                 or wanted != select_packages(repo, cfg_path, outer_packageinfo)
-                or batch_inputs != kernel_build_inputs(repo, phase_config, wanted, current, previous=batch_inputs)):
+                or batch_inputs != collect(phase_config, wanted, current, batch_inputs)):
             raise RuntimeError('Kernel inputs changed during build')
 
     common_make_vars = [
@@ -215,8 +228,8 @@ def main(argv: list[str] | None = None) -> int:
     ]
 
     reuse_grub = action == 'support' and firmware_only_change(previous, batch_inputs)
-    phase, linux = build_unified(repo, topdir, cfg_path, outer_packageinfo, tools,
-                                 common_make_vars, args.jobs, batch_inputs, reuse_linux=action == 'support',
+    phase, linux = build_unified(repo, topdir, cfg_path, outer_packageinfo, tools, common_make_vars,
+                                 args.jobs, batch_inputs, collect=collect, reuse_linux=action == 'support',
                                  previous_manifest=original, verified_grub=existing if reuse_grub else None)
     if modern:
         options = argparse.Namespace(action='build', series=series, host=host_root, sequence=sequence, jobs=args.jobs,

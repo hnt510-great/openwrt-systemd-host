@@ -171,6 +171,10 @@ def install_amd64(repo, path, phase, linux, args, state, selected, fields, tools
                                       arch=info['arch'], version=info['version'])
         if packages.keys() != selected.keys():
             raise RuntimeError(f'Missing amd64 support APKs: {sorted(selected.keys() - packages.keys())}')
+        # A support refresh did not rebuild Linux. Keep its original signed
+        # compiler closure even when an equivalent APK has been republished.
+        if prior:
+            tools = dict(tools, packages=prior['kbuild_tools']['packages'])
         data.update(fields, kbuild_tools=tools, support_packages=packages)
         data['asset_dir'] = 'assets/' + asset_id(data)
         final = path.parent / data['asset_dir']

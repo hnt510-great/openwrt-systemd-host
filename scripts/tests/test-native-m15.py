@@ -2,6 +2,7 @@
 """Kernel generation, evidence, transaction and profile regression tests."""
 
 import argparse
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -17,7 +18,9 @@ sys.path.insert(0, str(TREE / 'scripts'))
 
 from native_build.hashing import sha256_file
 from native_build.inputs import digest
-from native_build.kernel import assets, cache, decision, evidence, history, inputs, kbuild, packaging, support, verification
+from native_build.kernel import (
+    assets, cache, decision, evidence, history, inputs, kbuild, packaging, support, tools, verification,
+)
 from native_build.release import kernel as planning
 from native_build.runner import sandbox
 
@@ -47,7 +50,8 @@ class Fingerprints(Scratch):
         (self.root / "package/firmware/demo").mkdir(parents=True)
         self.selection = {'demo': dict(source_path='firmware/demo', variant='demo')}
         self.tools = dict(compiler='gcc', host={'gcc': 'host', 'quilt': 'q', 'iucode_tool': 'i'},
-                          packages={'gcc': {'sha256': 'native'}})
+                          packages={'gcc': dict(filename='gcc-1-r1.apk', version='1-r1', identity='Q1gcc',
+                                                sha256='native')})
 
     def details(self):
         return inputs.kernel_build_inputs(self.root, self.config, self.selection, self.tools)
@@ -214,6 +218,15 @@ class Fingerprints(Scratch):
             return inputs.kernel_build_inputs(self.root, self.config, self.selection, self.tools, previous=old)
 
         self.assertEqual(current(), old)
+        # A new batch can inherit a proven raw target.mk while switching
+        # from APK identities to payloads. Its phase recheck must be stable.
+        def projected(previous):
+            return inputs.kernel_build_inputs(self.root, self.config, self.selection, self.tools,
+                                              previous=previous, package_input=lambda *_: {'payload_sha256': 'new'})
+
+        fresh = projected(old)
+        self.assertEqual(fresh['linux']['files'][name], old['linux']['files'][name])
+        self.assertEqual(fresh, projected(fresh))
         selected = self.config.read_text()
         self.config.write_text(selected.replace('CONFIG_ARCH="x86_64"', 'CONFIG_ARCH="example"'))
         self.assertNotEqual(current(), old)
@@ -303,20 +316,19 @@ class Fingerprints(Scratch):
         prior.symlink_to(self.write('unowned/inputs.json', json.dumps(old)))
         self.assertIsNone(inputs.cached_inputs(path, manifest))
 
-    def test_shared_plan_preflight_and_recheck(self):
-        """Change one input at a time and check all three decision points."""
+    def plan_fixture(self):
         work = self.root / 'work'
         kernel = work / 'kernel-amd64'
         # The Make invocation after planning must start with the original
         # driver selection, even when preflight already projected it away.
         raw = self.write('requested.config', self.config.read_text() + 'CONFIG_PACKAGE_kmod-iwlwifi=y\n')
         paths = argparse.Namespace(work=work, kernel_dir=kernel, kernel=kernel / 'kernel-manifest.json',
-                                   keys=self.root / 'keys', apk=self.root / 'apk', config=raw)
+                                   keys=self.root / 'keys', apk=self.root / 'apk', config=raw, repo=self.root / 'repo')
         data = {'destination': self.root / 'store'}
         (self.root / 'package/boot/grub2').mkdir(parents=True)
         self.selection.update({n: {'source_path': 'boot/grub2'} for n in ('grub2', 'grub2-efi')})
         active = dict(self.fields(), schema_version=3, sequence=105, kernel_release='7.3.8-105-amd64',
-                      asset_dir='assets/original')
+                      asset_dir='assets/original', kbuild_tools=deepcopy(self.tools))
         self.write(paths.kernel, json.dumps(active))
         self.write(kernel / 'cache/inputs.json', json.dumps(self.details()))
         self.write('store/public/active/kernel-manifest.json', json.dumps(active))
@@ -335,6 +347,12 @@ class Fingerprints(Scratch):
         self.enterContext(patch.object(planning, 'normalize', return_value=self.config))
         self.enterContext(patch.object(planning.profile, 'validate_config'))
         self.enterContext(patch.object(planning, 'normalize_phase', side_effect=phase))
+        return data, paths, active, verify
+
+    def test_shared_plan_preflight_and_recheck(self):
+        """Change one input at a time and check all three decision points."""
+        data, paths, active, verify = self.plan_fixture()
+        raw = paths.config
 
         def check(action, sequence, categories):
             report = planning.explain(self.root, data, paths)
@@ -380,11 +398,118 @@ class Fingerprints(Scratch):
         with self.assertRaisesRegex(RuntimeError, 'Restore'):
             planning.plan_kernel(self.root, data, paths, self.root)
 
+    def elfutils_fixture(self):
+        # The commit gate has no native-host. Signed payload extraction is
+        # covered by test-native-release.py against the same version change.
+        self.payloads = {}
+
+        def elfutils(version):
+            packages = {}
+            for name in ('elfutils-dev', 'libasm1', 'libdw1', 'libelf1'):
+                sha = digest([name, version])
+                packages[name] = dict(filename=f'{name}-{version}.apk', version=version, sha256=sha, identity='Q1' + sha)
+                self.payloads[sha] = dict(payload_sha256=digest(name))
+            return packages
+
+        def resolve(name, entry):
+            return self.payloads.get(entry['sha256'], entry)
+
+        self.tools['packages'] = elfutils('0.197-r1')
+        data, paths, active, _ = self.plan_fixture()
+        self.tools['packages'] = elfutils('0.197-r2')
+        self.enterContext(patch.object(tools, 'package_input', lambda paths, public, name, entry: resolve(name, entry)))
+
+        def details(record, original=None):
+            current = inputs.kernel_build_inputs(self.root, self.config, self.selection, record, package_input=resolve)
+            return inputs.original_inputs(current, original or {}, record, resolve)
+
+        return data, paths, active, details
+
+    def test_elfutils_metadata_reuses_signed_generation_and_keeps_exact_plan(self):
+        data, paths, active, details = self.elfutils_fixture()
+        before = deepcopy(self.tools)
+        first = details(active['kbuild_tools'])
+        self.assertEqual(first, details(self.tools))
+        self.assertEqual(first['linux']['tools']['packages'].keys(), self.tools['packages'].keys())
+        self.assertTrue(all('payload_sha256' in p for p in first['linux']['tools']['packages'].values()))
+        # The signed originals predate payload fingerprints. No cache rewrite
+        # or old build directory is required to prove their inputs.
+        (paths.kernel_dir / 'cache/inputs.json').unlink()
+        report = planning.explain(self.root, data, paths)
+        self.assertEqual((report['decision'], report['planned_sequence']), ('reuse', 105), report)
+        self.assertEqual(report['comparisons']['local']['equivalent_tool_packages'], sorted(self.tools['packages']))
+        planning.plan_kernel(self.root, data, paths, self.root, config_path=self.config)
+        plan = json.loads((self.root / 'kernel-plan.json').read_text())
+        fields = inputs.manifest_inputs(details(self.tools, active))
+        self.assertEqual(fields['kernel_inputs_sha256'], active['kernel_inputs_sha256'])
+        decision.check_plan(plan, 105, 3, fields, digest(self.tools), 'reuse')
+        with self.assertRaisesRegex(RuntimeError, 'differ from plan'):
+            decision.check_plan(plan, 105, 3, fields, digest(active['kbuild_tools']), 'reuse')
+        self.assertEqual(self.tools, before)
+        self.assertEqual(json.loads(paths.kernel.read_text()), active)
+
+    def test_equivalent_local_and_published_tools_keep_their_own_allocations(self):
+        data, paths, _, details = self.elfutils_fixture()
+        local = dict(self.fields(), schema_version=3, sequence=106, kernel_release='7.3.8-106-amd64',
+                     kbuild_tools=self.tools, asset_dir='assets/newer')
+        paths.kernel.write_text(json.dumps(local))
+        report = planning.explain(self.root, data, paths)
+        self.assertEqual((report['decision'], report['planned_sequence']), ('reuse', 106))
+        self.assertTrue(report['comparisons']['published']['inputs_match'])
+        with patch.object(planning, 'reserved_sequences', return_value={106}):
+            report = planning.explain(self.root, data, paths)
+            self.assertEqual((report['decision'], report['planned_sequence']), ('blocked', 105))
+        with patch.object(planning, 'reserved_sequences', return_value={105, 106}):
+            report = planning.explain(self.root, data, paths)
+            self.assertEqual((report['decision'], report['planned_sequence']), ('build', 107))
+            fresh = inputs.manifest_inputs(details(self.tools))
+            self.assertEqual(report['kernel_inputs_sha256'], fresh['kernel_inputs_sha256'])
+
+    def test_tool_metadata_does_not_hide_other_inputs(self):
+        data, paths, _, _ = self.elfutils_fixture()
+        for key in ('compiler_inputs_sha256', 'compiler', 'target'):
+            with self.subTest(key=key), patch.dict(self.tools, {key: 'changed'}):
+                report = planning.explain(self.root, data, paths)
+                self.assertEqual((report['decision'], report['planned_sequence']), ('build', 106))
+                self.assertEqual([c['path'] for c in report['comparisons']['local']['changes']],
+                                 [('linux', 'tools', key)])
+        with patch.dict(self.tools['packages']):
+            del self.tools['packages']['libdw1']
+            self.assertEqual(planning.explain(self.root, data, paths)['decision'], 'build')
+        self.write('package/firmware/demo/Makefile', 'changed')
+        report = planning.explain(self.root, data, paths)
+        self.assertEqual((report['decision'], report['planned_sequence']), ('support', 105))
+        self.write('scripts/native_build/kernel/packaging.py', 'changed')
+        report = planning.explain(self.root, data, paths)
+        self.assertEqual((report['decision'], report['planned_sequence']), ('build', 106))
+        self.assertEqual(report['comparisons']['local']['categories'], ['packaging', 'support'])
+
+    def test_tool_payload_changes_allocate_even_at_the_same_version(self):
+        data, paths, active, details = self.elfutils_fixture()
+        first = details(active['kbuild_tools'])
+        public = data['destination'] / 'public'
+        # Subsequent payload-based batches do not need the original APK files.
+        del self.payloads[active['kbuild_tools']['packages']['libdw1']['sha256']]
+        self.assertEqual(planning.explain(self.root, data, paths)['decision'], 'build')
+        projected = dict(active, **inputs.manifest_inputs(first))
+        for path in (paths.kernel, public / 'active/kernel-manifest.json'):
+            path.write_text(json.dumps(projected))
+        self.assertEqual(planning.explain(self.root, data, paths)['decision'], 'reuse')
+        for name in self.tools['packages']:
+            with self.subTest(name=name):
+                replacement = dict(self.tools['packages'][name], sha256=digest(['changed', name]), identity='Q1changed')
+                self.payloads[replacement['sha256']] = dict(payload_sha256=digest(['different', name]))
+                with patch.dict(self.tools['packages'], {name: replacement}):
+                    result = planning.explain(self.root, data, paths)
+                    self.assertEqual((result['decision'], result['planned_sequence']), ('build', 106))
+
     def test_legacy_selection_and_providers_are_one_batch(self):
         self.config.write_text(self.config.read_text().replace('CONFIG_NATIVE_AMD64_KERNEL=y\n', ''))
         self.selection['kmod-demo'] = dict(source_path='kernel/demo', variant='regular')
         before = self.details()
         self.assertEqual(before['schema'], 2)
+        self.assertEqual(before, inputs.kernel_build_inputs(self.root, self.config, self.selection, self.tools,
+                                                           package_input=Mock(side_effect=AssertionError)))
         self.assertNotIn('support_inputs_sha256', inputs.manifest_inputs(before))
         self.config.write_text(self.config.read_text() +
                                'CONFIG_TARGET_ROOTFS_PARTSIZE=8192\nCONFIG_TARGET_KERNEL_PARTSIZE=256\n'
@@ -554,6 +679,25 @@ class Sequence(unittest.TestCase):
 
 
 class Transactions(Scratch):
+    def test_support_refresh_preserves_original_linux_tool_provenance(self):
+        phase = self.root / 'phase'
+        for name in assets.REQUIRED_GRUB_IMAGE_FILES:
+            self.write(phase / 'staging_dir/target-x86_64/image/grub2' / name, name)
+        for name in ('bzImage', 'linux.config', 'packages.adb'):
+            self.write('original/' + name, name)
+        prior = dict(assets.AMD64_PATHS, kernel_release='7.4.0-1-amd64', packages={},
+                     kbuild_tools=dict(packages={'tool': 'original'}, host={'grub-mkimage': 'old'}))
+        prior['asset_dir'] = 'assets/' + assets.asset_id(prior)
+        prior['packages_dir'] = str(self.root / 'original')
+        current = dict(packages={'tool': 'repacked'}, host={'grub-mkimage': 'new'})
+        with patch.object(assets, 'commit_assets') as commit:
+            assets.install_amd64(self.root, self.root / 'kernel-manifest.json', phase, None,
+                                 argparse.Namespace(host=self.root), None, {}, {}, current, prior, None, None)
+        recorded = commit.call_args.args[2]['kbuild_tools']
+        self.assertEqual(recorded['packages'], prior['kbuild_tools']['packages'])
+        self.assertEqual(recorded['host'], current['host'])
+        self.assertEqual(current['packages'], {'tool': 'repacked'})
+
     def test_boot_reuse_checks_both_signed_packages_and_images(self):
         media = self.write('assets/grub/boot.img', 'boot')
         manifest = dict(grub_image_dir=str(media.parent), grub_image_sha256={'boot.img': sha256_file(media)},
