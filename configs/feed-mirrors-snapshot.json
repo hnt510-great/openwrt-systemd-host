@@ -19,8 +19,8 @@
     "url": "https://github.com/openwrt/video.git",
     "upstream": "upstream/master",
     "base": "dcc17f1e849233246aac8f3233e0a2e04213f993",
-    "commit": "86c445a69c2aeec6dcc0fa0851636888768dbdad",
-    "tree": "dafcd0b26fc211a368593f7a1fb1460ae235f2d1",
+    "commit": "e2037929f1f733f6bce42822b756d15bed183eb0",
+    "tree": "d1b7471bd3daf1ccd194c691525befb716f23c04",
     "patch": "patches/feeds/0058-video-local-snapshot.patch"
   },
   "taskplan": {

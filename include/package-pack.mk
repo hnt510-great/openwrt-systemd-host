@@ -311,6 +311,10 @@ addfield=$(if $(strip $(2)),$(1): $(2))
 _define=define
 _endef=endef
 
+# Only canonicalize the install/strip command recorded in the comparison key.
+# Preserve the suffix (including the source file), APK metadata and script bytes.
+native_pack_paths = $(subst "$(TOPDIR)","@repo@",$(subst $(TOPDIR)/,@repo@/,$(subst $(NATIVE_WORK_DIR)/,@work@/,$(1))))
+
 ifeq ($(DUMP),)
   define BuildTarget/ipkg
     # Preserve raw aliases before Package/PROVIDES is formatted for APK metadata.
@@ -553,7 +557,26 @@ ifneq ($(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),)
     # the final package that uses them. Bootstrap and legacy paths keep their
     # direct Make dependency.
     # Expanded commands capture the config values actually used at install time.
-    $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key : private export PACK_INSTALL_KEY=$$(call Package/$(1)/install,/payload)$$(newline)$$(call Package/$(1)/install_lib,/payload)$$(newline)$$(call Package/$(1)/install-overlay,/payload/rootfs-overlay)
+$(_define) Package/$(1)/NATIVE_PACK_KEY
+Origin: $(patsubst $(realpath $(TOPDIR)/package)/%,package/%,$(SOURCE))
+Description: $$(strip $$(Package/$(1)/description))
+URL: $(URL)
+Maintainer: $(MAINTAINER)
+Priority: $$(Package/$(1)/PRIORITY)
+Info: $$(APK_INFO_$(1))
+User: $(USERID)
+Sign: $(CONFIG_SIGN_EACH_PACKAGE)
+Checksums: $(CONFIG_IPK_FILES_CHECKSUMS)
+Strip: $$(call native_pack_paths,$$(RSTRIP))
+$(foreach field,conffiles preinst postinst prerm postrm,$(field): $$(call Package/$(1)/$(field))$(newline))
+Install: $$(call native_pack_paths,$$(call Package/$(1)/install,/payload))
+InstallLib: $$(call native_pack_paths,$$(call Package/$(1)/install_lib,/payload))
+Overlay: $$(call native_pack_paths,$$(call Package/$(1)/install-overlay,/payload/rootfs-overlay))
+$(_endef)
+    $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key : private export PACK_INSTALL_KEY=$$(Package/$(1)/NATIVE_PACK_KEY)
+    # A command-line override or an included helper can change the expanded
+    # value without touching .config. Keep the old mtime on an exact match.
+    $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key: FORCE
 endif
     $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key: $(APK_ELF_REBUILD_LEDGER) $(DOTCONFIG) $(INCLUDE_DIR)/package.mk $(INCLUDE_DIR)/package-defaults.mk $(INCLUDE_DIR)/package-pack.mk $(if $(wildcard $(PKG_BUILD_DIR)/.pkgdir/$(1).pack-key),,FORCE)
 	@mkdir -p $$(@D)
@@ -561,6 +584,7 @@ endif
 	trap 'rm -f "$$$$tmp"' EXIT; \
 	{ printf '%s\n' "$$$$PACK_KEY" $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),"$$$$PACK_INSTALL_KEY"); \
 	  $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK)),sha256sum < "$(INCLUDE_DIR)/package-pack.mk";) \
+	  $(if $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK),$(findstring $(SCRIPT_DIR)/rstrip.sh,$(RSTRIP))),sha256sum < "$(SCRIPT_DIR)/rstrip.sh"; sha256sum < "$(SCRIPT_DIR)/strip-kmod.sh";) \
 	} > "$$$$tmp"; \
 	if [ ! -f "$$@" ] || ! cmp -s "$$$$tmp" "$$@"; then \
 		mv "$$$$tmp" "$$@"; \

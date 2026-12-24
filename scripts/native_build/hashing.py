@@ -18,7 +18,6 @@ def sha256_file(path: Path) -> str:
 
 def compute_tree_sha256(root: Path) -> str:
     """Compute a deterministic digest over all entries (paths, types, modes, symlinks, contents)."""
-    h = hashlib.sha256()
     root = root.resolve()
     entries: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
@@ -30,9 +29,12 @@ def compute_tree_sha256(root: Path) -> str:
         for name in filenames:
             entries.append(dpath / name)
 
-    entries.sort(key=lambda p: p.relative_to(root).as_posix())
-    for entry in entries:
-        rel = entry.relative_to(root).as_posix()
+    return _entries_sha256((p.relative_to(root).as_posix(), p) for p in entries)
+
+
+def _entries_sha256(entries) -> str:
+    h = hashlib.sha256()
+    for rel, entry in sorted(entries):
         st = os.lstat(entry)
         mode = stat.S_IMODE(st.st_mode)
         if stat.S_ISLNK(st.st_mode):
@@ -46,3 +48,23 @@ def compute_tree_sha256(root: Path) -> str:
         else:
             h.update(f'O {rel} {st.st_mode:o}\n'.encode('utf-8'))
     return h.hexdigest()
+
+
+def recipe_sha256(paths, repo: Path, work: Path) -> str:
+    """Keep names relative to their input root. Never resolve a leaf symlink."""
+    roots = (('recipe', Path.cwd()), ('work', work), ('repo', repo))
+
+    def label(path):
+        for name, root in roots:
+            if path.is_relative_to(root):
+                return f'{name}/{path.relative_to(root)}'
+        return str(path)
+
+    return _entries_sha256((label(path), path) for path in paths)
+
+
+if __name__ == '__main__':
+    import sys
+
+    paths = {Path(os.path.abspath(os.fsdecode(p))) for p in sys.stdin.buffer.read().split(b'\0') if p}
+    print(recipe_sha256(paths, Path(sys.argv[1]), Path(sys.argv[2])))

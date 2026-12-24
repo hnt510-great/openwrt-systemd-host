@@ -2,6 +2,7 @@
 """Exercise daily toolchain dependencies through the real package makefiles."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -77,7 +78,7 @@ STAMP_PREPARED:=prepared
 STAMP_CONFIGURED:=configured
 STAMP_CONFIGURED_DEPENDS:=
 STAMP_BUILT:=built
-Native/RefreshOverlayForBuild:=
+Native/InstallOverlay = printf '%s\\n' $(foreach d,$(sort $(NATIVE_RESOLVED_DEV_DEPENDS) $(TEST_OVERLAY_DEV)),DEV:$(d)=$(file <$(PKG_INFO_DIR)/$(d).dev-hash)) > "$(NATIVE_OVERLAY_DIR)/.digest"
 NATIVE_PKG_RUN:=true native-pkg.py
 define Package/payload
   TITLE:=Example
@@ -322,6 +323,71 @@ Build/Compile:=true
             after = self.make()
             self.assertGreater(after, before)
             before = after
+
+    def test_transitive_development_payload_and_lost_receipt(self):
+        self.recipe('NATIVE_DEV_DEPENDS:=sdk-dev\nTEST_OVERLAY_DEV:=headers-dev\nBuild/Compile:=true')
+        for name in ('sdk-dev', 'headers-dev', 'unused-dev'):
+            (self.info / f'{name}.dev-hash').write_text('a' * 64 + '\n')
+        before = self.make()
+        self.assertEqual(self.make('-W', self.info / 'unused-dev.dev-hash'), before)
+        indirect = self.info / 'headers-dev.dev-hash'
+        indirect.write_text('b' * 64 + '\n')
+        os.utime(indirect, (1, 1))
+        rebuilt = self.make()
+        self.assertGreater(rebuilt, before)
+        self.assertEqual(self.make(), rebuilt)
+        (self.layer.parent / '.digest').unlink()
+        restored = self.make()
+        self.assertGreater(restored, rebuilt)
+        indirect.unlink()
+        missing = self.make()
+        self.assertGreater(missing, restored)
+        self.assertGreater(self.make(), missing)
+        # Dropping the last request leaves no overlay to refresh the record.
+        disabled = self.make('NATIVE_DEV_DEPENDS=')
+        self.assertEqual(self.make('NATIVE_DEV_DEPENDS='), disabled)
+
+    def test_debug_is_a_native_cmake_and_meson_configure_input(self):
+        for adapter in ('cmake', 'meson', None):
+            with self.subTest(adapter=adapter):
+                include = f'include $(INCLUDE_DIR)/{adapter}.mk\n' if adapter else ''
+                self.recipe(include + 'Build/Configure:=true\nBuild/Compile:=true\nBuild/Install:=')
+                before = self.make()
+                debug = self.make('CONFIG_DEBUG=y')
+                self.assertEqual(debug > before, bool(adapter))
+                self.assertEqual(self.make('CONFIG_DEBUG=y'), debug)
+
+    def test_pack_inputs_are_portable_and_do_not_recompile(self):
+        self.recipe("""
+Package/payload/install=$(CP) $(NATIVE_WORK_DIR)/build_dir/$(INPUT) $(1)/bin/
+define Package/payload/postinst
+#!/bin/sh
+echo "$(MESSAGE)"
+endef
+Package/payload/conffiles=/etc/$(CONF)
+""")
+        key = self.pack / 'payload.pack-key'
+        before = self.make()
+
+        def update(*args):
+            self.run_make('INPUT=original', 'MESSAGE=initial', 'CONF=one', *args, key)
+            return key.stat().st_mtime_ns, key.read_text()
+
+        initial = update()
+        self.assertIn('@work@/build_dir/original', initial[1])
+        self.assertEqual(update('NATIVE_WORK_DIR=/another/location'), initial)
+        self.assertEqual(update('CONFIG_UNRELATED=y'), initial)
+        for option in ('INPUT=renamed', 'MESSAGE=changed', 'CONF=two',
+                       'CONFIG_STRIP_ARGS=--strip-debug', 'CONFIG_NO_STRIP=y'):
+            with self.subTest(option=option):
+                changed = update(option)
+                self.assertNotEqual(changed[1], initial[1])
+                self.assertEqual(update(option), changed)
+                self.assertEqual(self.make(option), before)
+                self.assertEqual(update()[1], initial[1])
+
+        # A path written into the package script is literal data.
+        self.assertIn(str(self.work), update(f'MESSAGE={self.work}/bin')[1])
 
     def test_failed_overlay_and_pack_only_generator(self):
         self.recipe('NATIVE_TOOL_DEPENDS:=generator\nBuild/Configure:=\n'

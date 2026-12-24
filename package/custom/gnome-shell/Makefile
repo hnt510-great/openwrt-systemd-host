@@ -8,7 +8,7 @@ PKG_SOURCE_URL:=https://download.gnome.org/sources/gnome-shell/51/
 PKG_HASH:=70c9439d8f1956acafa92e301c3d95f4f113757db2c1273561d046d2eb5f5399
 PKG_LICENSE:=GPL-2.0-or-later
 NATIVE_DEV_DEPENDS:=libgirepository2-dev at-spi2-core-dev systemd-dev libXext-dev libXfixes-dev \
-	gnome-autoar-dev libsoup3-dev gjs-dev mutter-dev gcr4-dev \
+	gnome-autoar-dev libarchive-dev libsoup3-dev gjs-dev mutter-dev gcr4-dev \
 	gtk4-dev libadwaita-dev libxml2-dev polkit-dev gsettings-desktop-schemas-dev \
 	gnome-desktop-dev json-glib-dev librsvg-dev glycin-dev \
 	evolution-data-server-dev libgdm-dev libibus-dev accountsservice-dev \

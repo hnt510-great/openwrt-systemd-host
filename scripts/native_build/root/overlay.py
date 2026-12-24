@@ -259,9 +259,10 @@ def _overlay_install_unified(
                 sort_keys=True,
             ) + '\n',
         )
-        if build_only:
-            return True
         new_digest = f"MODE:ro-bind\nTOOLS:{' '.join(tool_pkgs)}\nDEV_REQ:\n"
+        if build_only:
+            write_text_atomic(digest_file, new_digest)
+            return True
         prev_digest = digest_file.read_text() if digest_file.is_file() else None
         if prev_digest != new_digest or not installed_stamp.is_file():
             write_text_atomic(digest_file, new_digest)
@@ -321,11 +322,10 @@ def _overlay_install_unified(
             )
             for pkg in overlay_added:
                 root_tools.pop(pkg, None)
-            if not build_only:
-                dev_closure = development_closure(pkg_info_dir, dev_pkgs, overlay_added)
-                new_digest, dep_targets = _development_digest(
-                    pkg_info_dir, tool_pkgs, dev_pkgs, dev_closure, after_installed,
-                )
+            dev_closure = development_closure(pkg_info_dir, dev_pkgs, overlay_added)
+            new_digest, dep_targets = _development_digest(
+                pkg_info_dir, tool_pkgs, dev_pkgs, dev_closure, after_installed,
+            )
 
             _activate_overlay(tmp_upper, upper_dir, sources_file, root_gen, root_tools, overlay_added,
                               manifest_data.get('tool_generation_id'))
@@ -333,11 +333,13 @@ def _overlay_install_unified(
                 rm_tree(work_dir)
             rm_tree(tmp_work)
 
-            if not build_only:
-                dep_line = f'{synced_stamp}: {" ".join(dep_targets)}\n' if dep_targets else ''
-                write_text_atomic(closure_dep_file, dep_line)
             if build_only:
+                # Daily Make consumes the logical names and payload hashes.
+                # Only persistent overlays need a depfile with absolute paths.
+                write_text_atomic(digest_file, new_digest)
                 return True
+            dep_line = f'{synced_stamp}: {" ".join(dep_targets)}\n' if dep_targets else ''
+            write_text_atomic(closure_dep_file, dep_line)
             prev_digest = digest_file.read_text() if digest_file.is_file() else None
             if prev_digest != new_digest or not installed_stamp.is_file():
                 write_text_atomic(digest_file, new_digest)

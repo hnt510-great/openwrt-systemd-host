@@ -2300,7 +2300,7 @@ index 440c3ceb14dac848d288c854bdbab49d9db8941c..5c6bf44bade26af760ab14c96a1656bc
  $(eval $(call BuildPackage,libgraphene))
 +$(eval $(call BuildPackage,libgraphene-dev))
 diff --git a/libs/harfbuzz/Makefile b/libs/harfbuzz/Makefile
-index 02317bc358b60980239f3889406cc566f70a742f..24bcd9408b2b5f980f32db5bb5e0c2f144d77c2d 100644
+index 02317bc358b60980239f3889406cc566f70a742f..9037d6324b129c2492fd697a69c1972f36207edd 100644
 --- a/libs/harfbuzz/Makefile
 +++ b/libs/harfbuzz/Makefile
 @@ -14,7 +14,8 @@ PKG_LICENSE_FILES:=COPYING
@@ -2309,7 +2309,7 @@ index 02317bc358b60980239f3889406cc566f70a742f..24bcd9408b2b5f980f32db5bb5e0c2f1
  
 -PKG_BUILD_DEPENDS:=glib2/host
 +
-+NATIVE_DEV_DEPENDS:=glib2-dev icu-dev libcairo-dev libfreetype-dev
++NATIVE_DEV_DEPENDS:=glib2-dev icu-dev libcairo-dev libfreetype-dev libpng-dev
  
  include $(INCLUDE_DIR)/package.mk
  include $(INCLUDE_DIR)/meson.mk

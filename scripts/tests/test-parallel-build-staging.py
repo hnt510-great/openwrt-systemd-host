@@ -530,6 +530,7 @@ class ParallelBuildStagingTests(unittest.TestCase):
 
     def test_native_pack_key_ignores_unrelated_selection_and_tracks_install_commands(self):
         source = (ROOT / 'include/package-pack.mk').read_text()
+        paths = next(line for line in source.splitlines() if line.startswith('native_pack_paths ='))
         key = source[source.index('$(_define) Package/$(1)/PACK_KEY'):
                      source.index('    $$(PACK_TARGET_$(1)) : export CONTROL')]
         installed_rule = next(line.strip() for line in source.splitlines()
@@ -539,6 +540,7 @@ class ParallelBuildStagingTests(unittest.TestCase):
             '.DEFAULT_GOAL := all\nNATIVE_DAILY_USERSPACE := 1\nCONFIG_USE_APK := y\n'
             'PKG_BUILD_DIR := build\nTMP_DIR := tmp\nDOTCONFIG := .config\n'
             f'TOPDIR := {ROOT}\nINCLUDE_DIR := {ROOT / "include"}\nSCRIPT_DIR := {SCRIPTS}\n'
+            f'NATIVE_WORK_DIR := {self.tmp}\n{paths}\n'
             'include $(DOTCONFIG)\n'
             'define Package/app/install\n'
             '\tprintf "%s\\n" "$(CONFIG_APP_VALUE)" > $(1)/value\n'
@@ -563,6 +565,7 @@ class ParallelBuildStagingTests(unittest.TestCase):
 
     def test_daily_pack_rules_track_content_and_only_selected_license_inputs(self):
         source = (ROOT / 'include/package-pack.mk').read_text()
+        paths = next(line for line in source.splitlines() if line.startswith('native_pack_paths ='))
         block = source[source.index('$(_define) Package/$(1)/PACK_KEY'):
                        source.index('    $$(PACK_TARGET_$(1)) : export CONTROL')]
         block = block.replace('$(_define)', 'define').replace('$(_endef)', 'endef')
@@ -572,7 +575,7 @@ class ParallelBuildStagingTests(unittest.TestCase):
                 '$(call Package/GenerateLicense,', '--info "license:')]
         for f in ('include/package.mk', 'include/package-pack.mk', 'include/package-defaults.mk',
                   'include/package-license.mk', 'scripts/elf-abi.py', 'scripts/ucode-abi.py',
-                  'configs/elf-abi-policy.json'):
+                  'scripts/rstrip.sh', 'scripts/strip-kmod.sh', 'configs/elf-abi-policy.json'):
             dest = self.tmp / f
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / f, dest)
@@ -588,6 +591,7 @@ class ParallelBuildStagingTests(unittest.TestCase):
         (self.tmp / 'Makefile').write_text(
             '.DEFAULT_GOAL := all\nNATIVE_DAILY_USERSPACE := 1\nCONFIG_USE_APK := y\n'
             'TOPDIR := .\nINCLUDE_DIR := include\nSCRIPT_DIR := scripts\nPKG_INFO_DIR := info\n'
+            f'NATIVE_WORK_DIR := {self.tmp}\n{paths}\nRSTRIP := scripts/rstrip.sh\n'
             'PKG_BUILD_DIR := build\nDOTCONFIG := .config\ninclude .config include/package-license.mk\n'
             'PACK_TARGET_app := app.apk\nPACK_TARGET_firmware := firmware.apk\n'
             'define Rules\n' + block + installed + '\n'
@@ -611,6 +615,14 @@ class ParallelBuildStagingTests(unittest.TestCase):
         run([])
         common = self.tmp / 'include/package-pack.mk'
         common.touch()
+        run([])
+        strip = self.tmp / 'scripts/rstrip.sh'
+        strip.touch()
+        run([])
+        old = strip.stat()
+        strip.write_text(strip.read_text() + '\n# strip implementation\n')
+        os.utime(strip, ns=(old.st_atime_ns, old.st_mtime_ns))
+        run(both)
         run([])
         config.write_text('LICENSE := ISC\n')
         run(['stage-app', 'pack-app'])

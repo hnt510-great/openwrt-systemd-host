@@ -146,6 +146,7 @@ define Host/Uninstall/Meson
 endef
 
 ifeq ($(NATIVE_BUILD),1)
+PKG_CONFIG_DEPENDS += CONFIG_DEBUG
 MESON_BUILD_SUBDIR ?= openwrt-build
 MESON_BUILD_DIR := $(PKG_BUILD_DIR)/$(MESON_BUILD_SUBDIR)
 
