@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libostree
-PKG_VERSION:=2026.7
+PKG_VERSION:=2026.8
 PKG_RELEASE:=1
 PKG_SOURCE:=libostree-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://github.com/ostreedev/ostree/releases/download/v$(PKG_VERSION)
-PKG_HASH:=43e0295e869927edfd41e7cb9cdf5ca8f8515a6f1460af4b381f1f701168494c
+PKG_HASH:=d21add5ffaabfdbacfe267be3d6dfefb739935f07ae8e105ff0d3c1c32c6efb9
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_LICENSE_FILES:=COPYING
 PKG_INSTALL:=1
