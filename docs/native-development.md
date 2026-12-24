@@ -72,10 +72,10 @@ make -j6 package/custom/native-build-deps/compile package/custom/cockpit-runtime
 基础包名和开发链接使用较新的 ABI，旧运行库仍可通过其完整包名解析。
 
 日常构建按条件和变体展开 `NATIVE_DEV_DEPENDS` 和 `NATIVE_TOOL_DEPENDS`。
-直接开发依赖的头文件、静态库等内容变化会使消费方的配置失效。声明的生成器
+直接开发依赖及上次 overlay 实际引入的传递开发包中，头文件、静态库等内容变化会使消费方的配置失效。声明的生成器
 按实际提供工具的 APK 判断。进入相应步骤时才从签名仓准备环境。库的 ABI 版本
-和 SONAME 仍由原有 Make 规则检查。未声明或仅间接引入的构建输入要另外审核，
-必要时显式清洁重编受影响的变体。参见[工具链与普通包复用](native-package-rebuild-plan.md)。
+和 SONAME 仍由原有 Make 规则检查。直接消费的开发包应显式声明，以确定构建顺序。
+参见[工具链与普通包复用](native-package-rebuild-plan.md)。
 [M16 发布检查](lan-apk-feeds.md#native-publication)在主机本地逐包离线求解，并核验 ELF 和 ucode 合约。
 设备升级另行授权，届时按[设备预检](apk-upgrade-preflight.md)检查该设备的实际事务。
 

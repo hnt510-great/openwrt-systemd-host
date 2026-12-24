@@ -418,3 +418,39 @@ All 333 kernel patches applied with zero fuzz after the overlays on the
 SHA-256-verified Linux 7.4 source. All 447 mac80211 patches applied with
 zero fuzz to the verified backports 7.2 source. These were static checks.
 No kernel generation was allocated.
+
+## OpenWrt upstream sync through `6940081090`, 2026-12-24
+
+The [OpenWrt range](https://github.com/openwrt/openwrt/compare/dad8b7a101...6940081090)
+leaves x86, the module recipes and the 6.18.68 pin unchanged. The only
+generic changes are three 6.18 backports for Qualcomm QPIC SPI-NAND.
+Linux 7.4 already calls `qcom_spi_cmd_mapping()` from the read path and
+handles quad reads with both 0xeb and Macronix 0x6b. No native profile,
+amd64 fragment or module in the 390-entry `7.4.0-1-amd64` inventory
+selects this driver.
+
+[Kernel.org](https://www.kernel.org/releases.json) lists 7.4 and 6.18.71.
+The stable branch tips match the release tags at `87b69755cfd3` and
+`68322516d397`. Of the 336 changes in [6.18.71](https://cdn.kernel.org/pub/linux/kernel/v6.x/ChangeLog-6.18.71),
+273 share upstream commit IDs with [7.3.11](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.11).
+Comparing both incremental patches with 7.4 and checking the patched
+sources found no additional x86/64 fix to carry.
+
+- The Hyper-V patch adds a PCI/MSI retrigger callback. In 7.4,
+  `fixup_irqs()` already calls `irq_chip_retrigger_hierarchy()` directly.
+  The Hyper-V domain has `x86_vector_domain` as its parent, where the
+  vector chip provides `apic_retrigger_irq()`. The amd64 configuration
+  enables Hyper-V and PCI MSI.
+- The 6.18 TUN/TAP locking change covers older netfilter readers.
+  In 7.4, `nfqnl_put_sk_uidgid()` takes a single `READ_ONCE()` snapshot of
+  the file pointer. The SMB1 offset correction likewise assumes an older
+  layout. The 7.4 `smb_hdr` starts with `Protocol` and has no RFC1002 prefix.
+- The 7.4 bridge code excludes user namespaces from br_netfilter setup.
+  SKB shifting and coalescing use checked fragment references. KVM cancels
+  the hypervisor timer before the hrtimer. Virtiofs releases DAX ranges
+  even on an inactive superblock, and iomap limits polling to a single
+  asynchronous bio covering the request.
+
+The updater reported `current`. A separate `validate_patches()` run applied
+all 333 patches with zero fuzz after the overlays on the SHA-256-verified
+Linux 7.4 archive. Static checks only. No kernel generation was allocated.

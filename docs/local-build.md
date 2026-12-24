@@ -128,19 +128,22 @@ work=$(mktemp -d) &&
 跳过这条依赖。符合条件的上游预编译 ELF 继续跟踪 M2 的 SONAME 清单。
 只要有一个选中的输出仍需编译器，整个变体就保留这条依赖。
 
-直接声明的开发包和工具另行判断。开发包跟踪 `.dev-hash`，工具按上次构建环境和
-当前选中的 APK 比较。仅分包时使用的生成器发生变化，重新暂存和打包相应输出。
+开发包跟踪直接声明和上次签名仓 overlay 实际引入的传递开发包的 `.dev-hash`。
+工具按上次构建环境和当前选中的 APK 比较。仅分包时使用的生成器发生变化，重新暂存和打包相应输出。
 源码、编译参数、ABI、打包规则仍各自生效。详见[复用条件与只读检查](native-package-rebuild-plan.md)。
 
 新增开发依赖时，在消费方声明 `NATIVE_DEV_DEPENDS` 或对应的变体依赖。
 准备工作区时会收集这些声明，非标准命名的开发包也能生成摘要。
-配方可用 `PKG_PREPARE_CONTENT_HASH:=1` 按文件内容判断准备阶段是否失效，
-用 `PKG_PREPARE_EXCLUDE` 排除目录下独立构建的子配方。
+日常原生 APK 默认按配方目录及 `PKG_FILE_DEPENDS` 的相对路径、类型、权限、链接目标和
+内容判断是否需要重新准备。保留已有的 `PKG_PREPARE_EXCLUDE` 选择规则。只刷新文件时间
+或迁移工作目录不会改变这些输入。旧准备戳无法证明内容相同，首次使用新规则会重新准备和编译。
+CMake 和 Meson 配方还跟踪影响构建类型的 `CONFIG_DEBUG`。
 需要额外校验构建记录的配方可声明 `NATIVE_BUILD_RECEIPT:=1`。
 这些声明随配方一起移动，顶层 Makefile 无需登记路径。
 
-日常原生 APK 构建用 `.pkgdir/*.pack-key` 记录公共打包规则的内容摘要、安装命令和
-包元数据。单纯刷新 `include/package-pack.mk` 的时间戳不会重打所有包。公共规则的
+日常原生 APK 构建用 `.pkgdir/*.pack-key` 记录公共打包规则的内容摘要、安装命令、
+strip 命令及脚本、维护脚本、配置文件列表和包元数据。仅在比较安装和 strip 命令时
+将工作目录、源码树前缀换为逻辑名称。单纯刷新 `include/package-pack.mk` 的时间戳不会重打所有包。公共规则的
 实际内容变化仍会触发一次全量重新打包。只有使用 `LICENSE_CMD` 的包依赖
 `include/package-license.mk`，配方用 `LICENSE_DEPENDS` 声明生成许可证所需的脚本。
 此类脚本变化只需重新生成相应 APK。工具链自举和传统构建保留原来的规则文件依赖。
@@ -158,6 +161,18 @@ work=$(mktemp -d) &&
 `missing_inputs` 列出缺失或过期的证据，`blockers` 列出需要处理的资产或事务冲突。
 只有 `direct_reuse=true` 才表示本地整批签名资产可直接复用。`decision=support` 表示
 保留原代的 Linux 七包、索引、配置和启动内核，只更新固件和 GRUB。
+
+对 amd64（schema 3），Linux 编译指纹按工具闭包中的包名和签名 APK 的文件载荷计算。
+包版本、许可证或依赖版本约束变化后，如果实际选中的包名、文件内容、权限和链接目标
+都没变，工具更新本身不会升代。`comparisons.local` 和 `comparisons.published` 分别列出
+`equivalent_tool_packages`。例如 `elfutils 0.197-r1` 更新到 `0.197-r2` 时，
+`elfutils-dev`、`libasm1`、`libdw1` 和 `libelf1` 可保留原代。改动头文件、库或可执行文件
+仍需新代。工具准备后由协调器重新检查，实际选择的 APK 与计划不同会中止构建。
+
+历史清单的 `kbuild_tools` 保留当时的 APK 身份。比较旧指纹时，若找不到与记录完全一致的
+签名包，就保守地比较该包的完整身份。当前工具的验签、构建根和覆盖层校验仍然必需。
+详见 [M15 工具指纹规则](native-build-m15-plan.md#kbuild-工具包)。
+
 如果前一批的输入记录与已验证清单匹配，且只有固件配方或其许可证生成规则变动，
 会从该批持久资产中复制并复核 GRUB 启动文件和两个签名 APK。选包、公共规则、
 工具或 GRUB 自身变化时仍走正常构建流程。amd64 的 `--verify-only` 输出
@@ -207,7 +222,7 @@ work=$(mktemp -d) &&
 `patches/feeds/` 和 `configs/feed-mirrors-snapshot.json` 保存历史 feed 补丁及其基线。
 仅在复现清单对应的历史 checkout 时，向干净且基线匹配的 feed 应用其中的累积快照。
 `python3 scripts/audit-feed-mirrors.py` 在临时索引重放补丁，并与 feed 的 HEAD 树及上游引用比较。公开镜像与快照不同时，可直接核对清单中的 `tree`。
-本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[同步记录](gitea-source-sync-20261223-validation.md#matching-source-revisions)从清单基线重放快照。
+本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[同步记录](gitea-source-sync-20261224-validation.md#matching-source-revisions)从清单基线重放快照。
 早期版本见 [M9 交接](archive/native/native-userspace-build-validation.md#m9-原生-gnome-与双桌面实施记录)。
 
 ## SPICE / VirtIO / OpenGL

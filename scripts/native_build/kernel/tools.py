@@ -8,8 +8,10 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
+from native_build.apk import verify_signed_apk_files
 from native_build.bootstrap.pipeline import write_compiler_inputs
 from native_build.compat import checkout_lock, clean_make_env
 from native_build.hashing import sha256_file
@@ -18,6 +20,7 @@ from native_build.filesystem import write_text_atomic
 from native_build.kernel.process import phase_parallelism, run_logged
 from native_build.m2.toolchain import M2_MANIFEST_NAME
 from native_build.paths import native_host_root
+from native_build.root.metadata import compute_idir_dev_hash
 from native_build.root.overlay import overlay_install_unified, write_overlay_tool_inputs
 from native_build.root.repository.imports import lookup_packageinfo_sources
 from native_build.root.workspace import prepare_workspace
@@ -72,6 +75,33 @@ def kbuild_tool_record(work, root_manifest, tools):
                 raise RuntimeError(f'Unresolved installed Kbuild dependency {name}: {dep} ({owners})')
             pending.add(owners[0])
     return {'packages': selected, 'compiler_inputs_sha256': sha256_file(work / 'tmp/.compiler-inputs')}
+
+
+def package_input(paths, public, name, record):
+    """Hash only the payload of the exact signed APK selected for the sandbox."""
+    filename = record['filename']
+    if Path(filename).name != filename or filename != f"{name}-{record['version']}.apk":
+        raise ValueError(f'Unexpected Kbuild APK filename: {filename}')
+    # A lower-root tool can differ from the current repository build. Never
+    # substitute a same-name APK or a possibly stale staging .dev-hash for it.
+    with tempfile.TemporaryDirectory(prefix='kbuild-tool-') as tmp:
+        package = Path(tmp) / filename
+        for directory in (paths.repo, public / 'active/current/native'):
+            source = directory / filename
+            if source.is_symlink() or not source.is_file():
+                continue
+            shutil.copyfile(source, package)
+            if sha256_file(package) != record['sha256']:
+                continue
+            verify_signed_apk_files(paths.apk, paths.keys, [package])
+            payload = Path(tmp) / 'payload'
+            payload.mkdir()
+            subprocess.run([paths.apk, 'extract', '--keys-dir', paths.keys, '--destination', payload, package],
+                           check=True, stdout=subprocess.DEVNULL)
+            return {'payload_sha256': compute_idir_dev_hash(payload).strip()}
+    # No exact archive for this installed or historical package. Its full
+    # identity is still a conservative input, never proof of equivalence.
+    return record
 
 
 def kernel_host_inputs(host_root):

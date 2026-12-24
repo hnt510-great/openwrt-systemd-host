@@ -164,6 +164,10 @@ native_eval_dep = $(if $(findstring :,$(1)),\
 native_resolve_deps = $(strip $(foreach d,$(1),$(call native_eval_dep,$(d))))
 NATIVE_RESOLVED_DEV_DEPENDS = $(call native_resolve_deps,$(NATIVE_DEV_DEPENDS) $(if $(BUILD_VARIANT),$(NATIVE_DEV_DEPENDS/$(BUILD_VARIANT))))
 NATIVE_RESOLVED_TOOL_DEPENDS = $(call native_resolve_deps,$(NATIVE_TOOL_DEPENDS) $(if $(BUILD_VARIANT),$(NATIVE_TOOL_DEPENDS/$(BUILD_VARIANT))))
+# The previous overlay cannot tell us about a newly added or removed dependency.
+# Track the selected graph separately from the payloads actually installed by APK.
+native_dev_graph = $(sort $(NATIVE_RESOLVED_DEV_DEPENDS) \
+	$(call native_dev_packages,$(call _dep_closure,$(NATIVE_RESOLVED_DEV_DEPENDS),)))
 # Conditions that change the dependency requests are recipe configuration inputs.
 native_dependency_conditions = $(foreach req,$(1),$(if $(findstring :,$(req)),CONFIG_$(subst !,,$(firstword $(subst :, ,$(req))))))
 NATIVE_DEPENDENCY_CONFIG_VARS = $(if $(NATIVE_DAILY_USERSPACE),$(call native_dependency_conditions,$(NATIVE_DEV_DEPENDS) $(NATIVE_TOOL_DEPENDS) $(NATIVE_DEV_DEPENDS/$(BUILD_VARIANT)) $(NATIVE_TOOL_DEPENDS/$(BUILD_VARIANT))))
@@ -360,6 +364,11 @@ define Native/MigrateFlags
 	fi;
 endef
 
+# Keep the Make edge for ordering and -W. A missing record or a changed hash
+# must invalidate the consumer even if a restored file has an old timestamp.
+native_dev_input = $(if $(2),$(PKG_INFO_DIR)/$(1).dev-hash \
+	$(if $(filter DEV:$(1)=$(2),$(native_dev_record)),,FORCE),FORCE)
+
 # A variant shares one configure step. BuildTarget/ipkg appends to IPKGS
 # only for selected outputs of this variant, after resolving PKGARCH.
 define Native/CompilerDependency
@@ -373,8 +382,12 @@ define Native/CompilerDependency
       # selected development payloads, even for packages without a SONAME.
       ifndef native_inputs_checked
         native_inputs_checked := 1
-        NATIVE_DEV_INPUTS := $$(foreach dep,$$(sort $$(NATIVE_RESOLVED_DEV_DEPENDS)),\
-		$$(or $$(wildcard $(PKG_INFO_DIR)/$$(dep).dev-hash),FORCE))
+        native_dev_record := $$(if $$(strip $$(NATIVE_RESOLVED_DEV_DEPENDS) $$(NATIVE_RESOLVED_TOOL_DEPENDS)),\
+		$$(filter DEV:%,$$(file <$(NATIVE_OVERLAY_DIR)/.digest)))
+        native_overlay_dev := $$(foreach entry,$$(patsubst DEV:%,%,$$(native_dev_record)),\
+		$$(firstword $$(subst =, ,$$(entry))))
+        NATIVE_DEV_INPUTS := $$(sort $$(foreach dep,$$(sort $$(NATIVE_RESOLVED_DEV_DEPENDS) $$(native_overlay_dev)),\
+		$$(call native_dev_input,$$(dep),$$(strip $$(file <$(PKG_INFO_DIR)/$$(dep).dev-hash)))))
         $$(native_input_stamp): $$(NATIVE_DEV_INPUTS)
         ifneq ($$(and $$(strip $$(NATIVE_RESOLVED_TOOL_DEPENDS)),$$(wildcard $$(STAMP_BUILT))),)
           # A newer compiler already forces this stage to load fresh tools.
@@ -494,6 +507,17 @@ Build/Install=$(if $(PKG_INSTALL),$(call Build/Install/Default,))
 # whether to run it can execute shell commands or modify Make state.
 native_daily_inputs = $(and $(NATIVE_DAILY_USERSPACE),$(CONFIG_USE_APK),\
 	$(if $(NATIVE_KERNEL_TOOLS)$(NATIVE_KERNEL_PHASE)$(DUMP)$(QUILT)$(PKG_INPUTS_ONLY),,1))
+ifneq ($(native_daily_inputs),)
+  # Keep the recipe's normal find selection, but key preparation on logical
+  # names and contents. The build tree still has its separate rdep check.
+  PKG_PREPARE_CONTENT_HASH := 1
+  PKG_PREPARED_DEPENDS += $(if $(NATIVE_RESOLVED_DEV_DEPENDS),native_dev_graph)
+  native_recipe_hash = set -o pipefail; digest=$$(find "$(CURDIR)" $(abspath $(wildcard $(PKG_FILE_DEPENDS))) \
+	$(patsubst -x,-not -path,$(DEP_FINDPARAMS)) \
+	$(foreach path,$(PKG_PREPARE_EXCLUDE),-not -path "$(path)" -not -path "$(patsubst %/*,%,$(path))") \
+	-print0 | python3 -B "$(SCRIPT_DIR)/native_build/hashing.py" "$(TOPDIR)" "$(NATIVE_WORK_DIR)") && printf '%s' "$$digest"
+  PKG_FILES_MD5 = $(eval PKG_FILES_MD5:=$(or $(shell $(native_recipe_hash)),$(error Cannot hash inputs for $(PKG_NAME))))$(PKG_FILES_MD5)
+endif
 native_builtin/Build/Prepare := $(value Build/Prepare)
 native_builtin/Build/Prepare/Default := $(value Build/Prepare/Default)
 native_builtin/Build/Configure := $(value Build/Configure)

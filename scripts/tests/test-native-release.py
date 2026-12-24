@@ -13,7 +13,9 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 
 from native_release_fixture import SignedRepo
 from native_build.compat import load_script
-from native_build.kernel import inputs, packaging
+from native_build.apk import apk_db_identity, index_apk_files
+from native_build.hashing import sha256_file
+from native_build.kernel import inputs, packaging, tools
 from native_build.release import allocation, history, kernel as planning
 from native_build.release.retention import published_replacements, reviewed_apks
 from native_build.root.metadata import seed_kernel_baseline
@@ -293,7 +295,8 @@ class NativeReleaseTests(unittest.TestCase):
         if modern:
             (self.root / 'configs/kernel').mkdir(parents=True)
             (self.root / 'configs/kernel/external-modules.json').write_text('{}')
-        self.tools = {'packages': {n: {'sha256': 'original'} for n in ('gcc', 'pahole', 'xz')}}
+        self.tools = {'packages': {n: dict(filename=f'{n}-1-r1.apk', version='1-r1',
+                                          identity=f'Q1{n}', sha256='original') for n in ('gcc', 'pahole', 'xz')}}
         self.selected = {n: dict(source_path='boot/grub2', variant=v)
                          for n, v in [('grub2', 'pc'), ('grub2-efi', 'efi')]}
 
@@ -467,6 +470,60 @@ class SignedBaselineTests(SignedRepo):
         for module in (RELEASE.GUARD, RELEASE.LAN.GUARD, RELEASE.KERNEL.GUARD):
             for name in ('capture', 'preflight', 'remote', 'same_baseline', 'readiness'):
                 self.enterContext(patch.object(module, name, side_effect=AssertionError(name)))
+
+    def test_signed_kbuild_tool_payloads(self):
+        import subprocess
+        from native_test import test_keys
+
+        libs = ('libasm1', 'libdw1', 'libelf1')
+
+        def package(directory, name, version, *, value='original', mode=0o644, link=None):
+            directory.mkdir(parents=True, exist_ok=True)
+            output = directory / f'{name}-{version}.apk'
+            depends = []
+            with tempfile.TemporaryDirectory(dir=self.root) as tmp:
+                if name in libs:
+                    file = Path(tmp) / 'usr/lib' / f'{name[:-1]}-0.197.so'
+                    inventory = file.parent / 'apk/packages' / f'{name}.elf.json'
+                    inventory.parent.mkdir(parents=True)
+                    RELEASE.write_json(inventory, dict(package=name, version=version))
+                    (file.parent / (name[:-1] + '.so.1')).symlink_to(link or file.name)
+                else:
+                    file = Path(tmp) / 'usr/include/libelf.h'
+                    file.parent.mkdir(parents=True)
+                    depends = [f'{n}={version}' for n in libs]
+                file.write_text(value)
+                file.chmod(mode)
+                license = 'GPL-2.0-or-later' + (' OR LGPL-3.0-or-later' if version.endswith('-r2') else '')
+                subprocess.run([self.paths.apk, 'mkpkg', '--files', tmp, '--output', output, '--info', 'name:' + name,
+                                '--info', 'version:' + version, '--info', 'arch:x86_64', '--info', 'license:' + license,
+                                '--info', 'depends:' + ' '.join(depends), '--sign-key', self.key], check=True)
+            info, = index_apk_files(self.paths.apk, self.paths.keys, [output])['packages']
+            return dict(filename=output.name, version=version, sha256=sha256_file(output), identity=apk_db_identity(info))
+
+        def resolve(name, record):
+            return tools.package_input(self.paths, self.public, name, record)
+
+        other_keys = test_keys(self)
+        for name in (*libs, 'elfutils-dev'):
+            with self.subTest(name=name):
+                old = package(self.active / 'current/native', name, '0.197-r1')
+                new = package(self.repo, name, '0.197-r2')
+                before = resolve(name, old)
+                self.assertIn('payload_sha256', before)
+                self.assertNotEqual(old['sha256'], new['sha256'])
+                self.assertEqual(before, resolve(name, new))
+                with patch.object(self.paths, 'keys', other_keys), self.assertRaisesRegex(RuntimeError, 'signature'):
+                    resolve(name, new)
+                with self.assertRaisesRegex(ValueError, 'filename'):
+                    resolve(name, dict(new, filename='../other.apk'))
+                changes = [dict(value='changed'), dict(mode=0o755)]
+                if name in libs:
+                    changes.append(dict(link='other.so'))
+                for change in changes:
+                    replaced = package(self.repo, name, '0.197-r2', **change)
+                    self.assertNotEqual(resolve(name, replaced), before)
+                    self.assertEqual(resolve(name, new), new)
 
     def test_dry_run_keeps_candidate_out_of_served_aliases(self):
         self.assertEqual(self.coordinate(self.freeze(), dry_run=True)['status'], 'dry-run')

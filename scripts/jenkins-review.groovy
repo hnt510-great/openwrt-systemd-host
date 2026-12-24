@@ -1,15 +1,66 @@
 // Controller init hook. The review can finish before or after archiveArtifacts.
 import groovy.json.JsonSlurper
+import hudson.BulkChange
 import hudson.FilePath
 import hudson.Launcher
+import hudson.model.BooleanParameterDefinition
+import hudson.model.ChoiceParameterDefinition
 import hudson.model.ParametersAction
+import hudson.model.ParametersDefinitionProperty
 import hudson.model.StreamBuildListener
+import hudson.model.TextParameterDefinition
 import jenkins.model.Jenkins
 import jenkins.util.Timer
 import java.util.concurrent.TimeUnit
 import java.util.logging.Logger
+import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition
+import org.jenkinsci.plugins.workflow.job.WorkflowJob
 
 def log = Logger.getLogger('openwrt-review')
+// This job only saves review preferences. Keep them off the source and release jobs.
+def controller = Jenkins.get()
+def settingsJob = controller.getItem('openwrt-review-settings') ?:
+        controller.createProject(WorkflowJob, 'openwrt-review-settings')
+def savedBuild = -1
+def refreshSettings = {
+    def number = settingsJob.lastSuccessfulBuild?.number ?: 0
+    if (number == savedBuild) return
+    def proc = new ProcessBuilder('/usr/bin/python3', '-I', '-B',
+            '/opt/jenkins/openwrt/scripts/jenkins_review.py', '--show-settings').start()
+    def options = new JsonSlurper().parse(proc.inputStream, 'UTF-8')
+    if (proc.waitFor() != 0) throw new IOException('Cannot load Gemini review settings')
+    def choices = [options.effort] + (options.efforts - options.effort)
+    def update = new BulkChange(settingsJob)
+    try {
+        settingsJob.description = "Gemini Neon 当前推理等级为 ${options.effort}。" +
+            '点击“带参数构建”（Build with Parameters）编辑并保存设置。仅影响新入队的审查，不触发源码构建、合入或发布。'
+        settingsJob.concurrentBuild = false
+        // Pass literal text through a file. Never interpolate the prompt into shell commands.
+        settingsJob.definition = new CpsFlowDefinition('''node {
+    stage('保存 Gemini 审查设置') {
+        try {
+            writeFile file: 'prompt.txt', text: params.GEMINI_PROMPT, encoding: 'UTF-8'
+            sh '/usr/bin/python3 -I -B /opt/jenkins/openwrt/scripts/jenkins_review.py --save-settings < prompt.txt'
+        } finally {
+            deleteDir()
+        }
+    }
+}''', true)
+        settingsJob.getAllProperties().findAll { it instanceof ParametersDefinitionProperty }.each {
+            settingsJob.removeProperty(it)
+        }
+        settingsJob.addProperty(new ParametersDefinitionProperty(
+            new ChoiceParameterDefinition('GEMINI_EFFORT', choices as String[], 'Gemini Neon 推理等级，默认 high。'),
+            new TextParameterDefinition('GEMINI_PROMPT', options.prompt,
+                '审查提示词，最多 32 KiB。提交身份、只读要求和输出格式由系统补充。参数会保留在构建历史中，请勿填写密钥。'),
+            new BooleanParameterDefinition('RESET_DEFAULTS', false, '忽略上面的输入，恢复默认提示词和 high 推理等级。')))
+        update.commit()
+        savedBuild = number
+    } finally {
+        update.abort()
+    }
+}
+
 def prefix = 'Gemini 审查 · '
 def labels = [approve: '建议合入', request_changes: '建议修改', incomplete: '未完成']
 def publish = { run ->
@@ -51,7 +102,8 @@ def publish = { run ->
     def listener = new StreamBuildListener(System.out)
     manager.archive(new FilePath(dir), new Launcher.LocalLauncher(listener), listener,
                     ['logs/review.md': 'review.md', 'logs/review.json': 'review.json'])
-    describe("${verdict} · ${count} 条意见${seconds} · 仅供参考")
+    def effort = review.effort ? " · ${review.effort}" : ''
+    describe("${verdict}${effort} · ${count} 条意见${seconds} · 仅供参考")
     return true
 }
 
@@ -83,6 +135,7 @@ context.getAttribute(key)?.cancel(false)
 context.setAttribute(key, Timer.get().scheduleWithFixedDelay({
     try {
         refresh()
+        refreshSettings()
     } catch (Exception e) {
         log.warning("Cannot refresh Gemini reviews: ${e}")
     }

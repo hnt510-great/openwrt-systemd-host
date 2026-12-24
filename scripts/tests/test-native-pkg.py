@@ -119,6 +119,11 @@ $(foreach p,$(ORDER),$(eval $(call BuildPackage,$(p))))
                         for name in consumers}
 
             before = prepared()
+            moved = work / 'other-build'
+            shutil.copytree(work / 'staging_dir', moved / 'staging_dir')
+            for name in consumers:
+                relocated = self.recipe_inputs(moved, 'package/custom/' + name)['REUSE_PREPARED_STAMP']
+                self.assertEqual(Path(before[name]).name, Path(relocated).name, name)
             for stamp, expected in ((gui, {'kwin', 'plasma-integration', 'fcitx5-qt'}),
                                     (wayland, {'plasma-workspace', 'layer-shell-qt', 'fcitx5-qt', 'kwayland'})):
                 stamp.touch()
@@ -129,6 +134,48 @@ $(foreach p,$(ORDER),$(eval $(call BuildPackage,$(p))))
                 after = prepared()
                 self.assertEqual({name for name in consumers if before[name] != after[name]}, expected)
                 before = after
+
+    def test_default_native_prepare_tracks_content_modes_links_and_dev_graph(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            recipe = work / 'example'
+            recipe.mkdir()
+            (recipe / 'Makefile').write_text(
+                'include $(TOPDIR)/rules.mk\nPKG_NAME:=example\nPKG_RELEASE:=1\n'
+                'PKG_SKIP_DOWNLOAD:=1\nNATIVE_DEV_DEPENDS:=sdk-dev\n'
+                'include $(INCLUDE_DIR)/package.mk\n'
+                'Package/example=TITLE:=example\nPackage/example/install:=true\n'
+                '$(eval $(call BuildPackage,example))\n')
+            source = recipe / 'input'
+            source.write_text('before')
+            link = recipe / 'link'
+            link.symlink_to('input')
+            graph = work / 'tmp/.packageauxvars'
+            graph.parent.mkdir()
+            graph.write_text('Package/sdk-dev/depends = runtime\n')
+
+            def stamp():
+                return self.recipe_inputs(work, recipe, 'CONFIG_PACKAGE_example=y')['REUSE_PREPARED_STAMP']
+
+            initial = stamp()
+            source.touch()
+            self.assertEqual(stamp(), initial)
+            original = source.stat()
+            source.write_text('edited')
+            os.utime(source, ns=(original.st_atime_ns, original.st_mtime_ns))
+            edited = stamp()
+            self.assertNotEqual(edited, initial)
+            source.chmod(original.st_mode ^ 0o100)
+            executable = stamp()
+            self.assertNotEqual(executable, edited)
+            link.unlink()
+            link.symlink_to('other')
+            redirected = stamp()
+            self.assertNotEqual(redirected, executable)
+            graph.write_text('Package/sdk-dev/depends = runtime extra-dev\n')
+            self.assertNotEqual(stamp(), redirected)
+            graph.write_text('Package/sdk-dev/depends = runtime other-runtime\n')
+            self.assertEqual(stamp(), redirected)
 
     def test_failed_autoreconf_stops_before_cleanup_and_configure(self):
         with tempfile.TemporaryDirectory() as tmp:

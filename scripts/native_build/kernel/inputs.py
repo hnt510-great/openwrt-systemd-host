@@ -40,6 +40,30 @@ def tool_groups(tools):
     return compilation, {k: v for k, v in linux.items() if k in PACKAGING_ONLY}, host
 
 
+def original_inputs(inputs, original, tools, package_input, previous=None):
+    """Compare against an earlier v1 batch in its original APK representation."""
+    if (inputs['schema'] != 3 or original.get('schema_version') != 3
+            or original.get('kernel_inputs_version') != AMD64_VERSION):
+        return inputs
+    current = tools['packages']
+    old = original.get('kbuild_tools', {}).get('packages', {})
+    linux = inputs['linux']
+    compiler = linux['tools']
+    # Recognize raw identities only in a matching cache or by reproducing
+    # the original Linux digest. All other inputs still go through same_inputs.
+    if not old:
+        return inputs
+    if not previous or previous['linux']['tools']['packages'] != old:
+        prior = dict(linux, tools=dict(compiler, packages=old))
+        if digest(prior) != original.get('linux_inputs_sha256'):
+            return inputs
+    packages = current.copy()
+    for name in current.keys() & old.keys():
+        if current[name] != old[name] and package_input(name, old[name]) == compiler['packages'][name]:
+            packages[name] = old[name]
+    return dict(inputs, linux=dict(linux, tools=dict(compiler, packages=packages)))
+
+
 def recipe_roots(repo, selection):
     roots = {repo / 'package' / entry['source_path'] for entry in selection.values()}
     if repo / 'package/firmware/intel-microcode' in roots:
@@ -75,7 +99,8 @@ def firmware_only_change(previous, current):
         'scripts/whence-licenses.sh', 'include/package-license.mk') for p in changed)
 
 
-def kernel_build_inputs(repo: Path, config_path: Path, selection=None, tools=None, *, previous=None):
+def kernel_build_inputs(repo: Path, config_path: Path, selection=None, tools=None, *, previous=None,
+                        package_input=None):
     """Return local details, without a checkout prefix, job count, FIFO or allocated release."""
     repo = repo.resolve()
     tools = deepcopy(tools)
@@ -110,6 +135,12 @@ def kernel_build_inputs(repo: Path, config_path: Path, selection=None, tools=Non
         packages = dict(graph=packaging.graph(kbuild.RELEASE, kbuild.APK_VERSION),
                         files=files(repo, rules), tools=package_tools)
         prior = previous.get('linux') if previous and previous.get('packaging') == packages else None
+        if package_input is not None:
+            compiler['packages'] = {name: package_input(name, entry) for name, entry in tools['packages'].items()}
+            # target.mk compares all other Linux inputs. Align an exact raw
+            # closure with the representation used on the next recheck.
+            if prior and prior['tools']['packages'] == tools['packages']:
+                prior = dict(prior, tools=dict(prior['tools'], packages=compiler['packages']))
         target_rules.project_target(repo, config, linux, prior)
         return dict(schema=3, kernel_inputs_version=AMD64_VERSION, linux=linux, packaging=packages,
                     support=support_inputs(repo, selection or {}, tools))

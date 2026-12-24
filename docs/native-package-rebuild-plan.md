@@ -21,8 +21,11 @@
 - 对含动态 ELF 的现成文件，还要求有指定散列的下载源、配置步骤为空、包内 ELF 清单和
   M2 提供的 SONAME 清单均非空。保留 `.m2.sonames`、原有运行库导入和私有库依赖。
   本地生成程序、静态链接、编译探测和任何编译步骤仍跟踪完整编译器输入。
-- 直接开发依赖用 `staging_dir/pkginfo/<包>.dev-hash`。已有的[内容摘要](../scripts/native_build/root/metadata.py)
-  覆盖路径、符号链接、文件模式和内容。同内容写回保留时间戳。
+- 开发依赖用 `staging_dir/pkginfo/<包>.dev-hash`。已有的[内容摘要](../scripts/native_build/root/metadata.py)
+  覆盖路径、符号链接、文件模式和内容。同内容写回保留时间戳。Make 将当前开发依赖图中的包名
+  纳入准备戳，以识别依赖的增删。签名仓安装校验通过后，`overlay/.digest` 记录直接请求和
+  实际引入的传递开发包的名称与摘要。下次构建逐项比较，缺少直接请求的记录、缺失文件或
+  内容变化都会触发重建，即使恢复文件时沿用了旧时间戳。
   工作区从 `.packageinfo` 的源码和变体声明生成 `staging_dir/pkginfo/.native-dev-packages`，
   供仓库恢复和配方打包使用。条件由消费方的实际配置求值，收集名称不会启动构建。
   准备阶段直接调用原生沙箱时，工具或开发依赖变更从准备阶段生效。独立提供静态库的开发包
@@ -57,7 +60,8 @@ M2 和原生构建根通过校验后，日常 UAPI 包的摘要变化只触发�
 保留上次完整组装的根代次，旧清单默认使用当时的根代次。
 `repo_index_sha256` 保留工具来源，`uapi.repo_index_sha256` 记录头文件来源。
 工具仍按实际 APK 比较。通过 `NATIVE_DEV_DEPENDS` 声明的 UAPI 依赖仍按
-整包 `.dev-hash` 判断，允许保守重编。间接引入且未声明的依赖仍需单独审核。
+整包 `.dev-hash` 判断，允许保守重编。直接读取头文件的消费方仍应显式声明依赖，
+以便 Make 在首次构建时按正确顺序准备提供者。
 
 ## 只读检查
 
@@ -80,7 +84,7 @@ rm -f "$output"
 `NATIVE_EXTRA_PACKAGES`。隔离构建同时传入相同的工作目录、仓库、构建根清单与内核路径。
 `COMPILER_REASONS` 逐项给出选中输出的判据。`noarch` 和 `payload` 免除该项的编译器依赖，
 `prebuilt` 跟踪 `.m2.sonames`。`COMPILER_DEPENDS` 是合并各子包后实际使用的依赖路径。
-`DEVELOPMENT_INPUTS` 给出直接开发包的摘要路径，缺失时为 `FORCE`。
+`DEVELOPMENT_INPUTS` 给出直接及上次实际引入的传递开发包摘要路径。证据缺失或不一致时包含 `FORCE`。
 `CHANGED_TOOLS` 和 `TOOL_REPACK` 列出工具变化和需要重新分包的输出。
 `INPUT_STAMP` 是这一变体检查构建输入的准备戳或配置戳。查询说明当前依赖边，
 最终执行还要比较准备、配置、编译和分包各戳。新工具链尚未生成时，不能据此推断新旧输入相等。

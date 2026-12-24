@@ -1,5 +1,6 @@
 """Read-only native kernel preflight and release generation allocation."""
 
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -12,7 +13,7 @@ from native_build.inputs import differences, digest
 from native_build.kernel import evidence, profile, tools
 from native_build.kernel.decision import choose_sequence, input_series, manifest_series, reuse_action, same_inputs
 from native_build.kernel.history import GenerationConflict, manifest_at, published_history, reserved_sequences
-from native_build.kernel.inputs import cached_inputs, kernel_build_inputs, manifest_inputs
+from native_build.kernel.inputs import cached_inputs, kernel_build_inputs, manifest_inputs, original_inputs
 from native_build.kernel.phase import normalize_phase
 from native_build.kernel.verification import verify_assets
 
@@ -119,12 +120,21 @@ def evaluate(tree, data, paths, scratch, config_path, report, *, scan_ready=True
     evidence.verify_roots(tree, paths, config, scratch, report)
     record = evidence.verify_overlay(tree, paths, config, scratch)
     previous = cached_inputs(cache, local) if local else None
-    inputs = kernel_build_inputs(tree, phase, selection, record, previous=previous)
+    package_input = partial(tools.package_input, paths, public)
+    inputs = kernel_build_inputs(tree, phase, selection, record, previous=previous, package_input=package_input)
     fields = manifest_inputs(inputs)
     report.update(fields, tools_sha256=digest(record), tool_count=len(record['packages']))
+    candidates = {}
     for label, item in records.items():
         if item:
-            report['comparisons'][label] = compare(item, cached_inputs(cache, item), inputs)
+            cached = cached_inputs(cache, item)
+            view = original_inputs(inputs, item, record, package_input, cached)
+            candidates[label] = manifest_inputs(view)
+            comparison = report['comparisons'][label] = compare(item, cached, view)
+            if modern and comparison['inputs_match']:
+                old = item.get('kbuild_tools', {}).get('packages', {})
+                comparison['equivalent_tool_packages'] = sorted(
+                    name for name in old.keys() & record['packages'].keys() if old[name] != record['packages'][name])
     report['inputs_reusable'] = any(
         item and item['sequence'] >= floor and report['comparisons'][label]['inputs_match']
         for label, item in records.items())
@@ -143,7 +153,8 @@ def evaluate(tree, data, paths, scratch, config_path, report, *, scan_ready=True
         local = {}
     schema = inputs['schema']
     try:
-        sequence, reason = choose_sequence(floor, schema, fields, active, history, local, reserved)
+        sequence, reason = choose_sequence(floor, schema, candidates.get('local', fields), active, history, local,
+                                           reserved, active_fields=candidates.get('published', fields))
     except ValueError as error:
         raise GenerationConflict(str(error)) from error
     report.update(planned_sequence=sequence, reason=reason,
@@ -151,6 +162,9 @@ def evaluate(tree, data, paths, scratch, config_path, report, *, scan_ready=True
     if sequence in history and (not local or local['sequence'] != sequence):
         report['blockers'].append('Restore the signed originals for the selected generation or raise the floor')
         return
+    if local and sequence == local['sequence']:
+        fields = candidates['local']
+        report.update(fields)
     action = reuse_action(local, sequence, schema, fields)
     if (original != (sha256_file(paths.kernel) if paths.kernel.is_file() else None)
             or manifest_at(public / 'active/kernel-manifest.json') != records['published']

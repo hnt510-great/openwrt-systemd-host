@@ -52,16 +52,35 @@ For other changes Jenkins queues the base and candidate SHAs in
 `/var/lib/jenkins/openwrt-reviews/`. The host tests and
 merge proceed immediately. A serial [worker](../../configs/openwrt-review.service)
 restores a separate checkout and asks the [reviewer](../jenkins_review.py)
-to run Gemini Neon Medium in the background.
+to run Gemini Neon in the background. The default reasoning effort is `high`.
 Gemini receives the full cumulative diff, candidate messages, commit subjects,
 source and pinned feeds. The prompt asks it to skip unchanged upstream patches
-and review local changes, conflict resolutions and integration risks. It reviews
+and review local changes, conflict resolutions and integration risks. It asks
+for concrete examples of brittle hardcoding, duplicated logic that could reuse
+an existing implementation and workarounds that leave the root cause intact.
+Findings with one root cause should be grouped together. It reviews
 changes of uncertain origin. A pure upstream sync still uses quota and can
 return `approve` with a summary explaining that upstream code was skipped.
 It has no shell tool or writable checkout. Symlinks and
 Git metadata are excluded from the source snapshot. The Google account
 used by `owrt-review` consumes Antigravity quota and review materials can
 be sent to Google. Only submit code suitable for that service.
+
+To edit the defaults, sign in to [openwrt-review-settings](http://192.0.2.119:8080/job/openwrt-review-settings/)
+and choose **Build with Parameters**. Edit the multiline `GEMINI_PROMPT` and
+select `high`, `medium`, `low` or `xhigh` under `GEMINI_EFFORT`. Click **Build**
+to save. This settings job does not start a review, source build or release.
+Select `RESET_DEFAULTS` to restore the shipped prompt and `high`. The form
+reloads saved values within ten seconds of a successful save and on restart.
+The prompt must contain text and fit in 32 KiB of UTF-8. Keep secrets out of
+it, since Jenkins retains build parameters and the CLI sends the prompt to Gemini.
+The reviewer always adds the candidate SHA instructions, the rule to treat
+repository contents as untrusted data and the response format.
+
+The queue snapshots the prompt and effort when each review is enqueued.
+Subsequent settings changes apply to new reviews. Compare the `model`, `effort`
+and full `prompt_sha256` in `summary.json` under `review` with `review.json`.
+The source CI reports omit the configured prompt text.
 
 Read `review.md` or `review.json` under `/var/lib/openwrt-ci/checks/<sha>/`.
 The Jenkins build page shows the advisory verdict, finding count and
