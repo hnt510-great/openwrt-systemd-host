@@ -127,20 +127,23 @@ def schedule_review(source, base, sha, report):
 
 
 def enqueue_review(base, sha, report):
+    from jenkins_review import load_settings, review_metadata
     try:
+        options = load_settings()
         job = QUEUE / f"{report['build_number']}-{sha}.json"
         tmp = job.with_suffix('.tmp')
-        tmp.write_text(json.dumps(dict(base=base, commit=sha, build_number=report['build_number'])))
+        tmp.write_text(json.dumps(dict(base=base, commit=sha, build_number=report['build_number'],
+                                       settings=options), ensure_ascii=False))
         tmp.replace(job)
-        report['review'] = dict(mode='advisory', queued=True, base=base)
+        report['review'] = dict(mode='advisory', queued=True, base=base, **review_metadata(options))
         print('Gemini review queued:', CHECKS / sha / 'review.json', flush=True)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         report['review'] = dict(mode='advisory', queued=False)
-        print('Gemini review queue unavailable:', type(exc).__name__, flush=True)
+        print('Gemini review settings or queue unavailable:', type(exc).__name__, flush=True)
 
 
 def review_next():
-    from jenkins_review import review
+    from jenkins_review import load_settings, review, validate_settings
     jobs = QUEUE.glob('*.json')
     job = min(jobs, key=lambda p: p.stat().st_mtime_ns, default=None)
     if not job:
@@ -153,19 +156,21 @@ def review_next():
         destination = CHECKS / sha
         print('Reviewing', base, sha, flush=True)
         try:
+            # Older tickets predate per-build settings. Never archive editable text.
+            options = validate_settings(data['settings']) if 'settings' in data else load_settings()
             with tempfile.TemporaryDirectory(dir='/var/lib/openwrt-check') as tmp:
                 directory = Path(tmp)
                 source = checkout(sha, directory)
                 restore_dependencies(source, sha)
                 directory.chmod(0o755)
-                review(source, base, sha, directory, redact)
+                review(source, base, sha, directory, redact, options)
                 result = json.loads((directory / 'review.json').read_text())
                 markdown = (directory / 'review.md').read_text()
         except Exception as exc:
             result = dict(verdict='incomplete', summary=f'审查环境异常 ({type(exc).__name__})',
                           findings=[], mode='advisory')
             markdown = result['summary'] + '\n'
-        result.update(data)
+        result.update(base=base, commit=sha, build_number=data['build_number'])
         # Keep the CI summary owned exclusively by the push job. Publish JSON last.
         for name, content in [('review.md', markdown),
                               ('review.json', json.dumps(result, ensure_ascii=False, indent=2) + '\n')]:

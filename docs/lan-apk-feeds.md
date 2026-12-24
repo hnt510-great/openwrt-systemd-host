@@ -83,7 +83,16 @@ The push script also registers the polling timer at startup. Replaying that
 timer block on a running controller would add a second poller.
 
 Install [jenkins-review.groovy](../scripts/jenkins-review.groovy) separately
-as `$JENKINS_HOME/init.groovy.d/review.groovy`. This hook checks completed
+as `$JENKINS_HOME/init.groovy.d/review.groovy` after installing the trusted
+[review helper and queue worker](../scripts/tests/README.md#daily-pushes).
+The hook creates [openwrt-review-settings](http://192.0.2.119:8080/job/openwrt-review-settings/).
+Use **Build with Parameters** there to change the prompt or reasoning effort.
+The settings job runs on this host as Jenkins and atomically saves
+`$JENKINS_HOME/openwrt-review-settings.json` outside the watched queue directory.
+Resetting removes the override. The helper supplies both the form defaults
+and the runtime values. Keep the source and release job parameters unchanged.
+
+This hook checks completed
 `openwrt-ci` builds every ten seconds. It matches the archived summary,
 build number, candidate SHA and base SHA before attaching the background
 Gemini report. It updates the build description and preserves the CI result.
