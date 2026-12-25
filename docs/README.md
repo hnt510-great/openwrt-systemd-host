@@ -32,6 +32,7 @@
 
 ## 开发与验证
 
+- [Fedora GCC 16 原生工具链升级计划](native-gcc16-plan.md)说明如何直接替换 M2 的 GCC 15.3，分阶段验证多语言、优化、GPU 卸载和 32 位兼容性。当前仍使用 GCC 15.3。
 - [工具链变化与普通包重编](native-package-rebuild-plan.md)说明如何核对重编原因、复用已验证的包，以及[独立更新用户态 Linux 头文件](native-package-rebuild-plan.md#用户态-linux-头文件)。
 - 修改构建系统前先读 [M11 统一构建](native-build-m11-validation.md) 和 [M13 模块划分](native-build-m13.md)。
   [M15 代次判定](native-build-m15-plan.md)和 [M16 发布验收](native-build-m16-validation.md)说明当前检查范围。

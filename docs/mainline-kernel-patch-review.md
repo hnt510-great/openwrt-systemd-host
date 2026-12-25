@@ -454,3 +454,27 @@ sources found no additional x86/64 fix to carry.
 The updater reported `current`. A separate `validate_patches()` run applied
 all 333 patches with zero fuzz after the overlays on the SHA-256-verified
 Linux 7.4 archive. Static checks only. No kernel generation was allocated.
+
+## OpenWrt upstream sync through `204b548ec5`, 2026-12-25
+
+The [OpenWrt range](https://github.com/openwrt/openwrt/compare/6940081090...204b548ec5)
+leaves `target/linux/x86` and `target/linux/generic` unchanged, including
+the 6.18.68 pin. The Microchip fan, Realtek switch and Siflower PCIe
+changes stay in their respective targets. [Kernel.org](https://www.kernel.org/releases.json)
+still lists 7.4 and 6.18.71. The two stable branch tips match the tags
+at `87b69755cfd3` and `68322516d397`, unchanged since the previous review.
+No additional x86/64 backport is needed.
+
+The only change under `package/kernel` replaces `strncpy()` with
+`strscpy()` in the external r8101 driver's bus information copy.
+All four patches applied with zero fuzz to the SHA-256-verified
+r8101 1.039.00 source. The new line retains the vendor's space
+indentation, which checkpatch flags. The working configuration and
+all three native profiles select r8169 and leave r8101 disabled.
+The amd64 defconfig sets `CONFIG_R8169=m`. The 390-module inventory
+for `7.4.0-2-amd64` includes `r8169.ko` and has no `r8101.ko`.
+
+The updater reported `current`. A separate `validate_patches()` run
+applied the overlays and all 333 patches with zero fuzz to the
+SHA-256-verified Linux 7.4 archive. Static checks only. No kernel
+generation was allocated.
