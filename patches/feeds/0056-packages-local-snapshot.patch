@@ -5817,24 +5817,9 @@ index 732c9b11332dd6f053e04f1cf5fef49e2206ff42..317dc3edf586636a0f652944ef897587
  include $(INCLUDE_DIR)/meson.mk
  include $(INCLUDE_DIR)/nls.mk
 diff --git a/libs/glib2/Makefile b/libs/glib2/Makefile
-index f10f7422385b5892f151357a42cd6d515f86ea4a..51b4d398e32305a160dbabc78565a57d1cfd1550 100644
+index 7ff87b203da254dae800e5e264422486c0342fee..a029e7b96609299afab0049678b88b004c6ded41 100644
 --- a/libs/glib2/Makefile
 +++ b/libs/glib2/Makefile
-@@ -8,12 +8,12 @@
- include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=glib2
--PKG_VERSION:=2.88.1
-+PKG_VERSION:=2.90.1
- PKG_RELEASE:=1
- 
- PKG_SOURCE:=glib-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=@GNOME/glib/$(basename $(PKG_VERSION))
--PKG_HASH:=51ab804c56f6eab3e5045c774d1290ac5e4c923d4f9a3d8e33123bee45c1840e
-+PKG_HASH:=93c941aa17d5eb1d53fe838365f29a8b4e539c222a256d974ec8f30fc413e396
- 
- PKG_MAINTAINER:=Peter Wagner <tripolar@gmx.at>
- PKG_LICENSE:=LGPL-2.1-or-later
 @@ -21,199 +21,177 @@ PKG_LICENSE_FILES:=COPYING
  PKG_CPE_ID:=cpe:/a:gnome:glib
  
