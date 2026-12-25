@@ -36,7 +36,7 @@ cd openwrt-systemd-host
 ./scripts/feeds install -a
 ```
 
-The GitHub feed mirrors may differ from the pinned revisions. To reproduce the feeds for this branch, follow the [snapshot instructions](docs/gitea-source-sync-20261224-validation.md#matching-source-revisions).
+The GitHub feed mirrors may differ from the pinned revisions. To reproduce the feeds for this branch, follow the [snapshot instructions](docs/gitea-source-sync-20261225-validation.md#matching-source-revisions).
 
 On a fresh checkout, build directly from the top-level `Makefile` with `NATIVE_CONFIG` selecting one of the three native profiles (or copy a profile to `.config` and run `make defconfig && make -j16 V=s`):
 
