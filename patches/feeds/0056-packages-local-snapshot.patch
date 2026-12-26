@@ -110,7 +110,7 @@ index 13a5eb106d3384ba98a9ba2adecbd14ef0a95b64..d9b251d0d6db8ebfc9db8bc991f42823
  	$(INSTALL_DIR) \
  		$(1)/etc/{init.d,sudoers.d} \
 diff --git a/admin/uapi/Makefile b/admin/uapi/Makefile
-index 0b00413f2585e587786ba51b11eee6292e104d47..08981dd91e1b8310ecdd71bce344d4cf225a2f91 100644
+index f3f659eed106a69fba76ebe67d1df26e90949cfc..d5f8df7393e0de793afd95f00ceda715ce9cacd6 100644
 --- a/admin/uapi/Makefile
 +++ b/admin/uapi/Makefile
 @@ -12,6 +12,8 @@ PKG_MAINTAINER:=Guy Godfroy <guy.godfroy@gugod.fr>
@@ -336,15 +336,13 @@ index e63e9228333be080f9e65d70d28515f04b24f7eb..06eee2547da3f73939ab6b0cdcddbc49
 +
  $(eval $(call BuildPackage,diffutils))
 diff --git a/devel/flex/Makefile b/devel/flex/Makefile
-index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25ba8e1819 100644
+index 5eb2bf3cb5a79112942e69aff7ea99b3404790ac..8939d09a92a9b31b04ef99672ed43ed69a3e3e1c 100644
 --- a/devel/flex/Makefile
 +++ b/devel/flex/Makefile
-@@ -6,19 +6,19 @@ include $(TOPDIR)/rules.mk
- 
+@@ -7,18 +7,18 @@ include $(TOPDIR)/rules.mk
  PKG_NAME:=flex
- PKG_VERSION:=2.6.4
--PKG_RELEASE:=4
-+PKG_RELEASE:=1
+ PKG_VERSION:=2.7.26
+ PKG_RELEASE:=1
 +PKG_FIXUP:=autoreconf
 +PKG_BUILD_DEPENDS:=autoconf automake libtool bison perl gettext-full
 +
@@ -355,7 +353,7 @@ index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=https://github.com/westes/flex/releases/download/v$(PKG_VERSION)/
- PKG_HASH:=e87aae032bf07c26f85ac0ed3250998c37621d95f8bd748b31f15b33c45ee995
+ PKG_HASH:=418b74589bac73cfedf49730422a8ec6bc20f68ff564e9e65aa9a8873f18f0bc
  
 -PKG_FIXUP:=autoreconf gettext-version
 -
@@ -366,7 +364,14 @@ index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25
  PKG_INSTALL:=1
  
  include $(INCLUDE_DIR)/package.mk
-@@ -34,19 +34,30 @@ define Package/flex/description
+@@ -28,25 +28,38 @@ define Package/flex
+   CATEGORY:=Development
+   TITLE:=flex
+   URL:=https://github.com/westes/flex
++  DEPENDS:=+m4
+ endef
+ 
+ define Package/flex/description
    flex is a tool for generating scanners: programs which recognize lexical patterns in text
  endef
  
@@ -400,9 +405,10 @@ index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25
 +endef
 +
 +define Package/flex-dev/install
-+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 +	$(CP) $(PKG_INSTALL_DIR)/usr/include/FlexLexer.h $(1)/usr/include/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libfl.so $(1)/usr/lib/
++	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libfl.pc $(1)/usr/lib/pkgconfig/
  endef
  
  $(eval $(call BuildPackage,flex))
@@ -2459,6 +2465,28 @@ index b39dbfbacaca632ff7ac6123893b8b75d59e8a5e..78c2b46f921e757ff69f306ac87d4c9a
  
  include ../pypi.mk
  include $(INCLUDE_DIR)/package.mk
+diff --git a/lang/python/python-dbussy/Makefile b/lang/python/python-dbussy/Makefile
+index 91f1c6469e3b13b0311f77e2104232877e694f0d..04db51c7b826f88d82151cadf80cf02776859355 100644
+--- a/lang/python/python-dbussy/Makefile
++++ b/lang/python/python-dbussy/Makefile
+@@ -18,7 +18,7 @@ PKG_LICENSE:=LGPL-2.1-or-later
+ PKG_LICENSE_FILES:=COPYING
+ PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
+ 
+-PKG_BUILD_DEPENDS:=python-setuptools/host
++NATIVE_TOOL_DEPENDS:=python3 python3-build python3-installer python3-setuptools
+ 
+ PYTHON3_PKG_WHEEL_NAME:=dbussy
+ PYTHON3_PKG_WHEEL_VERSION:=1.3
+@@ -32,7 +32,7 @@ define Package/python3-dbussy
+   SUBMENU:=Python
+   TITLE:=D-Bus bindings over libdbus with asyncio support
+   URL:=https://gitlab.com/ldo/dbussy
+-  DEPENDS:=+python3-light +python3-asyncio +python3-ctypes +python3-xml +libdbus
++  DEPENDS:=+python3 +libdbus
+ endef
+ 
+ define Package/python3-dbussy/description
 diff --git a/lang/python/python-docutils/Makefile b/lang/python/python-docutils/Makefile
 index ac9e7593694f3c46895175e299034f68184e8bec..8305bb7057dd183e2decafa5efd00be7c2332743 100644
 --- a/lang/python/python-docutils/Makefile
@@ -3660,7 +3688,7 @@ index 968c3472cf4f9db5093c9a4375f5c5cc60456533..4c8f281ea592ef008f0f68e13bbc91de
 +
  endmenu
 diff --git a/lang/python/python3/Makefile b/lang/python/python3/Makefile
-index 2f73be1f4fb35255fac303c20cacdf77c5522b0d..38245a13226487a84e83cc3306169689a5aee233 100644
+index e6d1bd99546c95ab251eb71456f8ff9b89bb4474..fe1f659feee1e548d328726923dceab8e698755c 100644
 --- a/lang/python/python3/Makefile
 +++ b/lang/python/python3/Makefile
 @@ -24,26 +24,29 @@ PKG_LICENSE_FILES:=LICENSE Doc/copyright.rst Doc/license.rst Modules/_ctypes/dar
@@ -5388,7 +5416,7 @@ index 9cd69048e5caf8a7c50695a6ce6885449c6aff8f..d695ecc9e485bf265fffc355242a6106
  $(eval $(call BuildPackage,libexpat))
 +$(eval $(call BuildPackage,libexpat-dev))
 diff --git a/libs/faad2/Makefile b/libs/faad2/Makefile
-index b30db5154fbfaf28cb7928e9ca4567327d6af5b1..3cb11c29527441d53b8660b255489cf01cdea82d 100644
+index c64898532ce8c1e2e54948cb3377312e49c59720..86dad7662e737652e7b3374db77b84f7156e67c0 100644
 --- a/libs/faad2/Makefile
 +++ b/libs/faad2/Makefile
 @@ -76,5 +76,20 @@ define Package/libfaad2/install
@@ -7178,7 +7206,7 @@ index 6f86d8bda29c6f7b6a8266148d10f7ff9277f6ab..862b7edb13a455647026653c1db0de1e
  $(eval $(call BuildPackage,libevdev))
 +$(eval $(call BuildPackage,libevdev-dev))
 diff --git a/libs/libgcrypt/Makefile b/libs/libgcrypt/Makefile
-index 7c6c53fd00b29bf3bf0e34499176a31cc006155d..ae83451bdfaf968c90e7582dd3610a0489020ca4 100644
+index 3e8f7dc6375a8f4a971b910669798a5bc57e8378..eb5beabda53cf5da80f01cb0ed336bc3ebdf40de 100644
 --- a/libs/libgcrypt/Makefile
 +++ b/libs/libgcrypt/Makefile
 @@ -21,6 +21,8 @@ PKG_CPE_ID:=cpe:/a:gnupg:libgcrypt
@@ -7241,7 +7269,7 @@ index 7c6c53fd00b29bf3bf0e34499176a31cc006155d..ae83451bdfaf968c90e7582dd3610a04
  $(eval $(call BuildPackage,libgcrypt))
 +$(eval $(call BuildPackage,libgcrypt-dev))
 diff --git a/libs/libgpg-error/Makefile b/libs/libgpg-error/Makefile
-index a5098c01740668f64b851b8fc9e46d1cd152140c..28e8565ec110ee179e98b4b030112a4f0b617302 100644
+index 4cef218522d9b62615c838206bbe5e39ff843794..dcf7c36e154069def1d926c02c349bc1c931a80a 100644
 --- a/libs/libgpg-error/Makefile
 +++ b/libs/libgpg-error/Makefile
 @@ -42,67 +42,38 @@ define Package/libgpg-error/description
@@ -7971,7 +7999,7 @@ index 7cef09d71b71a07c67adfe0b0a66d70e0e1f110f..9bc6ac073527130ee18b99deb069c6f8
  $(eval $(call BuildPackage,libmpc))
 +$(eval $(call BuildPackage,libmpc-dev))
 diff --git a/libs/libnvme/Makefile b/libs/libnvme/Makefile
-index bcf0894b69857ad022a99bd59fcc5fb13907a0aa..fb539ac9ee87d4531a318ae4b43869d342cc4d9d 100644
+index ce7c28f502bab02f84079a1c21a4468c668d0f07..23db74329cb3c91bd35916e3d4c276bf18f456da 100644
 --- a/libs/libnvme/Makefile
 +++ b/libs/libnvme/Makefile
 @@ -16,6 +16,8 @@ PKG_LICENSE:=GPL-2.0-or-later
@@ -8014,10 +8042,10 @@ index bcf0894b69857ad022a99bd59fcc5fb13907a0aa..fb539ac9ee87d4531a318ae4b43869d3
 +
 +$(eval $(call BuildPackage,libnvme-dev))
 diff --git a/libs/libogg/Makefile b/libs/libogg/Makefile
-index 7d4b3ffe217fd2fe182a00dcdd4496e41101051c..2e9ad0f9de7e0e24f92259bd6df7cd46e9baae58 100644
+index f74fef4f6fb003089cbec359b84db3dddb77047e..853c242c875b2ac56628c29539079b79f566edab 100644
 --- a/libs/libogg/Makefile
 +++ b/libs/libogg/Makefile
-@@ -43,20 +43,26 @@ endef
+@@ -44,20 +44,26 @@ endef
  
  TARGET_LDFLAGS += -Wl,--gc-sections,--as-needed
  
@@ -8249,7 +8277,7 @@ index eff0a352a59a131c487353ad607b81d9b277ffc5..6db6ab650093894d0b0d0e726a96492b
  $(eval $(call BuildPackage,libpng))
 +$(eval $(call BuildPackage,libpng-dev))
 diff --git a/libs/libpsl/Makefile b/libs/libpsl/Makefile
-index e554c007cac8ee0531407dab9be584e74df209b1..0e8cd980b303ba8613217f5a220c763bef4acfbd 100644
+index 98536cc0cb3b4651139ed1fe8a6f2d26379a3581..194b54a955f9c47e55bd43ea678cc33103d1832c 100644
 --- a/libs/libpsl/Makefile
 +++ b/libs/libpsl/Makefile
 @@ -17,6 +17,8 @@ PKG_MAINTAINER:=W. Michael Petullo <mike@flyn.org>
@@ -8446,18 +8474,9 @@ index eab581ebb50dd1cdc6b184b3a937f6323600b36f..0f76bcc80ed39762c6a03230055e8563
  $(eval $(call BuildPackage,libsndfile))
 +$(eval $(call BuildPackage,libsndfile-dev))
 diff --git a/libs/libsoup3/Makefile b/libs/libsoup3/Makefile
-index 554630a2004cd8c92d7c365cd06a02e8b60004eb..48dfb1eb936af37ef039be3fc8004b7b4f26ca0a 100644
+index b97233e698d30acbd32b8375e1edbf7948de3f47..4c46a6b95f2de2925e41a3632f3eff07996802ed 100644
 --- a/libs/libsoup3/Makefile
 +++ b/libs/libsoup3/Makefile
-@@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=libsoup3
- PKG_VERSION:=3.7.1
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=libsoup-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=@GNOME/libsoup/$(basename $(PKG_VERSION))
 @@ -19,11 +19,15 @@ PKG_LICENSE:=LGPL-2.1-or-later
  PKG_LICENSE_FILES:=COPYING
  PKG_CPE_ID:=cpe:/a:gnome:libsoup
@@ -11709,7 +11728,7 @@ index 62c00aa8d4577e701e7b30ffe26bcacfa9aac329..f2be2695fe4a0cdffd3eced4775e3fc5
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-download
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-backup
 diff --git a/net/clamav/Makefile b/net/clamav/Makefile
-index 6b61e31873982ab2a14af1b6704464683b361e88..5172347c435a4a7c66291e70d63f3144db8b7909 100644
+index 1da0ef6cc63936bc1ae7781a687a88f069c95195..743140e7e30978e50946cd786884eca3f584c6c2 100644
 --- a/net/clamav/Makefile
 +++ b/net/clamav/Makefile
 @@ -22,6 +22,7 @@ PKG_LICENSE_FILES:=COPYING*
@@ -12028,18 +12047,9 @@ index 7b9b2a958c3dc3592506ec0caa0cd3faffc63e42..1a3127a331fce92d08ab72b4acf144cf
  
  define Package/haproxy/install
 diff --git a/net/krb5/Makefile b/net/krb5/Makefile
-index 31a827f816ad1703ce4597d9d1c9ee75a8697867..8be379151df9a2ff650357e18f4892f7efd325da 100644
+index 73f3295e56e8d647942622eafa4eca8d320c64cd..170141c003a8e5185a16367211806a536c117ad1 100644
 --- a/net/krb5/Makefile
 +++ b/net/krb5/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=krb5
- PKG_VERSION:=1.22.3
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_MAINTAINER:=W. Michael Petullo <mike@flyn.org>
- 
 @@ -72,24 +72,24 @@ define Package/krb5-client
  	TITLE:=Kerberos 5 Client
  endef
@@ -14580,7 +14590,7 @@ index ad03af9eaba052c5a265d6b4c3700022fa88ef35..e63a74cadb483971d732e010d44b2578
  endef
  
 diff --git a/net/weechat/Makefile b/net/weechat/Makefile
-index d85fc977cf1ba72176bddfa4243d1d9fe5c5dfb2..e4a16225041acdd6decb7e72969d440a4d2fa3a7 100644
+index 2f0ae9d12d7a05aa28a98fac27cdb0c66e0c3b6b..1814a2a95570c4caec57a3f47d8345ccabd5eac9 100644
 --- a/net/weechat/Makefile
 +++ b/net/weechat/Makefile
 @@ -63,6 +63,7 @@ define Package/weechat-minimal
@@ -15687,6 +15697,32 @@ index 9c9117ed51f1c55bb7a81809d67faef540410f5b..449b2088e93f5b6e57518d0b6e082baa
  
  $(eval $(call BuildPackage,bc))
 -$(eval $(call BuildPackage,dc))
+diff --git a/utils/bigclown/bigclown-gateway/Makefile b/utils/bigclown/bigclown-gateway/Makefile
+index 04e260603139d70b3b4f01a4fb420081e5fa01b0..98d30303da540b5816cff8b92721bc2c7b2122b3 100644
+--- a/utils/bigclown/bigclown-gateway/Makefile
++++ b/utils/bigclown/bigclown-gateway/Makefile
+@@ -16,6 +16,8 @@ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=LICENSE
+ 
+ include ../../../lang/python/pypi.mk
++NATIVE_TOOL_DEPENDS:=python3 python3-build python3-installer python3-setuptools
++
+ include $(INCLUDE_DIR)/package.mk
+ include ../../../lang/python/python3-package.mk
+ 
+@@ -28,11 +30,9 @@ define Package/bigclown-gateway
+   DEPENDS:= \
+     +kmod-usb-serial-ftdi \
+     +kmod-usb-acm \
++    +python3 \
+     +python3-click \
+     +python3-click-log \
+-    +python3-codecs \
+-    +python3-decimal \
+-    +python3-openssl \
+     +python3-paho-mqtt \
+     +python3-pyserial \
+     +python3-yaml \
 diff --git a/utils/btrfs-progs/Makefile b/utils/btrfs-progs/Makefile
 index eda74b8308d5e53a07909f1840331632a49e34d9..91e81ffd69c5037e0fad47d74597bacd59f1a4ef 100644
 --- a/utils/btrfs-progs/Makefile
@@ -16338,7 +16374,7 @@ index 982ae367598147ac95d6bf641aed4ea8890c7cdd..2fcfefe5566425a65f8b1aa8ff1fea5a
  $(eval $(call BuildPackage,fontconfig))
 +$(eval $(call BuildPackage,fontconfig-dev))
 diff --git a/utils/fuse-overlayfs/Makefile b/utils/fuse-overlayfs/Makefile
-index 410a57c9469f6f4ddc20268355743a21949c8d3c..ededaa07c5221fd4e609425007b662439ff2c7b8 100644
+index c907c40c5d49111a2a0b16b4009923a9d33732e3..6a44927858ac11632e6a39563e5762a5679c6802 100644
 --- a/utils/fuse-overlayfs/Makefile
 +++ b/utils/fuse-overlayfs/Makefile
 @@ -16,6 +16,8 @@ PKG_FIXUP:=autoreconf
@@ -16674,6 +16710,19 @@ index c8a7413bcf7253013fde5f2b4f0aaa877ab9d26b..109860575b68878ed85342b55f470616
 +endef
 +
 +$(eval $(call BuildPackage,hwdata-dev))
+diff --git a/utils/inotify-tools/Makefile b/utils/inotify-tools/Makefile
+index bfd33a0c81cb4b25cd01938ca956b990b291a702..ae708d93652a37e44d32f5498213d12fec2eb02d 100644
+--- a/utils/inotify-tools/Makefile
++++ b/utils/inotify-tools/Makefile
+@@ -28,7 +28,7 @@ RUST_TARGET_DIR:=$(PKG_BUILD_DIR)/target/$(RUSTC_TARGET_ARCH)/$(CARGO_PKG_PROFIL
+ LIB_SOFILE:=libinotifytools.so.0.4.1
+ 
+ define Build/Configure
+-	$(MAKE) -C $(PKG_BUILD_DIR) headers CC="$(TARGET_CC)" CFLAGS="$(TARGET_CFLAGS)"
++	$(call Build/Compile/Default,headers)
+ endef
+ 
+ define Build/Compile
 diff --git a/utils/irqbalance/Makefile b/utils/irqbalance/Makefile
 index 558f51b596f8fcf66af2e8e15861f5595929ad89..0512a36b986ae71760b9e6375e0f046140df07eb 100644
 --- a/utils/irqbalance/Makefile
@@ -17431,7 +17480,7 @@ index 0000000000000000000000000000000000000000..d17aaa6f878c19de33416e822a6ed8a7
 + ACLOCAL_AMFLAGS = -I m4
 + all: config.h
 diff --git a/utils/nvme-cli/Makefile b/utils/nvme-cli/Makefile
-index 810817728bfad11a839fbb3579d2d1b7e6394850..66cc57cee67e116de9c5b33ede423b43f1b6b939 100644
+index cecccd7356df47a5c2bf6c5818f309558665e858..0909e6977eba47bd7ae4a93d3e60e944994a7309 100644
 --- a/utils/nvme-cli/Makefile
 +++ b/utils/nvme-cli/Makefile
 @@ -16,6 +16,8 @@ PKG_LICENSE:=GPL-2.0-or-later
@@ -17921,7 +17970,7 @@ index 0000000000000000000000000000000000000000..bb47d0b672fc29b8767d0b0c55cbe68f
 + 			flags = label.FormatMountLabel(flags, selinuxLabelTest)
 + 		}
 diff --git a/utils/procps-ng/Makefile b/utils/procps-ng/Makefile
-index 70844e28af9438e9f33345259cd06cab902343d5..45896cd83ebe0f22572e201fbf34fc21fdbd5560 100644
+index 10c7fba86319ea76ba48caa518cee8366f25e82e..07ff67ed70b200bda2e828d0835628b10f902c12 100644
 --- a/utils/procps-ng/Makefile
 +++ b/utils/procps-ng/Makefile
 @@ -24,13 +24,15 @@ PKG_BUILD_PARALLEL:=1
@@ -18906,6 +18955,21 @@ index 6be0a75c8fbf33cb74adec84e2511698f85ca31f..7ea2a7e4294e5c8b2c9d476efde8dd89
  include $(INCLUDE_DIR)/meson.mk
  
  define Package/shared-mime-info
+diff --git a/utils/sinqtt/Makefile b/utils/sinqtt/Makefile
+index 90b531d5cca0f45cd012e900cf3233b4f7ac4d4b..d7921bb76d974561e9ba487c118d0d3cbabd088c 100644
+--- a/utils/sinqtt/Makefile
++++ b/utils/sinqtt/Makefile
+@@ -23,7 +23,9 @@ include $(INCLUDE_DIR)/rust-package.mk
+ 
+ # sinqtt declares Rust 1.100 as its minimum and OpenWrt builds with an
+ # older one. Drop this when OpenWrt has that version.
+-CARGO_PKG_ARGS += --ignore-rust-version
++define Build/Compile
++	$(call Build/Compile/Cargo,,--ignore-rust-version)
++endef
+ 
+ # The ring crate needs SSE2 on x86 and OpenWrt builds Rust for i586 on
+ # every 32-bit x86 target.
 diff --git a/utils/squashfs-tools/Makefile b/utils/squashfs-tools/Makefile
 index 27168832dcdcbeeb445b2355b801490335c4f31e..9c5c220ff56fea8eee8d6d0ec7a1b0041e20853d 100644
 --- a/utils/squashfs-tools/Makefile
