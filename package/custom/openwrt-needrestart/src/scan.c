@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "needrestart.h"
 #include <dirent.h>
+#include <sys/sysmacros.h>
 
 #define MAX_PROCESSES 32768
 #define MAX_FINDINGS 4096
@@ -51,6 +52,82 @@ static bool host_executable(struct scan *ctx, pid_t pid, const char *exe)
 	return matched;
 }
 
+/* Require one unambiguous root mount. For PID 1 also reject the candidate
+ * device anywhere in the host mount table, including separate /usr mounts.
+ */
+static dev_t root_device(pid_t pid, dev_t reject)
+{
+	char *data = proc_read(pid, "mountinfo", MAX_BYTES), *line, *save;
+	dev_t root = 0;
+
+	if (!data)
+		return 0;
+	for (line = strtok_r(data, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+		unsigned int maj, min;
+		char mountpoint[3];
+
+		if (sscanf(line, "%*u %*u %u:%u %*s %2s", &maj, &min, mountpoint) != 3 ||
+		    makedev(maj, min) == reject) {
+			root = 0;
+			break;
+		}
+		if (!strcmp(mountpoint, "/")) {
+			if (root) {
+				root = 0;
+				break;
+			}
+			root = makedev(maj, min);
+		}
+	}
+	free(data);
+	return root;
+}
+
+/* A shared PID namespace can coexist with an independent root that denies
+ * even stat(). Only exclude it if the executable and every file-backed code
+ * mapping belong to that foreign filesystem. Never open files inside it.
+ */
+static bool independent_code(struct scan *ctx, pid_t pid, const char *exe)
+{
+	struct stat ns;
+	char *maps, *line, *save;
+	bool matched = false;
+	dev_t dev;
+
+	if (*exe != '/' || !ctx->mntns.st_ino || !proc_stat(pid, "ns/mnt", &ns) ||
+	    same_inode(&ns, &ctx->mntns) || managed_process(ctx, pid) ||
+	    host_executable(ctx, pid, exe))
+		return false;
+	dev = root_device(pid, 0);
+	if (!dev || dev == ctx->root.st_dev || !root_device(1, dev))
+		return false;
+	maps = proc_read(pid, "maps", MAX_BYTES);
+	if (!maps)
+		return false;
+	for (line = strtok_r(maps, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+		unsigned int maj, min;
+		unsigned long long ino;
+		char perms[5];
+		int n = 0;
+
+		if (sscanf(line, "%*s %4s %*s %x:%x %llu %n", perms, &maj, &min, &ino, &n) != 4 ||
+		    !n || millis() >= ctx->deadline) {
+			matched = false;
+			break;
+		}
+		if (!strchr(perms, 'x') || !ino)
+			continue;
+		if (makedev(maj, min) != dev) {
+			matched = false;
+			break;
+		}
+		if (!strcmp(line + n, exe))
+			matched = true;
+	}
+	free(maps);
+	return matched;
+}
+
 /* Even in a private PID namespace a managed service may share the host
  * root. Never traverse a foreign tree to establish ownership. Return either
  * a verified root descriptor or -1 for an intentional exclusion.
@@ -68,6 +145,8 @@ static int inspection_root(struct scan *ctx, pid_t pid, const char *exe, bool pr
 		if (fd >= 0)
 			close(fd);
 		if (private_pid && !host_executable(ctx, pid, exe))
+			return -1;
+		if (!private_pid && !*incomplete && independent_code(ctx, pid, exe))
 			return -1;
 		*incomplete = true;
 		return ctx->host_root;
