@@ -206,16 +206,17 @@ strip 命令及脚本、维护脚本、配置文件列表和包元数据。仅�
 
 ## Feed 来源
 
-`feeds.conf.default` 默认指向对应的公开 GitHub feed 镜像仓库（各 feed 使用其
-`main` 或 `master` 分支），`custom` 链接到主仓的 `package/custom`。
-合并外部上游时可在对应 feed checkout 中使用其上游 remote（如
-`git remote add upstream <URL>`），日常拉取则使用 `origin`。恢复时以相应里程碑
-交接或同步验证文档中记录的主仓和 feed 提交为准。
+`feeds.conf.default` 指向对应的公开 GitHub feed 镜像仓库（各 feed 使用其
+`main` 或 `master` 分支），`custom` 链接到主仓的 `package/custom`，子模块沿用
+`.gitmodules` 的分支。8 个 Git feed 在本地跟踪配置中对应的 `origin/<分支>`，
+保留上游 remote 以合并外部更新（如 `git remote add upstream <URL>`）。恢复时以相应
+里程碑交接或同步验证文档中记录的主仓和 feed 提交为准。
 
 `scripts/feeds` 在检测到源地址变化时可能重新克隆 feed。迁移已有 checkout 时，
-先核对各 feed 的提交和分支，再更新对应 `origin` 和
-`feeds/<name>.tmp/location` 中的 `URL;分支`。只重建索引时使用
-`./scripts/feeds update -i -a` 和 `./scripts/feeds install -a`。
+先核对各 feed 的提交和分支。单分支克隆需先将配置中的分支加入
+`remote.origin.fetch`，获取 `origin/<分支>` 并确认包含本地提交后再切换。
+运行常规更新前，确保 `feeds/<name>.tmp/location` 中的 `URL;分支` 与当前配置一致。
+只重建索引时使用 `./scripts/feeds update -i -a` 和 `./scripts/feeds install -a`。
 
 ## Feed 补丁备份
 

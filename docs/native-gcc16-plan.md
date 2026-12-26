@@ -50,7 +50,7 @@ Supported LTO compression algorithms: zlib zstd
 1. **统一准备源码。** 在已验证的 SRPM 中提取源码、SPEC 和补丁。M1 单独构建 libstdc++ 和 M2 构建 GCC 时共用同一份来源清单及展开规则。保留现有 GMP、MPFR、MPC 的固定输入。下载、验签和解包在编译沙箱外完成，沙箱内离线构建。
 2. **按 SPEC 复现补丁顺序。** 按 Fedora 45 x86_64 的 `%prep` 顺序处理实际存在的补丁。启用 ISL 的 5、6 和 50 号补丁，7 号仅随 libstdc++ 文档构建启用，排除 RHEL 专用的 100 号补丁。逐项记录兼容性改动和跳过原因。随后移植 OpenWrt 的 Stage 1 交接、库目录、路径重映射和仍有必要的本地修复。未预期的补丁冲突立即中止。
 3. **固定并跟踪输入。** 将 SRPM 身份、子源码及补丁摘要、应用顺序、准备规则、引导工具、配置参数和分包选择纳入 [M2 输入指纹](native-build-m14-plan.md)。更新检查仅查询 Fedora 稳定仓和稳定更新仓，输出差异供审阅。禁止构建时自动追踪最新版或切换至 Rawhide、updates-testing。
-4. **分别维护修订。** 主仓 `main` 管理原生版本选择、seed、三份配置快照和自举审计。packages feed 的 `openwrt_native_build` 分支维护 `devel/gcc` 配方、补丁和分包。交接时记录两边的提交和 feed tree。保留本地 `.config`，先在副本上验证旧配置迁移。
+4. **分别维护修订。** 主仓 `main` 管理原生版本选择、seed、三份配置快照和自举审计。packages feed 的 `master` 分支维护 `devel/gcc` 配方、补丁和分包。交接时记录两边的提交和 feed tree。保留本地 `.config`，先在副本上验证旧配置迁移。
 
 ## 自举与构建顺序
 

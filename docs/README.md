@@ -1,7 +1,7 @@
 # x86/64 原生构建与发布
 
 主仓库在 `main` 分支开发、构建和发布。源码推送先由 Jenkins 检查 `ci/main`，通过后快进受保护的 `main`。
-各 feed 保留[独立分支](local-build.md#feed-来源)。
+各 [Git feed](local-build.md#feed-来源) 在各自的 GitHub 分支开发。
 
 本分支使用顶层 Make、原生工具链和统一签名 APK 仓库。从仓库根目录执行下面的命令。
 先按[本地构建指南](local-build.md)核对 feed 检出、配置及输出目录。已有工作区保留
