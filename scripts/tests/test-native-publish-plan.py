@@ -1280,6 +1280,14 @@ class AllocationTests(SignedRepo):
         config = self.paths.config
         config.write_text('CONFIG_TARGET_x86_64=y\n')
         media_indexes = []
+        plans = []
+
+        def kernel(tree, data, paths, scratch, *, config_path):
+            # The real verifier extracts signed tool files into a fresh directory.
+            (scratch / 'payload').mkdir()
+            plans.append(scratch / 'kernel-plan.json')
+            plans[-1].write_text('{}')
+            return config
 
         def media(repo):
             self.paths.images.mkdir(parents=True, exist_ok=True)
@@ -1302,6 +1310,7 @@ class AllocationTests(SignedRepo):
                 self.demo = self.add('demo', '1-r2', 'new package data')
                 self.index()
                 return
+            self.assertIn(f'NATIVE_KERNEL_PLAN={plans[-1]}', args)
             if 'images' in args:
                 repo = Path(next(p.split('=', 1)[1] for p in args if p.startswith('NATIVE_REPO_DIR=')))
                 self.assertNotEqual(repo, self.repo)
@@ -1318,8 +1327,9 @@ class AllocationTests(SignedRepo):
         args = argparse.Namespace(artifacts=None, approval=None, allocate_rebuilds=True,
                                   rolling=False, vm_artifacts=output, dry_run=False)
         result = coordinator.run(self.tree, self.data, self.paths, self.root, 'build', args, [], make,
-                                 lambda *a: None, plan_kernel=lambda *a, **k: config)
+                                 lambda *a: None, plan_kernel=kernel)
         self.assertEqual(result['status'], 'published')
+        self.assertEqual(len(set(plans)), 2)
         manifest, _, _ = release.verify_bundle(self.paths, output)
         self.assertEqual(len(set(media_indexes)), 2)
         self.assertEqual(manifest['index_sha256'], media_indexes[-1])
