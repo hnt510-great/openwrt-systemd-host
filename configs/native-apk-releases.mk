@@ -130,3 +130,4 @@ ELF_REBUILD_systemd-hostnamed_262-r4:=262-r5
 ELF_REBUILD_systemd-machined_262-r4:=262-r5
 ELF_REBUILD_systemd-oomd_262-r4:=262-r5
 ELF_REBUILD_systemd-udev_262-r4:=262-r5
+ELF_REBUILD_gst1-mod-flac_1.28.7-r1:=1.28.7-r2
