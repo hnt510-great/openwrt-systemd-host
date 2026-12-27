@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=resources
 PKG_VERSION:=1.10.2
-PKG_RELEASE:=1
+PKG_RELEASE:=3
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-vendor.tar.zst
 PKG_SOURCE_PROTO:=cargo-vendor-archive
 PKG_VENDOR_FILE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
