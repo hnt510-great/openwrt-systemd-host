@@ -510,3 +510,27 @@ after the respective generic and x86 overlays. All 457 mac80211 patches
 applied with zero fuzz to backports 7.2. All three archives matched
 their SHA-256 pins. These were static checks. No kernel generation was
 allocated.
+
+## OpenWrt upstream sync through `1e7005674e`, 2026-12-27
+
+The [OpenWrt range](https://github.com/openwrt/openwrt/compare/b1a5dd519a...1e7005674e)
+leaves x86, the 6.18.68 pin and the generic configs, overlays, pending
+and hack patches unchanged. [Kernel.org](https://www.kernel.org/releases.json)
+still lists 7.4 and 6.18.71. The stable branch tips match their release
+tags at `87b69755cfd3` and `68322516d397`, as in the previous review.
+No additional x86/64 backport is needed.
+
+Both new generic 6.18 backports are covered in 7.4. In
+`gpio_regmap_set()`, aliased data and set registers force a write with
+`regmap_write_bits()`. Distinct registers use `regmap_update_bits()`.
+The runtime PM and value translation code around this logic differs
+from 6.18. The Marvell SD8787 binding and the mac80211 mwifiex patch
+both reverse cleanly with zero fuzz on 7.4. The new device tree flag
+applies to the mvebu WRT3200ACM and WRT32X. The amd64 defconfig and
+the saved `7.4.0-2-amd64` config disable `WLAN_VENDOR_MARVELL`, and
+the 390-module manifest has no mwifiex driver.
+
+After SHA-256 verification, all 333 Linux 7.4 and 628 Linux 6.18.68
+patches applied with zero fuzz over the generic and x86 overlays.
+All 458 mac80211 patches applied with zero fuzz to backports 7.2.
+These were static checks. No kernel generation was allocated.
