@@ -130,11 +130,19 @@ def build_make_cmd(
     return cmd
 
 
+def gcc_bootstrap_tools(version):
+    # The Fedora archive omits gengtype-lex.cc. Build flex with M1, not M2.
+    if version == gcc16.VERSION:
+        return (PackageBuildSpec('package/feeds/packages/flex', ('flex',), stage='m1-host-tools'),)
+    return ()
+
+
 def effective_build_inputs(
     repo: Path, config: Path, specs: tuple[PackageBuildSpec, ...] | None = None, *, root_stage=None,
 ) -> dict:
     """Inspect resolved Make inputs, excluding Linux UAPI from the rebuild decision."""
-    if specs is None:
+    full = specs is None
+    if full:
         _, glibc, libs, tools = m2_2_specs()
         specs = (m2_1_spec(), glibc, *libs, *tools)
     packages = {}
@@ -176,6 +184,10 @@ def effective_build_inputs(
             if fields.get('PKG_NAME') == 'gcc' and fields['PKG_VERSION'] == gcc16.VERSION:
                 item = packages[spec.target]
                 item['sources'], item['patches'] = gcc16.recipe_inputs(repo, fields, item['make'])
+    if full:
+        tools = gcc_bootstrap_tools(packages[m2_1_spec().target]['version'])
+        if tools:
+            packages.update(effective_build_inputs(repo, config, tools)['packages'])
     record = dict(schema=2, packages=packages, bootstrap=bootstrap_inputs())
     return dict(record, sha256=digest(record))
 

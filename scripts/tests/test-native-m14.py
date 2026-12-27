@@ -106,6 +106,13 @@ class Inputs(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Make selection'):
             inputs()
 
+    def test_fedora_lexer_is_only_an_m1_tool(self):
+        self.assertEqual(recipes.gcc_bootstrap_tools('15.3.0'), ())
+        tool, = recipes.gcc_bootstrap_tools(gcc16.VERSION)
+        self.assertEqual(tool.stage, 'm1-host-tools')
+        self.assertEqual(tool.select_packages, ('flex',))
+        self.assertNotIn('flex', toolchain.M2_REPO_APKS)
+
     def test_legacy_record_and_rule_change(self):
         old = {'packages': self.packages, 'sha256': digest(self.packages)}
         self.save(old)

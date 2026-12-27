@@ -17,6 +17,7 @@ from native_build.apk import adbdump_json
 from native_build.bootstrap import gcc16, seed
 from native_build.compat import load_script
 from native_build.m2 import toolchain as m2
+from native_build.m2.recipes import gcc_bootstrap_tools
 from native_build.root.policy import M1_SCAFFOLD_EXACT
 from native_build.root.repository.imports import lookup_packageinfo_sources
 
@@ -623,6 +624,10 @@ int main(void) {
             ('findutils-find', 'findutils-xargs'), ('m4',), ('tar',), ('gzip',),
             ('make',), ('bison',), ('perl',), m2.BINUTILS_ALL_PACKAGES,
         ]
+        for tool in gcc_bootstrap_tools(self.inputs(m2.m2_1_spec())[0]['PKG_VERSION']):
+            if sources[tool.select_packages[0]].split(':', 1)[0] != tool.target:
+                raise RuntimeError(f'Unexpected GCC bootstrap tool provider: {tool.target}')
+            selections.append(tool.select_packages)
         env = seed._clean_make_env()
         env['NATIVE_HOST_ROOT'] = str(host_dir)
         package_records = {}
