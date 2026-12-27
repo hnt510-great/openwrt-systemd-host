@@ -39,6 +39,11 @@ has no runtime inventory, application allowlist, rule files or plugin loader.
    object, or a deleted executable must correspond to an installed APK path on
    the same device. Never enter a target namespace or inspect the contents of
    an independent filesystem.
+   If the PID namespace is shared and the root cannot be inspected, require
+   a different mount namespace and a unique root device absent from PID 1's
+   mount table. The executable must appear in the mappings and every file-backed
+   code mapping must use that device. Directly managed services and verified
+   host executables stay in scope. Ambiguous evidence retains partial coverage.
 3. For included processes, inspect `/proc/PID/exe` and file-backed executable
    mappings from `maps`. Use `map_files` when content comparison is needed.
    Resolve paths with `openat2` and `RESOLVE_IN_ROOT | RESOLVE_NO_MAGICLINKS`.
@@ -72,7 +77,11 @@ describes the assessed scope.
   script. Transient instance units belong to procd.
 - libsystemd identifies system and user services. After collecting evidence,
   the scanner asks the correct manager about manual starts and stops,
-  dependencies, delegation and persistent oneshot state. It uses fixed
+  dependencies, delegation, persistent oneshot state and stop behavior.
+  A direct restart recommendation requires an active unit with a main PID.
+  For `KillMode=process` or `mixed`, only recommend it when the sole affected
+  process is the main PID. Residual processes in stopped units remain visible
+  for maintenance review. The scanner uses fixed
   `systemctl show` arguments and a clean environment. User-manager queries
   run with the owning account's credentials. A refusal or inconclusive reply
   leaves the finding visible and calls for maintenance review.

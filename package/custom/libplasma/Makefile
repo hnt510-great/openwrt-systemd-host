@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libplasma
 PKG_VERSION:=6.8.4
-PKG_RELEASE:=1
+PKG_RELEASE:=3
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
 PKG_HASH:=2d935997e8475a825b7e47f48dfe47eee82e097c56f28e970951d46eb3e96254

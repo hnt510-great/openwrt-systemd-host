@@ -63,6 +63,13 @@ and reclassifies the signed files. It reserves the entire batch atomically.
 M2 and Track 1 must use their own workflows. A frozen `--artifacts` bundle
 cannot request allocation.
 
+For an exact dependency on the recipe version in the signed workspace
+index, the coordinator also records an `ELF_DEP` mapping under the binary
+package name, including its ABI suffix. Later allocations update the same
+mapping. Version ranges and unrelated pins stay unchanged. Check the next
+rolling inventory for clients whose only change is a dependency update.
+They may need a separate release number and review.
+
 The publication lock is released before `make rebuild-targets`. The coordinator
 checks the output versions, recomputes the kernel plan, refreshes the rolling
 inventory and freezes again. On a full build it reassembles the media

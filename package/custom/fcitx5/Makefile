@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=fcitx5
 PKG_VERSION:=5.1.25
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.zst
 PKG_SOURCE_URL:=https://download.fcitx-im.org/fcitx5/fcitx5/
 PKG_HASH:=4437c094a193130532771065af86045bd32264070c267f1d62db450a41dbc72f

@@ -16,8 +16,8 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
 from native_build.compat import load_script
-from native_build.hashing import sha256_file
-from native_build.root import assembly, cli, overlay, verification, workspace
+from native_build.hashing import compute_tree_sha256, sha256_file
+from native_build.root import assembly, cli, overlay, toolchain_packages as extra, verification, workspace
 from native_build.root.repository import producers, publish, transaction
 
 
@@ -25,7 +25,7 @@ COMMANDS = """
 assemble-bootstrap verify-bootstrap seed-m2-baseline assemble-wave1 verify-wave1
 assemble-m3 verify-m3 refresh-m3 prepare-stage write-dev-hash refresh-repo-index
 publish-apks remove-apks sync-repo-metadata overlay-tool-inputs overlay-install
-import-m2 migrate-m3-closure assemble-root refresh-root verify-root prepare-workspace
+import-m2 migrate-m3-closure assemble-root refresh-root verify-root prepare-toolchain-packages prepare-workspace
 """.split()
 
 
@@ -319,11 +319,143 @@ class RepositoryTests(unittest.TestCase):
             self.assertTrue(manifest.read_text().startswith('@sign'))
             self.assertEqual(producers.read_producers_ledger(repo), {})
 
+    def test_late_recipe_cannot_replace_m2_driver(self):
+        ledger = {'gcc': dict(track='m2', source='m2')}
+        for name in ('gcc-stage3-i686', 'libc32', 'gcc-multilib', 'zlib-dev', 'ldd', 'glibc-getent', 'gcc-full'):
+            with self.subTest(name=name), self.assertRaisesRegex(RuntimeError, 'outside the frozen root'):
+                producers.validate_producer_ownership(ledger, name, 'm2', 'm2')
+        producers.validate_producer_ownership(ledger, 'gcc-full', 'userspace', 'package/gcc-full')
+        with self.assertRaisesRegex(RuntimeError, 'Cross-track producer conflict'):
+            producers.validate_producer_ownership(ledger, 'gcc', 'userspace', 'package/gcc-full')
+
     def test_producer_conflicts(self):
         ledger = {'demo': dict(track='userspace', source='package/demo')}
         for track, source in [('m2', 'package/demo'), ('userspace', 'package/another')]:
             with self.assertRaisesRegex(RuntimeError, 'conflict'):
                 producers.validate_producer_ownership(ledger, 'demo', track, source)
+
+
+class ToolchainPackageTests(unittest.TestCase):
+    def test_bootstrap_repo_requires_the_exact_frozen_core_and_support(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'repo'
+            source.mkdir()
+            frozen = {}
+            version = extra.gcc16.VERSION
+            for name in (*extra.m2.M2_ROOT_APKS, *extra.SUPPORT):
+                apk = source / f'{name}-{version}-r1.apk'
+                apk.write_text(name)
+                if name in extra.m2.M2_ROOT_APKS:
+                    frozen[apk.name] = sha256_file(apk)
+            manifest = dict(schema_version=extra.m2.M2_SCHEMA, apks=frozen,
+                            installed_packages=sorted(extra.m2.M2_ROOT_APKS), repo_only_packages=[])
+            (root / extra.m2.M2_MANIFEST_NAME).write_text(json.dumps(manifest))
+            with patch.object(extra, 'find_host_apk', return_value=APK), \
+                    patch.object(extra, 'verify_signed_apk_repo') as verify:
+                extra.verify_bootstrap_repo(root, root, source)
+                verify.assert_called_once_with(APK, source, root / extra.m2.M2_ROOT_NAME / 'etc/apk/keys')
+                unexpected = source / 'gcc-go-1-r1.apk'
+                unexpected.touch()
+                with self.assertRaisesRegex(RuntimeError, 'Unexpected APKs'):
+                    extra.verify_bootstrap_repo(root, root, source)
+                unexpected.unlink()
+                (source / f'gcc-{version}-r1.apk').write_text('different')
+                with self.assertRaisesRegex(RuntimeError, 'does not match the frozen M2'):
+                    extra.verify_bootstrap_repo(root, root, source)
+                verify.assert_called_once()
+
+    def test_requests_never_include_the_core_or_implicit_siblings(self):
+        outputs = [name for group in extra.OUTPUTS.values() for name in group]
+        self.assertEqual(len(outputs), len(set(outputs)))
+        self.assertFalse(set(outputs).intersection(extra.m2.M2_ROOT_APKS))
+        late = set(extra.recipes.GCC_LATE_PLUGINS)
+        self.assertFalse(late.intersection(outputs))
+        self.assertEqual(set(extra.OUTPUTS[extra.GCC]) | late, set(extra.m2.GCC_OPTIONAL_APKS))
+        self.assertEqual(set(outputs).intersection(extra.SUPPORT),
+                         {'ldd', 'glibc-locale-utf8', 'zlib-dev', 'libzstd-dev'})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            graph = root / 'graph'
+            graph.write_text('NATIVE_TOOLCHAIN_PACKAGES := gcc-go libc-static ldd libzstd-dev\n')
+            self.assertEqual(extra.selected(graph), {'gcc-go', 'libc-static'})
+            graph.write_text('NATIVE_M2_SATISFIED_BUILDDIRS := feeds/packages/gcc\n')
+            self.assertFalse(extra.ensure_packages(root, root, root, graph, root, extra.selected(graph)))
+            for name in ('gcc', 'gcc-stage3-i686', 'gcc-full', 'gcc-plugin-amdgcn'):
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'Invalid userspace'):
+                    extra.ensure_packages(root, root, root, graph, root, [name])
+
+    def test_packaging_cache_must_match_its_generation_and_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cache = root / 'stages' / extra.m2.M2_FINAL_STAGE
+            tree = extra.recipes.install_tree(cache, extra.GCC, '16')
+            tree.mkdir(parents=True)
+            (tree / 'gccgo').write_text('original')
+            manifest = {'generation_id': 'new', 'build_inputs': {'packages': {extra.GCC: {'version': '16'}}}}
+            receipt = {'generation_id': 'old', 'sha256': {extra.GCC: compute_tree_sha256(tree)}}
+            record = cache / 'install-trees.json'
+
+            def copy(name):
+                return extra._copy_trees(root, root / name, manifest, {extra.GCC})[extra.GCC]
+
+            with self.assertRaisesRegex(RuntimeError, 'Missing toolchain installation cache'):
+                copy('missing')
+            record.write_text(json.dumps(receipt))
+            with self.assertRaisesRegex(RuntimeError, 'different M2 generation'):
+                copy('wrong')
+            receipt['generation_id'] = 'new'
+            record.write_text(json.dumps(receipt))
+            self.assertEqual((copy('valid') / 'gccgo').read_text(), 'original')
+            (tree / 'gccgo').write_text('changed')
+            with self.assertRaisesRegex(RuntimeError, 'digest mismatch'):
+                copy('tampered')
+            self.assertFalse((root / 'tampered/install-verified').exists())
+
+    def test_single_frontend_checks_the_actual_split_provider(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = Path(tmp)
+            split = stage / 'gcc-packages'
+            runtime = split / 'libgo25/usr/lib'
+            runtime.mkdir(parents=True)
+            (runtime / 'libgo.so.25.0.0').write_bytes(b'runtime')
+            (runtime / 'libgo.so.25').symlink_to('libgo.so.25.0.0')
+            info = stage / 'staging_dir/pkginfo'
+            info.mkdir(parents=True)
+            extra._stage_gcc_runtimes(stage, split, {'gcc-go'})
+            self.assertEqual((info / 'libgo25.provides').read_text().splitlines(),
+                             ['libgo.so.25', 'libgo.so.25.0.0'])
+            self.assertEqual((stage / 'staging_root/usr/lib/libgo.so.25').read_bytes(), b'runtime')
+            self.assertFalse((info / 'libgnat16.provides').exists())
+            self.assertFalse((stage / 'packages').exists())
+
+    def test_cached_runtime_is_reverified_and_only_a_missing_package_is_rebuilt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / extra.m2.M2_MANIFEST_NAME).write_text(json.dumps({
+                'schema_version': extra.m2.M2_SCHEMA, 'generation_id': 'same'}))
+            work = root / 'toolchain-packages'
+            work.mkdir()
+            path = root / 'libgo25-16.2.1-r1.apk'
+            path.write_bytes(b'libgo')
+            entry = dict(filename=path.name, track='userspace', source=extra.GCC, sha256=sha256_file(path))
+            (work / 'receipts.json').write_text(json.dumps({
+                'libgo25': dict(generation_id='same', rules='same', sha256=entry['sha256'])}))
+            frontend = root / 'gcc-go-16.2.1-r1.apk'
+            frontend.write_bytes(b'go')
+            with (patch.object(extra, 'read_producers_ledger', return_value={'libgo25': entry}),
+                  patch.object(extra, 'find_host_apk', return_value=Path('apk')),
+                  patch.object(extra, '_rules', return_value='same'),
+                  patch.object(extra, 'verify_apk_files_signed') as verify,
+                  patch.object(extra, 'import_track_apks', return_value=True) as install,
+                  patch.object(extra, '_package', return_value=[('gcc-go', frontend, extra.GCC)]) as package):
+                self.assertFalse(extra.ensure_packages(root, root, root, root, root, {'libgo25'}))
+                self.assertEqual(verify.call_args.args[-1], [path])
+                package.assert_not_called()
+                install.assert_not_called()
+                self.assertTrue(extra.ensure_packages(root, root, root, root, root, {'libgo25', 'gcc-go'}))
+                self.assertEqual(package.call_args.args[-1], {'gcc-go': extra.GCC})
+                self.assertEqual(install.call_args.args[3:5], ('userspace', [('gcc-go', frontend, extra.GCC)]))
 
 
 class ReceiptTests(unittest.TestCase):

@@ -1,7 +1,7 @@
 # x86/64 原生构建与发布
 
 主仓库在 `main` 分支开发、构建和发布。源码推送先由 Jenkins 检查 `ci/main`，通过后快进受保护的 `main`。
-各 feed 保留[独立分支](local-build.md#feed-来源)。
+各 [Git feed](local-build.md#feed-来源) 在各自的 GitHub 分支开发。
 
 本分支使用顶层 Make、原生工具链和统一签名 APK 仓库。从仓库根目录执行下面的命令。
 先按[本地构建指南](local-build.md)核对 feed 检出、配置及输出目录。已有工作区保留
@@ -32,7 +32,7 @@
 
 ## 开发与验证
 
-- [Fedora GCC 16 原生工具链升级计划](native-gcc16-plan.md)说明如何直接替换 M2 的 GCC 15.3，分阶段验证多语言、优化、GPU 卸载和 32 位兼容性。当前仍使用 GCC 15.3。
+- [Fedora GCC 16 原生工具链](native-gcc16-plan.md)已通过[全功能镜像本地验收](native-gcc16-validation.md#gcc16-03-system)。见[升级差异与交付限制](native-gcc16-validation.md#gcc16-03-delivery)和[设备上的 GCC 16](native-development.md#gcc-16-与多架构开发)。
 - [工具链变化与普通包重编](native-package-rebuild-plan.md)说明如何核对重编原因、复用已验证的包，以及[独立更新用户态 Linux 头文件](native-package-rebuild-plan.md#用户态-linux-头文件)。
 - 修改构建系统前先读 [M11 统一构建](native-build-m11-validation.md) 和 [M13 模块划分](native-build-m13.md)。
   [M15 代次判定](native-build-m15-plan.md)和 [M16 发布验收](native-build-m16-validation.md)说明当前检查范围。

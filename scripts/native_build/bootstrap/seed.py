@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 
+from native_build.bootstrap import gcc16
 from native_build.filesystem import make_tree_writable
 from native_build.hashing import compute_tree_sha256, sha256_file
 from native_build.paths import (
@@ -435,6 +436,17 @@ def host_tool_mount_receipt(directory):
     return result
 
 
+def check_gcc16_receipt(output_dir, config, sources):
+    if f'CONFIG_GCC_VERSION="{gcc16.VERSION}"' not in config.read_text().splitlines():
+        return []
+    gcc = [entry for name, entry in sources.items() if name.startswith('gcc-')]
+    proof = output_dir / 'gcc16-source.json'
+    if (len(gcc) != 1 or gcc[0].get('version') != gcc16.VERSION or not proof.is_file()
+            or sha256_file(proof) != gcc[0].get('receipt_sha256')):
+        return ['Missing or mismatched M1 GCC 16 source receipt']
+    return []
+
+
 def verify_host_gcc_seed(output_dir: Path, config: Path, *, check_payload: bool = True,
                         formal_libc: bool = False) -> list[str]:
     """Verify the independent M2 sysroot and M3 scaffold identities."""
@@ -498,6 +510,7 @@ def verify_host_gcc_seed(output_dir: Path, config: Path, *, check_payload: bool 
 
     identity = m2.get('build_input_identity') or {}
     sources = m2.get('sources') or {}
+    errors.extend(check_gcc16_receipt(output_dir, config, sources))
     recipes = {src.partition(':')[2] for src in sources if ':' in src}
     archive_names = {src for src in sources if ':' not in src}
     if (not all(identity.get(key) for key in ('tools', 'revisions', 'bootstrap_script_sha256'))

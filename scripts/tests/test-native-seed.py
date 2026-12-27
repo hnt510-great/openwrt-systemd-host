@@ -75,6 +75,23 @@ def _create_fake_valid_seed(base: Path) -> Path:
 
 
 class TestNativeSeed(unittest.TestCase):
+    def test_gcc16_source_receipt_is_bound_to_the_seed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            config = base / 'config'
+            config.write_text('CONFIG_GCC_VERSION="15.3.0"\n')
+            self.assertEqual(native_seed.check_gcc16_receipt(base, config, {}), [])
+            config.write_text('CONFIG_GCC_VERSION="16.2.1"\n')
+            self.assertTrue(native_seed.check_gcc16_receipt(base, config, {}))
+            proof = base / 'gcc16-source.json'
+            proof.write_text('original')
+            sources = {'gcc-16.tar.xz': dict(version='16.2.1', receipt_sha256=native_seed.sha256_file(proof))}
+            self.assertEqual(native_seed.check_gcc16_receipt(base, config, sources), [])
+            proof.write_text('different')
+            self.assertTrue(native_seed.check_gcc16_receipt(base, config, sources))
+            proof.unlink()
+            self.assertTrue(native_seed.check_gcc16_receipt(base, config, sources))
+
     def test_clean_make_env_does_not_inherit_native_preparation_mode(self):
         with patch.dict(os.environ, {'NATIVE_PREP_MODE': '1', 'NATIVE_M2_DIR': '/candidate'}):
             env = clean_make_env()

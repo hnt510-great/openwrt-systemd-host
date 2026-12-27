@@ -214,6 +214,38 @@ class PackageMetadataKconfigTests(unittest.TestCase):
         self.assertNotIn('NATIVE_M2_SATISFIED_BUILDDIRS', plain)
         self.assertNotIn('NATIVE_SELECT_PACKAGES', plain)
 
+    def test_root_only_toolchain_selects_requested_outputs_and_native_deps(self):
+        source = self.root / 'metadata'
+        source.write_text(
+            'Source-Makefile: package/feeds/packages/gcc/Makefile\n'
+            'Package: gcc\nPackage: gcc-multilib\nPackage: gcc-go\n'
+            'Source-Makefile: package/libs/glibc/Makefile\n'
+            'Package: libc\nPackage: libc-static\nPackage: ldd\n'
+            'Source-Makefile: package/feeds/packages/zstd/Makefile\n'
+            'Package: libzstd\nPackage: zstd\n'
+            'Source-Makefile: package/consumer/Makefile\n'
+            'Source-Native-Dev-Depends: libc-static\nPackage: consumer\n')
+        config = self.root / 'config'
+        manifest = self.root / 'baseline.json'
+        manifest.write_text(json.dumps({
+            'schema_version': 2,
+            'build_inputs': {'bootstrap': {'frozen_packages': 'root'}, 'packages': {
+                'package/feeds/packages/gcc': {'selection': ['gcc']},
+                'package/libs/glibc': {'selection': ['libc']},
+                'package/feeds/packages/zstd': {'selection': ['libzstd']},
+            }},
+        }))
+        command = ['perl', str(GENERATOR), '--selective', '--config', str(config),
+                   '--m2-manifest', str(manifest), 'mk', str(source)]
+        config.write_text('CONFIG_PACKAGE_gcc=y\nCONFIG_PACKAGE_libc=y\n')
+        graph = subprocess.check_output(command, text=True)
+        self.assertNotIn('NATIVE_TOOLCHAIN_PACKAGES', graph)
+        config.write_text('CONFIG_PACKAGE_consumer=y\nCONFIG_PACKAGE_gcc-multilib=m\nCONFIG_PACKAGE_zstd=y\n')
+        graph = subprocess.check_output(command, text=True)
+        self.assertIn('NATIVE_TOOLCHAIN_PACKAGES := gcc-multilib libc-static\n', graph)
+        self.assertIn('NATIVE_M2_SATISFIED_BUILDDIRS := feeds/packages/gcc libs/glibc\n', graph)
+        self.assertIn('package-y += feeds/packages/zstd\n', graph)
+
     def test_selective_split_package_keeps_its_selected_provider(self):
         packageinfo = self.root / 'metadata'
         packageinfo.write_text(

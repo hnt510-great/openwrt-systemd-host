@@ -23,7 +23,7 @@ from native_build.paths import (
 from native_build.root.assembly import apply_bootstrap_base_files
 from native_build.root.policy import (
     M3_PACKAGE_MIGRATIONS, WAVE1_ROOT_PACKAGES, WAVE2_ROOT_PACKAGES,
-    builder_m2_packages, is_m3_forbidden,
+    BUILDER_SUPPORT, builder_m2_packages, is_m3_forbidden,
 )
 from native_build.root.verification import (
     audit_apk_root, audit_bootstrap_root_files, expected_wave1_audit_added_paths,
@@ -154,7 +154,8 @@ def assemble_m3_root(
         if overlap:
             raise RuntimeError(f'M3 repo overlaps M2 repo packages: {overlap}')
 
-        m3_install_names = sorted(set(WAVE1_ROOT_PACKAGES) | set(WAVE2_ROOT_PACKAGES) | set(merged_extras))
+        support = set(BUILDER_SUPPORT) - set(m2_install_names)
+        m3_install_names = sorted(set(WAVE1_ROOT_PACKAGES) | set(WAVE2_ROOT_PACKAGES) | support | set(merged_extras))
         m3_pinned: list[str] = []
         for pkg in m3_install_names:
             if is_m3_forbidden(pkg):

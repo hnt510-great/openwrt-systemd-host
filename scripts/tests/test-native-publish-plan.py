@@ -998,6 +998,29 @@ class AllocationTests(SignedRepo):
             self.coordinate(self.local, dry_run=True)
         return exc.exception
 
+    def test_allocation_tracks_exact_dependencies_in_signed_index(self):
+        self.add('demo-dev', depends=['demo=1-r1'])
+        self.index()
+        self.local = self.freeze('with-client')
+        rows = allocation.apply(self.tree, self.data, self.paths, self.conflict().entries)
+        self.assertEqual(rows, [dict(name='demo', before='1-r1', after='1-r2')])
+        self.assertEqual(LAN.ALLOCATE.ledger_entries(self.ledger.read_text()), {
+            'ELF_REBUILD_demo_1-r1': '1-r2', 'ELF_DEP_demo_1-r1': 'demo=1-r2'})
+
+    def test_abi_pin_uses_binary_name_and_follows_next_reservation(self):
+        row = dict(name='libdemo2', key='ELF_REBUILD_libdemo_1-r1', recipe='1-r1',
+                   before='1-r1', after='1-r2')
+        unrelated = [dict(depends=['libdemo2>=1-r1', 'libdemo2=0-r1', 'libdemo=1-r1',
+                                   'so:libdemo.so.2=1-r1'])]
+        self.assertNotIn('ELF_DEP_', allocation.update('', [row], packages=unrelated))
+        text = allocation.update('', [row], packages=[dict(depends=['libdemo2=1-r1'])])
+        self.assertIn('ELF_DEP_libdemo2_1-r1:=libdemo2=1-r2\n', text)
+        next_row = dict(row, before='1-r2', after='1-r3')
+        updated = allocation.update(text, [next_row], packages=[dict(depends=['libdemo2=1-r2'])])
+        self.assertEqual(LAN.ALLOCATE.ledger_entries(updated), {
+            'ELF_REBUILD_libdemo_1-r1': '1-r3', 'ELF_DEP_libdemo2_1-r1': 'libdemo2=1-r3'})
+        self.assertEqual(updated.count('ELF_DEP_'), 1)
+
     def test_preview_revalidation_and_reservation_recovery(self):
         error = self.conflict()
         preview = self.cli('--allocate-rebuilds', '--dry-run')
@@ -1257,6 +1280,14 @@ class AllocationTests(SignedRepo):
         config = self.paths.config
         config.write_text('CONFIG_TARGET_x86_64=y\n')
         media_indexes = []
+        plans = []
+
+        def kernel(tree, data, paths, scratch, *, config_path):
+            # The real verifier extracts signed tool files into a fresh directory.
+            (scratch / 'payload').mkdir()
+            plans.append(scratch / 'kernel-plan.json')
+            plans[-1].write_text('{}')
+            return config
 
         def media(repo):
             self.paths.images.mkdir(parents=True, exist_ok=True)
@@ -1279,6 +1310,7 @@ class AllocationTests(SignedRepo):
                 self.demo = self.add('demo', '1-r2', 'new package data')
                 self.index()
                 return
+            self.assertIn(f'NATIVE_KERNEL_PLAN={plans[-1]}', args)
             if 'images' in args:
                 repo = Path(next(p.split('=', 1)[1] for p in args if p.startswith('NATIVE_REPO_DIR=')))
                 self.assertNotEqual(repo, self.repo)
@@ -1295,8 +1327,9 @@ class AllocationTests(SignedRepo):
         args = argparse.Namespace(artifacts=None, approval=None, allocate_rebuilds=True,
                                   rolling=False, vm_artifacts=output, dry_run=False)
         result = coordinator.run(self.tree, self.data, self.paths, self.root, 'build', args, [], make,
-                                 lambda *a: None, plan_kernel=lambda *a, **k: config)
+                                 lambda *a: None, plan_kernel=kernel)
         self.assertEqual(result['status'], 'published')
+        self.assertEqual(len(set(plans)), 2)
         manifest, _, _ = release.verify_bundle(self.paths, output)
         self.assertEqual(len(set(media_indexes)), 2)
         self.assertEqual(manifest['index_sha256'], media_indexes[-1])

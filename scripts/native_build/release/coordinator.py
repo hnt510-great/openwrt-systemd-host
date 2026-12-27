@@ -104,9 +104,12 @@ def run(tree, data, paths, temporary, mode, args, make_args, make, progress, *,
         # was running. Only the latest rebuild of each name stays in the repo.
         required.update((entry['name'], entry) for entry in choices)
         make([*options, 'kernel-tools'])
-        config = plan_kernel(tree, data, paths, temporary, config_path=paths.work / 'tmp/.effective.config')
+        # Each plan verifies a fresh extraction of the signed kernel tools.
+        scratch = temporary / f'kernel-retry-{attempt + 1}'
+        scratch.mkdir()
+        config = plan_kernel(tree, data, paths, scratch, config_path=paths.work / 'tmp/.effective.config')
         inventory = temporary / f'make-inventory-{attempt + 1}'
-        make_args = [*options, f'NATIVE_CONFIG={config}', f'NATIVE_KERNEL_PLAN={temporary}/kernel-plan.json',
+        make_args = [*options, f'NATIVE_CONFIG={config}', f'NATIVE_KERNEL_PLAN={scratch}/kernel-plan.json',
                      f'ROLLING_APK_DIR={inventory}']
         make([*make_args, 'rolling-packages'])
         if full_build:

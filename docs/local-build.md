@@ -92,6 +92,20 @@ work=$(mktemp -d) &&
 | 统一签名 APK、索引及生产者清单 | `bin/systemd/packages/x86_64/` |
 | combined EFI 镜像、镜像清单及可选 ISO | `bin/systemd/targets/x86/64-glibc/` |
 
+GCC 16 的 M2 只冻结必要的构建根包。完整语言、Multilib 和其他子包由
+[用户态按配置出包](native-gcc16/02-toolchain.md#分包与安装范围)。迁移构建目录时，保留
+`native-m2/stages/m2-final/install-trees.json` 及对应的 GCC、glibc、zlib、zstd
+`ipkg-install` 目录。这些是重新打包用的构建缓存。若缓存缺失或校验失败，先恢复同代次文件。
+
+在镜像中预装[全套开发组件](native-development.md#gcc-16-与多架构开发)时，给选定的配置副本加
+`CONFIG_PACKAGE_gcc-full=y`，只需双架构 C/C++ 时加 `CONFIG_PACKAGE_gcc-multilib=y`。
+用同一 `NATIVE_CONFIG` 运行 `make defconfig`、构建和镜像组装。先按
+[GCC 16 系统验收](native-gcc16/03-system.md#全功能配置的构建顺序)核对 M2 输入和签名。
+仅增加用户态选包且输入匹配时应复用主编译器。M2 仓保留 25 个必要包。
+同一配方的日常包和工具链分包可能由不同步骤生成。迁移工作目录时一并保留
+`toolchain-packages/receipts.json`。镜像组装按该回执核对分包的 M2 代次、打包规则和
+签名 APK 摘要，日常包仍核对 Make 的 `.install`。见[实测结果](native-gcc16-validation.md#gcc16-03-media)。
+
 `make package/<源码路径>/compile V=s` 编译单个配方。已知 APK 名时，使用
 `make rebuild-targets NATIVE_REBUILD_PACKAGES='包名 …'` 解析生产者并重建。
 `make native-root-refresh` 刷新构建根中已安装的工具。
@@ -206,23 +220,24 @@ strip 命令及脚本、维护脚本、配置文件列表和包元数据。仅�
 
 ## Feed 来源
 
-`feeds.conf.default` 默认指向对应的公开 GitHub feed 镜像仓库（各 feed 使用其
-`main` 或 `master` 分支），`custom` 链接到主仓的 `package/custom`。
-合并外部上游时可在对应 feed checkout 中使用其上游 remote（如
-`git remote add upstream <URL>`），日常拉取则使用 `origin`。恢复时以相应里程碑
-交接或同步验证文档中记录的主仓和 feed 提交为准。
+`feeds.conf.default` 指向对应的公开 GitHub feed 镜像仓库（各 feed 使用其
+`main` 或 `master` 分支），`custom` 链接到主仓的 `package/custom`，子模块沿用
+`.gitmodules` 的分支。8 个 Git feed 在本地跟踪配置中对应的 `origin/<分支>`，
+保留上游 remote 以合并外部更新（如 `git remote add upstream <URL>`）。恢复时以相应
+里程碑交接或同步验证文档中记录的主仓和 feed 提交为准。
 
 `scripts/feeds` 在检测到源地址变化时可能重新克隆 feed。迁移已有 checkout 时，
-先核对各 feed 的提交和分支，再更新对应 `origin` 和
-`feeds/<name>.tmp/location` 中的 `URL;分支`。只重建索引时使用
-`./scripts/feeds update -i -a` 和 `./scripts/feeds install -a`。
+先核对各 feed 的提交和分支。单分支克隆需先将配置中的分支加入
+`remote.origin.fetch`，获取 `origin/<分支>` 并确认包含本地提交后再切换。
+运行常规更新前，确保 `feeds/<name>.tmp/location` 中的 `URL;分支` 与当前配置一致。
+只重建索引时使用 `./scripts/feeds update -i -a` 和 `./scripts/feeds install -a`。
 
 ## Feed 补丁备份
 
 `patches/feeds/` 和 `configs/feed-mirrors-snapshot.json` 保存历史 feed 补丁及其基线。
 仅在复现清单对应的历史 checkout 时，向干净且基线匹配的 feed 应用其中的累积快照。
 `python3 scripts/audit-feed-mirrors.py` 在临时索引重放补丁，并与 feed 的 HEAD 树及上游引用比较。公开镜像与快照不同时，可直接核对清单中的 `tree`。
-本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[同步记录](gitea-source-sync-20261225-validation.md#matching-source-revisions)从清单基线重放快照。
+本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[同步记录](gitea-source-sync-20261228-validation.md#matching-source-revisions)从清单基线重放快照。
 早期版本见 [M9 交接](archive/native/native-userspace-build-validation.md#m9-原生-gnome-与双桌面实施记录)。
 
 ## SPICE / VirtIO / OpenGL

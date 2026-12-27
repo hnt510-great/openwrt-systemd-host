@@ -110,7 +110,7 @@ index 13a5eb106d3384ba98a9ba2adecbd14ef0a95b64..d9b251d0d6db8ebfc9db8bc991f42823
  	$(INSTALL_DIR) \
  		$(1)/etc/{init.d,sudoers.d} \
 diff --git a/admin/uapi/Makefile b/admin/uapi/Makefile
-index 0b00413f2585e587786ba51b11eee6292e104d47..08981dd91e1b8310ecdd71bce344d4cf225a2f91 100644
+index f3f659eed106a69fba76ebe67d1df26e90949cfc..d5f8df7393e0de793afd95f00ceda715ce9cacd6 100644
 --- a/admin/uapi/Makefile
 +++ b/admin/uapi/Makefile
 @@ -12,6 +12,8 @@ PKG_MAINTAINER:=Guy Godfroy <guy.godfroy@gugod.fr>
@@ -336,17 +336,23 @@ index e63e9228333be080f9e65d70d28515f04b24f7eb..06eee2547da3f73939ab6b0cdcddbc49
 +
  $(eval $(call BuildPackage,diffutils))
 diff --git a/devel/flex/Makefile b/devel/flex/Makefile
-index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25ba8e1819 100644
+index 5eb2bf3cb5a79112942e69aff7ea99b3404790ac..9bd06bdeca3d2f7ce34289811266a9dd79b5a48f 100644
 --- a/devel/flex/Makefile
 +++ b/devel/flex/Makefile
-@@ -6,19 +6,19 @@ include $(TOPDIR)/rules.mk
- 
+@@ -7,18 +7,26 @@ include $(TOPDIR)/rules.mk
  PKG_NAME:=flex
- PKG_VERSION:=2.6.4
--PKG_RELEASE:=4
-+PKG_RELEASE:=1
-+PKG_FIXUP:=autoreconf
-+PKG_BUILD_DEPENDS:=autoconf automake libtool bison perl gettext-full
+ PKG_VERSION:=2.7.26
+ PKG_RELEASE:=1
++ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1-host-tools)
++  # Use the release configure and generated scanner before autotools exist.
++  # Restrict recursion like the daily Makefile.am patch, without regenerating it.
++  PATCH_DIR:=patches-m1
++  NATIVE_MAKE_FLAGS:=SUBDIRS=src
++  NATIVE_MAKE_INSTALL_FLAGS:=SUBDIRS=src
++else
++  PKG_FIXUP:=autoreconf
++  PKG_BUILD_DEPENDS:=autoconf automake libtool bison perl gettext-full
++endif
 +
 +PKG_MAINTAINER:=W. Michael Petullo <mike@flyn.org>
 +PKG_LICENSE:=BSD-2-Clause
@@ -355,7 +361,7 @@ index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=https://github.com/westes/flex/releases/download/v$(PKG_VERSION)/
- PKG_HASH:=e87aae032bf07c26f85ac0ed3250998c37621d95f8bd748b31f15b33c45ee995
+ PKG_HASH:=418b74589bac73cfedf49730422a8ec6bc20f68ff564e9e65aa9a8873f18f0bc
  
 -PKG_FIXUP:=autoreconf gettext-version
 -
@@ -366,7 +372,14 @@ index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25
  PKG_INSTALL:=1
  
  include $(INCLUDE_DIR)/package.mk
-@@ -34,19 +34,30 @@ define Package/flex/description
+@@ -28,25 +36,40 @@ define Package/flex
+   CATEGORY:=Development
+   TITLE:=flex
+   URL:=https://github.com/westes/flex
++  DEPENDS:=+m4
+ endef
+ 
+ define Package/flex/description
    flex is a tool for generating scanners: programs which recognize lexical patterns in text
  endef
  
@@ -384,7 +397,9 @@ index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25
 +  DEPENDS:=+flex
  endef
  
-+NATIVE_TOOL_DEPENDS:=autoconf automake libtool bison perl gettext-tools
++ifneq ($(NATIVE_BOOTSTRAP_STAGE),m1-host-tools)
++  NATIVE_TOOL_DEPENDS:=autoconf automake libtool bison perl gettext-tools
++endif
 +NATIVE_CONFIGURE_ARGS += --enable-shared --disable-static --disable-bootstrap --disable-nls
 +
  define Package/flex/install
@@ -400,18 +415,19 @@ index a61d9535837742c3477d1135833872e8dba74eb8..c7085e7eb3ae5777dccd2d034e194d25
 +endef
 +
 +define Package/flex-dev/install
-+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 +	$(CP) $(PKG_INSTALL_DIR)/usr/include/FlexLexer.h $(1)/usr/include/
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libfl.so $(1)/usr/lib/
++	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libfl.pc $(1)/usr/lib/pkgconfig/
  endef
  
  $(eval $(call BuildPackage,flex))
 +$(eval $(call BuildPackage,flex-dev))
 diff --git a/devel/gcc/Makefile b/devel/gcc/Makefile
-index 44516b60d26f356806d58ccc7c75acbe89b1b241..14114548591eb32a360f99974745da938029c012 100644
+index 44516b60d26f356806d58ccc7c75acbe89b1b241..854c2bf8212abb1cbb4033a2ed03a01c97a816a5 100644
 --- a/devel/gcc/Makefile
 +++ b/devel/gcc/Makefile
-@@ -21,42 +21,28 @@
+@@ -21,42 +21,35 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=gcc
@@ -423,9 +439,16 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..14114548591eb32a360f99974745da93
 -
 -PKG_SOURCE_URL:=@GNU/gcc/gcc-$(PKG_VERSION)
 -PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
++SCAN_DEPS = full.mk
 +include $(TOPDIR)/toolchain/gcc/source.mk
++# Metadata scans run before the selected .config is loaded.
++ifeq ($(DUMP)$(PKG_VERSION),1)
++  PKG_VERSION:=16.2.1
++  GCC_MAJOR_VERSION:=16
++endif
 +
-+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),2)
++PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),$(if $(filter 13 14 15,$(GCC_MAJOR_VERSION)),2,1))
++GCC_INSTALL_VERSION:=$(if $(filter 16,$(GCC_MAJOR_VERSION)),$(GCC_MAJOR_VERSION),$(PKG_VERSION))
  PKG_INSTALL:=1
 -PKG_FIXUP:=libtool
  PKG_BUILD_PARALLEL:=1
@@ -463,7 +486,33 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..14114548591eb32a360f99974745da93
    MENU:=1
  endef
  
-@@ -86,163 +72,277 @@ BUGURL=https://dev.openwrt.org/
+@@ -65,20 +58,20 @@ define Package/gcc/config
+ endef
+ 
+ ifeq ($(CONFIG_INCLUDE_STATIC_LIBC),y)
+-	COPY_STATIC_LIBC=cp -a $(TOOLCHAIN_ROOT_DIR)/lib/libc.a $(1)/usr/lib/$(PKG_NAME)/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)
++	COPY_STATIC_LIBC=cp -a $(TOOLCHAIN_ROOT_DIR)/lib/libc.a $(1)/usr/lib/$(PKG_NAME)/$(REAL_GNU_TARGET_NAME)/$(GCC_INSTALL_VERSION)
+ endif
+ 
+ ifeq ($(CONFIG_INCLUDE_STATIC_LIBPTHREAD),y)
+-	COPY_STATIC_LIBPTHREAD=cp -a $(TOOLCHAIN_ROOT_DIR)/lib/libpthread.a $(1)/usr/lib/$(PKG_NAME)/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)
++	COPY_STATIC_LIBPTHREAD=cp -a $(TOOLCHAIN_ROOT_DIR)/lib/libpthread.a $(1)/usr/lib/$(PKG_NAME)/$(REAL_GNU_TARGET_NAME)/$(GCC_INSTALL_VERSION)
+ endif
+ 
+ ifeq ($(CONFIG_INCLUDE_STATIC_LIBSTDC),y)
+-	COPY_STATIC_LIBSTDC=cp -a $(TOOLCHAIN_ROOT_DIR)/lib/libstdc++.a $(1)/usr/lib/$(PKG_NAME)/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)
++	COPY_STATIC_LIBSTDC=cp -a $(TOOLCHAIN_ROOT_DIR)/lib/libstdc++.a $(1)/usr/lib/$(PKG_NAME)/$(REAL_GNU_TARGET_NAME)/$(GCC_INSTALL_VERSION)
+ endif
+ 
+ ifeq ($(CONFIG_INCLUDE_STATIC_LINK_SPEC),y)
+-	INSTALL_STATIC_SPEC=g++ -dumpspecs |sed s/--start-group}\ %G\ %L\ /--start-group}\ %G\ %L\ -lstdc++\ -lgcc_pic\ / >/usr/lib/$(PKG_NAME)/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/specs
+-	REMOVE_STATIC_SPEC=rm /usr/lib/$(PKG_NAME)/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/specs
++	INSTALL_STATIC_SPEC=g++ -dumpspecs |sed s/--start-group}\ %G\ %L\ /--start-group}\ %G\ %L\ -lstdc++\ -lgcc_pic\ / >/usr/lib/$(PKG_NAME)/$(REAL_GNU_TARGET_NAME)/$(GCC_INSTALL_VERSION)/specs
++	REMOVE_STATIC_SPEC=rm /usr/lib/$(PKG_NAME)/$(REAL_GNU_TARGET_NAME)/$(GCC_INSTALL_VERSION)/specs
+ endif
+ 
+ TARGET_LANGUAGES:="c,c++"
+@@ -86,163 +79,254 @@ BUGURL=https://dev.openwrt.org/
  PKGVERSION=OpenWrt GCC $(PKG_VERSION)
  TARGET_CPPFLAGS += -D_GLIBCXX_INCLUDE_NEXT_C_HEADERS
  
@@ -482,6 +531,7 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..14114548591eb32a360f99974745da93
  endif
  
 -GMPSRC=gmp-6.1.0
++NATIVE_INPUT_FILES += $(CURDIR)/split.py
 +NATIVE_FLAGS_PROFILE:=gcc-bootstrap
 +NATIVE_BUILD_DIR:=$(PKG_BUILD_DIR)-build
 +NATIVE_RO_SRC:=1
@@ -626,7 +676,7 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..14114548591eb32a360f99974745da93
 +	rm -rf $(NATIVE_BUILD_DIR)
 +	mkdir -p $(NATIVE_BUILD_DIR)
 +	$(NATIVE_GCC_CONFIGURE_RUN) --script ' \
-+		$(if $(filter m1,$(NATIVE_BOOTSTRAP_STAGE)),export CC=/work/host-gcc/bin/gcc CXX=/work/host-gcc/bin/g++;) \
++		$(if $(filter m1,$(NATIVE_BOOTSTRAP_STAGE)),$(GCC16_STAGE1_ENV) export CC=/work/host-gcc/bin/gcc CXX=/work/host-gcc/bin/g++;) \
 +		../src/configure \
 +			--build=x86_64-openwrt-linux-gnu \
 +			--host=x86_64-openwrt-linux-gnu \
@@ -635,7 +685,7 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..14114548591eb32a360f99974745da93
 +			--libdir=/usr/lib \
 +			--libexecdir=/usr/lib \
 +			$(if $(filter 1,$(NATIVE_GCC_BOOTSTRAP)),--enable-bootstrap --with-build-config=no,--disable-bootstrap) \
-+			--enable-languages=c,c++ \
++			$(if $(GCC16_FEATURES),$(GCC16_FEATURES),--enable-languages=c,c++ --disable-multilib --disable-libsanitizer --disable-decimal-float) \
  			--enable-shared \
 -			$(if $(CONFIG_LIBC_USE_GLIBC),--enable,--disable)-__cxa_atexit \
 -			--with-default-libstdcxx-abi=gcc4-compatible \
@@ -663,26 +713,23 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..14114548591eb32a360f99974745da93
 +			--enable-libquadmath \
 +			--enable-libgomp \
 +			--enable-checking=release \
-+			--with-arch=x86-64 \
++			$(if $(GCC16_FEATURES),--with-arch_64=x86-64,--with-arch=x86-64) \
 +			--with-tune=generic \
 +			--with-diagnostics-color=auto-if-env \
 +			--with-bugurl=https://dev.openwrt.org/ \
 +			--with-pkgversion="$(NATIVE_GCC_PKGVERSION)" \
-+			--disable-multilib \
  			--disable-nls \
-+			--disable-libssp \
- 			--disable-libsanitizer \
- 			--disable-libvtv \
+-			--disable-libsanitizer \
+-			--disable-libvtv \
 -			--disable-libcilkrts \
 -			--disable-libmudflap \
- 			--disable-libmpx \
+-			--disable-libmpx \
 -			--disable-multilib \
 -			--disable-libgomp \
 -			--disable-libquadmath \
--			--disable-libssp \
-+			--disable-libmudflap \
-+			--disable-libcilkrts \
- 			--disable-decimal-float \
+ 			--disable-libssp \
+-			--disable-decimal-float \
++			--disable-libvtv \
  			--disable-libstdcxx-pch \
 -			--with-host-libstdcxx=-lstdc++ \
 -			--prefix=/usr \
@@ -697,10 +744,6 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..14114548591eb32a360f99974745da93
  endef
  
 +ifeq ($(NATIVE_GCC_BOOTSTRAP),1)
-+define Build/Compile
-+	$(NATIVE_PKG_RUN) $(NATIVE_GCC_HANDOFF_ARGS) --script '/usr/bin/make -j$(NATIVE_JOBS) $(NATIVE_GCC_MAKE_FLAGS) bootstrap'
-+endef
-+else
  define Build/Compile
 -	export SHELL="$(BASH)"; $(MAKE_VARS) $(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
 -			DESTDIR="$(PKG_INSTALL_DIR)" $(MAKE_ARGS) all
@@ -715,6 +758,10 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..14114548591eb32a360f99974745da93
 -    else
 -	ENVCFLAGS+= -msoft-float
 -    endif
++	$(NATIVE_PKG_RUN) $(NATIVE_GCC_HANDOFF_ARGS) --script '/usr/bin/make -j$(NATIVE_JOBS) $(NATIVE_GCC_MAKE_FLAGS) bootstrap'
++endef
++else
++define Build/Compile
 +	$(NATIVE_PKG_RUN) --script ' \
 +		/usr/bin/make -j$(NATIVE_JOBS) \
 +			CFLAGS="$$$${BOOT_CFLAGS}" \
@@ -734,12 +781,15 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..14114548591eb32a360f99974745da93
 +	rm -rf $(PKG_INSTALL_DIR)
 +	mkdir -p $(PKG_INSTALL_DIR)
 +	$(NATIVE_PKG_RUN) $(NATIVE_GCC_HANDOFF_ARGS) -- /usr/bin/make DESTDIR=/work/destdir install
++	$(Native/Gcc/InstallIsl)
 +	$(INSTALL_DATA) $(NATIVE_BUILD_DIR)/gmp/gmp.h $(PKG_BUILD_DIR)/mpfr/src/mpfr.h $(PKG_BUILD_DIR)/mpc/src/mpc.h \
-+		$(PKG_INSTALL_DIR)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/plugin/include/
-+	plugin="$(PKG_INSTALL_DIR)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/plugin"; \
++		$(PKG_INSTALL_DIR)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(GCC_INSTALL_VERSION)/plugin/include/
++	plugin="$(PKG_INSTALL_DIR)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(GCC_INSTALL_VERSION)/plugin"; \
 +		sed -i "/^dependency_libs=/s| '/usr/lib'/libstdc++\.la||g" "$$$$plugin/libcc1plugin.la" "$$$$plugin/libcp1plugin.la" && \
 +		sed -i 's|/work/src/|/usr/src/gcc-$(PKG_VERSION)/|g' "$$$$plugin/gtype.state" "$$$$plugin/include/tm-preds.h" && \
 +		sed -i '/^#define __GMP_C/s|/work\([/=]\)|/usr/src/gcc-$(PKG_VERSION)\1|g' "$$$$plugin/include/gmp.h"
++	rm -rf $(PKG_BUILD_DIR)/gcc-packages
++	python3 -B $(CURDIR)/split.py $(PKG_INSTALL_DIR) $(PKG_BUILD_DIR)/gcc-packages $(REAL_GNU_TARGET_NAME) $(GCC_INSTALL_VERSION) $(if $(GCC16_FEATURES),$(if $(filter m1,$(NATIVE_BOOTSTRAP_STAGE)),--bootstrap,--full))
 +endef
  
 -define Package/gcc/install
@@ -766,77 +816,41 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..14114548591eb32a360f99974745da93
 -	echo 'export LDFLAGS=$(ENVLDFLAGS)' >> $(1)/usr/bin/gcc_env.sh
 -	echo 'export CFLAGS=$(ENVCFLAGS)' >> $(1)/usr/bin/gcc_env.sh
 -	chmod +x $(1)/usr/bin/gcc_env.sh
-+define Package/libgcc/install
-+	$(INSTALL_DIR) $(1)/usr/lib
-+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgcc_s.so.1 $(1)/usr/lib/
++define Native/Gcc/Install
++	$(INSTALL_DIR) $(1)
++	$(CP) $(PKG_BUILD_DIR)/gcc-packages/$(2)/. $(1)/
  endef
  
 -ifeq ($(CONFIG_INCLUDE_STATIC_LINK_SPEC),y)
 -define Package/gcc/postinst
 -#!/bin/sh
-+define Package/libstdcpp/install
-+	$(INSTALL_DIR) $(1)/usr/lib
-+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libstdc++.so.6* $(1)/usr/lib/
-+	rm -rf $(1)/usr/lib/*-gdb.py
++define Package/libgcc/install
++	$(call Native/Gcc/Install,$(1),libgcc)
 +endef
  
 -$(INSTALL_STATIC_SPEC)
-+define Package/libatomic/install
-+	$(INSTALL_DIR) $(1)/usr/lib
-+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libatomic.so.1* $(1)/usr/lib/
++define Package/libstdcpp/install
++	$(call Native/Gcc/Install,$(1),libstdcpp)
  endef
  
 -define Package/gcc/postrm
 -#!/bin/sh
-+define Package/libquadmath/install
-+	$(INSTALL_DIR) $(1)/usr/lib
-+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libquadmath.so.0* $(1)/usr/lib/
++define Package/libatomic/install
++	$(call Native/Gcc/Install,$(1),libatomic)
 +endef
  
 -$(REMOVE_STATIC_SPEC)
-+define Package/libgomp/install
-+	$(INSTALL_DIR) $(1)/usr/lib
-+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgomp.so.1* $(1)/usr/lib/
++define Package/libquadmath/install
++	$(call Native/Gcc/Install,$(1),libquadmath)
  endef
 -endif
 +
++define Package/libgomp/install
++	$(call Native/Gcc/Install,$(1),libgomp)
++endef
++
 +define Package/gcc/install
-+	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/include $(1)/usr/lib $(1)/usr/lib/bfd-plugins
-+	for f in \
-+		$(REAL_GNU_TARGET_NAME)-gcc \
-+		$(REAL_GNU_TARGET_NAME)-g++ \
-+		$(REAL_GNU_TARGET_NAME)-c++ \
-+		$(REAL_GNU_TARGET_NAME)-gcc-$(PKG_VERSION) \
-+		$(REAL_GNU_TARGET_NAME)-gcc-ar \
-+		$(REAL_GNU_TARGET_NAME)-gcc-nm \
-+		$(REAL_GNU_TARGET_NAME)-gcc-ranlib \
-+		gcc g++ c++ cpp gcov gcov-dump gcov-tool lto-dump \
-+		gcc-ar gcc-nm gcc-ranlib; do \
-+		if [ -e "$(PKG_INSTALL_DIR)/usr/bin/$$$$f" ] || [ -L "$(PKG_INSTALL_DIR)/usr/bin/$$$$f" ]; then \
-+			$(CP) "$(PKG_INSTALL_DIR)/usr/bin/$$$$f" $(1)/usr/bin/; \
-+		fi; \
-+	done
-+	ln -snf gcc $(1)/usr/bin/cc
-+	$(CP) $(PKG_INSTALL_DIR)/usr/include/c++ $(1)/usr/include/
-+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/gcc $(1)/usr/lib/
-+	if [ -f "$(PKG_INSTALL_DIR)/usr/lib/libgcc_s.so" ]; then \
-+		$(CP) "$(PKG_INSTALL_DIR)/usr/lib/libgcc_s.so" $(1)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/; \
-+		sed -i -e 's,/usr/lib/,,g' -e 's,/lib/,,g' $(1)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/libgcc_s.so; \
-+	fi
-+	if [ -f "$(PKG_INSTALL_DIR)/usr/lib/libgomp.spec" ]; then \
-+		$(CP) "$(PKG_INSTALL_DIR)/usr/lib/libgomp.spec" $(1)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/; \
-+	fi
-+	for a in libstdc++.a libsupc++.a libstdc++exp.a libstdc++fs.a libgomp.a libatomic.a libquadmath.a; do \
-+		if [ -f "$(PKG_INSTALL_DIR)/usr/lib/$$$$a" ]; then \
-+			$(CP) "$(PKG_INSTALL_DIR)/usr/lib/$$$$a" $(1)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/; \
-+		fi; \
-+	done
-+	ln -snf ../../../libstdc++.so.6 $(1)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/libstdc++.so
-+	ln -snf ../../../libatomic.so.1 $(1)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/libatomic.so
-+	ln -snf ../../../libquadmath.so.0 $(1)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/libquadmath.so
-+	ln -snf ../../../libgomp.so.1 $(1)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/libgomp.so
-+	ln -snf ../gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/liblto_plugin.so $(1)/usr/lib/bfd-plugins/liblto_plugin.so
-+	rm -f $(1)/usr/lib/gcc/$(REAL_GNU_TARGET_NAME)/$(PKG_VERSION)/libcc1*
++	$(call Native/Gcc/Install,$(1),gcc)
 +endef
 +
 +$(eval $(call BuildPackage,libgcc))
@@ -847,11 +861,613 @@ index 44516b60d26f356806d58ccc7c75acbe89b1b241..14114548591eb32a360f99974745da93
  
  $(eval $(call BuildPackage,gcc))
 +
++ifneq ($(and $(GCC16_FEATURES),$(filter m1,$(NATIVE_BOOTSTRAP_STAGE)),$(if $(NATIVE_REPACK_ONLY),$(filter gcc-stage3-i686,$(NATIVE_SELECT_PACKAGES)),1)),)
++  # Private input for glibc32, never selected by Kconfig or the frozen root.
++  define Package/gcc-stage3-i686
++    $(call Package/gcc-runtime/Default)
++    TITLE:=Temporary i686 inputs for glibc
++  endef
++  define Package/gcc-stage3-i686/install
++	$(call Native/Gcc/Install,$(1),gcc-stage3-i686)
++  endef
++  $(eval $(call BuildPackage,gcc-stage3-i686))
++else ifneq ($(GCC16_FEATURES)$(DUMP),)
++  include $(CURDIR)/full.mk
++endif
++
 +ifeq ($(NATIVE_BOOTSTRAP_STAGE),m1)
 +.PHONY: native-gcc-stage1
 +native-gcc-stage1: $(STAMP_CONFIGURED)
-+	$(NATIVE_GCC_STAGE1_RUN) --script '/usr/bin/make OPENWRT_BUILD_STAGE1=1 -j$(NATIVE_JOBS) $(foreach flag,$(NATIVE_GCC_FLAG_NAMES),$(flag)="$${$(flag)}") stage1-bubble'
++	$(Native/Gcc/AdaGenerators)
++	$(NATIVE_GCC_STAGE1_RUN) --script '$(GCC16_STAGE1_ENV) /usr/bin/make OPENWRT_BUILD_STAGE1=1 -j$(NATIVE_JOBS) $(foreach flag,$(NATIVE_GCC_FLAG_NAMES),$(flag)="$${$(flag)}") stage1-bubble'
 +endif
+diff --git a/devel/gcc/full.mk b/devel/gcc/full.mk
+new file mode 100644
+index 0000000000000000000000000000000000000000..190273cbaa4f6b63205a4d2e02cba0ddffdd5608
+--- /dev/null
++++ b/devel/gcc/full.mk
+@@ -0,0 +1,49 @@
++# SPDX-License-Identifier: GPL-2.0-only
++# Repackage the verified GCC installation separately from the compiler root.
++GCC16_RUNTIME:=libitm1 libasan8 libhwasan0 libubsan1 liblsan0 libtsan2 libgfortran5 libobjc4 \
++	libgo25 libga68-2 libgnat16 libgnarl16 libgphobos7 libgdruntime7 \
++	libm2cor21 libm2iso21 libm2log21 libm2min21 libm2pim21
++GCC16_32:=lib32-gcc1 lib32-stdcpp6 lib32-atomic1 lib32-gomp1 lib32-quadmath1 lib32-gcc-extra
++GCC16_FRONTENDS:=gcc-gfortran gcc-objc gcc-objcxx gcc-go gcc-gm2 gcc-algol68 \
++	gcc-gnat gcc-gdc gcc-cobol-frontend gcc-libitm gcc-sanitizers gcc-multilib \
++	gcc-plugin-nvptx
++gcc-gfortran_deps:=+libgfortran5
++gcc-objc_deps:=+libobjc4
++gcc-objcxx_deps:=+gcc-objc
++gcc-go_deps:=+libgo25
++gcc-gm2_deps:=+libm2cor21 +libm2iso21 +libm2log21 +libm2min21 +libm2pim21
++gcc-algol68_deps:=+libga68-2
++gcc-gnat_deps:=+libgnat16 +libgnarl16
++gcc-gdc_deps:=+libgphobos7 +libgdruntime7
++gcc-libitm_deps:=+libitm1
++gcc-sanitizers_deps:=+libasan8 +libhwasan0 +libubsan1 +liblsan0 +libtsan2
++gcc-multilib_deps:=+libc32-dev $(addprefix +,$(GCC16_32))
++
++libgfortran5_deps:=+libquadmath
++libgnarl16_deps:=+libgnat16
++libgphobos7_deps:=+libgdruntime7
++lib32-stdcpp6_deps:=+lib32-gcc1
++lib32-gcc-extra_deps:=+lib32-gcc1 +lib32-stdcpp6 +lib32-gomp1 +lib32-atomic1 +lib32-quadmath1
++lib32-gomp1_deps:=+lib32-gcc1
++lib32-quadmath1_deps:=+lib32-gcc1
++lib32-atomic1_deps:=+lib32-gcc1
++
++# Resolve each package's release independently, including ABI rebuilds.
++gcc16_version = $(or $(ELF_REBUILD_$(1)_$(PKG_VERSION)-r$(PKG_RELEASE)),$(PKG_VERSION)-r$(PKG_RELEASE))
++# ld needs the i386 emulation search path for indirect 32-bit dependencies.
++gcc16_peer = gcc (=$(call gcc16_version,gcc))$(if $(filter gcc-plugin-%,$(1)),$(comma) libgomp (=$(call gcc16_version,libgomp)))$(if $(filter gcc-multilib,$(1)),$(comma) binutils (>=2.46.1-r2))
++
++define GCC16Package
++  define Package/$(1)
++    $(call Package/gcc-runtime/Default)
++    TITLE:=GCC 16 $(1)
++    DEPENDS:=@GCC_USE_VERSION_16 $(if $(filter gcc-%,$(1)),+gcc,$(if $(filter lib32-%,$(1)),$(if $(filter-out lib32-gcc1,$(1)),+libc32),+libgcc)) $($(1)_deps)
++    $(if $(filter gcc-%,$(1)),EXTRA_DEPENDS:=$(call gcc16_peer,$(1)))
++  endef
++  define Package/$(1)/install
++	$$(call Native/Gcc/Install,$$(1),$(1))
++  endef
++endef
++
++$(foreach pkg,$(GCC16_RUNTIME) $(GCC16_32) $(GCC16_FRONTENDS),$(eval $(call GCC16Package,$(pkg))))
++$(foreach pkg,$(GCC16_RUNTIME) $(GCC16_32) $(GCC16_FRONTENDS),$(eval $(call BuildPackage,$(pkg))))
+diff --git a/devel/gcc/full.py b/devel/gcc/full.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..91f4bf87025c0e9cae6c987bd9c3476832b0704a
+--- /dev/null
++++ b/devel/gcc/full.py
+@@ -0,0 +1,128 @@
++"""Additional GCC 16 install rules. Unknown compiler outputs remain fatal."""
++
++from pathlib import Path
++import re
++
++FRONTENDS = {
++    'gcc-gfortran': ('f951', 'gfortran', 'f95'),
++    'gcc-objc': ('cc1obj',),
++    'gcc-objcxx': ('cc1objplus',),
++    'gcc-go': ('go1', 'gccgo', 'go', 'gofmt'),
++    'gcc-gm2': ('cc1gm2', 'gm2', 'gm2l', 'gm2lgen', 'gm2lcc'),
++    'gcc-algol68': ('a681', 'ga68'),
++    'gcc-gnat': ('gnat1', 'gnat', 'gnatbind', 'gnatchop', 'gnatclean', 'gnatgcc', 'gnatkr',
++                 'gnatlink', 'gnatls', 'gnatmake', 'gnatname', 'gnatprep'),
++    'gcc-gdc': ('d21', 'gdc'),
++    'gcc-cobol-frontend': ('cobol1', 'gcobol', 'gcobc'),
++}
++# Library stem -> SONAME major, runtime package, development owner.
++LIBS = {
++    'itm': (1, 'libitm1', 'gcc-libitm'),
++    'gfortran': (5, 'libgfortran5', 'gcc-gfortran'),
++    'objc': (4, 'libobjc4', 'gcc-objc'),
++    'go': (25, 'libgo25', 'gcc-go'),
++    'ga68': (2, 'libga68-2', 'gcc-algol68'),
++    'gphobos': (7, 'libgphobos7', 'gcc-gdc'),
++    'gdruntime': (7, 'libgdruntime7', 'gcc-gdc'),
++    **{n: (v, f'lib{n}{v}', 'gcc-sanitizers')
++       for n, v in [('asan', 8), ('hwasan', 0), ('ubsan', 1), ('lsan', 0), ('tsan', 2)]},
++    **{f'm2{n}': (21, f'libm2{n}21', 'gcc-gm2') for n in ('cor', 'iso', 'log', 'min', 'pim')},
++}
++CORE32 = {
++    'gcc_s': (1, 'lib32-gcc1'), 'stdc++': (6, 'lib32-stdcpp6'),
++    'gomp': (1, 'lib32-gomp1'), 'quadmath': (0, 'lib32-quadmath1'), 'atomic': (1, 'lib32-atomic1'),
++}
++HEADERS = {'objc': 'gcc-objc', 'd': 'gcc-gdc', 'ISO_Fortran_binding.h': 'gcc-gfortran',
++           'sanitizer': 'gcc-sanitizers'}
++DIRECTORIES = {'adalib': 'gcc-gnat', 'adainclude': 'gcc-gnat', 'ada_target_properties': 'gcc-gnat',
++               **{tool: 'gcc-go' for tool in ('cgo', 'vet', 'buildid', 'test2json')},
++               **{name: 'gcc-gfortran' for name in ('libcaf_single.a', 'libcaf_shmem.a')},
++               **{f'lib{lib}_preinit.o': 'gcc-sanitizers' for lib in ('asan', 'tsan', 'lsan')},
++               'cobol': 'gcc-cobol-frontend', 'm2': 'gcc-gm2', 'plugin/m2rte.so': 'gcc-gm2',
++               'finclude': 'gcc-gfortran', 'ga68.m68': 'gcc-algol68', 'libisl.so.23': 'gcc'}
++
++
++def partition(source, inputs, assigned, assign, pruned, private, target):
++    for name in ('crtoffloadbegin.o', 'crtoffloadend.o', 'crtoffloadtable.o', 'crtoffloadtableS.o'):
++        assign(f'{private}/{name}')
++    for package, (binary, *tools) in FRONTENDS.items():
++        assign(f'{private}/{binary}', package)
++        for tool in tools:
++            for filename in (tool, target + '-' + tool):
++                path = f'usr/bin/{filename}'
++                if path in inputs:
++                    # Keep the system Go toolchain's public entry points.
++                    dest = path + '.gcc' if filename in ('go', 'gofmt') else path
++                    assign(path, package, dest=dest)
++    assign(f'{private}/libisl.so.23')
++    for abi, libdir, devdir in ((64, 'usr/lib', private), (32, 'usr/lib32', private + '/32')):
++        m32 = abi == 32
++        libraries = dict(LIBS)
++        if m32:
++            libraries.update({k: (v, pkg, 'gcc-multilib') for k, (v, pkg) in CORE32.items()})
++        else:
++            libraries.update({'gomp-plugin-nvptx': (1, 'gcc-plugin-nvptx', 'gcc-plugin-nvptx'),
++                              'gomp-plugin-gcn': (1, 'gcc-plugin-amdgcn', 'gcc-plugin-amdgcn')})
++        for stem, (major, package, dev) in libraries.items():
++            base = f'lib{stem}'
++            soname = f'{base}.so.{major}'
++            path = f'{libdir}/{soname}'
++            if m32 and stem not in CORE32:
++                package = 'lib32-gcc-extra'
++            if m32:
++                dev = 'gcc-multilib'
++            if path in inputs or not m32 or stem in CORE32:
++                assign(path, package)
++                if (source / path).is_symlink():
++                    real = (source / path).readlink()
++                    if not re.fullmatch(re.escape(soname) + r'(?:\.[0-9]+)+', str(real)):
++                        raise ValueError(f'Wrong runtime version: {path} -> {real}')
++                    assign(f'{libdir}/{real}', package)
++            for suffix in ('.a', '.spec', '.so'):
++                path = f'{libdir}/{base}{suffix}'
++                if path not in inputs:
++                    continue
++                link = None
++                if suffix == '.so' and stem != 'gcc_s':
++                    link = ('../../../../../lib32/' if m32 else '../../../') + soname
++                assign(path, dev, dest=f'{devdir}/{base}{suffix}', link=link)
++        for stem in ('gnat', 'gnarl'):
++            soname = f'lib{stem}-16.so'
++            runtime = f'{devdir}/adalib/{soname}'
++            if not m32 or runtime in inputs:
++                assign(runtime, 'lib32-gcc-extra' if m32 else f'lib{stem}16', dest=f'{libdir}/{soname}')
++                name = f'{devdir}/adalib/lib{stem}.so'
++                if name in inputs:
++                    assign(name, 'gcc-multilib' if m32 else 'gcc-gnat',
++                           link=('../../../../../../lib32/' if m32 else '../../../../') + soname)
++        for name in sorted(inputs - assigned.keys()):
++            if name.startswith(devdir + '/'):
++                sub = name[len(devdir)+1:]
++                if sub in ('libcaf_single.la', 'libcaf_shmem.la'):
++                    pruned[name] = 'unused libtool metadata'
++                    continue
++                if m32 and (sub.startswith(('crt', 'libgcc', 'libgcov', 'include/'))
++                            or sub.endswith(('.a', '.spec'))):
++                    assign(name, 'gcc-multilib')
++                    continue
++                for prefix, owner in DIRECTORIES.items():
++                    if sub == prefix or sub.startswith(prefix + '/'):
++                        assign(name, 'gcc-multilib' if m32 else owner)
++                        break
++            elif name.startswith(libdir + '/go/'):
++                assign(name, 'gcc-multilib' if m32 else 'gcc-go')
++            elif Path(name).parent == Path(libdir):
++                basename = Path(name).name
++                if basename.endswith(('.la', '.modules.json')):
++                    pruned[name] = 'unused development metadata'
++                elif basename.startswith(('libcaf_', 'libgobegin.', 'libgolibbegin.', 'libasan_preinit.', 'libhwasan_preinit.',
++                                          'libtsan_preinit.', 'liblsan_preinit.', 'libsanitizer.')):
++                    dev = ('gcc-gfortran' if basename.startswith('libcaf_') else
++                           'gcc-go' if basename.startswith('libgo') else 'gcc-sanitizers')
++                    assign(name, 'gcc-multilib' if m32 else dev, dest=f'{devdir}/{basename}')
++                elif m32 and basename in ('libsupc++.a', 'libstdc++exp.a', 'libstdc++fs.a', 'libgomp.spec',
++                                          'libatomic_asneeded.so', 'libatomic_asneeded.a', 'libgcc_s_asneeded.so'):
++                    assign(name, 'gcc-multilib', dest=f'{devdir}/{basename}')
++    for name in inputs - assigned.keys():
++        if name.startswith(('usr/share/info/', 'usr/share/doc/')):
++            pruned[name] = 'documentation'
+diff --git a/devel/gcc/gcc16-series.json b/devel/gcc/gcc16-series.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..85137d44939799e79d0db984ed5af202df2fe5be
+--- /dev/null
++++ b/devel/gcc/gcc16-series.json
+@@ -0,0 +1,272 @@
++[
++  {
++    "id": "0",
++    "source": "srpm",
++    "file": "gcc16-hack.patch",
++    "sha256": "7dfec5d2c6eae20cad8c28eaea9a48e35bbe933999de7115a5d40c870d0fd70a",
++    "condition": "always",
++    "cwd": ".",
++    "strip": 0,
++    "offsets": [
++      ["libada/Makefile.in", 1, 2],
++      ["libada/Makefile.in", 2, 3],
++      ["config-ml.in", 1, 32],
++      ["libcpp/macro.cc", 1, 19],
++      ["libcpp/macro.cc", 2, 19],
++      ["libcpp/macro.cc", 3, 19]
++    ],
++    "reason": "保留 Fedora 的 libcpp 诊断和多库参数。M2 准备时将 Ada 的 lib64 判断适配为默认的 lib。"
++  },
++  {
++    "id": "2",
++    "source": "srpm",
++    "file": "gcc16-sparc-config-detection.patch",
++    "sha256": "afe81e97918759c4f08d683b8074358157361980010b6ae21b4068136d41b33e",
++    "condition": "always",
++    "cwd": ".",
++    "strip": 0,
++    "offsets": [
++      ["gcc/config.gcc", 1, 199],
++      ["gcc/config.gcc", 2, 198],
++      ["libgcc/config.host", 1, 456],
++      ["libgcc/config.host", 2, 456]
++    ],
++    "reason": "与 Fedora 公共源码保持一致，SPARC 分支对 x86_64 不生效。"
++  },
++  {
++    "id": "3",
++    "source": "srpm",
++    "file": "gcc16-libgomp-omp_h-multilib.patch",
++    "sha256": "58837a6070cbaab4a5453843d4ce12f595948129c04c78af272aefce7c15573d",
++    "condition": "always",
++    "cwd": ".",
++    "strip": 0,
++    "offsets": [
++      ["libgomp/omp.h.in", 1, 10]
++    ],
++    "reason": "保留跨字长可共享的 OpenMP 头文件。"
++  },
++  {
++    "id": "4",
++    "source": "srpm",
++    "file": "gcc16-libtool-no-rpath.patch",
++    "sha256": "c9e76d66e24dd9e5b1b38661dac119e12e2ba6105cf74fa23c6bc4a4ac7d9c27",
++    "condition": "always",
++    "cwd": ".",
++    "strip": 0,
++    "offsets": [
++      ["ltmain.sh", 1, 1731],
++      ["ltmain.sh", 2, 1749],
++      ["ltmain.sh", 3, 1751]
++    ],
++    "reason": "避免 libtool 写入宿主库搜索路径。"
++  },
++  {
++    "id": "5",
++    "source": "srpm",
++    "file": "gcc16-isl-dl.patch",
++    "sha256": "64f59d5b55d9cce0c2ee9adadf26ab6e6e6337055d9cb1e89c3930e14fd03b70",
++    "condition": "isl",
++    "cwd": ".",
++    "strip": 0,
++    "offsets": [
++      ["gcc/Makefile.in", 1, 96],
++      ["gcc/Makefile.in", 2, 449],
++      ["gcc/graphite.cc", 3, 2],
++      ["gcc/toplev.cc", 1, 2],
++      ["gcc/toplev.cc", 2, 3]
++    ],
++    "reason": "Graphite 动态解析 ISL 接口。"
++  },
++  {
++    "id": "6",
++    "source": "srpm",
++    "file": "gcc16-isl-dl2.patch",
++    "sha256": "3f46bdf4ce0fe3a849a96a390ed4693fecd6913831a3c43e2d3f0a3f97d07afe",
++    "condition": "isl",
++    "cwd": ".",
++    "strip": 0,
++    "offsets": [
++      ["gcc/toplev.cc", 1, 2],
++      ["gcc/toplev.cc", 2, 14],
++      ["gcc/graphite.cc", 1, 1]
++    ],
++    "reason": "在 GCC 私有目录定位 libisl.so.23。"
++  },
++  {
++    "id": "7",
++    "source": "srpm",
++    "file": "gcc16-libstdc++-docs.patch",
++    "sha256": "0f5f5016e6e4f53eae9cf1e25c8c05909ac7cd827bae50e47cae496b0165c42c",
++    "condition": "libstdcxx_docs",
++    "cwd": ".",
++    "strip": 0,
++    "offsets": [
++      ["libstdc++-v3/doc/html/index.html", 1, -1]
++    ],
++    "reason": "仅生成 libstdc++ 文档时调整 HTML 链接，当前不生成。"
++  },
++  {
++    "id": "8",
++    "source": "srpm",
++    "file": "gcc16-no-add-needed.patch",
++    "sha256": "d5ce974194d39f3f71e4eb985affd96be060160e3c468423cdca4bb7a5ec77e2",
++    "condition": "always",
++    "cwd": ".",
++    "strip": 0,
++    "offsets": [
++      ["gcc/config/alpha/elf.h", 1, -26]
++    ],
++    "reason": "链接器使用 --no-add-needed，避免隐式传递依赖。"
++  },
++  {
++    "id": "9",
++    "source": "srpm",
++    "file": "gcc16-Wno-format-security.patch",
++    "sha256": "cfe05464f0f7658d82be2a712a6c36ab2e35942c5c55255e1170da019b9f1ea4",
++    "condition": "always",
++    "cwd": ".",
++    "strip": 0,
++    "offsets": [
++      ["gcc/configure.ac", 1, 10],
++      ["gcc/configure", 1, 111],
++      ["Makefile.tpl", 1, 14],
++      ["Makefile.in", 1, 14]
++    ],
++    "reason": "保留语言前端对格式告警选项的过滤。"
++  },
++  {
++    "id": "10",
++    "source": "srpm",
++    "file": "gcc16-rh1574936.patch",
++    "sha256": "ddfd933e40f56754794b35342312a8f3671a30a11420dd6e06488d9d6d927aa6",
++    "condition": "fedora>=29",
++    "cwd": ".",
++    "strip": 0,
++    "offsets": [],
++    "reason": "按 Fedora 45 规则补齐 libgcc 与 CRT 汇编构建注记。"
++  },
++  {
++    "id": "11",
++    "source": "srpm",
++    "file": "gcc16-d-shared-libphobos.patch",
++    "sha256": "04ca71b4b88d77972c519176b69c1a9ee742e775dce3e439835b5b0bd6c2265d",
++    "condition": "always",
++    "cwd": ".",
++    "strip": 0,
++    "offsets": [
++      ["gcc/d/d-spec.cc", 1, 18]
++    ],
++    "reason": "保留 D 前端默认动态链接 libphobos 的规则，03C 启用前端。"
++  },
++  {
++    "id": "12",
++    "source": "srpm",
++    "file": "gcc16-pr119006.patch",
++    "sha256": "767a979efa3144872223fd56205780e5176802363ed6e542e1e628188a162c3c",
++    "condition": "always",
++    "cwd": ".",
++    "strip": 0,
++    "offsets": [],
++    "reason": "保留 IPA ICF 地址比较修复与回归用例。"
++  },
++  {
++    "id": "50",
++    "source": "srpm",
++    "file": "isl-rh2155127.patch",
++    "sha256": "71b4c07e8eb7eb0631bfedd428a16a7c888966e6e90eb661d8c958fab9e33894",
++    "condition": "isl",
++    "cwd": ".",
++    "strip": 0,
++    "offsets": [],
++    "reason": "修复随包 ISL 的构建编译器检测。"
++  },
++  {
++    "id": "100",
++    "source": "srpm",
++    "file": "gcc16-fortran-fdec-duplicates.patch",
++    "sha256": "a109147819a819717e8516e70a5d60130e3b335181c96cdf50a246b6c1440ad2",
++    "condition": "rhel>=9",
++    "cwd": ".",
++    "strip": 1,
++    "offsets": [],
++    "reason": "仅适用于 RHEL 的 Fortran DEC 兼容扩展。"
++  },
++  {
++    "id": "010",
++    "source": "feed",
++    "file": "patches-15.x/010-documentation.patch",
++    "sha256": "f7bce0b1012779b1066ed4cd04ff01ca8c3ecb95d73a33733cbe39c53a9d8a72",
++    "condition": "always",
++    "cwd": ".",
++    "strip": 1,
++    "offsets": [
++      ["gcc/Makefile.in", 1, 109]
++    ],
++    "reason": "保留精简构建根无需生成 Info 的规则。"
++  },
++  {
++    "id": "820",
++    "source": "feed",
++    "file": "patches-15.x/820-libgcc_pic.patch",
++    "sha256": "080476610755204becd0fad1e26f8b913394f2feebfe0ca3ca25a554aa7caa81",
++    "condition": "always",
++    "cwd": ".",
++    "strip": 1,
++    "offsets": [
++      ["libgcc/Makefile.in", 1, 1],
++      ["libgcc/Makefile.in", 2, 1],
++      ["libgcc/Makefile.in", 3, 1]
++    ],
++    "reason": "保留已有 libgcc_pic.a 接口。"
++  },
++  {
++    "id": "850",
++    "source": "feed",
++    "file": "patches-15.x/850-use_shared_libgcc.patch",
++    "sha256": "61ca47ec64ba6daef90a51d5f35e280503aadc475b4353e7e7ebbb77f93d5a3a",
++    "condition": "always",
++    "cwd": ".",
++    "strip": 1,
++    "offsets": [
++      ["gcc/config/arm/linux-eabi.h", 1, -5]
++    ],
++    "reason": "保留 Linux 动态 libgcc 选择和符号导出，静态链接仍使用归档。"
++  },
++  {
++    "id": "990",
++    "source": "feed",
++    "file": "patches-15.x/990-libstdc++-ostream-disable-exceptions-inline.patch",
++    "sha256": "f38362b9deb1a1f3f00d69cd3c74626292880240aaf10b254018e481ab308be5",
++    "condition": "always",
++    "cwd": ".",
++    "strip": 1,
++    "offsets": [],
++    "reason": "ostream 的内部 RAII 成员仍缺 always_inline，保留 Boost.Log 链接修复。"
++  },
++  {
++    "id": "991",
++    "source": "feed",
++    "file": "patches-15.x/991-remap-lto-compilation-directory.patch",
++    "sha256": "ca39df6ac9d8a86a5d2805799ba74b730d69e0d340bdd7dc576217a6373ce0b3",
++    "condition": "always",
++    "cwd": ".",
++    "strip": 1,
++    "offsets": [],
++    "reason": "LTO 仍直接写入 get_src_pwd()，保留路径重映射。"
++  },
++  {
++    "id": "handoff",
++    "source": "feed",
++    "file": "host-gcc-handoff.patch",
++    "sha256": "4d28c0cc8156d8909f8489f62f85f026bdaa9d1043fcc1090239c6f9e354e7a9",
++    "condition": "m2",
++    "cwd": ".",
++    "strip": 1,
++    "offsets": [
++      ["Makefile.in", 1, 595],
++      ["Makefile.in", 2, 595]
++    ],
++    "reason": "只允许显式构建 Stage 1，后续 bubble 验证 CRT 和编译器交接。"
++  }
++]
+diff --git a/devel/gcc/gcc16.md b/devel/gcc/gcc16.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..c90afb4725b2030deff856272f076f642ce1dcbf
+--- /dev/null
++++ b/devel/gcc/gcc16.md
+@@ -0,0 +1,56 @@
++# Fedora 45 原生 GCC 源码
++
++主树的 `toolchain/gcc/gcc16.json` 固定 SRPM、签名指纹及 GCC、ISL、卸载后端和数学库的归档身份。
++本目录的 [gcc16-series.json](gcc16-series.json) 是 M1 和 M2 共用的执行表。每行的
++`offsets` 按 GNU patch 的输出顺序登记非零偏移，每项为文件名、块号及带符号行数。
++偏移必须逐项相等，模糊匹配和反向应用一律失败。保留签名包内的原补丁和已有本地补丁原文。
++`gcc16.mk` 只在原生 GCC 16 下覆盖准备规则，旧版本继续使用原来的 Makefile。
++
++## Fedora 45 x86_64 的 %prep
++
++对已验签、已复核摘要的文件运行
++`rpmspec -P --target x86_64 --define "_sourcedir $PWD" gcc.spec`。
++以下顺序来自展开的脚本。构建只执行审核过的准备规则。
++
++| 顺序 | Fedora 的操作 | 本树的处理 |
++| --- | --- | --- |
++| 1 | 解开 Source0、1、2、3，调整权限 | 验证所有成员。展开 GCC、ISL 并统一权限。NVPTX Tools 和 Newlib 留待卸载阶段 |
++| 2 | 依次应用 0、2、3、4、5、6、7、8、9、10、11、12、50，均在源码根用 `-p0` | ISL 启用 5、6、50。当前不生成 libstdc++ 文档，跳过 7。保留各架构分支。Fedora 45 满足 10 的条件 |
++| 3 | 以 ISL 的 `ax_prog_cxx_for_build.m4` 时间设置 `ax_prog_cc_for_build.m4` | 保留。RHEL 9 以上才有的 100（`-p1`）不在本次展开中 |
++| 4 | 删除 D 的 `forkgc2.d`，写入两份 Red Hat DEV-PHASE，选 native 副本 | 保留测试源码，检查上游空 DEV-PHASE、BASE-VER 和 DATESTAMP。保留 genversion.cc 中的日期，编译器标识由 OpenWrt 配置提供 |
++| 5 | `contrib/gcc_update --touch` | 先应用下表的本地公共补丁及 x86 库目录调整，再执行时间对齐。M1、M2 到此比较公共树 |
++| 6 | 替换 options.texi 中的不换行空格，开启 report-bug 两个默认开关，删除 Go 的 goroutines.go | 无文档构建或 Fedora 崩溃报告集成，保留上游默认值和测试。ARM、PPC、SPARC 专用条件操作未展开 |
++| 7 | 本树 M2 专用 | 解开并链接 GMP、MPFR、MPC。在 GMP 的 acinclude.m4 和 configure 中分别替换 1 和 2 个旧式函数探针，MPFR 的配置禁用 LTO，最后应用交接补丁 |
++
++只注释 `gcc/config/i386/t-linux64` 中三条 MULTILIB_OSDIRNAMES 设置，以沿用纯 64 位
++`/usr/lib`。接入 i686 时须重新定义映射。Fedora 0 的 Ada 分支仍根据 `../lib64` 判断字长，
++接入 Ada 时要调整。ISL 目录仅展开和打补丁，私有 `libisl.so.23` 的构建、安装和加载另验。
++
++## patches-15.x 逐项复核
++
++各行以文件名前缀标识，移植项直接按执行表引用原文件和 SHA-256，均用 `-p1`。
++
++| 编号 | 结论 | 依据 |
++| --- | --- | --- |
++| 002 | 不适用 | Apple 文件系统大小写规则 |
++| 003 | 不适用 | 当前为同字长 LP64 引导，保留 real_value 宽度断言 |
++| 010 | 移植 | 精简根不生成 Info，保留原来的空目标 |
++| 230 | 不适用 | musl 的 libssp 选择，目标使用 glibc |
++| 300 | 不适用 | MIPS 的 Os 成本模型 |
++| 800 | 不适用 | ARMv5TE 双字访存 |
++| 810 | 不适用 | ARM 软浮点 libgcc |
++| 820 | 移植 | 旧根含 libgcc_pic.a，保留独立 PIC 归档 |
++| 830 | 不适用 | AArch64 原子操作 |
++| 840 | 不适用 | ARMv4 链接器修正 |
++| 850 | 移植 | 保持 Linux 共享 libgcc 和版本脚本行为，架构专用分支不在 x86 生效 |
++| 851 | 不适用 | 外部 libunwind，保留 GCC 原有兼容符号 |
++| 870 | 不适用 | PowerPC 寄存器保存与恢复 |
++| 900 | 不适用 | MIPS16 CRT |
++| 910 | 不适用 | 原生适配器取消 GCC_HONOUR_COPTS 并重置 TARGET_CFLAGS，不传 -fhonour-copts。旧补丁在 gcc/common.opt 也不能直接应用 |
++| 920 | 不适用 | 原生 specs 不依赖缺失变量的空值回退，保留上游诊断 |
++| 960 | 不适用 | 仅用于交叉编译 gotools |
++| 970 | 不适用 | macOS ARM64 宿主 |
++| 980 | 不适用 | Xcode 的 zlib 头文件 |
++| 990 | 移植 | ostream.h 的 _Disable_exceptions 构造和析构仍无 always_inline，保留 Boost.Log 链接修复 |
++| 991 | 移植 | lto-streamer-out.cc 仍直接序列化 get_src_pwd()，保留调试路径重映射 |
++| host-gcc-handoff.patch | 仅 M2 移植 | Makefile.in 的两块均偏移 +595 行。保留 OPENWRT_BUILD_STAGE1 门控、重入校验和 fixincludes 使用 xgcc 的规则 |
+diff --git a/devel/gcc/gcc16.mk b/devel/gcc/gcc16.mk
+new file mode 100644
+index 0000000000000000000000000000000000000000..40b296d025a12a6f0e8d83969d9d9912f4884f7f
+--- /dev/null
++++ b/devel/gcc/gcc16.mk
+@@ -0,0 +1,52 @@
++# SPDX-License-Identifier: GPL-2.0-only
++# Included by toolchain/gcc/source.mk only for the native Fedora source.
++ifneq ($(CONFIG_GCC_USE_VERSION_16),y)
++  $(error Native GCC 16 requires a migrated GCC selection)
++endif
++ifeq ($(CONFIG_GCC_USE_VERSION_15),y)
++  $(error Remove the explicit GCC 15 selection before using native GCC 16)
++endif
++PKG_CONFIG_DEPENDS += GMPSRC MPFRSRC MPCSRC
++NATIVE_INPUT_FILES += $(TOPDIR)/toolchain/gcc/source.mk $(TOPDIR)/toolchain/gcc/gcc16.json \
++	$(CURDIR)/gcc16.mk $(CURDIR)/gcc16-series.json \
++	$(TOPDIR)/scripts/native_build/bootstrap/gcc16.py \
++	$(TOPDIR)/toolchain/gcc/gcc16-stage1.json $(TOPDIR)/scripts/native_build/bootstrap/gcc16_tools.py
++
++GCC16_FEATURES:=--with-gcc-major-version-only --with-isl --enable-host-pie \
++	--enable-languages=c,c++,fortran,objc,obj-c++,go,m2,algol68,cobol,ada,d \
++	--enable-libstdcxx-backtrace --with-libstdcxx-zoneinfo=/usr/share/zoneinfo \
++	--enable-libitm --enable-libsanitizer --enable-decimal-float --enable-cet --with-tls=gnu2 \
++	--disable-libgcobol --enable-offload-targets=nvptx-none,amdgcn-amdhsa \
++	--enable-offload-defaulted --without-cuda-driver --enable-multilib \
++	--with-multilib-list=m64,m32 --with-arch_32=i686
++GCC16_STAGE1_ENV:=unset ADA_INCLUDE_PATH ADA_OBJECT_PATH; export PATH=/work/host-gcc/bin:/usr/bin:/bin GDC=/work/host-gcc/bin/gdc GNATBIND=/work/host-gcc/bin/gnatbind GNATMAKE=/work/host-gcc/bin/gnatmake;
++# GNAT otherwise locates gcc.elf directly, bypassing the sysroot wrapper.
++define Native/Gcc/AdaGenerators
++	$(NATIVE_GCC_STAGE1_RUN) --script '$(GCC16_STAGE1_ENV) \
++		mkdir -p ada-generators && cd ada-generators && \
++		for name in gen_il-main xsnamest xoscons; do \
++			opts=; if test "$$name" = gen_il-main; then opts="-gnata -gnat2012 -gnatw.g -gnatyg -gnatU"; fi; \
++			gnatmake --GCC=/work/host-gcc/bin/gcc --GNATBIND=/work/host-gcc/bin/gnatbind \
++				--GNATLINK=/work/host-gcc/bin/gnatlink -I/work/src/gcc/ada $$opts "$$name" \
++				-largs --GCC=/work/host-gcc/bin/gcc || exit 1; \
++		done'
++endef
++
++GCC16_PRIVATE:=/usr/lib/gcc/x86_64-openwrt-linux-gnu/16
++
++# Fedora's Graphite patch opens the library beside cc1. Use the final PIC
++# archives and compiler. No public ISL dependency or runpath is needed.
++define Native/Gcc/InstallIsl
++	$(NATIVE_PKG_RUN) --script 'gcc/xgcc -Bgcc/ -shared $$$$BOOT_LDFLAGS -Wl,-soname,libisl.so.23 -Wl,-z,defs \
++		-Wl,--whole-archive isl/.libs/libisl.a -Wl,--no-whole-archive gmp/.libs/libgmp.a -lm \
++		-o /work/destdir$(GCC16_PRIVATE)/libisl.so.23'
++endef
++
++override define Build/Prepare
++	python3 -B $(SCRIPT_DIR)/native-gcc16.py prepare --stage m2 \
++		--dl "$(DL_DIR)" --dest "$(PKG_BUILD_DIR)" \
++		--source "$(PKG_SOURCE)" "$(PKG_HASH)" \
++		--math "$(GMPSRC).tar.gz" "$(MPFRSRC).tar.gz" "$(MPCSRC).tar.gz" \
++		$(if $(filter m1,$(NATIVE_BOOTSTRAP_STAGE)),--m1-receipt "$(NATIVE_BOOTSTRAP_SEED)/gcc16-source.json") \
++		--receipt "$(PKG_BUILD_DIR).source.json"
++endef
 diff --git a/devel/gcc/host-gcc-handoff.patch b/devel/gcc/host-gcc-handoff.patch
 new file mode 100644
 index 0000000000000000000000000000000000000000..8463285824d9b0b87e535db2b7e28725826bc84a
@@ -969,6 +1585,192 @@ index 0000000000000000000000000000000000000000..a72f0a0266e287aa46302596a9db031d
 + 	  bp_pack_string (ob, bp, remapped, true);
 + 	  bp_pack_value (bp, xloc.sysp, 1);
 + 	}
+diff --git a/devel/gcc/split.py b/devel/gcc/split.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..7d0301ea28524366ecd91834449d71fdcb7f6aa6
+--- /dev/null
++++ b/devel/gcc/split.py
+@@ -0,0 +1,180 @@
++"""Partition GCC's DESTDIR before OpenWrt creates the individual APKs."""
++
++import json
++from pathlib import Path
++import shutil
++import sys
++
++
++RUNTIMES = {
++    'libgcc': 'libgcc_s.so.1',
++    'libstdcpp': 'libstdc++.so.6',
++    'libatomic': 'libatomic.so.1',
++    'libquadmath': 'libquadmath.so.0',
++    'libgomp': 'libgomp.so.1',
++}
++
++
++def files(directory):
++    return {p.relative_to(directory).as_posix() for p in directory.rglob('*')
++            if p.is_symlink() or p.is_file()}
++
++
++def split(source, output, target, version, *, full=False, bootstrap=False):
++    if full:
++        import full as extras
++        if version != '16':
++            raise ValueError('Full toolchain requires GCC 16')
++    private = f'usr/lib/gcc/{target}/{version}'
++    i686 = 'gcc-stage3-i686'
++    inputs = files(source)
++    assigned = {}
++    owners = {}
++    links = {}
++    pruned = {}
++
++    def assign(name, package='gcc', dest=None, link=None):
++        if name in assigned:
++            raise ValueError(f'Duplicate GCC input: {name}')
++        if name not in inputs:
++            raise ValueError(f'Missing GCC input: {name}')
++        dest = dest or name
++        if dest in owners:
++            raise ValueError(f'Duplicate GCC output: {dest}')
++        assigned[name] = dest
++        owners[dest] = package
++        path = source / name
++        if path.is_symlink():
++            target_name = path.readlink()
++            if str(target_name) != target_name.name or not path.is_file():
++                raise ValueError(f'Invalid GCC link: {name} -> {target_name}')
++        if link:
++            links[dest] = link
++
++    for name in ('gcc', 'g++', 'c++', 'gcc-ar', 'gcc-nm', 'gcc-ranlib'):
++        assign(f'usr/bin/{name}')
++        assign(f'usr/bin/{target}-{name}')
++    assign(f'usr/bin/{target}-gcc-{version}')
++    for name in ('cpp', 'gcov', 'gcov-dump', 'gcov-tool', 'lto-dump'):
++        assign(f'usr/bin/{name}')
++
++    for name in (
++        'cc1', 'cc1plus', 'collect2', 'g++-mapper-server', 'lto1', 'lto-wrapper',
++        'liblto_plugin.la', 'liblto_plugin.so', 'libgcc.a', 'libgcc.map',
++        'libgcc_eh.a', 'libgcc_pic.a', 'libgcov.a', 'crtbegin.o', 'crtbeginS.o',
++        'crtbeginT.o', 'crtend.o', 'crtendS.o', 'crtfastmath.o', 'crtprec32.o',
++        'crtprec64.o', 'crtprec80.o', 'plugin/gengtype', 'plugin/gtype.state',
++    ):
++        assign(f'{private}/{name}')
++    for directory in ('include', 'include-fixed', 'install-tools', 'plugin/include'):
++        for name in files(source / private / directory):
++            owner = 'gcc'
++            if bootstrap and directory == 'include' and name.split('/')[0] in (
++                    'objc', 'd', 'ISO_Fortran_binding.h', 'sanitizer'):
++                continue
++            if full and directory == 'include':
++                owner = extras.HEADERS.get(name.split('/')[0], owner)
++            assign(f'{private}/{directory}/{name}', owner)
++    for name in files(source / 'usr/include/c++' / version):
++        owner = 'gcc'
++        if (full or bootstrap) and name.startswith(f'{target}/32/'):
++            owner = i686 if bootstrap else 'gcc-multilib'
++        assign(f'usr/include/c++/{version}/{name}', owner)
++    for plugin in ('libcc1plugin', 'libcp1plugin'):
++        for suffix in ('.la', '.so', '.so.0', '.so.0.0.0'):
++            assign(f'{private}/plugin/{plugin}{suffix}')
++
++    for package, soname in RUNTIMES.items():
++        runtime = f'usr/lib/{soname}'
++        assign(runtime, package)
++        if (source / runtime).is_symlink():
++            real = (source / runtime).readlink()
++            if real.name != str(real) or not real.name.startswith(soname + '.'):
++                raise ValueError(f'Invalid GCC SONAME link: {runtime} -> {real}')
++            assign(f'usr/lib/{real}', package)
++        dev = soname.rsplit('.', 1)[0]
++        assign(f'usr/lib/{dev}', dest=f'{private}/{dev}',
++               link=None if package == 'libgcc' else f'../../../{soname}')
++    archives = ['libstdc++.a', 'libsupc++.a', 'libstdc++exp.a', 'libstdc++fs.a',
++                'libgomp.a', 'libatomic.a', 'libquadmath.a', 'libgomp.spec']
++    if version == '16':
++        archives.extend(('libatomic_asneeded.so', 'libatomic_asneeded.a', 'libgcc_s_asneeded.so'))
++    for name in archives:
++        assign(f'usr/lib/{name}', dest=f'{private}/{name}')
++
++    for header in ('include/stddef.h', 'plugin/include/gcc-plugin.h', 'plugin/include/gmp.h'):
++        if f'{private}/{header}' not in assigned:
++            raise ValueError(f'Missing GCC header: {header}')
++    if f'usr/include/c++/{version}/iostream' not in assigned:
++        raise ValueError('Missing C++ headers')
++
++    if bootstrap:
++        for item in ('crtoffloadbegin.o', 'crtoffloadend.o', 'crtoffloadtable.o',
++                     'crtoffloadtableS.o', 'libisl.so.23'):
++            assign(f'{private}/{item}')
++        for item in ('crtbegin.o', 'crtbeginS.o', 'crtbeginT.o', 'crtend.o', 'crtendS.o',
++                     'libgcc.a', 'libgcc_eh.a', 'libgcc_pic.a'):
++            assign(f'{private}/32/{item}', i686)
++        # g++ injects -latomic_asneeded even for glibc's empty link test.
++        for item in ('libgcc_s.so', 'libgcc_s.so.1', 'libstdc++.so', 'libstdc++.so.6',
++                     'libstdc++.a', 'libsupc++.a', 'libatomic.a', 'libatomic_asneeded.so',
++                     'libatomic_asneeded.a'):
++            assign(f'usr/lib32/{item}', i686)
++        assign(f"usr/lib32/{(source / 'usr/lib32/libstdc++.so.6').readlink()}", i686)
++    if full:
++        extras.partition(source, inputs, assigned, assign, pruned, private, target)
++    for name in inputs - assigned.keys() - pruned.keys():
++        if name.startswith(('usr/share/man/', 'usr/share/gcc-')) or name.endswith('-gdb.py'):
++            pruned[name] = 'documentation or debugger support'
++        elif name.startswith(('usr/lib/libitm.', 'usr/lib/libcc1.')):
++            pruned[name] = 'runtime outside core selection'
++        elif name == 'usr/lib/libstdc++.modules.json' or (
++                Path(name).parent == Path('usr/lib') and name.endswith('.la')):
++            pruned[name] = 'unused development metadata'
++    unknown = sorted(inputs - assigned.keys() - pruned.keys())
++    if unknown and not bootstrap:
++        raise ValueError(f'Unassigned GCC inputs: {unknown}')
++
++    for dest, link in (('usr/bin/cc', 'gcc'),
++                       ('usr/lib/bfd-plugins/liblto_plugin.so', f'../gcc/{target}/{version}/liblto_plugin.so')):
++        if dest in owners:
++            raise ValueError(f'Duplicate GCC output: {dest}')
++        links[dest] = link
++        owners[dest] = 'gcc'
++
++    for name, dest in assigned.items():
++        if dest in links:
++            continue
++        path = output / owners[dest] / dest
++        path.parent.mkdir(parents=True, exist_ok=True)
++        shutil.copy2(source / name, path, follow_symlinks=False)
++    for dest, link in links.items():
++        path = output / owners[dest] / dest
++        path.parent.mkdir(parents=True, exist_ok=True)
++        path.symlink_to(link)
++    script = output / 'gcc' / private / 'libgcc_s.so'
++    if script.is_symlink():
++        raise ValueError('Expected libgcc_s.so linker script')
++    script.write_bytes(script.read_bytes().replace(b'/usr/lib/', b'').replace(b'/lib/', b''))
++    if full:
++        script32 = output / 'gcc-multilib' / private / '32/libgcc_s.so'
++        if script32.is_symlink():
++            raise ValueError('Expected i686 libgcc_s.so linker script')
++        script32.write_bytes(script32.read_bytes().replace(b'/usr/lib32/', b'').replace(b'/lib32/', b''))
++        import posixpath
++        for dest, link in links.items():
++            if posixpath.normpath(posixpath.join(posixpath.dirname(dest), link)) not in owners:
++                raise ValueError(f'Unresolved GCC link: {dest} -> {link}')
++    for package in set(owners.values()):
++        expected = {name for name, owner in owners.items() if owner == package}
++        if files(output / package) != expected:
++            raise ValueError(f'Incomplete GCC package: {package}')
++    report = dict(assigned=assigned, owners=owners, pruned=pruned, links=links)
++    if bootstrap:
++        report['deferred'] = unknown
++    (output / 'manifest.json').write_text(json.dumps(report, indent=2, sort_keys=True) + '\n')
++
++
++if __name__ == '__main__':
++    split(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4],
++          full=sys.argv[5:] == ['--full'], bootstrap=sys.argv[5:] == ['--bootstrap'])
 diff --git a/devel/m4/Makefile b/devel/m4/Makefile
 index 3c850e5461352e19dba6d3dd00a35881ff3bdc15..fd30659506d8de2bdaba49fa46c5435c2d6e5ee4 100644
 --- a/devel/m4/Makefile
@@ -1001,7 +1803,7 @@ index 3c850e5461352e19dba6d3dd00a35881ff3bdc15..fd30659506d8de2bdaba49fa46c5435c
 +
  $(eval $(call BuildPackage,m4))
 diff --git a/devel/make/Makefile b/devel/make/Makefile
-index b016d14053ec014e209f2317dc238af67440e9e5..e087a4ff60f128a8a48d09229283aec5f2434f0c 100644
+index b016d14053ec014e209f2317dc238af67440e9e5..54dd33cc382a71726645d5b78fadbca49aa47532 100644
 --- a/devel/make/Makefile
 +++ b/devel/make/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
@@ -1009,7 +1811,7 @@ index b016d14053ec014e209f2317dc238af67440e9e5..e087a4ff60f128a8a48d09229283aec5
  PKG_NAME:=make
  PKG_VERSION:=4.4.1
 -PKG_RELEASE:=2
-+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
++PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),7)
  
  PKG_SOURCE_URL:=@GNU/make
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
@@ -1103,7 +1905,7 @@ index 70e7483fcc63c7001b841b77b5007d042bc47b51..ee69b44f4fe449780af0da8942fdb043
  
  $(eval $(call BuildPackage,patch))
 diff --git a/devel/pkgconf/Makefile b/devel/pkgconf/Makefile
-index d8b5ef8c7243b3a68d774c956215fc8a28a8e620..2c18d83e80911eb6cf3c21f3510c5e7dcfd919e7 100644
+index d8b5ef8c7243b3a68d774c956215fc8a28a8e620..72d46433f5dac572d7990abf344b332b5caef266 100644
 --- a/devel/pkgconf/Makefile
 +++ b/devel/pkgconf/Makefile
 @@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
@@ -1111,7 +1913,7 @@ index d8b5ef8c7243b3a68d774c956215fc8a28a8e620..2c18d83e80911eb6cf3c21f3510c5e7d
  PKG_NAME:=pkgconf
  PKG_VERSION:=1.8.0
 -PKG_RELEASE:=2
-+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
++PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),7)
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
  PKG_SOURCE_URL:=https://distfiles.ariadne.space/pkgconf
@@ -1711,7 +2513,7 @@ index ac7311acfdba8c1f2a04650e9e424ad30058550c..02a437a0ecf36e99bb327ac3cf5bc8ee
  
  define Package/lyaml/install
 diff --git a/lang/perl/Makefile b/lang/perl/Makefile
-index c7abfd4bc64d628d67904025cd466c4519840152..672fecc8e1a010b5e1a4279bb4a28aa1cc0ed21d 100644
+index c7abfd4bc64d628d67904025cd466c4519840152..d7db3d518f39b8b514618c642cdf496f86a5115b 100644
 --- a/lang/perl/Makefile
 +++ b/lang/perl/Makefile
 @@ -11,7 +11,7 @@ include perlver.mk
@@ -1719,7 +2521,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..672fecc8e1a010b5e1a4279bb4a28aa1
  PKG_NAME:=perl
  PKG_VERSION:=$(PERL_VERSION)
 -PKG_RELEASE:=1
-+PKG_RELEASE:=$(if $(NATIVE_BOOTSTRAP_PERL),0,1)
++PKG_RELEASE:=$(if $(NATIVE_BOOTSTRAP_PERL),0,2)
  
  PKG_SOURCE_URL:=https://www.cpan.org/src/5.0
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
@@ -1942,12 +2744,14 @@ index c7abfd4bc64d628d67904025cd466c4519840152..672fecc8e1a010b5e1a4279bb4a28aa1
 +$(eval $(call BuildPackage,perl-dev))
 diff --git a/lang/perl/files/native-config.over b/lang/perl/files/native-config.over
 new file mode 100644
-index 0000000000000000000000000000000000000000..583d079e4f016a496f53ed9d4ff6d02e6dd6099c
+index 0000000000000000000000000000000000000000..ad0e38cd75e100613fb787989742970e7849d7b9
 --- /dev/null
 +++ b/lang/perl/files/native-config.over
-@@ -0,0 +1,9 @@
-+# Configure reads these metadata overrides after its compiler and libc probes.
-+cf_time=$(/usr/bin/date -u -d "@${SOURCE_DATE_EPOCH:?}" '+%a %b %e %H:%M:%S UTC %Y') || exit 1
+@@ -0,0 +1,11 @@
++# OpenWrt records the archive epoch before patching. The recipe's Git time
++# also changes for module helpers unrelated to the installed CORE/config.h.
++read -r SOURCE_DATE_EPOCH < version.date || exit 1
++cf_time=$(LC_ALL=C /usr/bin/date -u -d "@${SOURCE_DATE_EPOCH:?}" '+%a %b %e %H:%M:%S UTC %Y') || exit 1
 +cf_by=builder
 +cf_email=builder@localhost
 +perladmin=$cf_email
@@ -1955,6 +2759,52 @@ index 0000000000000000000000000000000000000000..583d079e4f016a496f53ed9d4ff6d02e
 +mydomain=
 +myuname='linux openwrt x86_64 gnu/linux'
 +osvers=
+diff --git a/lang/perl/patches/130-avoid-implicit-previous-perl.patch b/lang/perl/patches/130-avoid-implicit-previous-perl.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..1dedc8cfe41a906283d23ab55ec911631e0dbe1f
+--- /dev/null
++++ b/lang/perl/patches/130-avoid-implicit-previous-perl.patch
+@@ -0,0 +1,40 @@
++Keep Perl's native module search path independent of the build root.
++
++Configure searches PATH for a previous Perl to infer compatible module
++trees. The initial build and a rebuild inside a root containing Perl then
++export different Config values. Keep the upstream no-interpreter default
++and honor explicit perl5 and inc_version_list settings.
++
++--- a/Configure
+++++ b/Configure
++@@ -7599,28 +7599,8 @@ EOH
++     d_dosuid=undef
++ fi
++ 
++-: Find perl5.005 or later.
++-echo "Looking for a previously installed perl5.005 or later... "
++-case "$perl5" in
++-'')	for tdir in `echo "$binexp$path_sep$PATH" | $sed "s/$path_sep/ /g"`; do
++-		: Check if this perl is recent and can load a simple module
++-		if $test -x $tdir/perl$exe_ext && $tdir/perl -Mless -e 'use 5.005;' >/dev/null 2>&1; then
++-			perl5=$tdir/perl
++-			break;
++-		elif $test -x $tdir/perl5$exe_ext && $tdir/perl5 -Mless -e 'use 5.005;' >/dev/null 2>&1; then
++-			perl5=$tdir/perl5
++-			break;
++-		fi
++-	done
++-	;;
++-*)	perl5="$perl5"
++-	;;
++-esac
++-case "$perl5" in
++-'')	echo "None found.  That's ok.";;
++-*)	echo "Using $perl5." ;;
++-esac
++-
+++# Use a previous Perl for getverlist only if explicitly configured.
+++# A native rebuild must not import module directories from the build root.
++ : Set the siteprefix variables
++ $cat <<EOM
++ 
 diff --git a/lang/perl/perl-parse-yapp/Makefile b/lang/perl/perl-parse-yapp/Makefile
 index 2ba9b499f4073b62a6d3d9b13d34a5da6f1ecb7f..d059d59d6fa31ca149c65af63d44073a80c57d74 100644
 --- a/lang/perl/perl-parse-yapp/Makefile
@@ -2114,7 +2964,7 @@ index 70851aabd061197b5d9c239c1ccbb64478eb2f4e..ad766238b9abb7b96756cc77adfce4c4
  
  define Package/perlbase-gdbm-file/install
 diff --git a/lang/perl/perlmod.mk b/lang/perl/perlmod.mk
-index 50cb923145ce90c54029bd7121d5bf3b801c1c42..d96f5c53fdbd6b74b62c95ab4281f6be9ed2ab11 100644
+index f5dd97a2f37e919946f0326c358785dd90ea1ed7..d57fd1218a0cf13bbce5acbd1e142dd8be148db3 100644
 --- a/lang/perl/perlmod.mk
 +++ b/lang/perl/perlmod.mk
 @@ -37,10 +37,11 @@ PERLMOD_TESTSDIR:=/usr/share/perl/perlmod-tests
@@ -2127,9 +2977,9 @@ index 50cb923145ce90c54029bd7121d5bf3b801c1c42..d96f5c53fdbd6b74b62c95ab4281f6be
  	($(FLOCK) -w 900 9 || { echo perlmod/host/relink: failed to acquire lock; exit 1; }; \
 -	    $(MAKE) -C $(1) perl && \
 +	    $(MAKE) -C $(1) perl MAP_LINKCMD="$(HOSTCC) -no-pie $(HOST_LDFLAGS)" && \
- 	    $(INSTALL_BIN) $(1)/perl $(PERL_CMD) && \
- 	    $(INSTALL_BIN) $(1)/perl $(STAGING_DIR_HOSTPKG)/usr/bin/perl \
- 	) 9> $(TMP_DIR)/.perlmod-perl.flock
+ 	    $(INSTALL_BIN) $(1)/perl $(PERL_CMD).new && \
+ 	    mv -f $(PERL_CMD).new $(PERL_CMD) && \
+ 	    $(INSTALL_BIN) $(1)/perl $(STAGING_DIR_HOSTPKG)/usr/bin/perl.new && \
 diff --git a/lang/python/python-argcomplete/Makefile b/lang/python/python-argcomplete/Makefile
 index cab19f977d3b105fbd1a0b1d7ab0c5e848bcc591..09341e0721c87f0a681e1f30b8ad513a78766da8 100644
 --- a/lang/python/python-argcomplete/Makefile
@@ -2459,6 +3309,28 @@ index b39dbfbacaca632ff7ac6123893b8b75d59e8a5e..78c2b46f921e757ff69f306ac87d4c9a
  
  include ../pypi.mk
  include $(INCLUDE_DIR)/package.mk
+diff --git a/lang/python/python-dbussy/Makefile b/lang/python/python-dbussy/Makefile
+index 91f1c6469e3b13b0311f77e2104232877e694f0d..04db51c7b826f88d82151cadf80cf02776859355 100644
+--- a/lang/python/python-dbussy/Makefile
++++ b/lang/python/python-dbussy/Makefile
+@@ -18,7 +18,7 @@ PKG_LICENSE:=LGPL-2.1-or-later
+ PKG_LICENSE_FILES:=COPYING
+ PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
+ 
+-PKG_BUILD_DEPENDS:=python-setuptools/host
++NATIVE_TOOL_DEPENDS:=python3 python3-build python3-installer python3-setuptools
+ 
+ PYTHON3_PKG_WHEEL_NAME:=dbussy
+ PYTHON3_PKG_WHEEL_VERSION:=1.3
+@@ -32,7 +32,7 @@ define Package/python3-dbussy
+   SUBMENU:=Python
+   TITLE:=D-Bus bindings over libdbus with asyncio support
+   URL:=https://gitlab.com/ldo/dbussy
+-  DEPENDS:=+python3-light +python3-asyncio +python3-ctypes +python3-xml +libdbus
++  DEPENDS:=+python3 +libdbus
+ endef
+ 
+ define Package/python3-dbussy/description
 diff --git a/lang/python/python-docutils/Makefile b/lang/python/python-docutils/Makefile
 index ac9e7593694f3c46895175e299034f68184e8bec..8305bb7057dd183e2decafa5efd00be7c2332743 100644
 --- a/lang/python/python-docutils/Makefile
@@ -3241,7 +4113,7 @@ index 8b6abce413cb06ee41983fe449270148bee9ff2b..baaac99459dc6ba218a290a0f64e0e7c
  $(eval $(call BuildPackage,python3-setuptools-scm-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python-setuptools/Makefile b/lang/python/python-setuptools/Makefile
-index 3c13b353000eeb36a96cc3769a6bb93f810572f0..23d204c6c2bb6acd80deed2fbe850dfa9e1c6408 100644
+index 3c13b353000eeb36a96cc3769a6bb93f810572f0..9d689ffc72258ce4853f0b60c9b225a589b64f8b 100644
 --- a/lang/python/python-setuptools/Makefile
 +++ b/lang/python/python-setuptools/Makefile
 @@ -10,6 +10,7 @@ include $(TOPDIR)/rules.mk
@@ -3269,16 +4141,22 @@ index 3c13b353000eeb36a96cc3769a6bb93f810572f0..23d204c6c2bb6acd80deed2fbe850dfa
  
  define Package/python3-setuptools/Default
    SECTION:=lang
-@@ -43,6 +37,8 @@ $(call Package/python3-setuptools/Default)
+@@ -43,6 +37,14 @@ $(call Package/python3-setuptools/Default)
    DEPENDS:=+python3
  endef
  
 +NATIVE_TOOL_DEPENDS:=python3 python3-build python3-installer python3-wheel python3-packaging
 +
++# A previous setuptools registers _distutils_hack via a .pth file at startup.
++# Give the wheel installer its module path without importing that hook, so
++# compiling _distutils_hack produces the same bytecode as the initial build.
++PYTHON3_PKG_INSTALL_PYTHON_ARGS:=-S
++PYTHON3_PKG_INSTALL_VARS:=PYTHONPATH=$(PYTHON3_PKG_DIR)
++
  define Package/python3-setuptools/description
  Setuptools is a fully-featured, actively-maintained, and stable library
  designed to facilitate packaging Python projects.
-@@ -55,7 +51,3 @@ endef
+@@ -55,7 +57,3 @@ endef
  $(eval $(call Py3Package,python3-setuptools))
  
  $(eval $(call BuildPackage,python3-setuptools))
@@ -3561,7 +4439,7 @@ index b740428aa604c153da1903033b60e7113965d182..d2cdebb6db365f4b2be6aa04578cd1de
 -$(eval $(call BuildPackage,python3-yaml-src))
 -$(eval $(call HostBuild))
 diff --git a/lang/python/python3-package.mk b/lang/python/python3-package.mk
-index 1f8f828b6e991dbf70e0e329b48c70e6ab135a0d..ab144e22989dddca9673c3877ddb784a415514c9 100644
+index 1f8f828b6e991dbf70e0e329b48c70e6ab135a0d..0a1999639b27bdfd374768b21a382ee4c4714511 100644
 --- a/lang/python/python3-package.mk
 +++ b/lang/python/python3-package.mk
 @@ -176,6 +176,17 @@ define Py3Package
@@ -3590,7 +4468,15 @@ index 1f8f828b6e991dbf70e0e329b48c70e6ab135a0d..ab144e22989dddca9673c3877ddb784a
    endif # Package/$(1)/install
  endef
  
-@@ -268,6 +280,31 @@ define Py3Build/Compile/Distutils
+@@ -215,6 +227,7 @@ PYTHON3_PKG_BUILD_ARGS?=
+ PYTHON3_PKG_BUILD_PATH?=$(PYTHON3_PKG_SETUP_DIR)
+ 
+ PYTHON3_PKG_INSTALL_VARS?=
++PYTHON3_PKG_INSTALL_PYTHON_ARGS?=
+ 
+ PYTHON3_PKG_WHEEL_NAME?=$(subst -,_,$(if $(PYPI_SOURCE_NAME),$(PYPI_SOURCE_NAME),$(PKG_NAME)))
+ PYTHON3_PKG_WHEEL_VERSION?=$(PKG_VERSION)
+@@ -268,6 +281,31 @@ define Py3Build/Compile/Distutils
  	)
  endef
  
@@ -3610,7 +4496,7 @@ index 1f8f828b6e991dbf70e0e329b48c70e6ab135a0d..ab144e22989dddca9673c3877ddb784a
 +
 +define Py3Build/Install/Default
 +	$(NATIVE_PKG_RUN) $(if $(PYTHON3_PKG_INSTALL_VARS),--env-list '$(subst ','\'',$(PYTHON3_PKG_INSTALL_VARS))') --script ' \
-+		/usr/bin/python3 -m installer \
++		/usr/bin/python3 $(PYTHON3_PKG_INSTALL_PYTHON_ARGS) -m installer \
 +			--overwrite-existing \
 +			--destdir /work/destdir \
 +			--compile-bytecode 0 \
@@ -3622,7 +4508,7 @@ index 1f8f828b6e991dbf70e0e329b48c70e6ab135a0d..ab144e22989dddca9673c3877ddb784a
  define Py3Build/Compile/Default
  	$(call Py3Build/InstallBuildDepends)
  	$(call Python3/Run, \
-@@ -298,6 +335,7 @@ define Py3Build/Install/Default
+@@ -298,6 +336,7 @@ define Py3Build/Install/Default
  		$(PYTHON3_PKG_INSTALL_VARS) \
  	)
  endef
@@ -3630,7 +4516,7 @@ index 1f8f828b6e991dbf70e0e329b48c70e6ab135a0d..ab144e22989dddca9673c3877ddb784a
  
  Py3Build/Compile=$(Py3Build/Compile/Default)
  Py3Build/Install=$(Py3Build/Install/Default)
-@@ -308,10 +346,12 @@ ifeq ($(strip $(PYTHON3_PKG_FORCE_DISTUTILS_SETUP)),1)
+@@ -308,10 +347,12 @@ ifeq ($(strip $(PYTHON3_PKG_FORCE_DISTUTILS_SETUP)),1)
  endif
  
  ifeq ($(strip $(PYTHON3_PKG_BUILD)),1)
@@ -3660,7 +4546,7 @@ index 968c3472cf4f9db5093c9a4375f5c5cc60456533..4c8f281ea592ef008f0f68e13bbc91de
 +
  endmenu
 diff --git a/lang/python/python3/Makefile b/lang/python/python3/Makefile
-index 2f73be1f4fb35255fac303c20cacdf77c5522b0d..38245a13226487a84e83cc3306169689a5aee233 100644
+index e6d1bd99546c95ab251eb71456f8ff9b89bb4474..fe1f659feee1e548d328726923dceab8e698755c 100644
 --- a/lang/python/python3/Makefile
 +++ b/lang/python/python3/Makefile
 @@ -24,26 +24,29 @@ PKG_LICENSE_FILES:=LICENSE Doc/copyright.rst Doc/license.rst Modules/_ctypes/dar
@@ -5388,7 +6274,7 @@ index 9cd69048e5caf8a7c50695a6ce6885449c6aff8f..d695ecc9e485bf265fffc355242a6106
  $(eval $(call BuildPackage,libexpat))
 +$(eval $(call BuildPackage,libexpat-dev))
 diff --git a/libs/faad2/Makefile b/libs/faad2/Makefile
-index b30db5154fbfaf28cb7928e9ca4567327d6af5b1..3cb11c29527441d53b8660b255489cf01cdea82d 100644
+index c64898532ce8c1e2e54948cb3377312e49c59720..86dad7662e737652e7b3374db77b84f7156e67c0 100644
 --- a/libs/faad2/Makefile
 +++ b/libs/faad2/Makefile
 @@ -76,5 +76,20 @@ define Package/libfaad2/install
@@ -5513,19 +6399,10 @@ index 9434c4e6a6d848390034a535ec79170e324ead85..a28ee0fdba1356b92dae9a15b6a9aace
  $(eval $(call BuildPackage,libmagic))
 +$(eval $(call BuildPackage,libmagic-dev))
 diff --git a/libs/flac/Makefile b/libs/flac/Makefile
-index 55a0c80f38da39f19d1455f2045540d0224920c5..c6d3f34722d45471e0470d7158567b0cac022c58 100644
+index 3f927c922aa13bd648aafb9ec44edccc8eb5874e..f66184aa37f94f5061ccd8da87c767c4e5c651fa 100644
 --- a/libs/flac/Makefile
 +++ b/libs/flac/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=flac
- PKG_VERSION:=1.4.3
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://downloads.xiph.org/releases/flac/
-@@ -60,7 +60,23 @@ endef
+@@ -62,7 +62,23 @@ endef
  
  define Package/libflac/install
  	$(INSTALL_DIR) $(1)/usr/lib
@@ -7178,7 +8055,7 @@ index 6f86d8bda29c6f7b6a8266148d10f7ff9277f6ab..862b7edb13a455647026653c1db0de1e
  $(eval $(call BuildPackage,libevdev))
 +$(eval $(call BuildPackage,libevdev-dev))
 diff --git a/libs/libgcrypt/Makefile b/libs/libgcrypt/Makefile
-index 7c6c53fd00b29bf3bf0e34499176a31cc006155d..ae83451bdfaf968c90e7582dd3610a0489020ca4 100644
+index 3e8f7dc6375a8f4a971b910669798a5bc57e8378..eb5beabda53cf5da80f01cb0ed336bc3ebdf40de 100644
 --- a/libs/libgcrypt/Makefile
 +++ b/libs/libgcrypt/Makefile
 @@ -21,6 +21,8 @@ PKG_CPE_ID:=cpe:/a:gnupg:libgcrypt
@@ -7241,7 +8118,7 @@ index 7c6c53fd00b29bf3bf0e34499176a31cc006155d..ae83451bdfaf968c90e7582dd3610a04
  $(eval $(call BuildPackage,libgcrypt))
 +$(eval $(call BuildPackage,libgcrypt-dev))
 diff --git a/libs/libgpg-error/Makefile b/libs/libgpg-error/Makefile
-index a5098c01740668f64b851b8fc9e46d1cd152140c..28e8565ec110ee179e98b4b030112a4f0b617302 100644
+index 4cef218522d9b62615c838206bbe5e39ff843794..dcf7c36e154069def1d926c02c349bc1c931a80a 100644
 --- a/libs/libgpg-error/Makefile
 +++ b/libs/libgpg-error/Makefile
 @@ -42,67 +42,38 @@ define Package/libgpg-error/description
@@ -7971,7 +8848,7 @@ index 7cef09d71b71a07c67adfe0b0a66d70e0e1f110f..9bc6ac073527130ee18b99deb069c6f8
  $(eval $(call BuildPackage,libmpc))
 +$(eval $(call BuildPackage,libmpc-dev))
 diff --git a/libs/libnvme/Makefile b/libs/libnvme/Makefile
-index bcf0894b69857ad022a99bd59fcc5fb13907a0aa..fb539ac9ee87d4531a318ae4b43869d342cc4d9d 100644
+index ce7c28f502bab02f84079a1c21a4468c668d0f07..23db74329cb3c91bd35916e3d4c276bf18f456da 100644
 --- a/libs/libnvme/Makefile
 +++ b/libs/libnvme/Makefile
 @@ -16,6 +16,8 @@ PKG_LICENSE:=GPL-2.0-or-later
@@ -8014,10 +8891,10 @@ index bcf0894b69857ad022a99bd59fcc5fb13907a0aa..fb539ac9ee87d4531a318ae4b43869d3
 +
 +$(eval $(call BuildPackage,libnvme-dev))
 diff --git a/libs/libogg/Makefile b/libs/libogg/Makefile
-index 7d4b3ffe217fd2fe182a00dcdd4496e41101051c..2e9ad0f9de7e0e24f92259bd6df7cd46e9baae58 100644
+index f74fef4f6fb003089cbec359b84db3dddb77047e..853c242c875b2ac56628c29539079b79f566edab 100644
 --- a/libs/libogg/Makefile
 +++ b/libs/libogg/Makefile
-@@ -43,20 +43,26 @@ endef
+@@ -44,20 +44,26 @@ endef
  
  TARGET_LDFLAGS += -Wl,--gc-sections,--as-needed
  
@@ -8249,7 +9126,7 @@ index eff0a352a59a131c487353ad607b81d9b277ffc5..6db6ab650093894d0b0d0e726a96492b
  $(eval $(call BuildPackage,libpng))
 +$(eval $(call BuildPackage,libpng-dev))
 diff --git a/libs/libpsl/Makefile b/libs/libpsl/Makefile
-index e554c007cac8ee0531407dab9be584e74df209b1..0e8cd980b303ba8613217f5a220c763bef4acfbd 100644
+index 98536cc0cb3b4651139ed1fe8a6f2d26379a3581..194b54a955f9c47e55bd43ea678cc33103d1832c 100644
 --- a/libs/libpsl/Makefile
 +++ b/libs/libpsl/Makefile
 @@ -17,6 +17,8 @@ PKG_MAINTAINER:=W. Michael Petullo <mike@flyn.org>
@@ -8446,18 +9323,9 @@ index eab581ebb50dd1cdc6b184b3a937f6323600b36f..0f76bcc80ed39762c6a03230055e8563
  $(eval $(call BuildPackage,libsndfile))
 +$(eval $(call BuildPackage,libsndfile-dev))
 diff --git a/libs/libsoup3/Makefile b/libs/libsoup3/Makefile
-index 554630a2004cd8c92d7c365cd06a02e8b60004eb..48dfb1eb936af37ef039be3fc8004b7b4f26ca0a 100644
+index b97233e698d30acbd32b8375e1edbf7948de3f47..4c46a6b95f2de2925e41a3632f3eff07996802ed 100644
 --- a/libs/libsoup3/Makefile
 +++ b/libs/libsoup3/Makefile
-@@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=libsoup3
- PKG_VERSION:=3.7.1
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=libsoup-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=@GNOME/libsoup/$(basename $(PKG_VERSION))
 @@ -19,11 +19,15 @@ PKG_LICENSE:=LGPL-2.1-or-later
  PKG_LICENSE_FILES:=COPYING
  PKG_CPE_ID:=cpe:/a:gnome:libsoup
@@ -11709,7 +12577,7 @@ index 62c00aa8d4577e701e7b30ffe26bcacfa9aac329..f2be2695fe4a0cdffd3eced4775e3fc5
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-download
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-backup
 diff --git a/net/clamav/Makefile b/net/clamav/Makefile
-index 6b61e31873982ab2a14af1b6704464683b361e88..5172347c435a4a7c66291e70d63f3144db8b7909 100644
+index e8c82f7ef61fac8b8b54b6268bbc5479809ff314..40d721ac4b3b143c68a5b16332174020e7d5c1b7 100644
 --- a/net/clamav/Makefile
 +++ b/net/clamav/Makefile
 @@ -22,6 +22,7 @@ PKG_LICENSE_FILES:=COPYING*
@@ -12028,18 +12896,9 @@ index 7b9b2a958c3dc3592506ec0caa0cd3faffc63e42..1a3127a331fce92d08ab72b4acf144cf
  
  define Package/haproxy/install
 diff --git a/net/krb5/Makefile b/net/krb5/Makefile
-index 31a827f816ad1703ce4597d9d1c9ee75a8697867..8be379151df9a2ff650357e18f4892f7efd325da 100644
+index 73f3295e56e8d647942622eafa4eca8d320c64cd..170141c003a8e5185a16367211806a536c117ad1 100644
 --- a/net/krb5/Makefile
 +++ b/net/krb5/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=krb5
- PKG_VERSION:=1.22.3
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_MAINTAINER:=W. Michael Petullo <mike@flyn.org>
- 
 @@ -72,24 +72,24 @@ define Package/krb5-client
  	TITLE:=Kerberos 5 Client
  endef
@@ -14580,7 +15439,7 @@ index ad03af9eaba052c5a265d6b4c3700022fa88ef35..e63a74cadb483971d732e010d44b2578
  endef
  
 diff --git a/net/weechat/Makefile b/net/weechat/Makefile
-index d85fc977cf1ba72176bddfa4243d1d9fe5c5dfb2..e4a16225041acdd6decb7e72969d440a4d2fa3a7 100644
+index 2f0ae9d12d7a05aa28a98fac27cdb0c66e0c3b6b..1814a2a95570c4caec57a3f47d8345ccabd5eac9 100644
 --- a/net/weechat/Makefile
 +++ b/net/weechat/Makefile
 @@ -63,6 +63,7 @@ define Package/weechat-minimal
@@ -15687,6 +16546,32 @@ index 9c9117ed51f1c55bb7a81809d67faef540410f5b..449b2088e93f5b6e57518d0b6e082baa
  
  $(eval $(call BuildPackage,bc))
 -$(eval $(call BuildPackage,dc))
+diff --git a/utils/bigclown/bigclown-gateway/Makefile b/utils/bigclown/bigclown-gateway/Makefile
+index 04e260603139d70b3b4f01a4fb420081e5fa01b0..98d30303da540b5816cff8b92721bc2c7b2122b3 100644
+--- a/utils/bigclown/bigclown-gateway/Makefile
++++ b/utils/bigclown/bigclown-gateway/Makefile
+@@ -16,6 +16,8 @@ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=LICENSE
+ 
+ include ../../../lang/python/pypi.mk
++NATIVE_TOOL_DEPENDS:=python3 python3-build python3-installer python3-setuptools
++
+ include $(INCLUDE_DIR)/package.mk
+ include ../../../lang/python/python3-package.mk
+ 
+@@ -28,11 +30,9 @@ define Package/bigclown-gateway
+   DEPENDS:= \
+     +kmod-usb-serial-ftdi \
+     +kmod-usb-acm \
++    +python3 \
+     +python3-click \
+     +python3-click-log \
+-    +python3-codecs \
+-    +python3-decimal \
+-    +python3-openssl \
+     +python3-paho-mqtt \
+     +python3-pyserial \
+     +python3-yaml \
 diff --git a/utils/btrfs-progs/Makefile b/utils/btrfs-progs/Makefile
 index eda74b8308d5e53a07909f1840331632a49e34d9..91e81ffd69c5037e0fad47d74597bacd59f1a4ef 100644
 --- a/utils/btrfs-progs/Makefile
@@ -16338,7 +17223,7 @@ index 982ae367598147ac95d6bf641aed4ea8890c7cdd..2fcfefe5566425a65f8b1aa8ff1fea5a
  $(eval $(call BuildPackage,fontconfig))
 +$(eval $(call BuildPackage,fontconfig-dev))
 diff --git a/utils/fuse-overlayfs/Makefile b/utils/fuse-overlayfs/Makefile
-index 410a57c9469f6f4ddc20268355743a21949c8d3c..ededaa07c5221fd4e609425007b662439ff2c7b8 100644
+index c907c40c5d49111a2a0b16b4009923a9d33732e3..6a44927858ac11632e6a39563e5762a5679c6802 100644
 --- a/utils/fuse-overlayfs/Makefile
 +++ b/utils/fuse-overlayfs/Makefile
 @@ -16,6 +16,8 @@ PKG_FIXUP:=autoreconf
@@ -16674,6 +17559,19 @@ index c8a7413bcf7253013fde5f2b4f0aaa877ab9d26b..109860575b68878ed85342b55f470616
 +endef
 +
 +$(eval $(call BuildPackage,hwdata-dev))
+diff --git a/utils/inotify-tools/Makefile b/utils/inotify-tools/Makefile
+index bfd33a0c81cb4b25cd01938ca956b990b291a702..ae708d93652a37e44d32f5498213d12fec2eb02d 100644
+--- a/utils/inotify-tools/Makefile
++++ b/utils/inotify-tools/Makefile
+@@ -28,7 +28,7 @@ RUST_TARGET_DIR:=$(PKG_BUILD_DIR)/target/$(RUSTC_TARGET_ARCH)/$(CARGO_PKG_PROFIL
+ LIB_SOFILE:=libinotifytools.so.0.4.1
+ 
+ define Build/Configure
+-	$(MAKE) -C $(PKG_BUILD_DIR) headers CC="$(TARGET_CC)" CFLAGS="$(TARGET_CFLAGS)"
++	$(call Build/Compile/Default,headers)
+ endef
+ 
+ define Build/Compile
 diff --git a/utils/irqbalance/Makefile b/utils/irqbalance/Makefile
 index 558f51b596f8fcf66af2e8e15861f5595929ad89..0512a36b986ae71760b9e6375e0f046140df07eb 100644
 --- a/utils/irqbalance/Makefile
@@ -17200,12 +18098,12 @@ index e32847c51189161cf99db52e17754432f0f0b3f3..8a40fa753644ae0dc8ab86a59e44c6f8
    Full version of GNU less utility
  endef
 diff --git a/utils/librespeed-cli-rust/Makefile b/utils/librespeed-cli-rust/Makefile
-index 096156d9225035b37a74aea62d5094f92a8f6867..bef7782f1ec55ed4ff3e4debb83ac6ba6a10e330 100644
+index d9ed7043dd6fef85d3e856a303636af3434d8f71..2f0865641ffbe3f1aa9b30572a63d0318698fdfa 100644
 --- a/utils/librespeed-cli-rust/Makefile
 +++ b/utils/librespeed-cli-rust/Makefile
-@@ -53,13 +53,12 @@ endef
- # AES-GCM measured under half of libopenssl's throughput. libopenssl is in the
- # image anyway, so linking against it is both faster and one TLS stack fewer.
+@@ -52,13 +52,12 @@ endef
+ # would run portable C there. libopenssl has it and other packages share it, so
+ # link against that. HTTP/2 is a default feature too and is left out with it.
  RUST_PKG_FEATURES:=native-tls
 -CARGO_PKG_ARGS+= --no-default-features
 +NATIVE_DEV_DEPENDS:=libopenssl-dev
@@ -17431,7 +18329,7 @@ index 0000000000000000000000000000000000000000..d17aaa6f878c19de33416e822a6ed8a7
 + ACLOCAL_AMFLAGS = -I m4
 + all: config.h
 diff --git a/utils/nvme-cli/Makefile b/utils/nvme-cli/Makefile
-index 810817728bfad11a839fbb3579d2d1b7e6394850..66cc57cee67e116de9c5b33ede423b43f1b6b939 100644
+index cecccd7356df47a5c2bf6c5818f309558665e858..0909e6977eba47bd7ae4a93d3e60e944994a7309 100644
 --- a/utils/nvme-cli/Makefile
 +++ b/utils/nvme-cli/Makefile
 @@ -16,6 +16,8 @@ PKG_LICENSE:=GPL-2.0-or-later
@@ -17921,7 +18819,7 @@ index 0000000000000000000000000000000000000000..bb47d0b672fc29b8767d0b0c55cbe68f
 + 			flags = label.FormatMountLabel(flags, selinuxLabelTest)
 + 		}
 diff --git a/utils/procps-ng/Makefile b/utils/procps-ng/Makefile
-index 70844e28af9438e9f33345259cd06cab902343d5..45896cd83ebe0f22572e201fbf34fc21fdbd5560 100644
+index 10c7fba86319ea76ba48caa518cee8366f25e82e..07ff67ed70b200bda2e828d0835628b10f902c12 100644
 --- a/utils/procps-ng/Makefile
 +++ b/utils/procps-ng/Makefile
 @@ -24,13 +24,15 @@ PKG_BUILD_PARALLEL:=1
@@ -18643,11 +19541,14 @@ index bf32d53c9ee246403e20ce7485bca2cc6aee3fc7..8f68917818af688244d5133032b0d41a
  define Package/ripgrep
    SECTION:=utils
 diff --git a/utils/screen/Makefile b/utils/screen/Makefile
-index bfb9a3be32c5e5fdb4405879d9b75cc82d7a9f02..6150be22b9daa52d0f7405d43d98a0e676b5e02f 100644
+index bfb9a3be32c5e5fdb4405879d9b75cc82d7a9f02..f9697d1a4e4616e33979396cfa1b65ed564d9460 100644
 --- a/utils/screen/Makefile
 +++ b/utils/screen/Makefile
-@@ -23,6 +23,8 @@ PKG_CPE_ID:=cpe:/a:gnu:screen
- PKG_INSTALL:=1
+@@ -20,9 +20,10 @@ PKG_LICENSE:=GPL-3.0-or-later
+ PKG_LICENSE_FILES:=COPYING
+ PKG_CPE_ID:=cpe:/a:gnu:screen
+ 
+-PKG_INSTALL:=1
  PKG_BUILD_PARALLEL:=1
  
 +NATIVE_DEV_DEPENDS += libncurses-dev libcrypt-compat-dev
@@ -18655,7 +19556,7 @@ index bfb9a3be32c5e5fdb4405879d9b75cc82d7a9f02..6150be22b9daa52d0f7405d43d98a0e6
  include $(INCLUDE_DIR)/package.mk
  
  define Package/screen
-@@ -39,7 +41,7 @@ define Package/screen/description
+@@ -39,7 +40,7 @@ define Package/screen/description
  	terminal between several processes, typically interactive shells.
  endef
  
@@ -18906,6 +19807,21 @@ index 6be0a75c8fbf33cb74adec84e2511698f85ca31f..7ea2a7e4294e5c8b2c9d476efde8dd89
  include $(INCLUDE_DIR)/meson.mk
  
  define Package/shared-mime-info
+diff --git a/utils/sinqtt/Makefile b/utils/sinqtt/Makefile
+index 90b531d5cca0f45cd012e900cf3233b4f7ac4d4b..d7921bb76d974561e9ba487c118d0d3cbabd088c 100644
+--- a/utils/sinqtt/Makefile
++++ b/utils/sinqtt/Makefile
+@@ -23,7 +23,9 @@ include $(INCLUDE_DIR)/rust-package.mk
+ 
+ # sinqtt declares Rust 1.100 as its minimum and OpenWrt builds with an
+ # older one. Drop this when OpenWrt has that version.
+-CARGO_PKG_ARGS += --ignore-rust-version
++define Build/Compile
++	$(call Build/Compile/Cargo,,--ignore-rust-version)
++endef
+ 
+ # The ring crate needs SSE2 on x86 and OpenWrt builds Rust for i586 on
+ # every 32-bit x86 target.
 diff --git a/utils/squashfs-tools/Makefile b/utils/squashfs-tools/Makefile
 index 27168832dcdcbeeb445b2355b801490335c4f31e..9c5c220ff56fea8eee8d6d0ec7a1b0041e20853d 100644
 --- a/utils/squashfs-tools/Makefile
@@ -19426,6 +20342,56 @@ index e41372fa09c71c9ade871e5e62d364325b8be451..b216e2d0e6bd0c08da81b07a8d3c51b0
  endef
  
  define Package/xfs-mkfs/install
+diff --git a/utils/xfsprogs/patches/160-quote-compiler-commands.patch b/utils/xfsprogs/patches/160-quote-compiler-commands.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..6620ea5a3e4e6f719d67c1c1a1ffd1ca95697267
+--- /dev/null
++++ b/utils/xfsprogs/patches/160-quote-compiler-commands.patch
+@@ -0,0 +1,44 @@
++Keep compiler commands with arguments intact in the utility check.
++
++AC_PACKAGE_NEED_UTILITY already quotes its second argument in the shell.
++Pass the variable using M4 quoting so that a compiler such as
++'g++ -std=gnu++11' remains a single argument to test. Keep the shipped
++configure script in sync.
++
++--- a/m4/package_utilies.m4
+++++ b/m4/package_utilies.m4
++@@ -40,12 +40,12 @@ AC_DEFUN([AC_PACKAGE_UTILITIES],
++   [ AC_PROG_CC
++     cc="$CC"
++     AC_SUBST(cc)
++-    AC_PACKAGE_NEED_UTILITY($1, "$cc", cc, [C compiler])
+++    AC_PACKAGE_NEED_UTILITY($1, [$cc], cc, [C compiler])
++ 
++     AC_PROG_CXX
++     cxx="$CXX"
++     AC_SUBST(cxx)
++-    AC_PACKAGE_NEED_UTILITY($1, "$cxx", cxx, [C++ compiler])
+++    AC_PACKAGE_NEED_UTILITY($1, [$cxx], cxx, [C++ compiler])
++ 
++     if test -z "$MAKE"; then
++         AC_PATH_PROG(MAKE, gmake,, $PATH)
++--- a/configure
+++++ b/configure
++@@ -20072,7 +20072,7 @@ ac_compiler_gnu=$ac_cv_c_compiler_gnu
++ 
++     cc="$CC"
++ 
++-     if test -z ""$cc""; then
+++     if test -z "$cc"; then
++         echo
++         echo FATAL ERROR: cc does not seem to be installed.
++         echo xfsprogs cannot be built without a working C compiler installation.
++@@ -20464,7 +20464,7 @@ ac_compiler_gnu=$ac_cv_c_compiler_gnu
++ 
++     cxx="$CXX"
++ 
++-     if test -z ""$cxx""; then
+++     if test -z "$cxx"; then
++         echo
++         echo FATAL ERROR: cxx does not seem to be installed.
++         echo xfsprogs cannot be built without a working C++ compiler installation.
 diff --git a/utils/xxhash/Makefile b/utils/xxhash/Makefile
 index 21e22ec4ba1357fcf00306053e3384e8a282c56f..a5baa378f0e5df2fa4f1cc329aae360f1e72da02 100644
 --- a/utils/xxhash/Makefile
@@ -19562,10 +20528,19 @@ index aff1c79baa10e5511a73e103fa57ec047b6db40c..cfd96d0da68e25687056747c6d1a9a5a
  PKG_BUILD_FLAGS:=no-mips16
  
 diff --git a/utils/zoneinfo/Makefile b/utils/zoneinfo/Makefile
-index 06efdac1134047d473963d5d2438e533cb51b293..02b2bfc1b20bfa075e6ad8b522e672c345c8dad6 100644
+index 06efdac1134047d473963d5d2438e533cb51b293..133be3d0b39a29ee62debf6541da59c9e4c54980 100644
 --- a/utils/zoneinfo/Makefile
 +++ b/utils/zoneinfo/Makefile
-@@ -126,17 +126,14 @@ define Build/Prepare
+@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=zoneinfo
+ PKG_VERSION:=2026f
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ #As i couldn't find real license used "Public Domain"
+ #as reference to https://data.iana.org/time-zones/tz-link.html
+@@ -126,21 +126,19 @@ define Build/Prepare
  	(cd $(PKG_BUILD_DIR) && tar -xzf $(DL_DIR)/$(PKG_SOURCE_CODE) && tar -xzf $(DL_DIR)/$(PKG_SOURCE))
  endef
  
@@ -19586,10 +20561,15 @@ index 06efdac1134047d473963d5d2438e533cb51b293..02b2bfc1b20bfa075e6ad8b522e672c3
 -		TOPDIR="$(PKG_INSTALL_DIR)" \
 -		TZDIR="$(PKG_INSTALL_DIR)/zoneinfo" \
 -		install
-+	$(call Build/Compile/Default,install)
++	$(call Build/Compile/Default,tzdata.zi install)
  endef
  
  define Package/zoneinfo-core/install
+ 	$(INSTALL_DIR) $(1)/usr/share/zoneinfo
++	$(INSTALL_DATA) $(PKG_BUILD_DIR)/tzdata.zi $(1)/usr/share/zoneinfo/
+ 	for i in \
+ 		CET CST6CDT EET EST EST5EDT GB-Eire \
+ 		GB    GMT   GMT+0 GMT-0 GMT0  Greenwich  \
 diff --git a/utils/zsh/Makefile b/utils/zsh/Makefile
 index 332f9fbdd1893dcaa82c14c8e1b83041f242a351..0192eb8987bf4d49a298bdc21b27f83ea96ab0d3 100644
 --- a/utils/zsh/Makefile
@@ -19746,7 +20726,7 @@ index 0000000000000000000000000000000000000000..f81fc71aa5b0d55086339ba3b933c6c2
 ++#undef newline
 + #include <pcre2.h>
 diff --git a/utils/zstd/Makefile b/utils/zstd/Makefile
-index c839ac299155ce46b34428e6cf04a187577134ac..944a095c3a127f417170ba3be48ab12f20be828f 100644
+index c839ac299155ce46b34428e6cf04a187577134ac..00ca67a18349ec4ebf6c24b8e2ecbe9db20ac5f4 100644
 --- a/utils/zstd/Makefile
 +++ b/utils/zstd/Makefile
 @@ -2,7 +2,13 @@ include $(TOPDIR)/rules.mk
@@ -19754,11 +20734,11 @@ index c839ac299155ce46b34428e6cf04a187577134ac..944a095c3a127f417170ba3be48ab12f
  PKG_NAME:=zstd
  PKG_VERSION:=1.6.0
 -PKG_RELEASE:=1
-+ZSTD_LIB_RELEASE:=1
++ZSTD_LIB_RELEASE:=3
 +ifneq ($(filter m1 m2-base,$(NATIVE_BOOTSTRAP_STAGE)),)
 +PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),$(ZSTD_LIB_RELEASE))
 +else
-+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
++PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),3)
 +PKG_BUILD_DEPENDS:=xz liblz4
 +endif
  

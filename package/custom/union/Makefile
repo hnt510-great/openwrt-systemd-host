@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=union
 PKG_VERSION:=6.8.4
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
 PKG_HASH:=4a6df78894c1d6b6591316e291a69bf2451d6d3059e632a52e99921c1ba2f615
@@ -18,6 +18,7 @@ NATIVE_DEV_DEPENDS:=kf6-karchive-dev kf6-kcolorscheme-dev kf6-kconfig-dev kf6-kc
 	qt6svg-dev zlib-dev \
 	kf6-ki18n-dev \
 	kf6-kwidgetsaddons-dev
+NATIVE_TOOL_DEPENDS:=qt6shadertools-dev spirv-tools
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

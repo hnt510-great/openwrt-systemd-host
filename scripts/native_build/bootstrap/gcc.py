@@ -14,9 +14,10 @@ import subprocess
 import time
 
 from native_build.apk import adbdump_json
-from native_build.bootstrap import seed
+from native_build.bootstrap import gcc16, seed
 from native_build.compat import load_script
 from native_build.m2 import toolchain as m2
+from native_build.m2.recipes import gcc_bootstrap_tools
 from native_build.root.policy import M1_SCAFFOLD_EXACT
 from native_build.root.repository.imports import lookup_packageinfo_sources
 
@@ -86,6 +87,13 @@ class Bootstrap:
         if self.host_triple.split('-', 1)[0] != 'x86_64' or self.host_triple == TARGET:
             raise RuntimeError(f'M1 host-gcc requires a separate x86_64 GCC, found {self.host_triple}')
         self.initial_identity = self.source_record(repo)
+        if self.inputs(m2.m2_1_spec())[0]['PKG_VERSION'] == gcc16.VERSION:
+            # Fail before even the first M1 build step if provenance is missing.
+            from native_build.bootstrap import gcc16_tools
+            for name, checksum in gcc16_tools.sources(repo).items():
+                gcc16.checked(repo / 'dl' / name, checksum)
+            with gcc16.verified_sources(repo, repo / 'dl'):
+                pass
         self.inputs_file = self.output / 'sysroot-sources.json'
         self.sources = json.loads(self.inputs_file.read_text()) if self.inputs_file.is_file() else {}
 
@@ -160,6 +168,18 @@ class Bootstrap:
     def unpack(self, spec, *, patches=True) -> Path:
         fields, inputs = self.inputs(spec)
         archive = self.repo / 'dl' / fields['PKG_SOURCE']
+        if fields['PKG_NAME'] == 'gcc' and fields['PKG_VERSION'] == gcc16.VERSION:
+            if not patches:
+                raise RuntimeError('GCC 16 requires the locked patch series')
+            src = self.output / 'sources/gcc'
+            receipt = gcc16.prepare(self.repo, archive.parent, src, 'm1')
+            if receipt['sources'] != inputs['sources']:
+                raise RuntimeError('GCC source lock changed during M1')
+            proof = self.output / 'gcc16-source.json'
+            proof.write_text(json.dumps(receipt, indent=2) + '\n')
+            self.sources[archive.name] = dict(inputs, receipt_sha256=seed.sha256_file(proof))
+            self.inputs_file.write_text(json.dumps(self.sources, indent=2, sort_keys=True) + '\n')
+            return src
         if not archive.is_file():
             raise RuntimeError(f'M1 {spec.target} needs locked source {archive}')
         digest = seed.sha256_file(archive)
@@ -287,13 +307,14 @@ class Bootstrap:
         # compiler must not introduce the distro's C++ headers or libstdc++.
         src = self.unpack(m2.m2_1_spec())
         gcc_version = self.inputs(m2.m2_1_spec())[0]['PKG_VERSION']
+        include_version = gcc16.install_version(gcc_version)
         build = self.output / 'libstdcxx-build'
         build.mkdir()
         env = self.target_env()
         self.run(build, [
             self.path(src / 'libstdc++-v3/configure'), f'--build={TARGET}', f'--host={TARGET}',
             f'--target={TARGET}', '--prefix=/usr', '--libdir=/usr/lib',
-            f'--with-gxx-include-dir=/usr/include/c++/{gcc_version}',
+            f'--with-gxx-include-dir=/usr/include/c++/{include_version}',
             '--enable-libstdcxx-dual-abi', '--with-default-libstdcxx-abi=new',
             '--enable-clocale=gnu', '--disable-multilib', '--disable-nls',
             '--disable-libstdcxx-pch', '--disable-libstdcxx-debug', '--disable-werror',
@@ -303,7 +324,7 @@ class Bootstrap:
         runtime = self.output / 'cxx-install'
         runtime.mkdir()
         self.run(build, ['make', 'DESTDIR=/work/cxx-install', 'install'], env)
-        (self.output / 'cxx-headers').symlink_to(f'cxx-install/usr/include/c++/{gcc_version}')
+        (self.output / 'cxx-headers').symlink_to(f'cxx-install/usr/include/c++/{include_version}')
         for lib in sorted(runtime.glob('usr/lib*/libstdc++.so*')):
             if not lib.name.endswith('.py'):
                 shutil.copy2(lib, self.libdir / lib.name, follow_symlinks=False)
@@ -456,6 +477,9 @@ int main(void) {
             command = shlex.join(driver_command(name))
             wrapper.write_text(f'#!/bin/sh\nexec {command} "$@"\n')
             wrapper.chmod(0o755)
+        if self.inputs(m2.m2_1_spec())[0]['PKG_VERSION'] == gcc16.VERSION:
+            from native_build.bootstrap import gcc16_tools
+            gcc16_tools.install(self.repo, island, self.sysroot)
         (island / 'host-tools.json').write_text(json.dumps(receipt, indent=2) + '\n')
 
     def seal(self, host_dir: Path):
@@ -606,6 +630,10 @@ int main(void) {
             ('findutils-find', 'findutils-xargs'), ('m4',), ('tar',), ('gzip',),
             ('make',), ('bison',), ('perl',), m2.BINUTILS_ALL_PACKAGES,
         ]
+        for tool in gcc_bootstrap_tools(self.inputs(m2.m2_1_spec())[0]['PKG_VERSION']):
+            if sources[tool.select_packages[0]].split(':', 1)[0] != tool.target:
+                raise RuntimeError(f'Unexpected GCC bootstrap tool provider: {tool.target}')
+            selections.append(tool.select_packages)
         env = seed._clean_make_env()
         env['NATIVE_HOST_ROOT'] = str(host_dir)
         package_records = {}
@@ -777,12 +805,31 @@ def stage1_handoff(repo, config, seed_dir, m2_dir, version, jobs):
     nonshared = work / 'libc_nonshared.a'
     shutil.copy2(nonshared, lib / nonshared.name)
     inputs[nonshared.name] = seed.sha256_file(nonshared)
+    if version == gcc16.VERSION:
+        work32 = top / 'build32'
+        work32.mkdir()
+        makefile, cmd = handoff_command(repo, config, seed_dir, gcc_source, work32, gcc_build,
+                                         glibc_src, jobs, m32=True)
+        (work32 / 'handoff.mk').write_text(makefile)
+        m2._run_logged(cmd, repo, log.with_name('00-gcc-stage1-i686.log'), repo=repo, env=m2._make_env())
+        from native_build.m2 import gcc_config
+        if not gcc_config.matches_x86_elf((work32 / 'stage1-32').read_bytes()[:20], m32=True):
+            raise RuntimeError('Wrong Stage 1 i686 probe ABI')
+        lib32 = upper / 'usr/lib32'
+        lib32.mkdir()
+        for name in (*HANDOFF_CRT, 'libc_nonshared.a'):
+            src = work32 / 'csu' / name
+            if not src.is_file():
+                src = work32 / name
+            shutil.copy2(src, lib32 / name)
+            inputs['32/' + name] = seed.sha256_file(src)
     seed.freeze_tree_readonly(upper)
     (top / 'inputs.json').write_text(json.dumps({
         'stage1_files': load_script('native-stage1-handoff').inventory(gcc_build),
         'stage1_compiler': {name: seed.sha256_file(gcc_build / 'gcc' / name)
                             for name in ('xgcc', 'xg++', 'cc1', 'cc1plus')},
-        'probes': {name: seed.sha256_file(work / name) for name in ('stage1-c', 'stage1-cxx')},
+        'probes': {name: seed.sha256_file(work / name) for name in ('stage1-c', 'stage1-cxx')} | (
+            {'stage1-32': seed.sha256_file(work32 / 'stage1-32')} if version == gcc16.VERSION else {}),
         'libc_startfiles': inputs,
         'layer_sha256': seed.compute_tree_sha256(upper),
         'gcc_startfiles_and_runtime': {

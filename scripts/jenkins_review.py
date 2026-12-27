@@ -9,7 +9,7 @@ import sys
 import textwrap
 import time
 
-LIMIT = 600
+LIMIT = 20 * 60
 AGY = '/opt/jenkins/agy'
 SETTINGS = Path.home() / 'openwrt-review-settings.json'
 EFFORTS = ('high', 'medium', 'low', 'xhigh')

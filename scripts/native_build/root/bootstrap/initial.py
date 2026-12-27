@@ -17,7 +17,7 @@ from native_build.filesystem import rm_tree, write_text_atomic
 from native_build.paths import BOOTSTRAP_MANIFEST_NAME, BOOTSTRAP_ROOT_NAME, find_host_apk
 from native_build.root.assembly import apply_bootstrap_base_files
 from native_build.root.policy import (
-    M1_LEGACY_DEV_SO_LINKS, M1_SCAFFOLD_EXACT, builder_m2_packages, is_bootstrap_forbidden,
+    M1_LEGACY_DEV_SO_LINKS, M1_SCAFFOLD_EXACT, BUILDER_SUPPORT, builder_m2_packages, is_bootstrap_forbidden,
 )
 from native_build.root.verification import audit_bootstrap_root_files, verify_root_layout
 
@@ -28,6 +28,7 @@ def assemble_bootstrap_root(
     m1_dir: Path,
     output_dir: Path,
     force: bool = False,
+    *, bootstrap_repo: Path | None = None,
 ) -> dict:
     """Assemble temporary m3-wave1-bootstrap-root from frozen M2 + whitelisted M1 Shell/GNU."""
     repo = repo.resolve()
@@ -45,7 +46,7 @@ def assemble_bootstrap_root(
 
     m2_manifest_path = m2_dir / 'm2-manifest.json'
     m2_root_dir = m2_dir / 'm2-toolchain-root'
-    m2_repo_dir = m2_dir / 'repo'
+    m2_repo_dir = bootstrap_repo or m2_dir / 'repo'
     m1_manifest_path = m1_dir / native_seed.HOST_GCC_M3_MANIFEST
     m1_repo_dir = m1_dir / native_seed.REPO_DIR_NAME
     for req in (m2_manifest_path, m2_root_dir, m2_repo_dir / 'packages.adb',
@@ -60,15 +61,16 @@ def assemble_bootstrap_root(
     if not pub_key.is_file():
         raise RuntimeError(f'Missing M2 public key: {pub_key}')
 
-    # 1. Exact version-pinned M2 package set: 27 root packages + glibc-locale-utf8.
+    # 1. Pin the compiler root and the two independently signed builder packages.
     m2_versions = repo_pkg_versions(host_apk, m2_repo_dir)
 
-    m2_install_names = builder_m2_packages(m2_manifest)
+    frozen = builder_m2_packages(m2_manifest)
+    m2_install_names = sorted(set(frozen).union(BUILDER_SUPPORT))
     m2_pinned: list[str] = []
     for pkg in m2_install_names:
         ver = m2_versions.get(pkg)
         if not ver:
-            raise RuntimeError(f'M2 repo missing APK version for {pkg}')
+            raise RuntimeError(f'Bootstrap repo missing APK version for {pkg}')
         m2_pinned.append(f'{pkg}={ver}')
 
     # 2. Exact version-pinned M1 pure Shell/GNU scaffolding.
@@ -138,7 +140,7 @@ def assemble_bootstrap_root(
         # scaffolding packages so per-package overlays can cleanly upgrade M1 runtime
         # libs (e.g. libattr/libacl/libpcre2) to freshly built native M3 versions.
         world_path = etc_apk / 'world'
-        m2_set = set(m2_install_names)
+        m2_set = set(frozen)
         new_world_lines: list[str] = []
         for raw_line in world_path.read_text().splitlines():
             line = raw_line.strip()
@@ -199,7 +201,8 @@ def assemble_bootstrap_root(
             'm2_generation_id': m2_manifest.get('generation_id'),
             'm2_root_tree_sha256': m2_manifest.get('root_tree_sha256'),
             'm1_generation_id': m1_manifest.get('generation_id'),
-            'm2_packages': {p: m2_versions[p] for p in m2_install_names},
+            'm2_packages': {p: m2_versions[p] for p in frozen},
+            'builder_support': {p: m2_versions[p] for p in BUILDER_SUPPORT if p not in frozen},
             'm1_scaffold_packages': {p: m1_versions[p] for p in m1_install_names},
             'installed_packages': dict(sorted(installed.items())),
             'removed_m1_dev_so': sorted(removed_dev_so),

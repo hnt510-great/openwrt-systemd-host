@@ -45,7 +45,8 @@ def decide(path, current, verify=None):
         if not isinstance(old, dict):
             return report('missing build inputs')
         result['previous'] = old.get('sha256')
-        if manifest.get('schema_version') != 1 or old.get('schema') != current.get('schema'):
+        schema = 2 if old.get('bootstrap', {}).get('frozen_packages') == 'root' else 1
+        if manifest.get('schema_version') != schema or old.get('schema') != current.get('schema'):
             return report('input format changed')
         if not result['previous']:
             return report('missing input digest')

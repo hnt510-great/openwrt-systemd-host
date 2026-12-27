@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 include $(TOPDIR)/toolchain/binutils/source.mk
 
-PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),2)
 BINUTILS_LD_PATCH:=$(TOPDIR)/toolchain/binutils/patches/$(BASE_VERSION)/300-001_ld_makefile_patch.patch
 PKG_FILE_DEPENDS:=$(BINUTILS_LD_PATCH)
 NATIVE_INPUT_FILES:=$(BINUTILS_LD_PATCH)
@@ -122,9 +122,11 @@ NATIVE_BUILD_DIR:=$(PKG_BUILD_DIR)-build
 NATIVE_RO_SRC:=1
 NATIVE_EXTRA_CFLAGS:=-Wno-unused-value
 
+# Only the i386 linker scripts need /usr/lib32 for indirect DT_NEEDED libraries.
 define Build/Prepare
 	$(call Build/Prepare/Default)
 	patch -p1 -d $(PKG_BUILD_DIR) < $(BINUTILS_LD_PATCH)
+	$(if $(CONFIG_GCC_USE_VERSION_16),echo 'eelf_i386.c: private LIB_PATH := /usr/lib32' >> $(PKG_BUILD_DIR)/ld/Makefile.in)
 endef
 
 define Build/Configure

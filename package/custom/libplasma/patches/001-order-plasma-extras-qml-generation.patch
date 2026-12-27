@@ -1,0 +1,19 @@
+Subject: Order Plasma Extras cache generation after its QML imports
+
+BasicPlasmoidHeading and BackgroundMetrics import org.kde.plasma.plasmoid.
+Without an ordering edge qmlcachegen may run before plasmoidplugin.qmltypes
+exists and generate different AOT code depending on parallelism. Make both
+local imports available before compiling Extras. The core module already
+has a dependency through ecm_add_qml_module.
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -3,6 +3,9 @@ add_subdirectory(plasma)
+ add_subdirectory(declarativeimports)
+ add_subdirectory(plasmaquick)
+ 
++# qmlcachegen resolves local imports while compiling the extras module.
++add_dependencies(plasmaextracomponentsplugin plasmoidplugin org_kde_plasmacomponents3)
++
+ ecm_qt_install_logging_categories(
+     EXPORT PLASMA
+     FILE plasma-framework.categories

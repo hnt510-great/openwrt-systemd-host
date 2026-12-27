@@ -1,0 +1,35 @@
+The NVPTX assembler preserves inline assembly location comments in its
+output. Apply the existing -ffile-prefix-map to those filenames as well,
+so device archives do not embed paths from the build sandbox.
+
+---
+--- a/gcc/final.cc
++++ b/gcc/final.cc
+@@ -72,6 +72,7 @@
+ #include "intl.h"
+ #include "cfgrtl.h"
+ #include "debug.h"
++#include "file-prefix-map.h"
+ #include "tree-pass.h"
+ #include "tree-ssa.h"
+ #include "cfgloop.h"
+@@ -2609,7 +2610,8 @@
+ 		loc = expand_location (ASM_INPUT_SOURCE_LOCATION (body));
+ 		if (*loc.file && loc.line)
+ 		  fprintf (asm_out_file, "%s %i \"%s\" 1\n",
+-			   ASM_COMMENT_START, loc.line, loc.file);
++			   ASM_COMMENT_START, loc.line,
++			   remap_debug_filename (loc.file));
+ 		fprintf (asm_out_file, "\t%s\n", string);
+ #if HAVE_AS_LINE_ZERO
+ 		if (*loc.file && loc.line)
+@@ -2648,7 +2650,8 @@
+ 		app_enable ();
+ 		if (expanded.file && expanded.line)
+ 		  fprintf (asm_out_file, "%s %i \"%s\" 1\n",
+-			   ASM_COMMENT_START, expanded.line, expanded.file);
++			   ASM_COMMENT_START, expanded.line,
++			   remap_debug_filename (expanded.file));
+ 	        output_asm_insn (string, ops);
+ #if HAVE_AS_LINE_ZERO
+ 		if (expanded.file && expanded.line)

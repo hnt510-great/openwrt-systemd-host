@@ -96,7 +96,7 @@ def find_stale_apks(
 
     def provided(info: dict) -> set[str]:
         return {info['name'], *(dep_name(p) for p in info.get('provides', ())
-                                if p.startswith('so:'))}
+                                if p.startswith(('so:', 'so32:')))}
 
     def required(info: dict) -> set[str]:
         return {dep_name(p) for p in info.get('depends', ()) if not p.startswith('!')}

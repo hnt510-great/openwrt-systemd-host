@@ -18,7 +18,8 @@ from native_test import SERVICE_DEPS, in_native
 TREE = Path(__file__).resolve().parents[2]
 SOURCES = sorted((TREE / 'package/custom/openwrt-needrestart/src').glob('*.c'))
 
-MANUAL = 'CanStart=yes\nCanStop=yes\nRefuseManualStart=no\nRefuseManualStop=no\n'
+MANUAL = ('CanStart=yes\nCanStop=yes\nRefuseManualStart=no\nRefuseManualStop=no\n'
+          'ActiveState=active\nMainPID=123\nKillMode=control-group\n')
 
 
 class NeedrestartTests(unittest.TestCase):
@@ -365,6 +366,68 @@ class NeedrestartTests(unittest.TestCase):
         self.assertEqual(r['processes_unreadable'], 1)
         self.assertTrue(r['services'])
 
+    def inaccessible_root(self):
+        _, _, proc = self.process(deleted=False, cgroup='/user.slice/independent.scope')
+        self.json('ownership.json', {})
+        self.private_namespace(proc, 'mnt')
+        (proc / 'root').unlink()
+        (proc / 'test-exe').unlink()
+        (proc / 'map_files/1000-2000').unlink()
+        self.write('proc/1/mountinfo', '1 0 0:31 / / rw - fs root rw\n')
+        self.write('proc/123/mountinfo', '2 1 0:180 / / rw - fs root rw\n')
+        self.write('proc/123/maps', '1000-2000 r-xp 00001000 00:b4 91 /usr/bin/example\n'
+                   '2000-3000 r-xp 00002000 00:b4 92 /usr/lib/libexample.so\n'
+                   '3000-4000 r-xp 00000000 00:00 0 [vdso]\n')
+        return proc
+
+    def test_shared_pid_foreign_root_with_exclusive_code_mappings(self):
+        self.inaccessible_root()
+        r = self.scan()
+        self.assertEqual(r['processes_excluded'], 1)
+        self.assertEqual(r['processes_unreadable'], 0)
+        self.assertEqual(r['warnings'], [])
+        self.assertEqual(r['services'], [])
+
+    def test_foreign_root_mixed_mappings_keep_removed_host_code(self):
+        proc = self.inaccessible_root()
+        with (proc / 'maps').open('a') as f:
+            f.write('4000-5000 r-xp 00000000 00:1f 33 /usr/lib/old.so (deleted)\n')
+        (proc / 'map_files/4000-5000').symlink_to(self.root / 'old-123')
+        r = self.scan(2)
+        self.assertEqual(r['processes_excluded'], 0)
+        files = r['services'][0]['processes'][0]['files']
+        self.assertEqual([(f['path'], f['reason']) for f in files], [('/usr/lib/old.so', 'removed')])
+
+    def test_ambiguous_root_or_maps_cannot_exclude_process(self):
+        self.inaccessible_root()
+        for file, data in (
+            ('1/mountinfo', ''),
+            ('1/mountinfo', '1 0 0:31 / / rw - fs root rw\n2 1 0:180 / /usr rw - fs usr rw\n'),
+            ('123/mountinfo', '2 1 0:31 / / rw - fs root rw\n'),
+            ('123/mountinfo', '2 1 0:180 / / rw - fs root rw\n3 1 0:180 / / rw - fs root rw\n'),
+            ('123/maps', '1000-2000 r-xp 00000000 00:b4 92 /usr/lib/libexample.so\n'),
+            ('123/maps', '1000-2000 r-xp 00000000 00:b4 91 /usr/bin/example\nbad\n'),
+        ):
+            with self.subTest(file=file, data=data):
+                path = self.root / 'proc' / file
+                original = path.read_text()
+                path.write_text(data)
+                r = self.scan(2)
+                self.assertEqual(r['processes_excluded'], 0)
+                self.assertEqual(r['processes_unreadable'], 1)
+                path.write_text(original)
+
+    def test_inaccessible_root_keeps_verified_host_executable(self):
+        proc = self.inaccessible_root()
+        (proc / 'test-exe').symlink_to(self.root / 'usr/bin/example')
+        self.assertEqual(self.scan(2)['processes_excluded'], 0)
+
+    def test_inaccessible_root_keeps_directly_managed_service(self):
+        self.inaccessible_root()
+        self.write('proc/123/cgroup', '0::/system.slice/example.service\n')
+        self.json('ownership.json', {'123': {'unit': 'example.service'}})
+        self.assertEqual(self.scan(2)['processes_excluded'], 0)
+
     def test_no_application_or_cgroup_name_blacklist(self):
         self.process(cgroup='/user.slice/user-1000.slice/app.slice/libpod-' + 'f' * 64 + '.scope',
                      file='opt/vendor/bin/sandbox-worker')
@@ -490,6 +553,33 @@ class NeedrestartTests(unittest.TestCase):
         subject = self.scan()['services'][0]
         self.assertTrue(subject['disruptive'])
         self.assertEqual(subject['recommended_action'], "systemctl restart 'new-notification.service'")
+
+    def test_residual_user_process_needs_review(self):
+        self.process(cgroup='/user.slice/user-1000.slice/user@1000.service/app.slice/test.service')
+        for properties in (MANUAL.replace('=active', '=inactive'),
+                           MANUAL.replace('MainPID=123', 'MainPID=0'),
+                           MANUAL.replace('MainPID=123\n', ''),
+                           MANUAL.replace('control-group', 'none'),
+                           MANUAL.replace('control-group', 'process').replace('123', '456'),
+                           MANUAL.replace('control-group', 'mixed').replace('123', '456')):
+            with self.subTest(properties=properties):
+                self.json('ownership.json', {'123': {'unit': 'test.service', 'user': True,
+                                                     'properties': properties}})
+                s = self.scan()['services'][0]
+                self.assertTrue(s['disruptive'])
+                self.assertIn('Maintenance review', s['recommended_action'])
+                self.assertEqual(s['processes'][0]['pid'], 123)
+
+    def test_main_only_stop_must_cover_every_finding(self):
+        self.process()
+        unit = {'unit': 'example.service', 'properties': MANUAL.replace('control-group', 'process')}
+        self.json('ownership.json', {'123': unit})
+        self.assertIn('systemctl restart', self.scan()['services'][0]['recommended_action'])
+        self.process(pid=124)
+        self.json('ownership.json', {'123': unit, '124': unit})
+        s = self.scan()['services'][0]
+        self.assertEqual(len(s['processes']), 2)
+        self.assertIn('Maintenance review', s['recommended_action'])
 
     def test_pid_1_never_gets_direct_restart_advice(self):
         self.process(pid=1)

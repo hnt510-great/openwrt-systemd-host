@@ -142,7 +142,7 @@ library_abi_stamps = $(foreach dep,$(filter-out $(BUILD_PACKAGES),$(1)),\
 native_sibling_provides = $(foreach dep,$(1),\
 	$(if $(filter undefined,$(origin Package/$(dep)/install)),,$(PKG_BUILD_DIR)/.pkgdir/$(dep).elf.provides))
 native_missing_sonames = $(filter-out $(patsubst %=0,%,$(foreach f,$(filter %.sonames,$(1)) $(2),$(file <$(f)))),\
-	$(filter so:%,$(file <$(3))))
+	$(filter so:% so32:%,$(file <$(3))))
 native_abi_stamps = $(if $(wildcard $(3)),\
 	$(if $(call native_missing_sonames,$(1),$(2),$(3)),$(1),$(filter %.version,$(1))),$(1))
 # The top-level config can enable packages built by other variants of this
@@ -347,6 +347,14 @@ define Build/CoreTargets
 	$(call BuildTimeLog,end,configure)
 
   $(call Build/Exports,$(STAMP_BUILT))
+  ifeq ($(NATIVE_REPACK_ONLY),1)
+    ifeq ($(and $(filter m1 m2-base,$(NATIVE_BOOTSTRAP_STAGE)),$(filter gcc glibc zlib zstd,$(PKG_NAME)),$(NATIVE_SELECT_PACKAGES)),)
+      $$(error Only staged toolchain packages can use NATIVE_REPACK_ONLY)
+    endif
+  $(STAMP_BUILT): $(NATIVE_WORK_DIR)/install-verified
+	test -d "$(PKG_INSTALL_DIR)"
+	touch $$@
+  else
   $(STAMP_BUILT): $(STAMP_CONFIGURED) $(STAMP_BUILT_DEPENDS)
 	$(call BuildTimeLog,begin,compile)
 	rm -f $$@
@@ -359,6 +367,7 @@ define Build/CoreTargets
 	$(foreach hook,$(Hooks/Install/Post),$(call $(hook))$(sep))
 	touch $$@
 	$(call BuildTimeLog,end,compile)
+  endif
 
   $(STAMP_INSTALLED) : export PATH=$$(TARGET_PATH_PKG)
   $(STAMP_INSTALLED): $(STAMP_BUILT) $(SCRIPT_DIR)/stage-package.py

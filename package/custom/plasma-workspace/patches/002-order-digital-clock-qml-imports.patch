@@ -1,0 +1,15 @@
+Subject: Generate local QML types before compiling the digital clock
+
+Parallel builds could generate the applet cache before the private
+digital clock plugin registered its types. This changed the generated
+C++ for CalendarView, DigitalClock, Tooltip and main.qml. Order the
+applet after the four QML modules it imports from this build tree.
+--- a/applets/digital-clock/CMakeLists.txt
++++ b/applets/digital-clock/CMakeLists.txt
+@@ -15,3 +15,6 @@ plasma_add_applet(org.kde.plasma.digital
+         main.xml
+     GENERATE_APPLET_CLASS
+ )
++
++# qmlcachegen reads these local modules' type descriptions during AOT compilation.
++add_dependencies(org.kde.plasma.digitalclock digitalclockplugin clockplugin calendarplugin timezoneplugin)

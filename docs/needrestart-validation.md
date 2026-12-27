@@ -1,5 +1,33 @@
 # needrestart validation
 
+## Shared PID namespace and residual processes, 1.1.0-r2 — 2026-12-26
+
+Built the scanner alone using the desktop configuration in an isolated
+workspace with signed dependencies and the existing amd64 kernel manifest.
+The scanner suite passed 90 tests, including mixed mappings, missing
+isolation evidence, managed services, inactive units and main-only stops.
+All eight LuCI RPC tests and the Node view tests passed. No VM was run.
+
+On the router, four processes shared PID 1's PID namespace while their root
+and executable mappings belonged to an independent filesystem. The old
+scanner reported partial coverage, four unreadable processes and three
+warnings. The terminal unit was inactive with no main PID and
+`KillMode=process`, but its cgroup still contained a replaced host executable.
+
+The router verified the signed local index and APK. The simulated and actual
+upgrades changed only `openwrt-needrestart` from 1.1.0-r1 to 1.1.0-r2.
+The APK SHA-256 was `26c37bed3c32b8ee4d647bcc99c139bdf52f2cc6bfe409b2d03352f23ecdaea5`.
+APK world was byte-identical. The signed rollback simulation selected
+only the previous scanner. No feed was published.
+
+The queued worker and fresh CLI scans both reported complete host and kernel
+coverage, zero unreadable processes and zero warnings. The independent
+workload remained running. Both reports retained the five removed GNOME
+Shell libraries and the replaced host helper, with maintenance review for
+both units. LuCI RPC returned the fresh CLI report with no pending request
+or error. The boot ID stayed the same, `kernelctl check` passed and systemd
+reported no failed units. No desktop or container restart was performed.
+
 ## Host-only scanner 1.1.0-r1 — 2026-12-19
 
 The [current scope](needrestart.md) replaces the earlier combined runtime

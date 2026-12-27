@@ -340,18 +340,22 @@ static bool manual_restart(struct scan *ctx, json_object *service, bool user)
 			      "--no-pager",
 			      "--property=CanStart,CanStop,RefuseManualStart,RefuseManualStop",
 			      "--property=RequiredBy,BoundBy,ConsistsOf,RemainAfterExit,Delegate",
+			      "--property=ActiveState,MainPID,KillMode",
 			      "--",
 			      (char *)str(service, "name"),
 			      NULL};
 	char *data, *save, *line;
 	bool start = false, stop = false, manual_start = false, manual_stop = false;
+	bool active = false, group_kill = false, main_only = false;
+	json_object *processes = get(service, "processes");
+	json_object *first = json_object_array_get_idx(processes, 0);
+	long main_pid = 0;
 
 #ifdef NEEDRESTART_TEST
 	if (*test_root) {
-		json_object *p = json_object_array_get_idx(get(service, "processes"), 0);
 		char key[32];
 
-		snprintf(key, sizeof(key), "%d", json_object_get_int(get(p, "pid")));
+		snprintf(key, sizeof(key), "%d", json_object_get_int(get(first, "pid")));
 		json_object *fixture = get(ctx->owners, key);
 
 		data = strdup(str(fixture, "properties"));
@@ -371,15 +375,35 @@ static bool manual_restart(struct scan *ctx, json_object *service, bool user)
 			manual_start = true;
 		else if (!strcmp(line, "RefuseManualStop=no"))
 			manual_stop = true;
-		else if (strcmp(line, "RequiredBy=") && strcmp(line, "BoundBy=") &&
-			 strcmp(line, "ConsistsOf=") && strcmp(line, "RemainAfterExit=no") &&
-			 strcmp(line, "Delegate=no")) {
+		else if (!strcmp(line, "ActiveState=active"))
+			active = true;
+		else if (!strcmp(line, "KillMode=control-group"))
+			group_kill = true;
+		else if (!strcmp(line, "KillMode=process") || !strcmp(line, "KillMode=mixed"))
+			main_only = true;
+		else if (!strncmp(line, "MainPID=", 8)) {
+			char *end;
+
+			main_pid = strtol(line + 8, &end, 10);
+			if (*end || main_pid <= 0 || main_pid > INT_MAX) {
+				free(data);
+				return false;
+			}
+		} else if (strcmp(line, "RequiredBy=") && strcmp(line, "BoundBy=") &&
+			   strcmp(line, "ConsistsOf=") && strcmp(line, "RemainAfterExit=no") &&
+			   strcmp(line, "Delegate=no")) {
 			free(data);
 			return false;
 		}
 	}
 	free(data);
-	return start && stop && manual_start && manual_stop;
+	if (!start || !stop || !manual_start || !manual_stop || !active || !main_pid)
+		return false;
+	/* A cgroup can outlive its unit. Only assume a graceful stop of
+	 * non-main processes when the manager signals the entire group.
+	 */
+	return group_kill || (main_only && length(processes) == 1 &&
+			      json_object_get_int64(get(first, "pid")) == main_pid);
 }
 
 void service_advice(struct scan *ctx)

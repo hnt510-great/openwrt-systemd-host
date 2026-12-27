@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "version": "16.2.1",
+  "date": "20261029",
+  "gitrev": "9854b2abd1c53ec5909a0c6fc2a89d27110865e9",
+  "srpm": {
+    "file": "gcc-16.2.1-3.fc45.src.rpm",
+    "sha256": "2cd86e16d008273a91a9241fc2c38fa0352a2255e4754c84b275544e99f960c5",
+    "url": "https://dl.fedoraproject.org/pub/fedora/linux/updates/45/Everything/source/tree/Packages/g/gcc-16.2.1-3.fc45.src.rpm",
+    "fingerprint": "4F50A6114CD5C6976A7F1179655A4B02F577861E"
+  },
+  "spec": {
+    "file": "gcc.spec",
+    "sha256": "72434812359ee6ab10ef4844b42b74b9cc096cf022efb5a7bfd1e88a76f47e39"
+  },
+  "gcc": {
+    "file": "gcc-16.2.1-20261029.tar.xz",
+    "sha256": "0d9d5e19470b8ac95deb0d030d6ebe1ff925e40329a026ab46add57a22022f9f"
+  },
+  "isl": {
+    "file": "isl-0.24.tar.bz2",
+    "sha256": "fcf78dd9656c10eb8cf9fbd5f59a0b6b01386205fe1934b3b287a0a1898145c0",
+    "version": "0.24"
+  },
+  "nvptx_tools": {
+    "file": "nvptx-tools-212da2e781ed0f9423824e85eb04819958513f7a.tar.xz",
+    "sha256": "1c6d2933e67e1a481bf67abb89d989b1e1baade49a77e0755ac6499390d0680f",
+    "gitrev": "212da2e781ed0f9423824e85eb04819958513f7a"
+  },
+  "newlib_cygwin": {
+    "file": "newlib-cygwin-d35cc82b5ec15bb8a5fe0fe11e183d1887992e99.tar.xz",
+    "sha256": "dd3462a0da12b3f0241e78250519e22e99998883d8d4e0061e51249c5e0369ec",
+    "gitrev": "d35cc82b5ec15bb8a5fe0fe11e183d1887992e99"
+  },
+  "math": {
+    "gmp": {
+      "file": "gmp-6.3.0.tar.gz",
+      "sha256": "e56fd59d76810932a0555aa15a14b61c16bed66110d3c75cc2ac49ddaa9ab24c"
+    },
+    "mpfr": {
+      "file": "mpfr-4.2.2.tar.gz",
+      "sha256": "826cbb24610bd193f36fde172233fb8c009f3f5c2ad99f644d0dea2e16a20e42"
+    },
+    "mpc": {
+      "file": "mpc-1.3.1.tar.gz",
+      "sha256": "ab642492f5cf882b74aa0cb730cd410a81edcdbec895183ce930e706c1c759b8"
+    }
+  }
+}

@@ -26,6 +26,7 @@ from native_build.compat import checkout_lock, clean_make_env, load_script, nati
 from native_build.filesystem import link_or_copy, rm_tree, write_text_atomic
 from native_build.inputs import digest
 from native_build.paths import WAVE1_MANIFEST_NAME, find_host_apk, native_host_root
+from native_build.root import toolchain_packages
 from native_build.root.assembly import assemble_native_root
 from native_build.root.bootstrap.initial import assemble_bootstrap_root
 from native_build.root.bootstrap.wave1 import assemble_wave1_root
@@ -129,6 +130,21 @@ def build_uapi(repo, config, work, repo_dir, m2_dir, root_dir, manifest, keys):
         print(f'Prepared Linux UAPI headers (log: {log})', flush=True)
 
 
+def bootstrap_tool_repo(repo, scratch, seed_dir, m2_dir):
+    """Keep partially restored M3 tools out of the temporary M1 scaffold."""
+    source = scratch / 'repo'
+    names = (*m2.M2_ROOT_APKS, *toolchain_packages.SUPPORT)
+    if set(read_producers_ledger(source)) == set(names):
+        return source
+    # A restore may already have imported bash or other Wave 1 packages
+    # before discovering an incomplete tool closure or a failed smoke test.
+    target = scratch / 'bootstrap-repo'
+    paths = m2.select_stage_apks(m2_dir / 'repo', m2.M2_ROOT_APKS, exact=True)
+    paths += m2.select_stage_apks(source, toolchain_packages.SUPPORT)
+    m2.assemble_and_index_repo(repo, seed_dir, target, paths, scratch / 'logs/m3-bootstrap-repo.log')
+    return target
+
+
 def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir, jobs):
     """Build both tool waves from their declared package dependencies."""
     tool_work = scratch / 'tools-work'
@@ -156,7 +172,9 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
                NATIVE_HOST_ROOT=str(native_host_root(repo)))
     tools_repo = scratch / 'tool-apks'
     perl_repo = scratch / 'perl-apks'
-    assemble_bootstrap_root(repo, m2_dir, seed_dir, scratch)
+    bootstrap_repo = bootstrap_tool_repo(repo, scratch, seed_dir, m2_dir)
+    env['NATIVE_BOOTSTRAP_APK_DIR'] = str(bootstrap_repo)
+    assemble_bootstrap_root(repo, m2_dir, seed_dir, scratch, bootstrap_repo=bootstrap_repo)
 
     def make_batch(stage, recipe_names, repo_dir, label, flags=(), *, available=WAVE1_MANIFEST_NAME,
                    tool_repo=None):
@@ -192,13 +210,13 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
         run_m2_logged(cmd, repo, scratch / 'logs' / f'{label}.log', repo=repo, env=env)
 
     # Populate the OpenWrt ELF provider metadata for the M2 libraries.
-    seed_m2_baseline(repo, m2_dir, tool_work)
+    seed_m2_baseline(repo, m2_dir, tool_work, bootstrap_repo=bootstrap_repo)
     first = {recipes[name] for name in wave1}
     second = {recipes[name] for name in wave2}
     uapi_dir = UAPI_SPEC.target.removeprefix('package/')
     satisfied = [f'NATIVE_BOOTSTRAP_SATISFIED={uapi_dir}']
     make_batch('m3-wave1-bootstrap', first, tools_repo, 'm3-wave1', satisfied)
-    assemble_wave1_root(repo, m2_dir, tools_repo, scratch)
+    assemble_wave1_root(repo, m2_dir, tools_repo, scratch, bootstrap_repo=bootstrap_repo)
 
     # Compile the temporary Perl separately so none of its stamps or APKs can
     # masquerade as the final Perl, even when resuming an interrupted build.
@@ -208,7 +226,7 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
                 f'NATIVE_REPO_DIR={perl_repo}', 'NATIVE_BOOTSTRAP_PERL=1',
                 'NATIVE_SELECT_PACKAGES=perl', 'NATIVE_BOOTSTRAP_STAGE=m3-wave1',
                 f'NATIVE_BOOTSTRAP_SEED={scratch}', f'NATIVE_JOBS={jobs}', 'compile']
-    seed_m2_baseline(repo, m2_dir, scratch / 'perl-work')
+    seed_m2_baseline(repo, m2_dir, scratch / 'perl-work', bootstrap_repo=bootstrap_repo)
     seed_wave1_baseline(repo, scratch, scratch / 'perl-work')
     run_m2_logged(perl_cmd, repo, scratch / 'logs/m3-temporary-perl.log', repo=repo, env=env)
     perl_info = json.loads((scratch / WAVE1_MANIFEST_NAME).read_text())
@@ -243,14 +261,14 @@ def copy_core_tools(repo, source, destination, keys, extras):
 def import_core_tools(repo, source, destination, keys, extras):
     ledger = read_producers_ledger(source)
     required = set(CORE_ROOT_PACKAGES) | set(extras)
-    origins = {ledger[name]['source'].split(':', 1)[0] for name in CORE_ROOT_PACKAGES
+    origins = {ledger[name]['source'].split(':', 1)[0] for name in (*WAVE1_ROOT_PACKAGES, *WAVE2_ROOT_PACKAGES)
                if name in ledger and ledger[name].get('source')}
     siblings = {name for name, entry in ledger.items()
                 if entry.get('source', '').split(':', 1)[0] in origins}
     available = set(read_producers_ledger(destination))
     for track, selection in (('userspace', required | siblings), ('kernel', set(extras))):
         entries = [(name, source / ledger[name]['filename'], ledger[name].get('source', ''))
-                   for name in sorted(selection) if name in ledger and ledger[name].get('track') == track]
+                   for name in sorted(selection - available) if name in ledger and ledger[name].get('track') == track]
         import_packages(repo, destination, track, entries, keys)
         available.update(name for name, _, _ in entries)
     return required <= available
@@ -283,6 +301,10 @@ def activate(repo, repo_dir, root_dir, manifest, m2_dir, candidate, keys, publis
         fcntl.flock(held, fcntl.LOCK_EX)
         ledger = read_producers_ledger(repo_dir)
         names.update(ledger[name]['filename'] for name in selected if name in ledger)
+        # A replacement M2 relinquishes every formerly frozen extra. Keep
+        # their bytes in the rollback set until userspace and both roots commit.
+        if published_m2 is not None:
+            names.update(item['filename'] for item in ledger.values() if item['track'] == 'm2')
         old_digest = None
         if ledger.get(UAPI_PACKAGE, {}).get('track') == 'm2':
             matches = sorted((m2_dir / 'repo').glob(f'{UAPI_PACKAGE}-*.apk'))
@@ -296,7 +318,8 @@ def activate(repo, repo_dir, root_dir, manifest, m2_dir, candidate, keys, publis
                 link_or_copy(repo_dir / name, backup_repo / name)
         moved = []
         try:
-            import_packages(repo, repo_dir, 'm2', m2_entries, keys, held_lock=held)
+            import_packages(repo, repo_dir, 'm2', m2_entries, keys, held_lock=held,
+                            prune_missing_for_track=published_m2 is not None)
             import_packages(repo, repo_dir, 'userspace', user_entries, keys,
                             previous_uapi_sha256=old_digest, held_lock=held)
             record_path = candidate / 'root.json'
@@ -353,7 +376,11 @@ def write_compiler_inputs(work: Path, toolchain: Path, *, host_apk: Path | None 
     except (OSError, ValueError):
         previous = None
     old_value = compiler_stamp(previous) if isinstance(previous, dict) and previous else None
-    if (old_value and cache.is_file() and cache.read_text() == identity
+    gcc_tools = ('usr/bin/cpp', 'usr/bin/gcc-ar', 'usr/bin/gcc-nm', 'usr/bin/gcc-ranlib',
+                 'usr/bin/gcov', 'usr/bin/gcov-tool', 'usr/bin/gcov-dump', 'usr/bin/lto-dump',
+                 'usr/lib/bfd-plugins/liblto_plugin.so')
+    if (old_value and all(name in previous for name in gcc_tools)
+            and cache.is_file() and cache.read_text() == identity
             and stamp.is_file() and stamp.read_bytes() == old_value.encode()):
         return
     apk = host_apk or find_host_apk(SCRIPTS.parent)
@@ -370,6 +397,8 @@ def write_compiler_inputs(work: Path, toolchain: Path, *, host_apk: Path | None 
     for name in ('usr/bin/gcc', 'usr/bin/g++', 'usr/bin/as', 'usr/bin/ld', 'usr/bin/ar',
                  'usr/bin/ranlib', 'usr/bin/nm', 'usr/bin/objcopy', 'usr/bin/strip',
                  'usr/lib/libc.so.6', 'usr/lib/libgcc_s.so.1', 'usr/lib/libstdc++.so.6'):
+        record(m2_root / name)
+    for name in gcc_tools:
         record(m2_root / name)
     for directory in ('usr/include', 'usr/lib/gcc', 'usr/libexec/gcc'):
         for path in (m2_root / directory).rglob('*'):
@@ -421,6 +450,7 @@ def ensure(args):
     restore = rebuild or host_errors or root_errors
     if not restore:
         import_m2_to_repo(repo, m2_dir, repo_dir, keys / 'private-key.pem', keys / 'public-key.pem')
+        toolchain_packages.ensure_packages(repo, m2_dir, repo_dir, config, work, toolchain_packages.SUPPORT)
         write_compiler_inputs(work, m2_dir)
         build_uapi(repo, config, work, repo_dir, m2_dir, root_dir, manifest, keys)
         entry = read_producers_ledger(repo_dir)[UAPI_PACKAGE]
@@ -458,15 +488,20 @@ def ensure(args):
             print('Preparing M1 for candidate M2', flush=True)
             m1_dir = get_m1()
             selected_m2 = candidate / 'm2'
-            gcc_version = inputs['packages']['package/feeds/packages/gcc']['version']
+            gcc_recipe = inputs['packages']['package/feeds/packages/gcc']
             uapi_spec = (UAPI_SPEC,)
             bootstrap_uapi = m2.effective_build_inputs(repo, config, uapi_spec)
-            _, compare = m2.run_m2_1(repo, m1_dir, selected_m2, args.jobs, config, gcc_version)
+            _, compare = m2.run_m2_1(
+                repo, m1_dir, selected_m2, args.jobs, config, gcc_recipe['version'],
+                expected_config=gcc_recipe.get('gcc_config'),
+            )
             m2.run_m2_2(repo, m1_dir, selected_m2, args.jobs, config)
             m2.assemble_m2_toolchain_root(repo, m1_dir, selected_m2, compare, inputs, bootstrap_uapi)
 
         import_m2_to_repo(repo, selected_m2, staging_repo, keys / 'private-key.pem',
                           keys / 'public-key.pem', bootstrap_uapi=True)
+        toolchain_packages.ensure_packages(repo, selected_m2, staging_repo, config, work,
+                                           toolchain_packages.SUPPORT, reuse_from=repo_dir)
         try:
             previous_root = json.loads(manifest.read_text())
         except (FileNotFoundError, ValueError):

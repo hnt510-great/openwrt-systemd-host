@@ -24,6 +24,7 @@ from native_build.hashing import sha256_file
 from native_build.image import audit, common, disk, repository, selection
 from native_build.image.rootfs import check_amd64_modules, copy_installer_overlay, prepare_rootfs
 from native_build.kernel import verification
+from native_build.root import toolchain_packages
 
 
 class NativeImageTest(unittest.TestCase):
@@ -483,6 +484,64 @@ class NativeImageTest(unittest.TestCase):
             (grub_dir / 'bootx64.efi').write_bytes(b'damaged grub\n')
             with self.assertRaisesRegex(RuntimeError, 'GRUB asset SHA-256 mismatch'):
                 verification.load_and_verify_kernel_manifest(km_path, pub_key)
+
+    def test_daily_cli_and_toolchain_headers_use_their_own_install_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            info = work / '.packageinfo'
+            source = toolchain_packages.ZSTD
+            info.write_text(f'Source-Makefile: {source}/Makefile\nPackage: libzstd-dev\nPackage: zstd\n')
+            stamp = work / 'zstd.default.install'
+            stamp.write_text('zstd\n')
+            packages = [
+                dict(name=name, track='userspace', source=source, version='1-r1', sha256=name)
+                for name in ('zstd', 'libzstd-dev')
+            ]
+            generation = dict(schema_version=toolchain_packages.m2.M2_SCHEMA, generation_id='current')
+            saved = work / 'toolchain-packages/receipts.json'
+            saved.parent.mkdir()
+            saved.write_text(json.dumps({'libzstd-dev': {
+                'generation_id': 'current', 'rules': 'rules', 'sha256': 'libzstd-dev',
+            }}))
+            with mock.patch.object(toolchain_packages, '_rules', return_value='rules'):
+                sources = toolchain_packages.verified_install_sources(REPO_ROOT, work, generation, packages)
+            self.assertEqual(sources, {'libzstd-dev': source})
+            args = dict(config={'CONFIG_PACKAGE_zstd': 'y', 'CONFIG_PACKAGE_libzstd-dev': 'y'},
+                        packageinfo_path=info, pkginfo_dir=work, repo_manifest={'packages': packages})
+            with self.assertRaisesRegex(RuntimeError, 'libzstd-dev.*expected in'):
+                selection.resolve_configured_package_names(**args, selection='y')
+            args['toolchain_sources'] = sources
+            self.assertCountEqual(selection.resolve_configured_package_names(**args, selection='y'),
+                                  ['libzstd-dev', 'zstd'])
+            stamp.write_text('libzstd-dev\n')
+            with self.assertRaisesRegex(RuntimeError, 'zstd .*expected in'):
+                selection.resolve_configured_package_names(**args, selection='y')
+            info.write_text(info.read_text().replace(source, 'package/other/zstd'))
+            with self.assertRaisesRegex(RuntimeError, 'libzstd-dev: toolchain producer'):
+                selection.resolve_configured_package_names(**args, selection='y')
+
+    def test_toolchain_receipts_must_match_the_selected_signed_packages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            saved = work / 'toolchain-packages/receipts.json'
+            saved.parent.mkdir()
+            generation = dict(schema_version=toolchain_packages.m2.M2_SCHEMA, generation_id='current')
+            entry = dict(name='libzstd-dev', source=toolchain_packages.ZSTD, track='userspace', sha256='digest')
+            receipt = dict(generation_id='current', rules='rules', sha256='digest')
+            with mock.patch.object(toolchain_packages, '_rules', return_value='rules'):
+                for package, record in (
+                    (entry, None),
+                    (entry, dict(receipt, generation_id='old')),
+                    (entry, dict(receipt, rules='previous')),
+                    (entry, dict(receipt, sha256='different')),
+                    (dict(entry, source='package/other/zstd'), receipt),
+                    (dict(entry, track='m2'), receipt),
+                ):
+                    with self.subTest(package=package, record=record):
+                        if record is not None:
+                            saved.write_text(json.dumps({'libzstd-dev': record}))
+                        with self.assertRaisesRegex(RuntimeError, 'receipt for libzstd-dev'):
+                            toolchain_packages.verified_install_sources(REPO_ROOT, work, generation, [package])
 
     def test_resolve_install_requests_matches_shared_subpackages_under_active_variant(self):
         with tempfile.TemporaryDirectory() as td:

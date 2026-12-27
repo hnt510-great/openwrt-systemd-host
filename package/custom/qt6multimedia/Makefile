@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=qt6multimedia
 PKG_VERSION:=6.12.1
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_SOURCE:=qtmultimedia-everywhere-src-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.qt.io/archive/qt/6.12/$(PKG_VERSION)/submodules/
 PKG_BUILD_DIR:=$(BUILD_DIR)/qtmultimedia-everywhere-src-$(PKG_VERSION)
@@ -19,6 +19,7 @@ NATIVE_DEV_DEPENDS:=qt6base-dev qt6shadertools-dev libffmpeg-dev libpulse-dev \
 	PACKAGE_qt6base-plugin-platforms-xcb:libX11-dev \
 	PACKAGE_qt6base-plugin-platforms-xcb:libXext-dev \
 	PACKAGE_qt6base-plugin-platforms-xcb:libXrandr-dev
+NATIVE_TOOL_DEPENDS:=qt6shadertools-dev spirv-tools
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk

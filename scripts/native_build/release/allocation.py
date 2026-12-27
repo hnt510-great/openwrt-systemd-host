@@ -50,7 +50,7 @@ def choice(entry, approvals, producers, metadata, ledger, files, apk, reservatio
         taken = allocator.taken_releases(name, upstream, files, ledger, reservations)
         taken |= allocator.taken_releases(base, upstream, files, ledger, reservations)
         after = f'{upstream}-r{max(taken | {serial}) + 1}'
-    return dict(name=name, key=key, before=before, after=after)
+    return dict(name=name, key=key, recipe=raw, before=before, after=after)
 
 
 def plan(tree, data, paths, entries, approvals=None, *, prior=None):
@@ -74,7 +74,7 @@ def plan(tree, data, paths, entries, approvals=None, *, prior=None):
 
 
 def releases(rows):
-    return [{key: value for key, value in row.items() if key != 'key'} for row in rows]
+    return [{key: value for key, value in row.items() if key not in ('key', 'recipe')} for row in rows]
 
 
 def require_all(rows):
@@ -85,14 +85,23 @@ def require_all(rows):
         raise ValueError('Conflicting native reservations for one recipe')
 
 
-def update(text, rows):
+def update(text, rows, *, packages=()):
     require_all(rows)
-    for choice in sorted(rows, key=lambda row: row['key']):
-        key = choice['key']
+    dependencies = {dep for package in packages for dep in package.get('depends', [])}
+    previous = allocator.ledger_entries(text)
+    changes = {row['key']: row['after'] for row in rows}
+    for row in rows:
+        # FormatDepends resolves ABI suffixes before the ELF_DEP lookup. Keep the
+        # recipe version as the key even when renewing an existing reservation.
+        name, raw = row['name'], row['recipe']
+        key = f'ELF_DEP_{name}_{raw}'
+        if f'{name}={raw}' in dependencies or key in previous:
+            changes[key] = f"{name}={row['after']}"
+    for key, value in sorted(changes.items()):
         text = re.sub(r'^' + re.escape(key) + r':=.*\n?', '', text, flags=re.MULTILINE)
         if text and not text.endswith('\n'):
             text += '\n'
-        text += key + ':=' + choice['after'] + '\n'
+        text += key + ':=' + value + '\n'
     return text
 
 
@@ -147,7 +156,8 @@ def apply(tree, data, paths, entries, approvals=None, *, approval_path=None, app
             prior = published_hashes(public)
             checked = recheck(paths, public, entries, prior)
             rows = plan(tree, data, paths, checked, approvals, prior=prior)
-            updated = update(original, rows)
+            packages = LAN.dump_index(paths.apk, paths.repo / 'packages.adb')['packages']
+            updated = update(original, rows, packages=packages)
 
             def validate_inputs():
                 policy(data)

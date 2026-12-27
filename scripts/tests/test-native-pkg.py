@@ -225,6 +225,29 @@ $(foreach p,$(ORDER),$(eval $(call BuildPackage,$(p))))
             bootstrap = subprocess.check_output(command + ['NATIVE_BOOTSTRAP_STAGE=m2-final'], text=True)
             self.assertEqual(bootstrap.strip(), 'SOURCE_DATE_EPOCH=1600000000')
 
+    def test_perl_config_time_follows_archive_not_recipe(self):
+        recipe = REPO_ROOT / 'feeds/packages/lang/perl'
+        if not (recipe / 'Makefile').is_file():
+            self.skipTest('requires the packages feed')
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / 'version.date'
+            command = ['sh', '-c', '. "$1" && echo "$cf_time"', 'sh', recipe / 'files/native-config.over']
+
+            def config_time(recipe_epoch):
+                return subprocess.check_output(
+                    command, cwd=tmp, text=True, stderr=subprocess.PIPE,
+                    env={**os.environ, 'SOURCE_DATE_EPOCH': recipe_epoch, 'TZ': 'GMT+8'},
+                ).strip()
+
+            archive.write_text('1700000000\n')
+            self.assertEqual(config_time('1710000000'), 'Tue Nov 14 22:13:20 UTC 2023')
+            self.assertEqual(config_time('1720000000'), 'Tue Nov 14 22:13:20 UTC 2023')
+            archive.write_text('1700000001\n')
+            self.assertEqual(config_time('1720000000'), 'Tue Nov 14 22:13:21 UTC 2023')
+            archive.unlink()
+            with self.assertRaises(subprocess.CalledProcessError):
+                config_time('1720000000')
+
     def test_perl_input_hash_skips_independent_module_recipes(self):
         source = REPO_ROOT / 'feeds/packages/lang/perl'
         if not (source / 'Makefile').is_file():

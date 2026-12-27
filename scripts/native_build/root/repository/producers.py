@@ -47,6 +47,10 @@ def validate_producer_ownership(
 ) -> None:
     if track not in VALID_TRACKS:
         raise ValueError(f'Invalid producer track {track!r}; expected one of {sorted(VALID_TRACKS)}')
+    if track == 'm2':
+        from native_build.m2.toolchain import M2_ROOT_APKS
+        if pkg_name not in M2_ROOT_APKS:
+            raise RuntimeError(f'M2 producer conflict: {pkg_name} is outside the frozen root')
     existing = producers.get(pkg_name)
     if not existing:
         return

@@ -1083,7 +1083,7 @@ index e9379ef650161d72063005bd953422f445f1d9f4..3ce8afa343aba80c3dd12f8d287d80e0
  
  	load: function() {
 diff --git a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
-index 2e4850fa4b4fe4c9b19a7d931579c57a5cf78286..eb41e1fd5c77318a004ccc917d87dd8418225625 100644
+index 464834ef934300f33096f2592b9e2dafd89c51af..4b0c4ac6489f8ed08a03ffd4265899e7a4871d8c 100644
 --- a/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 +++ b/modules/luci-mod-status/root/usr/share/rpcd/acl.d/luci-mod-status-index.json
 @@ -4,8 +4,24 @@

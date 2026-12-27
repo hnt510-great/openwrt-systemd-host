@@ -27,6 +27,7 @@ from native_build.image.selection import (
 )
 from native_build.kernel.decision import manifest_series
 from native_build.kernel.verification import load_and_verify_kernel_manifest, validate_amd64_packages
+from native_build.root.toolchain_packages import verified_install_sources
 
 
 def read_source_date_epoch(repo_root: Path, override: int | None) -> int:
@@ -169,12 +170,18 @@ def build_image(
                            and entry['sha256'] == uapi['sha256']
                            for entry in repo_manifest['packages']):
                     raise RuntimeError('Image repository UAPI does not match the native build root')
+            toolchain_sources = verified_install_sources(
+                repo_root, work_dir, toolchain,
+                (entry for entry in repo_manifest['packages']
+                 if config.get('CONFIG_PACKAGE_' + entry['name']) in ('y', 'm')),
+            )
             install_specs, pins = resolve_install_requests(
                 config=config,
                 packageinfo_path=packageinfo_path,
                 pkginfo_dir=pkginfo_dir,
                 repo_manifest=repo_manifest,
                 kernel_manifest=km,
+                toolchain_sources=toolchain_sources,
                 repo_root=repo_root,
             )
 
@@ -204,6 +211,7 @@ def build_image(
                 additional_names = set(resolve_configured_package_names(
                     config=config, packageinfo_path=packageinfo_path, pkginfo_dir=pkginfo_dir,
                     repo_manifest=repo_manifest, selection='m', repo_root=repo_root,
+                    toolchain_sources=toolchain_sources,
                 ))
                 additional_apks = [
                     f"{entry['name']}={entry['version']}" for entry in repo_manifest['packages']

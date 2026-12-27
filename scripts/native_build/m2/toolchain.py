@@ -20,10 +20,14 @@ import tempfile
 import time
 
 
-from native_build.bootstrap import seed as native_seed
+from native_build.bootstrap import gcc16, parameters, seed as native_seed
+from native_build.inputs import digest
+from native_build.filesystem import write_text_atomic
+from native_build.m2 import gcc_config, recipes
 from native_build.m2.decision import decide, explain
 from native_build.m2.recipes import (
-    BINUTILS_ALL_PACKAGES, GCC_ALL_PACKAGES, GCC_APK_NAMES, GLIBC_ALL_PACKAGES, GLIBC_CORE_PACKAGES,
+    BINUTILS_ALL_PACKAGES, GCC_ALL_PACKAGES, GCC_APK_NAMES, GCC_CORE_APKS, GCC_FRONTENDS, GCC_OPTIONAL_APKS,
+    GLIBC_ALL_PACKAGES, GLIBC_CORE_PACKAGES, GLIBC_MULTILIB,
     M2_FINAL_STAGE, MAKE_ALL_PACKAGES, PKGCONF_ALL_PACKAGES, ZLIB_ALL_PACKAGES, ZSTD_ALL_PACKAGES,
     PackageBuildSpec, build_make_cmd, effective_build_inputs, m2_1_spec, m2_2_specs, overlay_packages,
 )
@@ -47,7 +51,7 @@ M2_GCC_COMPARE_EXCLUSION_PATTERNS = ('gcc/cc*-checksum.o',)
 M2_ROOT_APKS = (
     'linux-uapi-headers',
     *GLIBC_CORE_PACKAGES,
-    *GCC_APK_NAMES,
+    *GCC_CORE_APKS,
     *BINUTILS_ALL_PACKAGES,
     'zlib',
     'libzstd',
@@ -55,18 +59,50 @@ M2_ROOT_APKS = (
     *PKGCONF_ALL_PACKAGES,
 )
 
-M2_REPO_ONLY_APKS = (
-    'ldd',
-    'libc-static',
-    'glibc-locale-utf8',
-    'glibc-extra-libs',
-    'zlib-dev',
-    'libzstd-dev',
+M2_REPO_ONLY_APKS = ()
+M2_REPO_APKS = M2_ROOT_APKS
+M2_NON_GCC_REPO_APKS = tuple(p for p in M2_ROOT_APKS if p not in GCC_CORE_APKS)
+M2_SCHEMA = 2
+
+# Schema 1 also installed getent and kept extra APKs outside the root.
+_LEGACY_ROOT = M2_ROOT_APKS + ('glibc-getent',)
+_LEGACY_SUPPORT = (
+    'ldd', 'libc-static', 'glibc-locale-utf8', 'glibc-extra-libs', 'zlib-dev', 'libzstd-dev',
 )
 
-M2_REPO_APKS = M2_ROOT_APKS + M2_REPO_ONLY_APKS
 
-M2_NON_GCC_REPO_APKS = tuple(p for p in M2_REPO_APKS if p not in GCC_APK_NAMES)
+def manifest_repo_apks(manifest):
+    inputs = manifest.get('build_inputs', manifest.get('gcc_build_inputs', {}))
+    schema = manifest.get('schema_version')
+    if not _is_strict_int(schema) or not isinstance(inputs, dict) or not isinstance(inputs.get('bootstrap', {}), dict):
+        raise ValueError('Invalid frozen M2 manifest format')
+    scope = inputs.get('bootstrap', {}).get('frozen_packages')
+    if schema == M2_SCHEMA:
+        if inputs and scope != 'root':
+            raise ValueError('Invalid frozen M2 package scope')
+        if manifest.get('repo_only_packages') != [] or manifest.get('installed_packages') != sorted(M2_ROOT_APKS):
+            raise ValueError('M2 installed_packages must be the exact root set and repo_only_packages must be empty')
+        uapi, glibc, libs, tools = m2_2_specs()
+        for spec in (m2_1_spec(), uapi, glibc, *libs, *tools):
+            section = manifest.get('bootstrap_uapi_inputs', {}) if spec is uapi else inputs
+            packages = section.get('packages', {}) if isinstance(section, dict) else None
+            if not isinstance(packages, dict):
+                raise ValueError('Invalid frozen M2 package inputs')
+            if spec.target not in packages:
+                continue
+            item = packages[spec.target]
+            if not isinstance(item, dict) or item.get('selection') != list(spec.select_packages):
+                raise ValueError(f'Unexpected frozen M2 package selection for {spec.target}')
+        manifest_gcc_config(manifest)
+        return M2_ROOT_APKS
+    if schema != 1 or scope is not None:
+        raise ValueError('Unsupported frozen M2 manifest format')
+    legacy = _LEGACY_ROOT + _LEGACY_SUPPORT
+    config = manifest_gcc_config(manifest)
+    if config is not None and config != gcc_config.BASELINE:
+        return legacy + GCC_OPTIONAL_APKS + GLIBC_MULTILIB
+    return legacy
+
 
 M2_PLAN_A_FORBIDDEN_ROOT_PATHS = (
     'usr/include/zlib.h',
@@ -126,8 +162,8 @@ M2_REQUIRED_PROVENANCE_KEYS = (
     'libgomp.so.1',
 )
 
-M2_GCC_TARGET_TRIPLE = 'x86_64-openwrt-linux-gnu'
-M2_GCC_VERSION = '15.3.0'
+M2_GCC_TARGET_TRIPLE = parameters.TARGET
+M2_GCC_VERSION = gcc16.VERSION
 M2_GCC_POST_COMPARE_HOST_COMPONENTS = frozenset({'fixincludes'})
 M2_PHASE_CHOICES = (
     'm2.1',
@@ -135,6 +171,71 @@ M2_PHASE_CHOICES = (
     'm2-assemble',
     'all',
 )
+
+
+def manifest_gcc_version(manifest):
+    drivers = [match[1] for name in manifest.get('apks', {})
+               if (match := re.fullmatch(r'gcc-([0-9]+\.[0-9]+\.[0-9]+)-r[0-9]+\.apk', name))]
+    if len(drivers) != 1:
+        raise ValueError(f'Expected one M2 GCC driver APK, got {drivers}')
+    version = drivers[0]
+    seen = set()
+    for name in manifest['apks']:
+        package = native_seed.apk_package_name(name)
+        if package not in GCC_APK_NAMES:
+            continue
+        if package in seen:
+            raise ValueError(f'Duplicate GCC package: {package}')
+        seen.add(package)
+        if not re.fullmatch(rf'{re.escape(package)}-{re.escape(version)}-r[0-9]+\.apk', name):
+            raise ValueError(f'GCC {version} conflicts with {name}')
+    if 'build_inputs' in manifest and manifest['build_inputs']['packages'][m2_1_spec().target]['version'] != version:
+        raise ValueError(f'GCC {version} conflicts with M2 build inputs')
+    return version
+
+
+def manifest_gcc_config(manifest: dict) -> dict[str, str] | None:
+    """Use the frozen compiler selection for both verification and repository import."""
+    if manifest_gcc_version(manifest) != gcc16.VERSION:
+        return None
+    return _manifest_gcc_config(manifest)
+
+
+def _manifest_gcc_config(manifest: dict) -> dict[str, str]:
+    # Partial assembly has no full M14 receipt. Keep its GCC-only inputs separate.
+    inputs = manifest.get('build_inputs', manifest.get('gcc_build_inputs'))
+    if 'build_inputs' not in manifest and 'gcc_build_inputs' not in manifest:
+        return gcc_config.BASELINE
+    if not isinstance(inputs, dict) or inputs.get('schema') != 2:
+        raise ValueError('Invalid M2 GCC input format')
+    if digest({k: inputs[k] for k in ('schema', 'packages', 'bootstrap')}) != inputs['sha256']:
+        raise ValueError('Invalid M2 GCC input digest')
+    recipe = inputs['packages'][m2_1_spec().target]
+    if recipe['version'] != gcc16.VERSION:
+        raise ValueError('GCC version conflicts with M2 configure selection')
+    return gcc_config.validate(recipe.get('gcc_config', gcc_config.BASELINE))
+
+
+def _extra_provenance(config):
+    if config is None:
+        return set()
+    keys = gcc_config.frontend_binaries(config)
+    if 'gnat1' in keys:
+        keys.update(('gnatmake', 'libgnat-16.so', 'libgnarl-16.so'))
+        if config['multilib'] == 'yes':
+            keys.update(('32/libgnat-16.so', '32/libgnarl-16.so'))
+    if 'd21' in keys:
+        keys.update(('libgphobos.so.7', 'libgdruntime.so.7'))
+    if config['multilib'] == 'yes':
+        keys.update(('32/libgcc_s.so.1', '32/libstdc++.so.6'))
+    return keys
+
+
+def compiler_identity(inputs):
+    recipe = inputs['packages'][m2_1_spec().target]
+    version = recipe['version']
+    suffix = ' ' + recipe['sources']['date'] if version == gcc16.VERSION else ''
+    return f'(OpenWrt GCC {version} native-m2) {version}{suffix}'
 
 
 def validate_rebuild_env(env: dict[str, str] | None = None) -> bool:
@@ -218,7 +319,7 @@ def _make_env() -> dict[str, str]:
     return env
 
 
-def select_stage_apks(stage_packages_dir: Path, apk_pkg_names: tuple[str, ...]) -> list[Path]:
+def select_stage_apks(stage_packages_dir: Path, apk_pkg_names: tuple[str, ...], *, exact=False) -> list[Path]:
     """Select exactly one APK per requested APK package name from a stage packages directory."""
     if not stage_packages_dir.is_dir():
         raise RuntimeError(f'Missing stage packages directory: {stage_packages_dir}')
@@ -227,6 +328,10 @@ def select_stage_apks(stage_packages_dir: Path, apk_pkg_names: tuple[str, ...]) 
         pkg = native_seed.apk_package_name(apk_path.name)
         by_pkg.setdefault(pkg, []).append(apk_path)
 
+    if len(set(apk_pkg_names)) != len(apk_pkg_names):
+        raise RuntimeError(f'Duplicate APK selection: {apk_pkg_names}')
+    if exact and (extra := sorted(by_pkg.keys() - set(apk_pkg_names))):
+        raise RuntimeError(f'Unexpected APKs in {stage_packages_dir}: {extra}')
     selected: list[Path] = []
     missing: list[str] = []
     ambiguous: list[str] = []
@@ -481,6 +586,11 @@ def _resolve_stage3_target_lib(
     return src_path, inst_entry
 
 
+def _configure_invocation(cfg_text: str) -> tuple[str, list[str]]:
+    match = re.search(r'^\s*\$\s+(\S+)\s+(.*)$', cfg_text, re.MULTILINE)
+    return (match.group(1), match.group(2).split()) if match else ('', [])
+
+
 def audit_gcc_bootstrap_compare(
     gcc_build_dir: Path,
     *,
@@ -488,8 +598,9 @@ def audit_gcc_bootstrap_compare(
     gcc_install_dir: Path | None = None,
     compile_log: Path | None = None,
     min_objects: int = M2_MIN_COMPARE_OBJECTS,
+    expected_config: dict[str, str] | None = None,
 ) -> dict[str, object]:
-    """Independently verify GCC 15.3.0 strict 3-stage bootstrap and stage2 == stage3 objects."""
+    """Independently verify GCC strict 3-stage bootstrap and stage2 == stage3 objects."""
     errors: list[str] = []
     build_dir = gcc_build_dir.resolve()
     result: dict[str, object] = {
@@ -525,6 +636,10 @@ def audit_gcc_bootstrap_compare(
         errors.append(f'Missing GCC build directory: {build_dir}')
         return result
 
+    version = build_dir.name.removeprefix('gcc-').removesuffix('-build')
+    selected = gcc_config.BASELINE
+    if version == gcc16.VERSION and expected_config is not None:
+        selected = gcc_config.validate(expected_config)
     # 1. Check config.log for out-of-tree configure, exact autoconf triple assignments,
     #    --enable-bootstrap (without --disable-bootstrap), and BUILD_CONFIG=''.
     config_log = build_dir / 'config.log'
@@ -534,10 +649,7 @@ def audit_gcc_bootstrap_compare(
     else:
         cfg_text = config_log.read_text(errors='replace')
         triple = M2_GCC_TARGET_TRIPLE
-        m_inv = re.search(r'^\s*\$\s+(\S+)\s+(.*)$', cfg_text, re.MULTILINE)
-        inv_prog = m_inv.group(1) if m_inv else ''
-        inv_args = m_inv.group(2) if m_inv else ''
-        inv_tokens = inv_args.split()
+        inv_prog, inv_tokens = _configure_invocation(cfg_text)
         config_checks['out_of_tree'] = bool(
             inv_prog.endswith('/configure')
             and inv_prog != './configure'
@@ -562,6 +674,18 @@ def audit_gcc_bootstrap_compare(
         config_checks['build_config_no'] = bool(
             re.search(r"^BUILD_CONFIG=''$", cfg_text, re.MULTILINE)
         )
+        if version == gcc16.VERSION:
+            try:
+                actual = gcc_config.selection(inv_tokens)
+            except ValueError as exc:
+                errors.append(str(exc))
+                config_checks['plain_bootstrap'] = False
+            else:
+                config_checks['plain_bootstrap'] = actual == selected
+                if actual != selected:
+                    errors.append(f'GCC configure mismatch: expected {selected}, got {actual}')
+                if actual != gcc_config.BASELINE:
+                    result['gcc_config'] = actual
         for key, ok in config_checks.items():
             if not ok:
                 errors.append(f'GCC config.log check failed: {key}')
@@ -650,6 +774,8 @@ def audit_gcc_bootstrap_compare(
     compared_objects = 0
     differing_files: list[str] = []
     excluded_differing_files: list[str] = []
+    stage3_only = {}
+    frontends = gcc_config.frontend_binaries(selected)
     missing_stage2_files: list[str] = []
     missing_stage3_files: list[str] = []
 
@@ -673,6 +799,20 @@ def audit_gcc_bootstrap_compare(
             # in both stage2 and stage3, and fail if stage2 has a target subdir missing in stage3.
             s3_subdirs = {p.name: p for p in sorted(s3_dir.iterdir()) if p.is_dir()}
             s2_subdirs = {p.name: p for p in sorted(s2_dir.iterdir()) if p.is_dir()}
+            if version == gcc16.VERSION:
+                # Treat each m32 library separately. The entire 32/ tree must never be skipped.
+                for stage, dirs in (('stage2', s2_subdirs), ('stage3', s3_subdirs)):
+                    if 'x32' in dirs or ('32' in dirs and selected['multilib'] != 'yes'):
+                        errors.append(f'Unexpected GCC ABI directory in {stage}')
+                    if selected['multilib'] == 'yes':
+                        multilib = dirs.pop('32', None)
+                        if multilib is None or multilib.is_symlink():
+                            errors.append(f'Missing GCC m32 target directory in {stage}')
+                            continue
+                        dirs.update((f'32/{p.name}', p) for p in multilib.iterdir() if p.is_dir())
+                        for lib in ('32/libgcc', '32/libstdc++-v3'):
+                            if lib not in dirs:
+                                errors.append(f'Missing {stage} target library {lib}')
             for s2_only in sorted(set(s2_subdirs.keys()) - set(s3_subdirs.keys())):
                 errors.append(f'Target subdir {comp}/{s2_only} present in stage2 but missing in stage3')
             for sub_name, sub in sorted(s3_subdirs.items()):
@@ -680,6 +820,21 @@ def audit_gcc_bootstrap_compare(
                 if s2_sub is None:
                     skipped_target_subdirs.append(sub_name)
                     continue
+                # Only full Phobos adds modules to the shared druntime build.
+                # Derive their names from the locked automake source list.
+                phobos = set()
+                if 'd21' in frontends and sub_name in ('libphobos', '32/libphobos'):
+                    source = build_dir.with_name(build_dir.name.removesuffix('-build'))
+                    makefile = source / 'libphobos/src/Makefile.in'
+                    cfg2, cfg3 = s2_sub / 'config.log', sub / 'config.log'
+                    if makefile.is_file() and cfg2.is_file() and cfg3.is_file():
+                        # Both config.logs mention this probe, even in a full Phobos build.
+                        prog2, args2 = _configure_invocation(cfg2.read_text(errors='replace'))
+                        prog3, args3 = _configure_invocation(cfg3.read_text(errors='replace'))
+                        option = '--with-libphobos-druntime-only'
+                        if (prog2.endswith('/libphobos/configure') and prog3.endswith('/libphobos/configure')
+                                and option in args2 and all(arg.split('=')[0] != option for arg in args3)):
+                            phobos = set(re.findall(r'(?:etc|std)/[\w/]+\.lo\b', makefile.read_text()))
                 seen_s3_rels: set[str] = set()
                 for obj3 in sorted(sub.rglob('*.o')):
                     if obj3.is_symlink() or not obj3.is_file():
@@ -690,6 +845,10 @@ def audit_gcc_bootstrap_compare(
                     obj2 = s2_dir / rel_sub
                     rel_id = f'{comp}/{rel_posix}'
                     if not obj2.is_file():
+                        module = obj3.relative_to(sub).with_suffix('.lo').as_posix().replace('/.libs/', '/')
+                        if module.startswith('src/') and module[4:] in phobos:
+                            stage3_only[rel_id] = native_seed.sha256_file(obj3)
+                            continue
                         missing_stage2_files.append(rel_id)
                         continue
                     compared_objects += 1
@@ -713,6 +872,13 @@ def audit_gcc_bootstrap_compare(
             obj2 = s2_dir / rel_obj
             rel_id = f'{comp}/{rel_posix}'
             if not obj2.is_file():
+                # libada and gnattools populate these only during all-target/all-host.
+                if (comp == 'gcc' and 'gnat1' in frontends
+                        and (rel_posix.startswith(('ada/rts/', 'ada/tools/'))
+                             or (selected['multilib'] == 'yes' and rel_posix.startswith('ada/rts_32/')))
+                        and compare_exists and obj3.stat().st_mtime_ns >= (build_dir / 'compare').stat().st_mtime_ns):
+                    stage3_only[rel_id] = native_seed.sha256_file(obj3)
+                    continue
                 missing_stage2_files.append(rel_id)
                 continue
             compared_objects += 1
@@ -728,6 +894,16 @@ def audit_gcc_bootstrap_compare(
             if rel_posix not in seen_s3_rels:
                 missing_stage3_files.append(f'{comp}/{rel_posix}')
 
+    if version == gcc16.VERSION:
+        required = {'gcc', 'gmp', 'mpfr', 'mpc', 'libbacktrace', 'libcody', 'libcpp',
+                    'libdecnumber', 'libiberty', 'lto-plugin', M2_GCC_TARGET_TRIPLE}
+        if missing := required.difference(compared_components):
+            errors.append(f'Missing GCC bootstrap components: {sorted(missing)}')
+        allowed = gcc_config.post_compare_libraries(selected)
+        if unexpected := set(skipped_target_subdirs) - allowed:
+            errors.append(f'Unexpected post-compare target libraries: {sorted(unexpected)}')
+    if stage3_only:
+        result['stage3_only_objects'] = {'count': len(stage3_only), 'sha256': digest(stage3_only)}
     result['compared_components'] = compared_components
     result['skipped_post_compare_host_components'] = skipped_host_components
     result['skipped_post_compare_target_subdirs'] = skipped_target_subdirs
@@ -765,9 +941,11 @@ def audit_gcc_bootstrap_compare(
             errors.append('Cannot verify installed binary provenance without stage3 gcc dir')
         else:
             libexec_root = gcc_install_dir / 'usr/lib/gcc' / M2_GCC_TARGET_TRIPLE
+            private = libexec_root / gcc16.install_version(version)
             available = list(libexec_root.glob('*/cc1'))
-            libexec = (available[0].parent.relative_to(gcc_install_dir) if len(available) == 1
-                       else Path('usr/lib/gcc') / M2_GCC_TARGET_TRIPLE / M2_GCC_VERSION)
+            if available != [private / 'cc1'] or private.is_symlink() or (private / 'cc1').is_symlink():
+                errors.append(f'Expected one GCC {version} frontend in {private}, got {available}')
+            libexec = private.relative_to(gcc_install_dir)
             s3_lto_plugin_candidates = [
                 build_dir / 'stage3-lto-plugin/.libs/liblto_plugin.so',
                 build_dir / 'lto-plugin/.libs/liblto_plugin.so',
@@ -792,6 +970,19 @@ def audit_gcc_bootstrap_compare(
                 ('gcc-ranlib', s3_gcc_dir / 'gcc-ranlib', gcc_install_dir / 'usr/bin/gcc-ranlib'),
                 ('liblto_plugin.so', s3_lto_plugin, gcc_install_dir / libexec / 'liblto_plugin.so'),
             ]
+            if 'gnat1' in frontends:
+                binary_pairs.append(('gnatmake', s3_gcc_dir / 'gnatmake', gcc_install_dir / 'usr/bin/gnatmake'))
+                for abi in ('', '32/') if selected['multilib'] == 'yes' else ('',):
+                    rts = s3_gcc_dir / ('ada/rts_32' if abi else 'ada/rts')
+                    for name in ('libgnat-16.so', 'libgnarl-16.so'):
+                        binary_pairs.append((abi + name, rts / name, private / abi / 'adalib' / name))
+            if 'd21' in frontends:
+                for name, subdir in (('libgphobos.so.7', 'src'), ('libgdruntime.so.7', 'libdruntime')):
+                    pair = _resolve_stage3_target_lib(build_dir, gcc_install_dir / 'usr/lib', name,
+                                                      f'libphobos/{subdir}/.libs')
+                    binary_pairs.append((name, *pair))
+            for binary in sorted(frontends):
+                binary_pairs.append((binary, s3_gcc_dir / binary, private / binary))
             install_lib_dir = gcc_install_dir / 'usr/lib'
             for soname, build_subdir_rel in (
                 ('libgcc_s.so.1', 'libgcc'),
@@ -804,8 +995,19 @@ def audit_gcc_bootstrap_compare(
                     build_dir, install_lib_dir, soname, build_subdir_rel
                 )
                 binary_pairs.append((soname, src_lib, dst_lib))
+                if selected['multilib'] == 'yes' and soname in ('libgcc_s.so.1', 'libstdc++.so.6'):
+                    # libgcc also appends MULTIDIR to the shared object output directory.
+                    subdir32 = '32/libgcc/32' if soname == 'libgcc_s.so.1' else f'32/{build_subdir_rel}'
+                    src32, dst32 = _resolve_stage3_target_lib(
+                        build_dir, gcc_install_dir / 'usr/lib32', soname, subdir32
+                    )
+                    binary_pairs.append((f'32/{soname}', src32, dst32))
 
             for name, src_bin, dst_bin in binary_pairs:
+                if name in frontends and (src_bin.is_symlink() or dst_bin.is_symlink()):
+                    errors.append(f'Unexpected GCC frontend symlink: {name}')
+                    provenance[name] = {'matched': False, 'error': 'frontend symlink'}
+                    continue
                 if not src_bin.is_file():
                     errors.append(f'Missing stage3 GCC artifact {name}: {src_bin}')
                     provenance[name] = {'matched': False, 'error': 'missing stage3 artifact'}
@@ -814,6 +1016,12 @@ def audit_gcc_bootstrap_compare(
                     errors.append(f'Missing installed GCC artifact {name}: {dst_bin}')
                     provenance[name] = {'matched': False, 'error': 'missing installed artifact'}
                     continue
+                if name.startswith(('32/', 'libgnat-', 'libgnarl-')):
+                    with src_bin.open('rb') as stream:
+                        if not gcc_config.matches_x86_elf(stream.read(20), m32=name.startswith('32/')):
+                            errors.append(f'Unexpected ELF architecture for {name}')
+                            provenance[name] = {'matched': False, 'error': 'wrong ABI'}
+                            continue
                 src_sha = native_seed.sha256_file(src_bin)
                 dst_sha = native_seed.sha256_file(dst_bin)
                 matched = src_sha == dst_sha
@@ -856,17 +1064,27 @@ def run_m2_1(
     jobs: int,
     config: Path | None = None,
     gcc_version: str = M2_GCC_VERSION,
+    expected_config: dict[str, str] | None = None,
 ) -> tuple[Path, dict[str, object]]:
-    """Execute M2.1 (single strict 3-stage GCC 15.3.0 bootstrap on seed-root-m1 + CRT overlay)."""
+    """Execute M2.1 (single strict 3-stage GCC bootstrap on seed-root-m1 + CRT overlay)."""
     logs_dir = output_dir / 'logs' / M2_FINAL_STAGE
     seed_root = seed_dir / native_seed.SEED_ROOT_NAME
     final_stage = output_dir / 'stages' / M2_FINAL_STAGE
     (final_stage / 'tmp').mkdir(parents=True, exist_ok=True)
 
     gcc_spec = m2_1_spec()
+    if expected_config and expected_config.get('multilib') == 'yes':
+        gcc_spec.select_packages += overlay_packages(True)['glibc32']
     gcc_log = logs_dir / '01-gcc-bootstrap.log'
     config = config or repo / '.config'
     from native_build.bootstrap import gcc as host_gcc
+    if gcc_version == gcc16.VERSION and expected_config != gcc_config.BASELINE:
+        from native_build.bootstrap import gcc16_tools
+        driver = seed_dir / 'stage1-driver'
+        proof = json.loads((driver / 'bootstrap-rpms.json').read_text())
+        if proof['rpms'] != gcc16_tools.sources(repo):
+            raise RuntimeError('Stage 1 RPMs differ from the locked GCC inputs')
+        gcc16_tools.verify(driver, seed_root)
     crt_upper = host_gcc.resume_stage1_handoff(output_dir, gcc_version)
     if crt_upper is None:
         stage1_command = build_make_cmd(repo, seed_dir, output_dir, M2_FINAL_STAGE,
@@ -876,6 +1094,13 @@ def run_m2_1(
                     repo=repo, env=_make_env())
         crt_upper = host_gcc.stage1_handoff(
             repo, config, seed_dir, output_dir, gcc_version, jobs)
+
+    if gcc_version == gcc16.VERSION:
+        config_log = final_stage / 'build_dir' / f'gcc-{gcc_version}-build' / 'config.log'
+        _, tokens = _configure_invocation(config_log.read_text(errors='replace'))
+        receipt = json.loads((crt_upper.parent / 'inputs.json').read_text())
+        selected = gcc_config.BASELINE if expected_config is None else expected_config
+        gcc_config.verify_stage1(selected, receipt['stage1_files'], tokens)
 
     print(f'[M2.1 1/3] Building GCC {gcc_version} strict 3-stage bootstrap (m2-final)...', flush=True)
     command = build_make_cmd(
@@ -897,6 +1122,7 @@ def run_m2_1(
         label='m2.1',
         gcc_install_dir=final_stage / 'build_dir' / f'gcc-{gcc_version}' / 'ipkg-install',
         compile_log=gcc_log,
+        expected_config=expected_config,
     )
     (logs_dir / '02-stage2-stage3-compare.json').write_text(
         json.dumps(compare_res, indent=2, sort_keys=True) + '\n'
@@ -972,8 +1198,21 @@ def run_m2_2(
         log_path=logs_dir / '04b-uapi-extract.log',
     )
 
-    # Step 2: Build full glibc (all 12 packages) directly under Stage 3 GCC.
-    print('[M2.2 2/5] Building package/libs/glibc (all 12 packages, m2-final)...', flush=True)
+    inputs = effective_build_inputs(repo, config, (m2_1_spec(),))
+    glibc32 = inputs['bootstrap']['overlay_packages'].get('glibc32')
+    if glibc32:
+        # Only the secondary libc build sees this signed Stage 3 subset.
+        layer = output_dir / 'layers/m2-glibc32'
+        if layer.exists():
+            _rm_tree_with_userns(layer)
+        _extract_apks_into_upper(
+            repo=repo, seed_dir=seed_dir,
+            apk_paths=select_stage_apks(final_pkgs_dir, glibc32),
+            upper=layer / 'upper',
+            log_path=logs_dir / '04c-glibc32-extract.log',
+        )
+    # Step 2: Build formal glibc under Stage 3 GCC.
+    print('[M2.2 2/5] Building package/libs/glibc (m2-final)...', flush=True)
     _run_logged(
         build_make_cmd(
             repo=repo,
@@ -1019,6 +1258,10 @@ def run_m2_2(
                                '05c-libc-layer-install.log')
 
     # Step 4: Build zlib*, libzstd* (-flto=auto), and pkgconf in parallel under Stage 3 GCC.
+    # Binutils consumes headers via the layer, never from the frozen root.
+    for spec in parallel_libs:
+        if spec.select_packages in (('zlib',), ('libzstd',)):
+            spec.select_packages += (spec.select_packages[0] + '-dev',)
     lib_jobs = max(1, jobs // len(parallel_libs))
     print('[M2.2 4/5] Building zlib, zstd (-flto=auto), and pkgconf in parallel (m2-final)...', flush=True)
 
@@ -1068,6 +1311,13 @@ def run_m2_2(
         futures = [pool.submit(_build_parallel, spec, libs_upper, tool_jobs, '07') for spec in parallel_tools]
         for fut in futures:
             fut.result()
+
+    # These are intermediate inputs, not members of the final package set.
+    transient = ('zlib-dev', 'libzstd-dev', *(glibc32 or ()))
+    intermediate = output_dir / 'layers' / 'build-inputs'
+    intermediate.mkdir(parents=True, exist_ok=True)
+    for apk in select_stage_apks(final_pkgs_dir, transient):
+        apk.replace(intermediate / apk.name)
 
     return libs_upper
 
@@ -1151,7 +1401,7 @@ def _is_sha256_hex(val: object) -> bool:
     return isinstance(val, str) and len(val) == 64 and all(c in '0123456789abcdef' for c in val)
 
 
-def _validate_compare_subrecord(name: str, sub: object, errors: list[str]) -> None:
+def _validate_compare_subrecord(name: str, sub: object, errors: list[str], expected_config=None) -> None:
     if not isinstance(sub, dict):
         errors.append(f'M2 compare_evidence missing {name} record')
         return
@@ -1199,11 +1449,19 @@ def _validate_compare_subrecord(name: str, sub: object, errors: list[str]) -> No
     if sub.get('stage2_lean_exists') is not False:
         errors.append(f'M2 compare_evidence.{name}.stage2_lean_exists is not False')
 
+    if expected_config is not None and sub.get('gcc_config', gcc_config.BASELINE) != expected_config:
+        errors.append(f'M2 compare_evidence.{name}.gcc_config conflicts with build inputs')
+    if expected_config is not None and expected_config != gcc_config.BASELINE:
+        skipped = sub.get('skipped_post_compare_target_subdirs')
+        allowed = gcc_config.post_compare_libraries(expected_config)
+        if not isinstance(skipped, list) or any(not isinstance(x, str) or x not in allowed for x in skipped):
+            errors.append(f'M2 compare_evidence.{name} invalid post-compare target libraries')
     cfg_checks = sub.get('config_checks')
     if not isinstance(cfg_checks, dict):
         errors.append(f'M2 compare_evidence.{name}.config_checks missing')
     else:
-        for key in M2_REQUIRED_CONFIG_CHECKS:
+        required = M2_REQUIRED_CONFIG_CHECKS + (('plain_bootstrap',) if expected_config is not None else ())
+        for key in required:
             if cfg_checks.get(key) is not True:
                 errors.append(f'M2 compare_evidence.{name}.config_checks.{key} is not True')
 
@@ -1219,7 +1477,7 @@ def _validate_compare_subrecord(name: str, sub: object, errors: list[str]) -> No
     if not isinstance(provenance, dict):
         errors.append(f'M2 compare_evidence.{name}.stage3_binary_provenance missing')
     else:
-        for key in M2_REQUIRED_PROVENANCE_KEYS:
+        for key in (*M2_REQUIRED_PROVENANCE_KEYS, *sorted(_extra_provenance(expected_config))):
             entry = provenance.get(key)
             if not isinstance(entry, dict) or entry.get('matched') is not True:
                 errors.append(
@@ -1334,11 +1592,18 @@ def verify_m2_root(
     elif native_seed.sha256_file(index_path) != manifest.get('index_sha256'):
         errors.append('M2 packages.adb SHA-256 mismatch against manifest')
 
+    expected_config = None
+    expected_repo = M2_ROOT_APKS
     manifest_apks = manifest.get('apks') or {}
     expected_repo_versions: dict[str, str] = {}
     if not isinstance(manifest_apks, dict) or not manifest_apks:
         errors.append('M2 manifest has empty apks map')
     else:
+        try:
+            expected_repo = manifest_repo_apks(manifest)
+            expected_config = manifest_gcc_config(manifest)
+        except (KeyError, TypeError, ValueError) as exc:
+            errors.append(f'Invalid M2 GCC versions or inputs: {exc}')
         actual_apks = sorted(p.name for p in repo_dir.glob('*.apk')) if repo_dir.is_dir() else []
         if actual_apks != sorted(manifest_apks.keys()):
             errors.append('M2 repo APK set does not match manifest')
@@ -1347,7 +1612,7 @@ def verify_m2_root(
             pkg = native_seed.apk_package_name(apk_name)
             if native_seed.is_forbidden_pkg(pkg):
                 errors.append(f'Forbidden package in M2 repo: {apk_name}')
-            if pkg not in M2_REPO_APKS:
+            if pkg not in expected_repo:
                 errors.append(f'Unexpected non-M2 package in M2 repo: {apk_name}')
             if pkg in seen_repo_pkgs:
                 errors.append(f'Duplicate package {pkg} in M2 repo manifest')
@@ -1359,17 +1624,20 @@ def verify_m2_root(
                 errors.append(f'Missing APK in M2 repo: {apk_name}')
             elif native_seed.sha256_file(apk_path) != expected_hash:
                 errors.append(f'M2 APK SHA-256 mismatch: {apk_name}')
-        missing_repo_pkgs = sorted(set(M2_REPO_APKS) - seen_repo_pkgs)
+        missing_repo_pkgs = sorted(set(expected_repo) - seen_repo_pkgs)
         if missing_repo_pkgs:
             errors.append(f'M2 repo missing expected packages: {missing_repo_pkgs}')
 
-    # 5. Verify installed APK DB matches exact M2_ROOT_APKS (0 M1 packages, 0 non-libc -dev).
+    expected_root_set = set(_LEGACY_ROOT if manifest.get('schema_version') == 1 else M2_ROOT_APKS)
+    if manifest.get('repo_only_packages') != sorted(set(expected_repo) - expected_root_set):
+        errors.append('M2 manifest repo_only_packages does not match expected M2_REPO_ONLY_APKS')
+
+    # 5. Verify the exact installed set for this schema.
     installed_db = root_dir / 'usr/lib/apk/db/installed'
     if not installed_db.is_file():
         errors.append('Missing /usr/lib/apk/db/installed in m2-toolchain-root')
     else:
         installed = parse_apk_installed_db(installed_db)
-        expected_root_set = set(M2_ROOT_APKS)
         actual_root_set = set(installed.keys())
         extra_installed = sorted(actual_root_set - expected_root_set)
         missing_installed = sorted(expected_root_set - actual_root_set)
@@ -1394,7 +1662,7 @@ def verify_m2_root(
     else:
         if not (compare_ev.get('passed') is True and compare_ev.get('status') == 'pass'):
             errors.append('M2 manifest compare_evidence did not pass')
-        _validate_compare_subrecord('bootstrap', compare_ev.get('bootstrap'), errors)
+        _validate_compare_subrecord('bootstrap', compare_ev.get('bootstrap'), errors, expected_config)
         report_rel = compare_ev.get('report_rel')
         report_sha = compare_ev.get('report_sha256')
         if not isinstance(report_rel, str) or not report_rel.strip():
@@ -1425,7 +1693,7 @@ def verify_m2_root(
                         errors.append(f'Archived M2 compare evidence report did not pass: {report_path}')
                     else:
                         _validate_compare_subrecord(
-                            'report.bootstrap', archived_report.get('bootstrap'), errors
+                            'report.bootstrap', archived_report.get('bootstrap'), errors, expected_config
                         )
 
     # 7. Verify full root tree SHA-256.
@@ -1558,6 +1826,7 @@ def assemble_m2_toolchain_root(
     build_inputs: dict | None = None,
     bootstrap_uapi_inputs: dict | None = None,
     before_publish=None,
+    gcc_build_inputs: dict | None = None,
 ) -> dict[str, object]:
     """Assemble signed m2-toolchain-repo, install zero-M1 m2-toolchain-root, verify, then publish atomically."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -1586,9 +1855,10 @@ def assemble_m2_toolchain_root(
         staged_compare.write_text(json.dumps(compare_report, indent=2, sort_keys=True) + '\n')
         compare_report_sha = native_seed.sha256_file(staged_compare)
 
-        # 1. Select all 32 formal APKs directly from stages/m2-final/packages and index.
-        print('[M2-assemble 1/4] Indexing & verifying signed m2-toolchain-repo (32 APKs)...', flush=True)
-        selected_apks = select_stage_apks(final_pkgs_dir, M2_REPO_APKS)
+        # Each final APK has exactly one producer in this stage.
+        expected_apks = M2_ROOT_APKS
+        print(f'[M2-assemble 1/4] Indexing & verifying signed m2-toolchain-repo ({len(expected_apks)} APKs)...', flush=True)
+        selected_apks = select_stage_apks(final_pkgs_dir, expected_apks, exact=True)
         copied_apks = assemble_and_index_repo(
             repo=repo,
             seed_dir=seed_dir,
@@ -1720,12 +1990,13 @@ def assemble_m2_toolchain_root(
                 'missing_stage3': rec.get('missing_stage3'),
                 'compared_components': rec.get('compared_components'),
                 'config_checks': rec.get('config_checks'),
+                **{key: rec[key] for key in ('gcc_config', 'skipped_post_compare_target_subdirs', 'stage3_only_objects') if key in rec},
                 'log_checks': rec.get('log_checks'),
                 'stage3_binary_provenance': rec.get('stage3_binary_provenance'),
             }
 
         manifest: dict[str, object] = {
-            'schema_version': 1,
+            'schema_version': M2_SCHEMA,
             'stage': 'm2',
             'generation_id': f'm2-{gen_hash}',
             'created_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -1739,7 +2010,7 @@ def assemble_m2_toolchain_root(
             'index_sha256': index_sha256,
             'apks': apks_map,
             'installed_packages': sorted(install_names),
-            'repo_only_packages': sorted(set(M2_REPO_APKS) - set(install_names)),
+            'repo_only_packages': sorted(set(expected_apks) - set(install_names)),
             'compare_evidence': {
                 'passed': True,
                 'status': 'pass',
@@ -1756,6 +2027,8 @@ def assemble_m2_toolchain_root(
         }
         if build_inputs is not None:
             manifest['build_inputs'] = build_inputs
+        elif gcc_build_inputs is not None:
+            manifest['gcc_build_inputs'] = gcc_build_inputs
         if bootstrap_uapi_inputs is not None:
             uapi = bootstrap_uapi_inputs['packages']['package/devel/linux-uapi-headers']
             if uapi['version'] != manifest['kernel_uapi_version']:
@@ -1776,6 +2049,10 @@ def assemble_m2_toolchain_root(
 
         if before_publish:
             before_publish()
+        if build_inputs is not None:
+            stage = output_dir / 'stages' / M2_FINAL_STAGE
+            receipt = recipes.install_receipt(stage, build_inputs, manifest['generation_id'])
+            write_text_atomic(stage / 'install-trees.json', json.dumps(receipt, sort_keys=True) + '\n')
         _publish_m2_bundle_atomic(stage_bundle, output_dir)
     finally:
         if stage_bundle.exists():
@@ -1867,6 +2144,7 @@ def _clean_phase_artifacts(output_dir: Path, phase: str) -> None:
         ])
     if phase in ('m2.2', 'all'):
         targets.extend([
+            output_dir / 'layers' / 'm2-glibc32',
             output_dir / 'layers' / 'm2-final-libc-layer',
             output_dir / 'layers' / 'm2-final-libc-layer-repo',
             output_dir / 'layers' / 'm2-final-libs-layer',
@@ -1876,13 +2154,32 @@ def _clean_phase_artifacts(output_dir: Path, phase: str) -> None:
         _rm_tree_with_userns(target_path)
 
 
-def _load_or_audit_compare(output_dir: Path, stage: str, label: str, log_rel: str) -> dict[str, object]:
+def _load_or_audit_compare(output_dir: Path, stage: str, label: str, log_rel: str, *,
+                           gcc_build_inputs=None) -> dict[str, object]:
     stage_dir = output_dir / 'stages' / stage
+    builds = list((stage_dir / 'build_dir').glob('gcc-*-build'))
+    if len(builds) != 1 or not re.fullmatch(r'gcc-\d+\.\d+\.\d+-build', builds[0].name):
+        raise ValueError(f'Expected one versioned GCC build directory, got {builds}')
+    version = builds[0].name.removeprefix('gcc-').removesuffix('-build')
+    manifest = output_dir / M2_MANIFEST_NAME
+    expected_config = None
+    if gcc_build_inputs is not None:
+        recipe = gcc_build_inputs['packages'][m2_1_spec().target]
+        if recipe['version'] != version:
+            raise ValueError(f'GCC {version} build conflicts with selected recipe')
+        expected_config = recipe.get('gcc_config')
+    elif manifest.is_file():
+        saved = json.loads(manifest.read_text())
+        if manifest_gcc_version(saved) != version:
+            raise ValueError(f'GCC {version} build conflicts with M2 manifest')
+        if version == gcc16.VERSION:
+            expected_config = _manifest_gcc_config(saved)
     return audit_gcc_bootstrap_compare(
-        stage_dir / 'build_dir' / f'gcc-{M2_GCC_VERSION}-build',
+        stage_dir / 'build_dir' / f'gcc-{version}-build',
         label=label,
-        gcc_install_dir=stage_dir / 'build_dir' / f'gcc-{M2_GCC_VERSION}' / 'ipkg-install',
+        gcc_install_dir=stage_dir / 'build_dir' / f'gcc-{version}' / 'ipkg-install',
         compile_log=output_dir / 'logs' / log_rel,
+        expected_config=expected_config,
     )
 
 
@@ -1989,16 +2286,20 @@ def main(argv: list[str] | None = None) -> int:
                 compare_bootstrap: dict[str, object] | None = None
 
                 if args.phase in ('m2.1', 'all'):
+                    gcc_inputs = inputs or effective_build_inputs(repo, config, (m2_1_spec(),))
                     _, compare_bootstrap = run_m2_1(
                         repo=repo, seed_dir=seed_dir, output_dir=output_dir, jobs=args.jobs, config=config,
-                        gcc_version=inputs['packages'][m2_1_spec().target]['version'] if inputs else M2_GCC_VERSION,
+                        gcc_version=gcc_inputs['packages'][m2_1_spec().target]['version'],
+                        expected_config=gcc_inputs['packages'][m2_1_spec().target].get('gcc_config'),
                     )
                 if args.phase in ('m2.2', 'all'):
                     run_m2_2(repo=repo, seed_dir=seed_dir, output_dir=output_dir, jobs=args.jobs, config=config)
                 if args.phase in ('m2-assemble', 'all'):
                     if compare_bootstrap is None:
+                        gcc_inputs = effective_build_inputs(repo, config, (m2_1_spec(),))
                         compare_bootstrap = _load_or_audit_compare(
-                            output_dir, M2_FINAL_STAGE, 'm2.1', f'{M2_FINAL_STAGE}/01-gcc-bootstrap.log'
+                            output_dir, M2_FINAL_STAGE, 'm2.1', f'{M2_FINAL_STAGE}/01-gcc-bootstrap.log',
+                            gcc_build_inputs=gcc_inputs,
                         )
                     def recheck():
                         if inputs is not None and (
@@ -2016,6 +2317,7 @@ def main(argv: list[str] | None = None) -> int:
                         output_dir=output_dir,
                         compare_bootstrap=compare_bootstrap,
                         build_inputs=inputs, bootstrap_uapi_inputs=bootstrap_uapi,
+                        gcc_build_inputs=gcc_inputs if inputs is None else None,
                         before_publish=recheck,
                     )
 

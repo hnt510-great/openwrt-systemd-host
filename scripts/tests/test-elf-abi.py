@@ -630,6 +630,55 @@ class ElfAbiTests(unittest.TestCase):
         subprocess.run(args, check=True, capture_output=True)
         return str(output)
 
+    def test_multilib_sonames_and_interpreters(self):
+        def inventory(abi, *, consumer=False):
+            arch = (1, 3) if abi == 32 else (2, 62)
+            libdir = '/usr/lib32/' if abi == 32 else '/usr/lib/'
+            path = '/usr/bin/consumer' if consumer else libdir + 'libprobe.so.1'
+            item = {'class': arch[0], 'machine': arch[1], 'rpath': None, 'runpath': None,
+                    'interpreter': None, 'needed': ['libprobe.so.1'] if consumer else [],
+                    'soname': None if consumer else 'libprobe.so.1'}
+            return {'files': {path: item}, 'links': {}}
+
+        providers = {str(abi): inventory(abi) for abi in (32, 64)}
+        for abi, prefix in ((32, 'so32:'), (64, 'so:')):
+            consumer = inventory(abi, consumer=True)
+            deps, _ = E.contracts(consumer, 'consumer', providers)
+            self.assertEqual(deps, [prefix + 'libprobe.so.1'])
+            self.assertEqual(E.public_provides(providers[str(abi)]), [deps[0] + '=0'])
+            with self.assertRaisesRegex(ValueError, 'missing library'):
+                E.contracts(consumer, 'consumer', {'wrong': providers[str(96 - abi)]})
+        item = providers['32']['files']['/usr/lib32/libprobe.so.1']
+        item['machine'] = 62
+        with self.assertRaisesRegex(ValueError, 'architecture mismatch'):
+            E.public_provides(providers['32'])
+        item['machine'] = 3
+        item['interpreter'] = '/lib64/ld-linux-x86-64.so.2'
+        with self.assertRaisesRegex(ValueError, 'interpreter'):
+            E.contracts(providers['32'], 'bad')
+
+    def test_multilib_signed_solver_rejects_wrong_provider(self):
+        lib64 = self.package('lib64', '1-r1', provides='so:libprobe.so.1=0')
+        lib32 = self.package('lib32', '1-r1', provides='so32:libprobe.so.1=0')
+        app = self.package('app32', '1-r1', depends='so32:libprobe.so.1')
+        db = self.work / 'db'
+        db.mkdir()
+
+        def solve(*args):
+            return subprocess.run([APK, '--root', db, '--keys-dir', self.keys, '--repositories-file',
+                                   '/dev/null', '--no-network', '--no-scripts', '--no-interactive',
+                                   '--no-logfile', '--force-non-repository', *args],
+                                  capture_output=True, text=True)
+
+        bad = solve('add', '--initdb', '--usermode', lib64, app)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn('so32:libprobe.so.1', bad.stdout + bad.stderr)
+        for libs in [(lib32,), (lib32, lib64)]:
+            good = solve('add', '--initdb', '--usermode', *libs, app)
+            self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
+        removed = solve('del', '--simulate', 'lib32')
+        self.assertTrue(removed.returncode or 'app32' in removed.stdout + removed.stderr)
+
     def test_real_solver_blocks_partial_upgrade_and_library_removal(self):
         old = self.package('probe-lib', '1-r1', provides='so:libprobe.so.1=0')
         app = self.package('probe-app', '1-r1', depends='so:libprobe.so.1')

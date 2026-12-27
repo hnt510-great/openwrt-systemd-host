@@ -183,8 +183,7 @@ def verify_overlay(tree, paths, config, scratch):
     # Derive the expected compiler from verified M2 inputs. Read-only preflight
     # must not start a sandbox merely to trust the cached --version string.
     m2 = json.loads((paths.m2 / toolchain.M2_MANIFEST_NAME).read_text())['build_inputs']
-    version = m2['packages']['package/feeds/packages/gcc']['version']
-    if (saved.get('compiler') != f'gcc (OpenWrt GCC {version} native-m2) {version}'
+    if (saved.get('compiler') != f'gcc {toolchain.compiler_identity(m2)}'
             or saved.get('target') != m2['bootstrap']['target']):
         raise RuntimeError('Kbuild compiler or target differs from the selected M2 inputs')
     if set(saved) != {'compiler_inputs_sha256', 'packages', 'compiler', 'target', 'host'}:

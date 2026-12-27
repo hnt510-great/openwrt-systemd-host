@@ -1,0 +1,66 @@
+Subject: Generate integer trait implementations in a stable order
+
+Resources uses nutype for Niceness and IntegerPercentage in process-data.
+HashSet iteration randomized the generated Rust code in the monitor and
+its process helper. Sort both trait lists before producing tokens.
+
+Use Cargo's local patch support for the bundled macro source. The lockfile
+keeps the original version and dependency graph for offline builds.
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1050,8 +1050,6 @@ dependencies = [
+ [[package]]
+ name = "nutype_macros"
+ version = "0.6.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "148934b975faeddd8f0679d7cf11280b50c4c5495d6fe72bdaf07c932874b404"
+ dependencies = [
+  "cfg-if",
+  "kinded",
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -51,3 +51,6 @@ sysconf = "0.3.4"
+ 
+ [dev-dependencies]
+ pretty_assertions = "1.4.1"
++
++[patch.crates-io]
++nutype_macros = { path = "vendor/nutype_macros" }
+--- a/vendor/nutype_macros/src/integer/generate/traits/mod.rs
++++ b/vendor/nutype_macros/src/integer/generate/traits/mod.rs
+@@ -32,10 +32,15 @@ pub fn gen_traits<T: ToTokens>(
+     guard: &IntegerGuard<T>,
+ ) -> Result<GeneratedTraits, syn::Error> {
+     let GeneratableTraits {
+-        transparent_traits,
+-        irregular_traits,
++        mut transparent_traits,
++        mut irregular_traits,
+     } = split_into_generatable_traits(traits);
+ 
++    // The input HashSet has a random iteration order. Emit the derives
++    // and their implementations in a stable order on every build.
++    transparent_traits.sort_unstable();
++    irregular_traits.sort_unstable();
++
+     let derive_transparent_traits = quote! {
+         #[derive(
+             #(#transparent_traits,)*
+@@ -129,7 +134,7 @@ impl From<IntegerDeriveTrait> for Intege
+ }
+ 
+ /// A trait that can be automatically derived.
+-#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq)]
++#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
+ enum IntegerTransparentTrait {
+     Debug,
+     Clone,
+@@ -144,7 +149,7 @@ enum IntegerTransparentTrait {
+ 
+ /// A trait that can not be automatically derived and we need to generate
+ /// an implementation for it.
+-#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq)]
++#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
+ enum IntegerIrregularTrait {
+     FromStr,
+     AsRef,
