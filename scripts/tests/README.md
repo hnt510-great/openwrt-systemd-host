@@ -92,8 +92,8 @@ records queue submission only. Match the build number in `review.json`
 before using a result for a retried SHA. Check `journalctl -u openwrt-review`
 for worker errors.
 `request_changes` is advice. `incomplete` includes authentication errors,
-timeouts (600 seconds for the CLI) and invalid responses. The worker has
-15 minutes total for checkout, dependency restoration, review and reporting.
+timeouts (20 minutes for the CLI) and invalid responses. The worker has
+25 minutes total for checkout, dependency restoration, review and reporting.
 Neither verdict blocks the existing checks or merge. Static failures skip review entirely.
 
 The Jenkins node runs the root-owned copies of `jenkins-push.py` and
