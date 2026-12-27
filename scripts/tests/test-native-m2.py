@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from native_test import APK, HOST
 
@@ -932,12 +933,64 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
             manifest = {'apks': files, 'build_inputs': inputs}
             self.assertEqual(native_m2_audit._gcc_version(manifest), version)
             self.assertEqual(native_m2.compiler_identity(inputs).endswith(' 20261029'), version == '16.2.1')
-            for extra in ('gcc-14.4.0-r1.apk', 'libgcc1-14.4.0-r1.apk'):
+            files[f'libgcc1-{version}-r8.apk'] = files.pop(f'libgcc1-{version}-r1.apk')
+            self.assertEqual(native_m2.manifest_gcc_version(manifest), version)
+            for extra in ('gcc-14.4.0-r1.apk', 'libgcc1-14.4.0-r1.apk', f'libgcc1-{version}-r7.apk'):
                 with self.assertRaises(ValueError):
                     native_m2_audit._gcc_version({'apks': files | {extra: 'x'}})
             inputs['packages'][native_m2.m2_1_spec().target]['version'] = '14.4.0'
             with self.assertRaises(ValueError):
                 native_m2_audit._gcc_version(manifest)
+
+    def test_gcc_signed_payload_boundaries(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            private = root / 'usr/lib/gcc' / native_m2.M2_GCC_TARGET_TRIPLE / '16'
+            private.mkdir(parents=True)
+            frontend = private / 'f951'
+            frontend.write_bytes(b'stage3')
+            info = dict(name='gcc-gfortran', version='16.2.1-r7', depends=['gcc=16.2.1-r2'])
+
+            def check(owners=None):
+                return native_m2_audit.gcc_package_errors(
+                    'gcc-gfortran', '16.2.1-r7', info, '16.2.1-r2', root,
+                    {} if owners is None else owners)
+
+            with patch.dict(native_m2.GCC_FRONTENDS, {'gcc-gfortran': ('f951',)}):
+                owners = {}
+                self.assertEqual(check(owners), [])
+                self.assertIn('Duplicate GCC file', str(check(owners)))
+                for bad in ([], ['gcc'], ['gcc=16.2.1-r7'], ['gcc>=16.2.1-r2']):
+                    info['depends'] = bad
+                    self.assertIn('exact dependency', str(check()))
+                info['depends'] = ['gcc=16.2.1-r2']
+                for target in ('/etc/passwd', '../../../../outside', 'missing'):
+                    (private / 'link').symlink_to(target)
+                    self.assertIn('Invalid GCC package link', str(check()))
+                    (private / 'link').unlink()
+                frontend.unlink()
+                self.assertIn('Missing private frontend', str(check()))
+            runtime = root / 'usr/lib/libquadmath.so.0'
+            runtime.write_bytes(b'libquadmath')
+            metadata = dict(name='libquadmath1', version='16.2.1-r4', depends=['libgcc1'])
+
+            def runtime_errors():
+                return native_m2_audit.gcc_package_errors(
+                    'libquadmath1', '16.2.1-r4', metadata, '16.2.1-r2', root, {})
+
+            self.assertEqual(runtime_errors(), [])
+            metadata['depends'].append('gcc')
+            self.assertIn('must not depend', str(runtime_errors()))
+            frontend.touch()
+            self.assertIn('Unexpected runtime payload', str(runtime_errors()))
+
+    def test_gcc_optional_scope_and_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            directory, manifest = _build_synthetic_m2_dir(Path(td))
+            manifest['repo_only_packages'].append('gcc')
+            (directory / native_m2.M2_MANIFEST_NAME).write_text(json.dumps(manifest))
+            errors = native_m2.verify_m2_root(directory, check_apk_verify=False)
+            self.assertIn('repo_only_packages', str(errors))
 
     def test_audit_compare_detects_archived_and_manifest_tampering(self):
         with tempfile.TemporaryDirectory(prefix='test-audit-cmp.') as td:
@@ -1042,6 +1095,26 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
 
             base = out_dir / 'stages' / native_m2.M2_FINAL_STAGE / 'build_dir'
             private = base / 'gcc-16.2.1/ipkg-install/usr/lib/gcc' / triple
+            build = base / 'gcc-16.2.1-build'
+            with patch.dict(native_m2.GCC_FRONTENDS, {'gcc-gfortran': ('f951',)}):
+                source = build / 'gcc/f951'
+                dest = private / '16/f951'
+                source.write_bytes(b'final')
+
+                def compare():
+                    return native_m2.audit_gcc_bootstrap_compare(
+                        build, gcc_install_dir=base / 'gcc-16.2.1/ipkg-install',
+                        compile_log=out_dir / 'logs/m2-final/01-gcc-bootstrap.log')
+
+                self.assertFalse(compare()['passed'])
+                dest.write_bytes(b'wrong stage')
+                self.assertFalse(compare()['passed'])
+                dest.write_bytes(b'final')
+                valid = compare()
+                self.assertTrue(valid['passed'], valid['errors'])
+                self.assertTrue(valid['stage3_binary_provenance']['f951']['matched'])
+                source.unlink()
+                dest.unlink()
             old = private / '15.3.0'
             old.mkdir()
             (old / 'cc1').write_bytes(b'x')

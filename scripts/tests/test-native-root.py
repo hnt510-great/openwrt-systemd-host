@@ -319,6 +319,12 @@ class RepositoryTests(unittest.TestCase):
             self.assertTrue(manifest.read_text().startswith('@sign'))
             self.assertEqual(producers.read_producers_ledger(repo), {})
 
+    def test_late_recipe_cannot_replace_m2_driver(self):
+        ledger = {'gcc': dict(track='m2', source='m2')}
+        producers.validate_producer_ownership(ledger, 'gcc-full', 'userspace', 'package/gcc-full')
+        with self.assertRaisesRegex(RuntimeError, 'Cross-track producer conflict'):
+            producers.validate_producer_ownership(ledger, 'gcc', 'userspace', 'package/gcc-full')
+
     def test_producer_conflicts(self):
         ledger = {'demo': dict(track='userspace', source='package/demo')}
         for track, source in [('m2', 'package/demo'), ('userspace', 'package/another')]:

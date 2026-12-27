@@ -14,7 +14,8 @@ import tempfile
 import zlib
 
 
-from native_build.bootstrap import seed as native_seed
+from native_build.apk import adbdump_json
+from native_build.bootstrap import gcc16, seed as native_seed
 from native_build.compat import checkout_lock
 from native_build.runner.environment import reject_unaudited_overrides
 import native_flags
@@ -251,6 +252,75 @@ def audit_compare(output_dir: Path) -> dict[str, object]:
     }
 
 
+GCC_RUNTIME_SONAMES = {
+    'libgcc1': 'libgcc_s.so.1',
+    'libstdcpp6': 'libstdc++.so.6',
+    'libatomic1': 'libatomic.so.1',
+    'libquadmath1': 'libquadmath.so.0',
+    'libgomp1': 'libgomp.so.1',
+}
+
+
+def gcc_package_errors(
+    pkg: str, version: str, info: dict, driver_version: str, directory: Path, owners: dict[Path, str],
+) -> list[str]:
+    """Check signed payloads independently of the feed's install manifest."""
+    errors = []
+    if (info.get('name'), info.get('version')) != (pkg, version):
+        errors.append(f'GCC APK identity mismatch: {pkg}-{version}')
+    deps = info.get('depends', [])
+    if (pkg in native_m2.GCC_FRONTENDS or pkg.startswith('gcc-')) and f'gcc={driver_version}' not in deps:
+        errors.append(f'{pkg} requires an exact dependency on gcc={driver_version}')
+    if pkg in GCC_RUNTIME_SONAMES and any(re.match(r'^gcc(?:$|[=<>~])', dep) for dep in deps):
+        errors.append(f'{pkg} must not depend on gcc')
+
+    release = driver_version.rsplit('-r', 1)[0]
+    private = Path('usr/lib/gcc') / native_m2.M2_GCC_TARGET_TRIPLE / gcc16.install_version(release)
+    expected_links = {}
+    if pkg == 'gcc':
+        expected_links[Path('usr/lib/bfd-plugins/liblto_plugin.so')] = (
+            Path('..') / private.relative_to('usr/lib') / 'liblto_plugin.so')
+        for binary in ('cc1', 'cc1plus', 'lto1', 'collect2', 'lto-wrapper', 'liblto_plugin.so'):
+            path = directory / private / binary
+            if path.is_symlink() or not path.is_file():
+                errors.append(f'Missing private GCC file: {binary}')
+        for soname in GCC_RUNTIME_SONAMES.values():
+            if soname != 'libgcc_s.so.1':
+                expected_links[private / soname.rsplit('.', 1)[0]] = Path('../../..') / soname
+        for path, target in expected_links.items():
+            link = directory / path
+            if not link.is_symlink() or link.readlink() != target:
+                errors.append(f'Invalid GCC development link: {path} -> {target}')
+    if pkg in GCC_RUNTIME_SONAMES:
+        runtime = directory / 'usr/lib' / GCC_RUNTIME_SONAMES[pkg]
+        if not runtime.is_file():
+            errors.append(f'Missing runtime {runtime.name} in {pkg}')
+    for binary in native_m2.GCC_FRONTENDS.get(pkg, ()):
+        path = directory / private / binary
+        if path.is_symlink() or not path.is_file():
+            errors.append(f'Missing private frontend {binary} in {pkg}')
+
+    for path in directory.rglob('*'):
+        if not path.is_symlink() and not path.is_file():
+            continue
+        rel = path.relative_to(directory)
+        if rel in owners:
+            errors.append(f'Duplicate GCC file {rel} in {pkg} and {owners[rel]}')
+        owners[rel] = pkg
+        if pkg in GCC_RUNTIME_SONAMES and not rel.is_relative_to('usr/lib/apk/packages'):
+            soname = GCC_RUNTIME_SONAMES[pkg]
+            if rel.parent != Path('usr/lib') or not re.fullmatch(re.escape(soname) + r'(?:\.[0-9]+)*', rel.name):
+                errors.append(f'Unexpected runtime payload in {pkg}: {rel}')
+        if not path.is_symlink() or rel in expected_links:
+            continue
+        # Apart from the exact cross-package links above, private links and
+        # SONAME aliases stay next to their real file in this same APK.
+        target = path.readlink()
+        if target.name != str(target) or not path.is_file() or path.with_name(target.name).is_symlink():
+            errors.append(f'Invalid GCC package link in {pkg}: {rel} -> {target}')
+    return errors
+
+
 def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object]:
     """Run B3 + B4 static full-repo audit of all signed APKs in m2-toolchain-repo."""
     repo = repo.resolve()
@@ -318,6 +388,8 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
     seen_pkgs: set[str] = set()
     for apk_path in apks:
         pkg, ver = parse_apk_name_version(apk_path.name)
+        if pkg in seen_pkgs:
+            errors.append(f'Duplicate APK in M2 repository: {pkg}')
         seen_pkgs.add(pkg)
         if (pkg, ver) in reserved:
             stats['local_rebuild_versions'].append(f'{pkg}={ver}')
@@ -345,11 +417,13 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
                 else f'(OpenWrt GCC {gcc_version} native-m2) {gcc_version}')
     expected_comment = f'GCC: {identity}'
     expected_uapi_code = expected_linux_version_code(expected_uapi_ver)
+    driver_version = next(ver for name, ver in map(parse_apk_name_version, manifest['apks']) if name == 'gcc')
+    gcc_owners = {}
 
     with tempfile.TemporaryDirectory(prefix='native-m2-repo-audit.') as td:
         tmp_root = Path(td)
         for apk_path in apks:
-            pkg, _ = parse_apk_name_version(apk_path.name)
+            pkg, version = parse_apk_name_version(apk_path.name)
             ext_dir = tmp_root / apk_path.stem
             ext_dir.mkdir(parents=True, exist_ok=True)
             ext_res = subprocess.run(
@@ -368,6 +442,10 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
             if ext_res.returncode != 0:
                 errors.append(f'apk extract failed for {apk_path.name}: {ext_res.stderr.strip()}')
                 continue
+
+            if pkg in native_m2.GCC_APK_NAMES:
+                info = adbdump_json(host_apk, apk_path)['info']
+                errors.extend(gcc_package_errors(pkg, version, info, driver_version, ext_dir, gcc_owners))
 
             # Package-specific content checks.
             if pkg == 'linux-uapi-headers':
@@ -468,7 +546,7 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
                     stats['elf_scanned'] = int(stats['elf_scanned']) + 1
 
                 # .comment audit (ELF, .o, and .a archives):
-                # - Zero host GCC comments anywhere across all 32 APKs.
+                # - Zero host GCC comments across the signed repository.
                 # Check compiler identity where an ELF retains its .comment section.
                 comments = extract_gcc_comments(fpath)
                 comment_counts: dict[str, int] = stats['comment_counts']  # type: ignore[assignment]

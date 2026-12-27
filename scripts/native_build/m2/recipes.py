@@ -44,6 +44,8 @@ GCC_CORE_PACKAGES = {
     'gcc': 'gcc',
 }
 GCC_REPO_ONLY_PACKAGES: dict[str, str] = {}
+# Repository-only frontend APK -> private executables built under stage3-gcc.
+GCC_FRONTENDS: dict[str, tuple[str, ...]] = {}
 
 GCC_CORE_APKS = tuple(GCC_CORE_PACKAGES.values())
 GCC_REPO_ONLY_APKS = tuple(GCC_REPO_ONLY_PACKAGES.values())

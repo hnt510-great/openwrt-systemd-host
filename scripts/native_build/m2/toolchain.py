@@ -23,7 +23,7 @@ import time
 from native_build.bootstrap import gcc16, seed as native_seed
 from native_build.m2.decision import decide, explain
 from native_build.m2.recipes import (
-    BINUTILS_ALL_PACKAGES, GCC_ALL_PACKAGES, GCC_APK_NAMES, GCC_CORE_APKS, GCC_REPO_ONLY_APKS,
+    BINUTILS_ALL_PACKAGES, GCC_ALL_PACKAGES, GCC_APK_NAMES, GCC_CORE_APKS, GCC_FRONTENDS, GCC_REPO_ONLY_APKS,
     GLIBC_ALL_PACKAGES, GLIBC_CORE_PACKAGES,
     M2_FINAL_STAGE, MAKE_ALL_PACKAGES, PKGCONF_ALL_PACKAGES, ZLIB_ALL_PACKAGES, ZSTD_ALL_PACKAGES,
     PackageBuildSpec, build_make_cmd, effective_build_inputs, m2_1_spec, m2_2_specs, overlay_packages,
@@ -126,6 +126,7 @@ M2_REQUIRED_PROVENANCE_KEYS = (
     'libatomic.so.1',
     'libquadmath.so.0',
     'libgomp.so.1',
+    *(binary for binaries in GCC_FRONTENDS.values() for binary in binaries),
 )
 
 M2_GCC_TARGET_TRIPLE = 'x86_64-openwrt-linux-gnu'
@@ -145,9 +146,15 @@ def manifest_gcc_version(manifest):
     if len(drivers) != 1:
         raise ValueError(f'Expected one M2 GCC driver APK, got {drivers}')
     version = drivers[0]
+    seen = set()
     for name in manifest['apks']:
         package = native_seed.apk_package_name(name)
-        if package in GCC_APK_NAMES and not re.fullmatch(rf'{package}-{re.escape(version)}-r[0-9]+\.apk', name):
+        if package not in GCC_APK_NAMES:
+            continue
+        if package in seen:
+            raise ValueError(f'Duplicate GCC package: {package}')
+        seen.add(package)
+        if not re.fullmatch(rf'{re.escape(package)}-{re.escape(version)}-r[0-9]+\.apk', name):
             raise ValueError(f'GCC {version} conflicts with {name}')
     if 'build_inputs' in manifest and manifest['build_inputs']['packages'][m2_1_spec().target]['version'] != version:
         raise ValueError(f'GCC {version} conflicts with M2 build inputs')
@@ -839,6 +846,10 @@ def audit_gcc_bootstrap_compare(
                 ('gcc-ranlib', s3_gcc_dir / 'gcc-ranlib', gcc_install_dir / 'usr/bin/gcc-ranlib'),
                 ('liblto_plugin.so', s3_lto_plugin, gcc_install_dir / libexec / 'liblto_plugin.so'),
             ]
+            if version == gcc16.VERSION:
+                for binaries in GCC_FRONTENDS.values():
+                    for binary in binaries:
+                        binary_pairs.append((binary, s3_gcc_dir / binary, private / binary))
             install_lib_dir = gcc_install_dir / 'usr/lib'
             for soname, build_subdir_rel in (
                 ('libgcc_s.so.1', 'libgcc'),

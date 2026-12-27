@@ -445,6 +445,41 @@ Package/payload/conffiles=/etc/$(CONF)
         before = self.make()
         self.assertGreater(self.make(), before)
 
+    def test_repository_only_frontend_rebuilds_only_its_consumer(self):
+        name = 'gcc-gfortran'
+        frontend = self.work / (name + '-16.2.1-r4.apk')
+        (self.work / 'root.json').write_text(json.dumps(dict(generation_id='core', installed_apks={})))
+        (self.layer.parent / 'owner.json').write_text(json.dumps(dict(status='complete', generation='core')))
+
+        def publish(payload):
+            frontend.write_bytes(payload)
+            item = dict(filename=frontend.name, sha256=hashlib.sha256(payload).hexdigest())
+            (self.work / '.repo-producers.json').write_text(json.dumps(dict(packages={name: item})))
+            return item
+
+        def receipt(packages):
+            self.layer.write_text(json.dumps(dict(root_generation_id='core', root_tools={},
+                                                  overlay_packages=packages)))
+
+        stamp = self.compiler.read_bytes()
+        first = publish(b'frontend')
+        receipt({})
+        self.recipe('Build/Compile:=true')
+        core = self.make()
+        publish(b'new frontend')
+        self.assertEqual(self.make(), core)
+        self.recipe('NATIVE_TOOL_DEPENDS:=gcc-gfortran\nBuild/Compile:=true')
+        publish(b'frontend')
+        receipt({name: first})
+        consumer = self.make()
+        self.assertEqual(self.make(), consumer)
+        second = publish(b'new frontend')
+        rebuilt = self.make()
+        self.assertGreater(rebuilt, consumer)
+        receipt({name: second})
+        self.assertEqual(self.make(), rebuilt)
+        self.assertEqual(self.compiler.read_bytes(), stamp)
+
     def test_overlay_can_upgrade_a_root_tool(self):
         self.recipe('NATIVE_TOOL_DEPENDS:=generator helper\nBuild/Compile:=true')
         root = self.work / 'root.json'
