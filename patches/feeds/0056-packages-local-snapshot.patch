@@ -2120,7 +2120,7 @@ index 70851aabd061197b5d9c239c1ccbb64478eb2f4e..ad766238b9abb7b96756cc77adfce4c4
  
  define Package/perlbase-gdbm-file/install
 diff --git a/lang/perl/perlmod.mk b/lang/perl/perlmod.mk
-index 50cb923145ce90c54029bd7121d5bf3b801c1c42..d96f5c53fdbd6b74b62c95ab4281f6be9ed2ab11 100644
+index f5dd97a2f37e919946f0326c358785dd90ea1ed7..d57fd1218a0cf13bbce5acbd1e142dd8be148db3 100644
 --- a/lang/perl/perlmod.mk
 +++ b/lang/perl/perlmod.mk
 @@ -37,10 +37,11 @@ PERLMOD_TESTSDIR:=/usr/share/perl/perlmod-tests
@@ -2133,9 +2133,9 @@ index 50cb923145ce90c54029bd7121d5bf3b801c1c42..d96f5c53fdbd6b74b62c95ab4281f6be
  	($(FLOCK) -w 900 9 || { echo perlmod/host/relink: failed to acquire lock; exit 1; }; \
 -	    $(MAKE) -C $(1) perl && \
 +	    $(MAKE) -C $(1) perl MAP_LINKCMD="$(HOSTCC) -no-pie $(HOST_LDFLAGS)" && \
- 	    $(INSTALL_BIN) $(1)/perl $(PERL_CMD) && \
- 	    $(INSTALL_BIN) $(1)/perl $(STAGING_DIR_HOSTPKG)/usr/bin/perl \
- 	) 9> $(TMP_DIR)/.perlmod-perl.flock
+ 	    $(INSTALL_BIN) $(1)/perl $(PERL_CMD).new && \
+ 	    mv -f $(PERL_CMD).new $(PERL_CMD) && \
+ 	    $(INSTALL_BIN) $(1)/perl $(STAGING_DIR_HOSTPKG)/usr/bin/perl.new && \
 diff --git a/lang/python/python-argcomplete/Makefile b/lang/python/python-argcomplete/Makefile
 index cab19f977d3b105fbd1a0b1d7ab0c5e848bcc591..09341e0721c87f0a681e1f30b8ad513a78766da8 100644
 --- a/lang/python/python-argcomplete/Makefile
@@ -5541,19 +5541,10 @@ index 9434c4e6a6d848390034a535ec79170e324ead85..a28ee0fdba1356b92dae9a15b6a9aace
  $(eval $(call BuildPackage,libmagic))
 +$(eval $(call BuildPackage,libmagic-dev))
 diff --git a/libs/flac/Makefile b/libs/flac/Makefile
-index 55a0c80f38da39f19d1455f2045540d0224920c5..c6d3f34722d45471e0470d7158567b0cac022c58 100644
+index 3f927c922aa13bd648aafb9ec44edccc8eb5874e..f66184aa37f94f5061ccd8da87c767c4e5c651fa 100644
 --- a/libs/flac/Makefile
 +++ b/libs/flac/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=flac
- PKG_VERSION:=1.4.3
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://downloads.xiph.org/releases/flac/
-@@ -60,7 +60,23 @@ endef
+@@ -62,7 +62,23 @@ endef
  
  define Package/libflac/install
  	$(INSTALL_DIR) $(1)/usr/lib
@@ -11728,7 +11719,7 @@ index 62c00aa8d4577e701e7b30ffe26bcacfa9aac329..f2be2695fe4a0cdffd3eced4775e3fc5
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-download
  	$(LN) ../../usr/libexec/cgi-io $(1)/www/cgi-bin/cgi-backup
 diff --git a/net/clamav/Makefile b/net/clamav/Makefile
-index 1da0ef6cc63936bc1ae7781a687a88f069c95195..743140e7e30978e50946cd786884eca3f584c6c2 100644
+index e8c82f7ef61fac8b8b54b6268bbc5479809ff314..40d721ac4b3b143c68a5b16332174020e7d5c1b7 100644
 --- a/net/clamav/Makefile
 +++ b/net/clamav/Makefile
 @@ -22,6 +22,7 @@ PKG_LICENSE_FILES:=COPYING*
@@ -17249,12 +17240,12 @@ index e32847c51189161cf99db52e17754432f0f0b3f3..8a40fa753644ae0dc8ab86a59e44c6f8
    Full version of GNU less utility
  endef
 diff --git a/utils/librespeed-cli-rust/Makefile b/utils/librespeed-cli-rust/Makefile
-index 096156d9225035b37a74aea62d5094f92a8f6867..bef7782f1ec55ed4ff3e4debb83ac6ba6a10e330 100644
+index d9ed7043dd6fef85d3e856a303636af3434d8f71..2f0865641ffbe3f1aa9b30572a63d0318698fdfa 100644
 --- a/utils/librespeed-cli-rust/Makefile
 +++ b/utils/librespeed-cli-rust/Makefile
-@@ -53,13 +53,12 @@ endef
- # AES-GCM measured under half of libopenssl's throughput. libopenssl is in the
- # image anyway, so linking against it is both faster and one TLS stack fewer.
+@@ -52,13 +52,12 @@ endef
+ # would run portable C there. libopenssl has it and other packages share it, so
+ # link against that. HTTP/2 is a default feature too and is left out with it.
  RUST_PKG_FEATURES:=native-tls
 -CARGO_PKG_ARGS+= --no-default-features
 +NATIVE_DEV_DEPENDS:=libopenssl-dev

@@ -339,7 +339,7 @@ index 1ec94de4869f5abf86633856faf653a2c49206a5..d3981082574ee5b996a5629787c42408
  PKG_BUILD_FLAGS:=no-mips16
  
 diff --git a/smartdns/Makefile b/smartdns/Makefile
-index 043ecbc690f7a3702fc3eb383dbfdc19f534a768..053b594df3785b8b9f6825b87751f70e7267bf93 100644
+index 36f4aad22eac53209ab89314a9c4c281928c62a3..11108ce016103c04339368e2e1438d11b2e2c142 100644
 --- a/smartdns/Makefile
 +++ b/smartdns/Makefile
 @@ -30,14 +30,9 @@ PKG_BUILD_PARALLEL:=1
@@ -369,7 +369,7 @@ index 043ecbc690f7a3702fc3eb383dbfdc19f534a768..053b594df3785b8b9f6825b87751f70e
  	$(call Build/Compile/smartdns-ui)
  	$(call Build/Compile/smartdns-webui)
 diff --git a/v2ray-geodata/Makefile b/v2ray-geodata/Makefile
-index c4f0cba4e7f9de9b8d4df73ea9af2f9b5f0226e9..465f567b5807c3bcb63bdaea86aebf28abf7b3a2 100644
+index 019c01e006e487f9b0a88466f56196c9f5c5471e..c610af669d22d882cf53bf946e3414a238f0dd5e 100644
 --- a/v2ray-geodata/Makefile
 +++ b/v2ray-geodata/Makefile
 @@ -52,15 +52,12 @@ define Package/v2ray-geosite
