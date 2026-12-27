@@ -411,6 +411,14 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
                         errors.append(f'libc-dev missing or invalid 8-byte stub archive: {stub_rel}')
 
             if pkg == 'gcc':
+                if gcc_version == native_m2.M2_GCC_VERSION:
+                    private = ext_dir / 'usr/lib/gcc' / native_m2.M2_GCC_TARGET_TRIPLE / '16'
+                    for filename in ('libatomic_asneeded.so', 'libgcc_s_asneeded.so'):
+                        if not (private / filename).is_file():
+                            errors.append(f'gcc APK missing GCC linker script: {filename}')
+                    link = private / 'libatomic_asneeded.a'
+                    if not link.is_symlink() or link.readlink() != Path('libatomic.a') or not link.is_file():
+                        errors.append('gcc APK missing static libatomic_asneeded.a link')
                 for req_rel in (
                     'usr/bin/gcc-ar',
                     'usr/bin/gcc-nm',
