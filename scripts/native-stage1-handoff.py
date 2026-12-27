@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 TARGET = 'x86_64-openwrt-linux-gnu'
-COMPONENTS = ('gcc', 'gmp', 'mpfr', 'mpc', 'libbacktrace', 'libcody', 'libcpp', 'libdecnumber',
+COMPONENTS = ('gcc', 'gmp', 'mpfr', 'mpc', 'isl', 'libbacktrace', 'libcody', 'libcpp', 'libdecnumber',
               'libiberty', 'lto-plugin', 'fixincludes', TARGET)
 REQUIRED = ('gcc/xgcc', 'gcc/xg++', 'gcc/cc1', 'gcc/cc1plus', 'gcc/lto1',
             f'{TARGET}/libgcc/crtbegin.o', f'{TARGET}/libgcc/crtend.o',
@@ -46,8 +46,11 @@ def inventory(build):
                         entry['source_sha256'] = checksum(original)
                 result[str(key)] = entry
             elif (path.is_file() and (path.stat().st_mode & 0o111 or path.suffix in ('.o', '.a', '.h')
-                                      or '.so' in path.suffixes)):
+                                      or '.so' in path.suffixes or ('libphobos' in key.parts and path.suffix in ('.d', '.spec')))):
                 result[str(key)] = checksum(path)
+    for path in (build / 'ada-generators').glob('*'):
+        if path.is_file() and not path.is_symlink() and path.stat().st_mode & 0o111:
+            result[str(path.relative_to(build))] = checksum(path)
     missing = set(REQUIRED) - result.keys()
     if missing:
         raise ValueError(f'Stage 1 missing required outputs: {sorted(missing)}')

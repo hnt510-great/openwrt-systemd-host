@@ -257,6 +257,13 @@ includes the base ISO checks. Pass `--combined` to only one installer driver.
 The standalone Plasma driver without `--smoke` runs the Qt guest probe, and `scripts/test-image-network.py`
 with `--kernel-manifest` includes the kernel probe.
 
+Run `sh test-native-gcc16-guest.sh` inside a disposable x86_64 guest with
+`gcc-full`, binutils, i686 execution enabled and no GPU passthrough. The probe
+builds and runs all 11 front ends in 64-bit mode and all except COBOL in
+32-bit mode. It also checks LTO, both OpenMP offload images, CPU fallback
+and the diagnostic when a target device is mandatory. Hardware execution
+requires a separate GPU test.
+
 ### Legacy Weston IME acceptance
 
 With a staged Weston RDP backend and desktop IME packages, run `python3 scripts/tests/desktop-ime-smoke.py` explicitly. It builds `desktop-ime-entry.c` and `desktop-ime-rdp.c`, drives the Pinyin and English toggles over RDP, checks the committed text `你好abc` and saves a candidate screenshot. The default desktop profile uses GNOME or Plasma. See the [GNOME desktop validation](../../docs/gnome-desktop-validation.md) for the current GNOME input checks.

@@ -116,6 +116,7 @@ def resolve_configured_package_names(
     pkginfo_dir: Path,
     repo_manifest: dict,
     selection: str,
+    toolchain_sources: dict[str, str] | None = None,
     repo_root: Path = REPO_ROOT,
 ) -> list[str]:
     """Resolve package selections to their actual APK names."""
@@ -186,7 +187,13 @@ def resolve_configured_package_names(
             )
 
         entry = candidates[0]
-        if entry['track'] in ('userspace', 'm4'):
+        # A single recipe can have two producers. For example, zstd's daily
+        # Make target lists only the CLI, while the toolchain ships libzstd-dev.
+        if toolchain_sources and apk_name in toolchain_sources:
+            source = toolchain_sources[apk_name]
+            if not any(m['source_makefile'] == f'{source}/Makefile' for m in metas):
+                raise RuntimeError(f'{sym}: toolchain producer {source} does not match package metadata')
+        elif entry['track'] in ('userspace', 'm4'):
             recipe_names = {m['recipe'] for m in metas if m.get('recipe')}
             has_any_manifest = any(r in recipes_with_manifests for r in recipe_names)
             if has_any_manifest:
@@ -236,6 +243,7 @@ def resolve_install_requests(
     repo_manifest: dict | None = None,
     merge_manifest: dict | None = None,
     kernel_manifest: dict,
+    toolchain_sources: dict[str, str] | None = None,
     repo_root: Path = REPO_ROOT,
 ) -> tuple[list[str], dict[str, str]]:
     """Resolve normalized CONFIG_PACKAGE_*=y into APK install request specs with version pins."""
@@ -246,6 +254,7 @@ def resolve_install_requests(
     requested_names = resolve_configured_package_names(
         config=config, packageinfo_path=packageinfo_path, pkginfo_dir=pkginfo_dir,
         repo_manifest=effective_repo, selection='y', repo_root=repo_root,
+        toolchain_sources=toolchain_sources,
     )
     pins: dict[str, str] = {}
     modern = kernel_manifest.get('schema_version') == 3

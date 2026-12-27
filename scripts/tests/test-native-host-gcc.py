@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-from native_build.bootstrap import gcc16
+from native_build.bootstrap import gcc16, gcc16_tools
 from native_build.compat import load_script, native_seed as seed
 from native_build.paths import find_host_apk
 
@@ -27,6 +27,52 @@ class HostGccAuditTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
+
+    def test_gcc16_stage1_requires_both_toolchains_and_unchanged_paths(self):
+        driver = self.root / 'driver'
+        (driver / 'startup').mkdir(parents=True)
+        (driver / 'bin').mkdir()
+        for name in ('adalib', 'adainclude'):
+            (driver / 'startup' / name).symlink_to(Path('..') / gcc16_tools.PRIVATE / name)
+        header = b'\x7fELF\x02\x01' + bytes(12) + b'\x3e\x00'
+        for name in gcc16_tools.TOOLS:
+            wrapper = driver / 'bin' / name
+            wrapper.touch(mode=0o755)
+            wrapper.with_suffix('.elf').write_bytes(header)
+        with patch.object(subprocess, 'check_output', return_value=''):
+            for name in ('gnat1', 'gnatbind', 'gnatlink', 'gdc', 'd21'):
+                wrapper = driver / 'bin' / name
+                wrapper.unlink()
+                with self.assertRaisesRegex(ValueError, name):
+                    gcc16_tools.verify(driver, self.root)
+                wrapper.touch(mode=0o755)
+            for name in ('adainclude/system.ads', 'adalib/libgnat.a', 'include/d/object.d', 'libgphobos.a'):
+                entry = driver / gcc16_tools.PRIVATE / name
+                entry.parent.mkdir(parents=True, exist_ok=True)
+                entry.touch()
+            (self.root / 'usr/include/gnu').mkdir(parents=True)
+            (self.root / 'usr/include/gnu/stubs-32.h').touch()
+            with self.assertRaisesRegex(ValueError, 'lib-names-32'):
+                gcc16_tools.verify(driver, self.root)
+            (self.root / 'usr/include/gnu/lib-names-32.h').touch()
+            (driver / 'startup/32').mkdir()
+            (driver / 'startup/32/Scrt1.o').symlink_to('/usr/lib/Scrt1.o')
+            with self.assertRaisesRegex(ValueError, 'i686 glibc startup'):
+                gcc16_tools.verify(driver, self.root)
+            (driver / 'startup/adalib').unlink()
+            (driver / 'startup/adalib').symlink_to('/usr/lib')
+            with self.assertRaisesRegex(ValueError, 'GNAT startup'):
+                gcc16_tools.verify(driver, self.root)
+
+    def test_gcc16_stage1_lock_rejects_missing_rpm(self):
+        data = gcc16_tools.sources(SCRIPTS.parent)
+        self.assertEqual(len(data), 12)
+        data.pop(next(name for name in data if name.startswith('gcc-gdc-')))
+        lock = self.root / gcc16_tools.LOCK
+        lock.parent.mkdir(parents=True)
+        lock.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'package set'):
+            gcc16_tools.sources(self.root)
 
     def test_gcc16_signature_must_cover_the_locked_key_and_payload(self):
         fpr = 'A' * 40

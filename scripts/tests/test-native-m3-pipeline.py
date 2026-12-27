@@ -641,6 +641,31 @@ class TestNativeM3Helpers(unittest.TestCase):
         self.assertFalse(wave1 & wave2)
         self.assertFalse((REPO_ROOT / 'native.mk').exists())
 
+    def test_partial_m3_restore_keeps_wave1_tools_out_of_m1_scaffold(self) -> None:
+        m2 = native_bootstrap.m2
+        support = native_bootstrap.toolchain_packages.SUPPORT
+        with tempfile.TemporaryDirectory() as td:
+            scratch = Path(td)
+            source, frozen, seed = scratch / 'repo', scratch / 'm2', scratch / 'seed'
+            source.mkdir()
+            (frozen / 'repo').mkdir(parents=True)
+            core = [frozen / 'repo' / f'{name}-1-r1.apk' for name in m2.M2_ROOT_APKS]
+            extra = [source / f'{name}-1-r1.apk' for name in support]
+            for path in core + extra:
+                path.touch()
+            ledger = dict.fromkeys((*m2.M2_ROOT_APKS, *support))
+            with mock.patch.object(native_bootstrap, 'read_producers_ledger', return_value=ledger), \
+                    mock.patch.object(m2, 'assemble_and_index_repo') as assemble:
+                args = REPO_ROOT, scratch, seed, frozen
+                self.assertEqual(native_bootstrap.bootstrap_tool_repo(*args), source)
+                assemble.assert_not_called()
+                ledger['bash'] = {}
+                (source / 'bash-1-r1.apk').touch()
+                target = scratch / 'bootstrap-repo'
+                self.assertEqual(native_bootstrap.bootstrap_tool_repo(*args), target)
+                assemble.assert_called_once_with(REPO_ROOT, seed, target, core + extra,
+                                                 scratch / 'logs/m3-bootstrap-repo.log')
+
     def test_empty_single_package_clean_skips_bootstrap(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             workspace = Path(temp) / 'native'

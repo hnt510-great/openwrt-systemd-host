@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = REPO_ROOT / 'scripts'
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+from native_build.inputs import digest
+from native_build.m2 import gcc_config, recipes
+from native_build.root.repository import imports
 from native_build.runner import cli as native_run
 
 
@@ -166,10 +170,10 @@ def _build_synthetic_m2_dir(base: Path) -> tuple[Path, dict[str, object]]:
         db_lines.append('')
     (root_dir / 'usr/lib/apk/db/installed').write_text('\n'.join(db_lines) + '\n')
 
-    # Populate synthetic repo with all 32 M2 APKs and packages.adb.
+    # Populate only the installed M2 selection and packages.adb.
     repo_dir.mkdir(parents=True, exist_ok=True)
     apks_map: dict[str, str] = {}
-    for pkg in native_m2.M2_REPO_APKS:
+    for pkg in native_m2.M2_ROOT_APKS:
         fname = f'{pkg}-{M2_PLANNED_VERSIONS[pkg]}.apk'
         apk_path = repo_dir / fname
         apk_path.write_bytes(f'fake-apk:{fname}'.encode('utf-8'))
@@ -185,14 +189,14 @@ def _build_synthetic_m2_dir(base: Path) -> tuple[Path, dict[str, object]]:
 
     tree_sha = native_seed.compute_tree_sha256(root_dir)
     manifest: dict[str, object] = {
-        'schema_version': 1,
+        'schema_version': native_m2.M2_SCHEMA,
         'stage': 'm2',
         'generation_id': 'm2-0123456789abcdef',
         'public_key_sha256': native_seed.sha256_file(pub_key),
         'index_sha256': native_seed.sha256_file(index_path),
         'apks': apks_map,
         'installed_packages': sorted(native_m2.M2_ROOT_APKS),
-        'repo_only_packages': sorted(native_m2.M2_REPO_ONLY_APKS),
+        'repo_only_packages': [],
         'compare_evidence': {
             'passed': True,
             'status': 'pass',
@@ -298,9 +302,9 @@ class NativeM2GatesTests(unittest.TestCase):
                 ['m2-final', 'm2-final', 'm2-assemble'],
             )
             assemble_step = plan_all['steps'][-1]
-            self.assertEqual(len(assemble_step['repo_apks']), 32)
-            self.assertEqual(len(assemble_step['root_apks']), 26)
-            self.assertEqual(len(assemble_step['repo_only_apks']), 6)
+            self.assertEqual(assemble_step['repo_apks'], assemble_step['root_apks'])
+            self.assertEqual(len(assemble_step['root_apks']), 25)
+            self.assertEqual(assemble_step['repo_only_apks'], [])
 
     def test_make_dry_run_native_m2_zero_writes(self):
         with tempfile.TemporaryDirectory() as td:
@@ -351,7 +355,7 @@ class NativeM2GatesTests(unittest.TestCase):
         self.assertEqual(spec_1.extra_make_vars.get('NATIVE_GCC_BOOTSTRAP'), '1')
         uapi, glibc, libs, tools = native_m2.m2_2_specs()
         self.assertEqual(uapi.select_packages, ('linux-uapi-headers',))
-        self.assertEqual(glibc.select_packages, native_m2.GLIBC_ALL_PACKAGES)
+        self.assertEqual(glibc.select_packages, native_m2.GLIBC_CORE_PACKAGES)
         self.assertEqual(
             [s.target for s in libs],
             ['package/libs/zlib', 'package/feeds/packages/zstd', 'package/feeds/packages/pkgconf'],
@@ -360,16 +364,18 @@ class NativeM2GatesTests(unittest.TestCase):
             [s.target for s in tools],
             ['package/devel/binutils', 'package/feeds/packages/make'],
         )
-        self.assertEqual(len(native_m2.M2_NON_GCC_REPO_APKS), 26)
-        self.assertEqual(len(native_m2.GCC_APK_NAMES), 6)
-        self.assertEqual(len(native_m2.M2_ROOT_APKS), 26)
-        self.assertEqual(len(native_m2.M2_REPO_ONLY_APKS), 6)
-        self.assertEqual(len(native_m2.M2_REPO_APKS), 32)
-        self.assertEqual(len(set(native_m2.M2_REPO_APKS)), 32)
+        self.assertEqual(len(native_m2.M2_NON_GCC_REPO_APKS), 19)
+        self.assertEqual(len(native_m2.GCC_APK_NAMES), 45)
+        self.assertIn('libhwasan0', native_m2.GCC_OPTIONAL_APKS)
+        self.assertEqual(len(native_m2.M2_ROOT_APKS), 25)
+        self.assertEqual(native_m2.M2_REPO_ONLY_APKS, ())
+        self.assertEqual(native_m2.M2_REPO_APKS, native_m2.M2_ROOT_APKS)
+        self.assertEqual(len(set(native_m2.M2_REPO_APKS)), 25)
+        self.assertNotIn('glibc-getent', native_m2.M2_REPO_APKS)
         self.assertNotIn('zlib-dev', native_m2.M2_ROOT_APKS)
         self.assertNotIn('libzstd-dev', native_m2.M2_ROOT_APKS)
         self.assertNotIn('libc-static', native_m2.M2_ROOT_APKS)
-        self.assertIn('ldd', native_m2.M2_REPO_ONLY_APKS)
+        self.assertNotIn('ldd', native_m2.M2_REPO_APKS)
         self.assertNotIn('ldd', native_m2.M2_ROOT_APKS)
         self.assertIn('libquadmath1', native_m2.M2_ROOT_APKS)
         self.assertNotIn('libquadmath0', native_m2.M2_REPO_APKS)
@@ -378,6 +384,9 @@ class NativeM2GatesTests(unittest.TestCase):
         core = {'libgcc1', 'libstdcpp6', 'libatomic1', 'libquadmath1', 'libgomp1', 'gcc'}
         self.assertEqual(set(native_m2.GCC_CORE_APKS), core)
         self.assertEqual(set(native_m2.overlay_packages()['stage3']), core)
+        self.assertNotIn('glibc32', native_m2.overlay_packages())
+        self.assertEqual(native_m2.overlay_packages(True)['glibc32'],
+                         ('gcc-stage3-i686',))
         for packages in native_m2.overlay_packages().values():
             self.assertEqual(set(packages).intersection(native_m2.GCC_APK_NAMES), core)
         self.assertEqual(set(native_m2.M2_ROOT_APKS).intersection(native_m2.GCC_APK_NAMES), core)
@@ -968,6 +977,14 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
                     (private / 'link').symlink_to(target)
                     self.assertIn('Invalid GCC package link', str(check()))
                     (private / 'link').unlink()
+                dev = private / 'libgfortran.so'
+                dev.symlink_to('../../../libgfortran.so.5')
+                self.assertEqual(check(), [])
+                dev.unlink()
+                wrong_owner = private / 'libgo.so'
+                wrong_owner.symlink_to('../../../libgo.so.25')
+                self.assertIn('Invalid GCC package link', str(check()))
+                wrong_owner.unlink()
                 frontend.unlink()
                 self.assertIn('Missing private frontend', str(check()))
             runtime = root / 'usr/lib/libquadmath.so.0'
@@ -984,6 +1001,72 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
             frontend.touch()
             self.assertIn('Unexpected runtime payload', str(runtime_errors()))
 
+    def test_import_uses_frozen_gcc_selection_and_exact_membership(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            directory, manifest = _build_synthetic_m2_dir(base)
+            key = directory / native_m2.M2_ROOT_NAME / 'etc/apk/keys/public-key.pem'
+            repo = directory / 'repo'
+
+            def load():
+                (directory / native_m2.M2_MANIFEST_NAME).write_text(json.dumps(manifest))
+                with patch.object(imports, 'import_track_apks') as publish:
+                    imports.import_m2_to_repo(base, directory, base / 'out', base / 'key', key,
+                                              bootstrap_uapi=True)
+                    return {p.name for _, p, _ in publish.call_args.kwargs['entries']}
+
+            self.assertEqual(load(), set(manifest['apks']))
+            with patch.dict(manifest, apks=None):
+                with self.assertRaisesRegex(RuntimeError, 'Invalid frozen M2 APK manifest'):
+                    load()
+            recipe = {'version': '16.2.1', 'selection': list(recipes.GCC_CORE_PACKAGES),
+                      'gcc_config': {'languages': 'c,c++', 'multilib': 'yes'}}
+            inputs = {'schema': 2, 'bootstrap': recipes.bootstrap_inputs(True),
+                      'packages': {native_m2.m2_1_spec().target: recipe}}
+            manifest['build_inputs'] = {**inputs, 'sha256': digest(inputs)}
+            for path in repo.glob('*.apk'):
+                path.unlink()
+            files = manifest['apks'] = {}
+            for name in native_m2.M2_REPO_APKS:
+                path = repo / f'{name}-16.2.1-r1.apk'
+                path.write_bytes(name.encode())
+                files[path.name] = native_seed.sha256_file(path)
+            self.assertEqual(load(), set(files))
+            for spec, optional in ((native_m2.m2_1_spec(), 'gcc-multilib'),
+                                   (native_m2.m2_2_specs()[1], 'libc-static')):
+                altered = {**inputs, 'packages': {**inputs['packages'], spec.target: {
+                    **inputs['packages'].get(spec.target, {}), 'selection': [*spec.select_packages, optional],
+                }}}
+                with self.subTest(package=optional), patch.dict(
+                        manifest, build_inputs={**altered, 'sha256': digest(altered)}):
+                    with self.assertRaisesRegex(ValueError, 'Unexpected frozen M2 package selection'):
+                        load()
+            with patch.dict(manifest, bootstrap_uapi_inputs={'packages': None}):
+                with self.assertRaisesRegex(ValueError, 'Invalid frozen M2 package inputs'):
+                    load()
+            legacy = {**inputs, 'bootstrap': {k: v for k, v in inputs['bootstrap'].items()
+                                               if k != 'frozen_packages'}}
+            with patch.dict(manifest, schema_version=1, build_inputs={**legacy, 'sha256': digest(legacy)}):
+                self.assertEqual(len(native_m2.manifest_repo_apks(manifest)), 73)
+                with self.assertRaisesRegex(RuntimeError, 'verification-only'):
+                    load()
+                with patch.dict(recipe, gcc_config=gcc_config.BASELINE):
+                    manifest['build_inputs'] = {**legacy, 'sha256': digest(legacy)}
+                    self.assertEqual(len(native_m2.manifest_repo_apks(manifest)), 32)
+                    with self.assertRaisesRegex(RuntimeError, 'verification-only'):
+                        load()
+            unexpected = repo / 'gcc-multilib-16.2.1-r1.apk'
+            unexpected.touch()
+            with self.assertRaisesRegex(RuntimeError, 'Unexpected APKs'):
+                load()
+            unexpected.unlink()
+            files.pop('libgcc1-16.2.1-r1.apk')
+            with self.assertRaisesRegex(RuntimeError, 'set does not match'):
+                load()
+            (repo / 'libgcc1-16.2.1-r1.apk').unlink()
+            with self.assertRaisesRegex(RuntimeError, 'Missing expected APKs'):
+                load()
+
     def test_gcc_optional_scope_and_manifest(self):
         with tempfile.TemporaryDirectory() as td:
             directory, manifest = _build_synthetic_m2_dir(Path(td))
@@ -992,88 +1075,275 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
             errors = native_m2.verify_m2_root(directory, check_apk_verify=False)
             self.assertIn('repo_only_packages', str(errors))
 
+    def test_gcc_multilib_requires_declared_package_directory_and_abi(self):
+        target = native_m2.M2_GCC_TARGET_TRIPLE
+        paths = ('usr/lib32/libgcc_s.so.1', f'usr/lib/gcc/{target}/16/32/crtbegin.o')
+        with patch.dict(recipes.GCC_MULTILIB_PACKAGES, {'fixture': 'gcc-32'}):
+            for path in paths:
+                self.assertTrue(native_m2_audit._m32_payload('gcc-32', path, True))
+                with self.assertRaises(ValueError):
+                    native_m2_audit._m32_payload('gcc', path, True)
+                with self.assertRaises(ValueError):
+                    native_m2_audit._m32_payload('gcc-32', path, False)
+            with self.assertRaises(ValueError):
+                native_m2_audit._m32_payload('gcc-32', 'usr/lib/libgcc_s.so.1', True)
+        member = '  Class: ELF32\n  Machine: Intel 80386\n'
+        with patch.object(subprocess, 'run') as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = member * 2
+            self.assertTrue(native_m2_audit._i686_archive(Path('lib.a')))
+            run.return_value.stdout += '  Class: ELF64\n  Machine: Advanced Micro Devices X86-64\n'
+            self.assertFalse(native_m2_audit._i686_archive(Path('lib.a')))
+        for elf_class, machine, m32, ok in ((1, 3, True, True), (2, 62, False, True), (1, 62, True, False),
+                                            (1, 3, False, False), (2, 62, True, False), (1, 62, False, False)):
+            header = b'\x7fELF' + bytes([elf_class, 1]) + bytes(12) + bytes([machine, 0])
+            self.assertEqual(gcc_config.matches_x86_elf(header, m32=m32), ok)
+
+    def _gcc16_fixture(self, out_dir):
+        triple = native_m2.M2_GCC_TARGET_TRIPLE
+        elf_a = b'\x7fELF' + b'A' * 12
+        elf_b = b'\x7fELF' + b'B' * 12
+
+        stage = native_m2.M2_FINAL_STAGE
+        log_rel = f'{stage}/01-gcc-bootstrap.log'
+        sdir = out_dir / 'stages' / stage
+        bdir = sdir / 'build_dir' / f'gcc-{native_m2.M2_GCC_VERSION}-build'
+        idir = sdir / 'build_dir' / f'gcc-{native_m2.M2_GCC_VERSION}' / 'ipkg-install'
+        lpath = out_dir / 'logs' / log_rel
+        bdir.mkdir(parents=True)
+        lpath.parent.mkdir(parents=True, exist_ok=True)
+        (bdir / 'config.log').write_text(
+            f'  $ /work/src/configure --build={triple} --host={triple} --target={triple} '
+            '--enable-bootstrap --with-build-config=no --with-gcc-major-version-only '
+            '--enable-languages=c,c++ --disable-multilib\n'
+            f"BUILD_CONFIG=''\nbuild='{triple}'\nhost='{triple}'\ntarget='{triple}'\n"
+        )
+        (bdir / 'stage_current').write_text('stage3\n')
+        (bdir / 'stage_final').write_text('stage3\n')
+        (bdir / 'stage_last').write_text('stage3\n')
+        (bdir / 'compare').write_text('ok\n')
+        lpath.write_text('Comparing stages 2 and 3\nComparison successful.\n')
+        for component in ('gmp', 'mpfr', 'mpc', 'libbacktrace', 'libcody', 'libcpp',
+                          'libdecnumber', 'libiberty', 'lto-plugin', triple):
+            for prefix in ('prev-', ''):
+                directory = bdir / (prefix + component)
+                directory.mkdir(exist_ok=True)
+                (directory / 'unit.o').write_bytes(elf_a + b'content')
+        for sub in ('libstdc++-v3', 'libgcc', 'libgomp', 'libatomic'):
+            (bdir / f'prev-{triple}' / sub).mkdir()
+        (bdir / 'prev-gcc').mkdir()
+        (bdir / 'gcc').mkdir()
+        for i in range(505):
+            body = f'obj-{stage}-{i:04d}'.encode('utf-8') * 3
+            (bdir / 'prev-gcc' / f'o{i:04d}.o').write_bytes(elf_a + body)
+            (bdir / 'gcc' / f'o{i:04d}.o').write_bytes(elf_b + body)
+        (bdir / 'lto-plugin/.libs').mkdir(parents=True)
+        libexec = idir / f'usr/lib/gcc/{triple}/16'
+        libexec.mkdir(parents=True)
+        (idir / 'usr/bin').mkdir(parents=True, exist_ok=True)
+        (idir / 'usr/lib').mkdir(parents=True, exist_ok=True)
+        for src_n, dst_p in (
+            ('cc1', libexec / 'cc1'),
+            ('cc1plus', libexec / 'cc1plus'),
+            ('lto1', libexec / 'lto1'),
+            ('lto-wrapper', libexec / 'lto-wrapper'),
+            ('collect2', libexec / 'collect2'),
+            ('xgcc', idir / 'usr/bin/gcc'),
+            ('xg++', idir / 'usr/bin/g++'),
+            ('cpp', idir / 'usr/bin/cpp'),
+            ('gcov', idir / 'usr/bin/gcov'),
+            ('gcov-dump', idir / 'usr/bin/gcov-dump'),
+            ('gcov-tool', idir / 'usr/bin/gcov-tool'),
+            ('lto-dump', idir / 'usr/bin/lto-dump'),
+            ('gcc-ar', idir / 'usr/bin/gcc-ar'),
+            ('gcc-nm', idir / 'usr/bin/gcc-nm'),
+            ('gcc-ranlib', idir / 'usr/bin/gcc-ranlib'),
+        ):
+            blob = f'{stage}:{src_n}'.encode('utf-8')
+            (bdir / 'gcc' / src_n).write_bytes(blob)
+            dst_p.write_bytes(blob)
+        (bdir / 'lto-plugin/.libs/liblto_plugin.so').write_bytes(b'plugin')
+        (libexec / 'liblto_plugin.so').write_bytes(b'plugin')
+        for soname, real_n, sub in (
+            ('libgcc_s.so.1', 'libgcc_s.so.1', 'libgcc'),
+            ('libstdc++.so.6', 'libstdc++.so.6.0.34', 'libstdc++-v3/src/.libs'),
+            ('libatomic.so.1', 'libatomic.so.1.2.0', 'libatomic/.libs'),
+            ('libquadmath.so.0', 'libquadmath.so.0.0.0', 'libquadmath/.libs'),
+            ('libgomp.so.1', 'libgomp.so.1.0.0', 'libgomp/.libs'),
+        ):
+            (bdir / triple / sub).mkdir(parents=True, exist_ok=True)
+            blob = f'{stage}:{real_n}'.encode('utf-8')
+            (bdir / triple / sub / real_n).write_bytes(blob)
+            (idir / 'usr/lib' / real_n).write_bytes(blob)
+            if soname != real_n:
+                os.symlink(real_n, idir / 'usr/lib' / soname)
+
+        return out_dir / 'stages/m2-final/build_dir'
+
+    def test_gcc16_full_config_and_replay(self):
+        with tempfile.TemporaryDirectory(prefix='test-full-gcc.') as td:
+            out_dir = Path(td)
+            base = self._gcc16_fixture(out_dir)
+            triple = native_m2.M2_GCC_TARGET_TRIPLE
+            build = base / 'gcc-16.2.1-build'
+            install = base / 'gcc-16.2.1/ipkg-install'
+            private = install / 'usr/lib/gcc' / triple / '16'
+            cfg = build / 'config.log'
+            baseline = cfg.read_text()
+            flags = ('--enable-languages=c,c++,fortran,objc,obj-c++,go,m2,algol68,cobol,ada,d,lto '
+                     '--enable-multilib --with-multilib-list=m64,m32 --enable-libsanitizer '
+                     '--enable-offload-targets=nvptx-none,amdgcn-amdhsa --enable-offload-defaulted '
+                     '--without-cuda-driver --disable-libgcobol --enable-cet --with-tls=gnu2 '
+                     '--enable-decimal-float --with-isl=/work/isl --enable-libitm')
+            expected = gcc_config.selection(('--enable-bootstrap --with-build-config=no '
+                                             '--with-gcc-major-version-only ' + flags).split())
+            with self.assertRaisesRegex(ValueError, 'overrides the per-ABI defaults'):
+                gcc_config.selection(['--with-arch=x86-64', '--with-arch_32=i686'])
+            full = baseline.replace('--enable-languages=c,c++ --disable-multilib', flags)
+            _, tokens = native_m2._configure_invocation(full)
+            stage1 = {name: 'hash' for name in ('gcc/gnat1', 'gcc/d21', f'{triple}/32/libgcc/libgcc.a',
+                                                f'{triple}/32/libgcc/crtbegin.o', f'{triple}/32/libgcc/crtend.o',
+                                                f'{triple}/32/libstdc++-v3/src/.libs/libstdc++.a')}
+            stage1.update(dict.fromkeys((
+                'gcc/gnatbind', 'gcc/gdc', 'ada-generators/gen_il-main', 'ada-generators/xsnamest',
+                'ada-generators/xoscons', f'{triple}/libphobos/libdruntime/gcc/config.d',
+                f'{triple}/libphobos/libdruntime/gcc/libbacktrace.d', f'{triple}/libphobos/src/libgphobos.spec',
+                f'{triple}/libphobos/src/.libs/libgphobos.a'), 'hash'))
+            gcc_config.verify_stage1(expected, stage1, tokens)
+            with self.assertRaisesRegex(ValueError, 'conflicts'):
+                gcc_config.verify_stage1(gcc_config.BASELINE, stage1, tokens)
+            for key in stage1:
+                with self.subTest(missing=key), self.assertRaisesRegex(ValueError, 'Stage 1 outputs'):
+                    gcc_config.verify_stage1(expected, {**stage1, key: None}, tokens)
+
+            def compare(config=expected):
+                return native_m2.audit_gcc_bootstrap_compare(
+                    build, gcc_install_dir=install, expected_config=config,
+                    compile_log=out_dir / 'logs/m2-final/01-gcc-bootstrap.log')
+
+            self.assertFalse(compare()['config_checks']['plain_bootstrap'])
+            cfg.write_text(full)
+            for name in ('cc1obj', 'cc1objplus', 'f951', 'go1', 'cc1gm2', 'a681', 'cobol1', 'gnat1', 'd21'):
+                (build / 'gcc' / name).write_bytes(name.encode())
+                (private / name).write_bytes(name.encode())
+            for lib in ('libgfortran', 'libobjc', 'libgo', 'libffi', 'libgm2', 'libga68', 'libada',
+                        'libsanitizer', '32/libsanitizer'):
+                (build / triple / lib).mkdir(parents=True)
+            for target in (build / triple, build / f'prev-{triple}'):
+                for lib in ('libphobos', 'libbacktrace', '32/libgcc', '32/libstdc++-v3/src/.libs'):
+                    (target / lib).mkdir(parents=True, exist_ok=True)
+                    (target / lib / 'unit.o').write_bytes(b'\x7fELF' + b'0' * 20)
+            (install / 'usr/lib32').mkdir()
+            elf32 = b'\x7fELF\x01\x01' + bytes(12) + b'\x03\0'
+            (build / triple / '32/libgcc/32').mkdir()
+            for name, sub in (('libgcc_s.so.1', 'libgcc/32'), ('libstdc++.so.6', 'libstdc++-v3/src/.libs')):
+                (build / triple / '32' / sub / name).write_bytes(elf32)
+                (install / 'usr/lib32' / name).write_bytes(elf32)
+
+            elf64 = b'\x7fELF\x02\x01' + bytes(12) + b'\x3e\0'
+            (build / 'gcc/gnatmake').write_bytes(elf64)
+            (install / 'usr/bin/gnatmake').write_bytes(elf64)
+            for abi, rts, header in (('', 'rts', elf64), ('32', 'rts_32', elf32)):
+                for parent in (private / abi / 'adalib', build / 'gcc/ada' / rts):
+                    parent.mkdir(parents=True)
+                    for name in ('libgnat-16.so', 'libgnarl-16.so'):
+                        (parent / name).write_bytes(header)
+            (build / 'gcc/ada/rts/body.o').write_bytes(elf64)
+            for name, sub in (('libgphobos.so.7', 'src'), ('libgdruntime.so.7', 'libdruntime')):
+                directory = build / triple / 'libphobos' / sub / '.libs'
+                directory.mkdir(parents=True)
+                (directory / name).write_bytes(elf64)
+                (install / 'usr/lib' / name).write_bytes(elf64)
+            module = build / triple / 'libphobos/src/std/.libs/array.o'
+            module.parent.mkdir(parents=True)
+            module.write_bytes(elf64)
+            source = base / 'gcc-16.2.1/libphobos/src'
+            source.mkdir(parents=True)
+            (source / 'Makefile.in').write_text('std/array.lo')
+            cfg3 = build / triple / 'libphobos/config.log'
+            cfg2 = build / f'prev-{triple}/libphobos/config.log'
+            invocation = '  $ /work/src/libphobos/configure --prefix=/usr'
+            probe = '\nconfigure:16069: checking for --with-libphobos-druntime-only\n'
+            cfg2.write_text(invocation + probe)
+            cfg3.write_text(invocation + probe)
+            self.assertFalse(compare()['passed'])
+            cfg2.write_text(invocation + ' --with-libphobos-druntime-only' + probe)
+            cfg3.write_text(invocation + ' --with-libphobos-druntime-only=yes' + probe)
+            self.assertFalse(compare()['passed'])
+            cfg3.write_text(invocation + probe)
+            extra = module.with_name('unexpected.o')
+            extra.write_bytes(elf64)
+            self.assertFalse(compare()['passed'])
+            extra.unlink()
+            valid = compare()
+            self.assertTrue(valid['passed'], valid['errors'])
+            self.assertEqual(valid['stage3_only_objects']['count'], 2)
+            self.assertEqual(valid['gcc_config'], expected)
+            self.assertTrue(valid['stage3_binary_provenance']['f951']['matched'])
+            self.assertFalse(compare(None)['config_checks']['plain_bootstrap'])
+            for old, new in ((',ada', ''), (',amdgcn-amdhsa', ''), ('m64,m32', 'm64,mx32'),
+                             (f'--target={triple}', '--target=i686-openwrt-linux-gnu'),
+                             ('--enable-cet', '--disable-cet'), ('build-config=no', 'build-config=bootstrap-lto'),
+                             ('--enable-multilib', '--disable-multilib'), ('--with-tls=gnu2', '--with-tls=gnu')):
+                with self.subTest(option=old):
+                    cfg.write_text(full.replace(old, new))
+                    self.assertFalse(compare()['config_checks']['plain_bootstrap'])
+            cfg.write_text(full)
+            for lib in ('libunknown', 'libgcobol', '32/libunknown', 'x32'):
+                extra = build / triple / lib
+                extra.mkdir()
+                self.assertFalse(compare()['passed'], lib)
+                extra.rmdir()
+            for file in (private / 'f951', private / 'adalib/libgnat-16.so', private / '32/adalib/libgnarl-16.so',
+                         install / 'usr/bin/gnatmake', install / 'usr/lib/libgphobos.so.7',
+                         install / 'usr/lib32/libgcc_s.so.1',
+                         build / triple / '32/libgcc/unit.o', build / triple / 'libphobos/unit.o'):
+                original = file.read_bytes()
+                file.unlink()
+                self.assertFalse(compare()['passed'], str(file))
+                file.write_bytes(b'wrong stage')
+                self.assertFalse(compare()['passed'], str(file))
+                file.write_bytes(original)
+
+            inputs = dict(schema=2, bootstrap={}, packages={
+                native_m2.m2_1_spec().target: dict(version='16.2.1', gcc_config=expected)})
+            inputs['sha256'] = digest(inputs)
+            report = native_m2.build_compare_report(valid)
+            path = out_dir / native_m2.M2_COMPARE_REPORT_NAME
+            path.write_text(json.dumps(report))
+            manifest = dict(apks={'gcc-16.2.1-r1.apk': 'x'}, build_inputs=inputs,
+                            compare_evidence=dict(report_rel=path.name, report_sha256=native_seed.sha256_file(path),
+                                                  bootstrap=valid))
+            manifest_path = out_dir / native_m2.M2_MANIFEST_NAME
+            for key in ('build_inputs', 'gcc_build_inputs'):
+                manifest_path.write_text(json.dumps({**manifest, key: inputs}))
+                replay = native_m2_audit.audit_compare(out_dir)
+                self.assertTrue(replay['passed'], replay['errors'])
+                manifest.pop('build_inputs', None)
+            compact = dict(valid, gcc_config=gcc_config.BASELINE)
+            manifest['compare_evidence']['bootstrap'] = compact
+            manifest_path.write_text(json.dumps(dict(manifest, build_inputs=inputs)))
+            self.assertFalse(native_m2_audit.audit_compare(out_dir)['passed'])
+            errors = []
+            native_m2._validate_compare_subrecord('bootstrap', valid, errors, expected)
+            self.assertEqual(errors, [])
+            invalid = dict(valid, skipped_post_compare_target_subdirs=['32/libgcc'])
+            native_m2._validate_compare_subrecord('bootstrap', invalid, errors, expected)
+            self.assertIn('invalid post-compare', str(errors))
+            inputs['sha256'] = '0' * 64
+            manifest_path.write_text(json.dumps(dict(manifest, build_inputs=inputs)))
+            self.assertIn('digest', native_m2_audit.audit_compare(out_dir)['errors'][0])
+            for key in ('f951', '32/libgcc_s.so.1'):
+                errors = []
+                del valid['stage3_binary_provenance'][key]
+                native_m2._validate_compare_subrecord('bootstrap', valid, errors, expected)
+                self.assertTrue(any(key in err for err in errors))
+
     def test_audit_compare_detects_archived_and_manifest_tampering(self):
         with tempfile.TemporaryDirectory(prefix='test-audit-cmp.') as td:
             out_dir = Path(td)
             triple = native_m2.M2_GCC_TARGET_TRIPLE
-            elf_a = b'\x7fELF' + b'A' * 12
-            elf_b = b'\x7fELF' + b'B' * 12
-
-            def _populate_stage(stage: str, log_rel: str) -> None:
-                sdir = out_dir / 'stages' / stage
-                bdir = sdir / 'build_dir' / f'gcc-{native_m2.M2_GCC_VERSION}-build'
-                idir = sdir / 'build_dir' / f'gcc-{native_m2.M2_GCC_VERSION}' / 'ipkg-install'
-                lpath = out_dir / 'logs' / log_rel
-                bdir.mkdir(parents=True)
-                lpath.parent.mkdir(parents=True, exist_ok=True)
-                (bdir / 'config.log').write_text(
-                    f'  $ /work/src/configure --build={triple} --host={triple} --target={triple} '
-                    '--enable-bootstrap --with-build-config=no --with-gcc-major-version-only '
-                    '--enable-languages=c,c++ --disable-multilib\n'
-                    f"BUILD_CONFIG=''\nbuild='{triple}'\nhost='{triple}'\ntarget='{triple}'\n"
-                )
-                (bdir / 'stage_current').write_text('stage3\n')
-                (bdir / 'stage_final').write_text('stage3\n')
-                (bdir / 'stage_last').write_text('stage3\n')
-                (bdir / 'compare').write_text('ok\n')
-                lpath.write_text('Comparing stages 2 and 3\nComparison successful.\n')
-                for component in ('gmp', 'mpfr', 'mpc', 'libbacktrace', 'libcody', 'libcpp',
-                                  'libdecnumber', 'libiberty', 'lto-plugin', triple):
-                    for prefix in ('prev-', ''):
-                        directory = bdir / (prefix + component)
-                        directory.mkdir(exist_ok=True)
-                        (directory / 'unit.o').write_bytes(elf_a + b'content')
-                for sub in ('libstdc++-v3', 'libgcc', 'libgomp'):
-                    (bdir / f'prev-{triple}' / sub).mkdir()
-                (bdir / 'prev-gcc').mkdir()
-                (bdir / 'gcc').mkdir()
-                for i in range(505):
-                    body = f'obj-{stage}-{i:04d}'.encode('utf-8') * 3
-                    (bdir / 'prev-gcc' / f'o{i:04d}.o').write_bytes(elf_a + body)
-                    (bdir / 'gcc' / f'o{i:04d}.o').write_bytes(elf_b + body)
-                (bdir / 'lto-plugin/.libs').mkdir(parents=True)
-                libexec = idir / f'usr/lib/gcc/{triple}/16'
-                libexec.mkdir(parents=True)
-                (idir / 'usr/bin').mkdir(parents=True, exist_ok=True)
-                (idir / 'usr/lib').mkdir(parents=True, exist_ok=True)
-                for src_n, dst_p in (
-                    ('cc1', libexec / 'cc1'),
-                    ('cc1plus', libexec / 'cc1plus'),
-                    ('lto1', libexec / 'lto1'),
-                    ('lto-wrapper', libexec / 'lto-wrapper'),
-                    ('collect2', libexec / 'collect2'),
-                    ('xgcc', idir / 'usr/bin/gcc'),
-                    ('xg++', idir / 'usr/bin/g++'),
-                    ('cpp', idir / 'usr/bin/cpp'),
-                    ('gcov', idir / 'usr/bin/gcov'),
-                    ('gcov-dump', idir / 'usr/bin/gcov-dump'),
-                    ('gcov-tool', idir / 'usr/bin/gcov-tool'),
-                    ('lto-dump', idir / 'usr/bin/lto-dump'),
-                    ('gcc-ar', idir / 'usr/bin/gcc-ar'),
-                    ('gcc-nm', idir / 'usr/bin/gcc-nm'),
-                    ('gcc-ranlib', idir / 'usr/bin/gcc-ranlib'),
-                ):
-                    blob = f'{stage}:{src_n}'.encode('utf-8')
-                    (bdir / 'gcc' / src_n).write_bytes(blob)
-                    dst_p.write_bytes(blob)
-                (bdir / 'lto-plugin/.libs/liblto_plugin.so').write_bytes(b'plugin')
-                (libexec / 'liblto_plugin.so').write_bytes(b'plugin')
-                for soname, real_n, sub in (
-                    ('libgcc_s.so.1', 'libgcc_s.so.1', 'libgcc'),
-                    ('libstdc++.so.6', 'libstdc++.so.6.0.34', 'libstdc++-v3/src/.libs'),
-                    ('libatomic.so.1', 'libatomic.so.1.2.0', 'libatomic/.libs'),
-                    ('libquadmath.so.0', 'libquadmath.so.0.0.0', 'libquadmath/.libs'),
-                    ('libgomp.so.1', 'libgomp.so.1.0.0', 'libgomp/.libs'),
-                ):
-                    (bdir / triple / sub).mkdir(parents=True, exist_ok=True)
-                    blob = f'{stage}:{real_n}'.encode('utf-8')
-                    (bdir / triple / sub / real_n).write_bytes(blob)
-                    (idir / 'usr/lib' / real_n).write_bytes(blob)
-                    if soname != real_n:
-                        os.symlink(real_n, idir / 'usr/lib' / soname)
-
-            _populate_stage(native_m2.M2_FINAL_STAGE, f'{native_m2.M2_FINAL_STAGE}/01-gcc-bootstrap.log')
-
+            base = self._gcc16_fixture(out_dir)
             r_boot = native_m2._load_or_audit_compare(
                 out_dir, native_m2.M2_FINAL_STAGE, 'm2.1', f'{native_m2.M2_FINAL_STAGE}/01-gcc-bootstrap.log'
             )
@@ -1093,28 +1363,7 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
             ok_res = native_m2_audit.audit_compare(out_dir)
             self.assertTrue(ok_res['passed'], msg=ok_res['errors'])
 
-            base = out_dir / 'stages' / native_m2.M2_FINAL_STAGE / 'build_dir'
             private = base / 'gcc-16.2.1/ipkg-install/usr/lib/gcc' / triple
-            build = base / 'gcc-16.2.1-build'
-            with patch.dict(native_m2.GCC_FRONTENDS, {'gcc-gfortran': ('f951',)}):
-                source = build / 'gcc/f951'
-                dest = private / '16/f951'
-                source.write_bytes(b'final')
-
-                def compare():
-                    return native_m2.audit_gcc_bootstrap_compare(
-                        build, gcc_install_dir=base / 'gcc-16.2.1/ipkg-install',
-                        compile_log=out_dir / 'logs/m2-final/01-gcc-bootstrap.log')
-
-                self.assertFalse(compare()['passed'])
-                dest.write_bytes(b'wrong stage')
-                self.assertFalse(compare()['passed'])
-                dest.write_bytes(b'final')
-                valid = compare()
-                self.assertTrue(valid['passed'], valid['errors'])
-                self.assertTrue(valid['stage3_binary_provenance']['f951']['matched'])
-                source.unlink()
-                dest.unlink()
             old = private / '15.3.0'
             old.mkdir()
             (old / 'cc1').write_bytes(b'x')
@@ -1154,6 +1403,36 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
 
 
 class NativeM2RecipeDumpTests(unittest.TestCase):
+    def test_glibc32_configure_uses_matching_c_and_cxx(self):
+        makefile = r'''
+qstrip = $(subst ",,$(1))
+CONFIG_GCC_VERSION := "17.1.0"
+REAL_GNU_TARGET_NAME := x86_64-test-linux-gnu
+include package/libs/glibc/multilib.mk
+define check
+flags:
+	$(Glibc32/Configure)
+endef
+$(eval $(check))
+'''
+        command = subprocess.check_output(['make', '-nrRs', '-f', '-', 'flags'], cwd=REPO_ROOT,
+                                          input=makefile, text=True)
+        # Capture the environment just before configure, outside the checkout.
+        script = shlex.split(command)[-1].split('/work/src/configure', 1)[0] + 'env'
+        with tempfile.TemporaryDirectory() as cwd:
+            for arch in ('x86-64', 'x86-64-v2', 'x86-64-v3', 'x86-64-v4'):
+                flags = dict(PATH=os.defpath, CFLAGS=f'-march={arch} -O2 -pipe',
+                             CXXFLAGS=f'-O2 -march={arch} -mtune=generic')
+                output = subprocess.check_output(['sh', '-ec', script], cwd=cwd, text=True, env=flags)
+                values = dict(line.split('=', 1) for line in output.splitlines())
+                self.assertEqual(values['CFLAGS'].split(), ['-O2', '-pipe'])
+                self.assertEqual(values['CXXFLAGS'].split(), ['-O2', '-mtune=generic'])
+                for driver in ('CC', 'CXX'):
+                    self.assertIn('-m32 -march=i686', values[driver])
+                    self.assertIn('-B/work/gcc32/usr/lib/gcc/x86_64-test-linux-gnu/17/32/', values[driver])
+                self.assertIn('-isystem /work/gcc32/usr/include/c++/17/x86_64-test-linux-gnu/32',
+                              values['CXX'])
+
     def _dump(self, rel_dir: str, native: bool = False, extra: tuple[str, ...] = ()) -> str:
         cmd = ['make', '-s', '-C', str(REPO_ROOT / rel_dir), f'TOPDIR={REPO_ROOT}', 'DUMP=1']
         if native:
@@ -1162,6 +1441,43 @@ class NativeM2RecipeDumpTests(unittest.TestCase):
         res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
         self.assertEqual(res.returncode, 0, msg=res.stderr)
         return res.stdout
+
+    def test_gcc16_complete_profile_inputs_and_producers(self):
+        if not (REPO_ROOT / 'package/feeds/packages/gcc/Makefile').is_file():
+            self.skipTest('requires installed feeds')
+        hashes = set()
+        for profile in ('router', 'router-dev', 'desktop'):
+            config = REPO_ROOT / f'configs/x86-64-native-{profile}.config'
+            result = recipes.effective_build_inputs(REPO_ROOT, config, (recipes.m2_1_spec(),))
+            hashes.add(result['sha256'])
+            gcc = result['packages'][recipes.m2_1_spec().target]
+            selected = gcc['gcc_config']
+            self.assertEqual(set(selected['languages'].split(',')), {'c', 'c++', *gcc_config.FRONTENDS})
+            self.assertEqual(selected['multilib-list'], 'm64,m32')
+            self.assertEqual(selected['arch_32'], 'i686')
+            self.assertEqual(selected['arch_64'], 'x86-64')
+            self.assertEqual(selected['offload-targets'], 'nvptx-none,amdgcn-amdhsa')
+            self.assertEqual(selected['libgcobol'], 'no')
+            self.assertEqual(selected['tls'], 'gnu2')
+            for name in ('isl', 'libsanitizer', 'libitm', 'decimal-float', 'cet',
+                         'libstdcxx-backtrace', 'offload-defaulted'):
+                self.assertEqual(selected[name], 'yes')
+            self.assertIn('i686-openwrt-linux-gnu', gcc['handoff_i686'][-1])
+        self.assertEqual(len(hashes), 1)
+        names = set()
+        for name in ('gcc-gcobol', 'gcc-offload-amdgcn', 'gcc-offload-nvptx', *recipes.GCC_LATE_PLUGINS):
+            lines = self._dump('package/devel/' + name, native=True).splitlines()
+            if name.startswith('gcc-offload-'):
+                deps = next(line.split() for line in lines if line.startswith('Depends: '))
+                self.assertTrue({'+libgmp', '+libmpfr', '+libmpc'} <= set(deps), deps)
+            for line in lines:
+                if line.startswith('Package: '):
+                    pkg = line.split()[1]
+                    self.assertNotIn(pkg, native_m2.M2_REPO_APKS)
+                    self.assertNotIn(pkg, names)
+                    names.add(pkg)
+        self.assertEqual(names, {'gcc-gcobol', 'libgcobol2', 'gcc-full',
+                                 'gcc-offload-amdgcn', 'gcc-offload-nvptx', 'gcc-plugin-amdgcn'})
 
     def test_glibc_dump_isolation(self):
         non_native = self._dump('package/libs/glibc', native=False)
@@ -1181,7 +1497,7 @@ class NativeM2RecipeDumpTests(unittest.TestCase):
             {
                 'libc', 'libpthread', 'librt', 'libthread-db', 'libc-dev',
                 'libc-static', 'glibc-gconv', 'ldd', 'ldconfig',
-                'glibc-getent', 'glibc-locale-utf8', 'glibc-extra-libs',
+                'glibc-getent', 'glibc-locale-utf8', 'glibc-extra-libs', 'libc32', 'libc32-dev',
             },
         )
 
@@ -1193,8 +1509,7 @@ class NativeM2RecipeDumpTests(unittest.TestCase):
             if line.startswith('Package:')
         ]
         self.assertEqual(
-            native_pkgs,
-            ['libgcc', 'libstdcpp', 'libatomic', 'libquadmath', 'libgomp', 'gcc'],
+            sorted(native_pkgs), sorted(recipes.GCC_ALL_PACKAGES),
         )
         gcc_mk = (REPO_ROOT / 'feeds/packages/devel/gcc/Makefile').read_text()
         self.assertIn('ABI_VERSION:=1', gcc_mk)

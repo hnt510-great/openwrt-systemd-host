@@ -52,7 +52,7 @@ def driver_command(name):
     return [*loader, f'{bootstrap_path}/bin/{name}.elf', *flags]
 
 
-def handoff_command(repo, config, seed_dir, gcc_source, work, gcc_build, glibc_src, jobs):
+def handoff_command(repo, config, seed_dir, gcc_source, work, gcc_build, glibc_src, jobs, *, m32=False):
     host_gcc = '/work/gcc-stage1'
     runtime = f'{host_gcc}/{TARGET}'
     c = f'{host_gcc}/gcc/xgcc -B{host_gcc}/gcc/ -B{runtime}/libgcc/'
@@ -90,6 +90,19 @@ def handoff_command(repo, config, seed_dir, gcc_source, work, gcc_build, glibc_s
         /usr/bin/make -r -j{jobs} -C /work/glibc-src objdir=/work/build -f Makefile -f /work/build/handoff.mk /work/build/libc_nonshared.a
         """,
     ]
+    if m32:
+        cc32 = f'{host_gcc}/gcc/xgcc -m32 -B{host_gcc}/gcc/ -B{runtime}/32/libgcc/ -B/usr/lib32/'
+        command[-1] = f"""
+        export CC={shlex.quote(cc32)} BUILD_CC={shlex.quote(c)}
+        printf '#include <gnu/lib-names.h>\nint main(void) {{return sizeof(void *) != 4;}}\n' > stage1-32.c
+        $CC -Wl,--no-as-needed -lgcc_s stage1-32.c -o stage1-32
+        (unset LD_LIBRARY_PATH; ./stage1-32)
+        libc_cv_slibdir=/usr/lib32 libc_cv_rtlddir=/lib use_ldconfig=no \
+          /work/glibc-src/configure --build={TARGET} --host=i686-openwrt-linux-gnu --prefix=/usr \
+            --libdir=/usr/lib32 --with-headers=/usr/include --enable-kernel=6.12.0 \
+            --disable-profile --disable-werror --without-gd --without-cvs
+        /usr/bin/make -r -j{jobs} -C /work/glibc-src objdir=/work/build -f Makefile -f /work/build/handoff.mk /work/build/libc_nonshared.a
+        """
     return makefile, command
 
 

@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=plasma-workspace
 PKG_VERSION:=6.8.4
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
 PKG_HASH:=3e2038802b7317ffdd11d43282e92447dd8586bb564561b95e3273879d27f918
@@ -34,7 +34,7 @@ NATIVE_DEV_DEPENDS:=dbus-dev fontconfig-dev icu-dev kactivitymanagerd-dev kf6-ka
 	kf6-kbookmarks-dev kf6-kitemviews-dev kf6-kjobwidgets-dev kf6-kservice-dev kf6-solid-dev \
 	kf6-kconfigwidgets-dev kf6-kxmlgui-dev \
 	kf6-attica-dev
-NATIVE_TOOL_DEPENDS:=kf6-kconfig-dev wayland-scanner
+NATIVE_TOOL_DEPENDS:=kf6-kconfig-dev qt6shadertools-dev spirv-tools wayland-scanner
 
 NATIVE_DEV_DEPENDS+=accountsservice-dev kf6-syntax-highlighting-dev libcanberra-dev libqrencode-dev polkit-qt6-dev
 

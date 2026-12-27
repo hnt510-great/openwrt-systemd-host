@@ -271,14 +271,14 @@ def seed_apk_repo_metadata(
 
             names_for_provides = {base_name, pkg_full}
             for prov in (info.get('provides') or []):
-                if isinstance(prov, str) and not prov.startswith('so:'):
+                if isinstance(prov, str) and not prov.startswith(('so:', 'so32:')):
                     names_for_provides.add(prov.split('=', 1)[0])
             if legacy_abi:
                 names_for_provides = {pkg_full}
 
             pkg_deps: list[str] = []
             for dep in (info.get('depends') or []):
-                if not isinstance(dep, str) or dep.startswith(('so:', '!', '/')):
+                if not isinstance(dep, str) or dep.startswith(('so:', 'so32:', '!', '/')):
                     continue
                 dep_base = re.split(r'[<>=~]', dep, maxsplit=1)[0].strip()
                 if dep_base:
@@ -315,13 +315,13 @@ def seed_apk_repo_metadata(
     return extracted_meta
 
 
-def seed_m2_baseline(repo: Path, m2_dir: Path, stage_dir: Path) -> None:
-    """Pre-seed M2's 32 APKs metadata into stage PKG_INFO_DIR and STAGING_DIR_ROOT."""
+def seed_m2_baseline(repo: Path, m2_dir: Path, stage_dir: Path, *, bootstrap_repo: Path | None = None) -> None:
+    """Pre-seed M2 APK metadata into stage PKG_INFO_DIR and STAGING_DIR_ROOT."""
     repo = repo.resolve()
     m2_dir = m2_dir.resolve()
     stage_dir = stage_dir.resolve()
     m2_manifest_path = m2_dir / 'm2-manifest.json'
-    m2_repo_dir = m2_dir / 'repo'
+    m2_repo_dir = bootstrap_repo or m2_dir / 'repo'
     if not m2_manifest_path.is_file():
         raise RuntimeError(f'Missing M2 manifest: {m2_manifest_path}')
 
@@ -332,12 +332,13 @@ def seed_m2_baseline(repo: Path, m2_dir: Path, stage_dir: Path) -> None:
     seeded = pkg_info_dir.is_dir()
     declared_dev = write_dev_selection(stage_dir / 'tmp/.packageinfo', pkg_info_dir)
     selection = hashing.sha256_file(pkg_info_dir / '.native-dev-packages')
-    stamp_val = f"{m2_manifest.get('generation_id', '')}\t{m2_manifest.get('index_sha256', '')}\t{selection}\n"
+    index_hash = hashing.sha256_file(m2_repo_dir / 'packages.adb')
+    stamp_val = f"{m2_manifest['generation_id']}\t{index_hash}\t{selection}\n"
     if seeded and stamp_path.is_file() and stamp_path.read_text() == stamp_val:
         return
 
     host_apk = find_host_apk(repo)
-    apks = sorted(m2_manifest.get('apks', {}).keys())
+    apks = sorted(p.name for p in m2_repo_dir.glob('*.apk')) if bootstrap_repo else sorted(m2_manifest['apks'])
     seed_apk_repo_metadata(host_apk, m2_repo_dir, apks, pkg_info_dir, staging_root,
                            declared_dev=declared_dev)
     write_text_atomic(stamp_path, stamp_val)
@@ -391,14 +392,14 @@ def write_abi_stamps(pkg_info: Path, base: str, info: dict, private: str) -> Non
     if current or alias_file.exists():
         write_text_atomic(alias_file, ' '.join(sorted(current)) + '\n')
     write_text_atomic(pkg_info / f'{base}.sonames',
-                       '\n'.join(sorted(entry for entry in provides if entry.startswith('so:'))) + '\n')
+                       '\n'.join(sorted(entry for entry in provides if entry.startswith(('so:', 'so32:')))) + '\n')
     write_text_atomic(pkg_info / f'{base}.private', private)
 
 
 def private_abi(info: dict, inventory: Path) -> str:
     if inventory.is_file():
         files = json.loads(inventory.read_text())['files']
-        if any(os.path.dirname(path) not in ('/usr/lib', '/usr/lib64')
+        if any(os.path.dirname(path) not in ('/usr/lib', '/usr/lib64', '/usr/lib32')
                and '.so' in (item.get('soname') or os.path.basename(path))
                for path, item in files.items()):
             return f"{info['name']}={info['version']}\n"

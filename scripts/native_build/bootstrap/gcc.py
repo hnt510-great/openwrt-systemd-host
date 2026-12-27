@@ -89,6 +89,9 @@ class Bootstrap:
         self.initial_identity = self.source_record(repo)
         if self.inputs(m2.m2_1_spec())[0]['PKG_VERSION'] == gcc16.VERSION:
             # Fail before even the first M1 build step if provenance is missing.
+            from native_build.bootstrap import gcc16_tools
+            for name, checksum in gcc16_tools.sources(repo).items():
+                gcc16.checked(repo / 'dl' / name, checksum)
             with gcc16.verified_sources(repo, repo / 'dl'):
                 pass
         self.inputs_file = self.output / 'sysroot-sources.json'
@@ -474,6 +477,9 @@ int main(void) {
             command = shlex.join(driver_command(name))
             wrapper.write_text(f'#!/bin/sh\nexec {command} "$@"\n')
             wrapper.chmod(0o755)
+        if self.inputs(m2.m2_1_spec())[0]['PKG_VERSION'] == gcc16.VERSION:
+            from native_build.bootstrap import gcc16_tools
+            gcc16_tools.install(self.repo, island, self.sysroot)
         (island / 'host-tools.json').write_text(json.dumps(receipt, indent=2) + '\n')
 
     def seal(self, host_dir: Path):
@@ -799,12 +805,31 @@ def stage1_handoff(repo, config, seed_dir, m2_dir, version, jobs):
     nonshared = work / 'libc_nonshared.a'
     shutil.copy2(nonshared, lib / nonshared.name)
     inputs[nonshared.name] = seed.sha256_file(nonshared)
+    if version == gcc16.VERSION:
+        work32 = top / 'build32'
+        work32.mkdir()
+        makefile, cmd = handoff_command(repo, config, seed_dir, gcc_source, work32, gcc_build,
+                                         glibc_src, jobs, m32=True)
+        (work32 / 'handoff.mk').write_text(makefile)
+        m2._run_logged(cmd, repo, log.with_name('00-gcc-stage1-i686.log'), repo=repo, env=m2._make_env())
+        from native_build.m2 import gcc_config
+        if not gcc_config.matches_x86_elf((work32 / 'stage1-32').read_bytes()[:20], m32=True):
+            raise RuntimeError('Wrong Stage 1 i686 probe ABI')
+        lib32 = upper / 'usr/lib32'
+        lib32.mkdir()
+        for name in (*HANDOFF_CRT, 'libc_nonshared.a'):
+            src = work32 / 'csu' / name
+            if not src.is_file():
+                src = work32 / name
+            shutil.copy2(src, lib32 / name)
+            inputs['32/' + name] = seed.sha256_file(src)
     seed.freeze_tree_readonly(upper)
     (top / 'inputs.json').write_text(json.dumps({
         'stage1_files': load_script('native-stage1-handoff').inventory(gcc_build),
         'stage1_compiler': {name: seed.sha256_file(gcc_build / 'gcc' / name)
                             for name in ('xgcc', 'xg++', 'cc1', 'cc1plus')},
-        'probes': {name: seed.sha256_file(work / name) for name in ('stage1-c', 'stage1-cxx')},
+        'probes': {name: seed.sha256_file(work / name) for name in ('stage1-c', 'stage1-cxx')} | (
+            {'stage1-32': seed.sha256_file(work32 / 'stage1-32')} if version == gcc16.VERSION else {}),
         'libc_startfiles': inputs,
         'layer_sha256': seed.compute_tree_sha256(upper),
         'gcc_startfiles_and_runtime': {

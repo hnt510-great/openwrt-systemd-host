@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=kf6-ktexteditor
 PKG_VERSION:=6.33.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_SOURCE:=ktexteditor-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.kde.org/stable/frameworks/6.33/
 PKG_HASH:=9614ac436394e15703ca84278a062a74d4e167b7c9b044fe592ebc986c1dcba7
@@ -18,6 +18,7 @@ NATIVE_DEV_DEPENDS:=kf6-karchive-dev kf6-kauth-dev kf6-kcodecs-dev kf6-kcolorsch
 	kf6-kxmlgui-dev kf6-sonnet-dev kf6-syntax-highlighting-dev qt6quick-dev \
 	kf6-kbookmarks-dev kf6-kcrash-dev kf6-kdbusaddons-dev kf6-kglobalaccel-dev kf6-kitemviews-dev \
 	kf6-kjobwidgets-dev kf6-kservice-dev kf6-kwindowsystem-dev kf6-solid-dev qt6speech-dev
+NATIVE_TOOL_DEPENDS:=kf6-kauth
 
 include $(INCLUDE_DIR)/kf6-package.mk
 

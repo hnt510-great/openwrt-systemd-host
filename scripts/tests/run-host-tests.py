@@ -205,6 +205,7 @@ NON_HOST_TESTS = {
         'test-uci-history-vm.py',
     ],
     'guest': [
+        'test-native-gcc16-guest.sh',
         'test-native-kernel-guest.sh',
         'test-native-rust-guest.sh',
         'test-qt6-native-guest.sh',

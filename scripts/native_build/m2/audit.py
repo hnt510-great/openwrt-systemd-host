@@ -14,12 +14,12 @@ import tempfile
 import zlib
 
 
-from native_build.apk import adbdump_json
+from native_build.apk import adbdump_json, verify_apk_files_signed
 from native_build.bootstrap import gcc16, seed as native_seed
 from native_build.compat import checkout_lock
 from native_build.runner.environment import reject_unaudited_overrides
 import native_flags
-from native_build.m2 import toolchain as native_m2
+from native_build.m2 import gcc_config, recipes, toolchain as native_m2
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[2]
 
@@ -183,7 +183,7 @@ def audit_compare(output_dir: Path) -> dict[str, object]:
     stage = native_m2.M2_FINAL_STAGE
     try:
         res_boot = native_m2._load_or_audit_compare(output_dir, stage, 'm2.1', f'{stage}/01-gcc-bootstrap.log')
-    except (KeyError, ValueError) as exc:
+    except (KeyError, TypeError, ValueError) as exc:
         return {'passed': False, 'errors': [str(exc)]}
 
     if not res_boot.get('passed'):
@@ -208,6 +208,9 @@ def audit_compare(output_dir: Path) -> dict[str, object]:
                 else:
                     for field in (
                         'passed',
+                        'gcc_config',
+                        'config_checks',
+                        'skipped_post_compare_target_subdirs',
                         'stage_current',
                         'stage_final',
                         'stage_last',
@@ -235,6 +238,11 @@ def audit_compare(output_dir: Path) -> dict[str, object]:
                 if not isinstance(cev, dict):
                     errors.append('M2 manifest missing compare_evidence')
                 else:
+                    compact = cev.get('bootstrap')
+                    if 'gcc_config' in res_boot or compact is not None:
+                        fields = ('gcc_config', 'config_checks', 'stage3_binary_provenance')
+                        if not isinstance(compact, dict) or any(compact.get(k) != res_boot.get(k) for k in fields):
+                            errors.append('M2 manifest bootstrap differs from live recomputation')
                     actual_sha = native_seed.sha256_file(report_path)
                     if cev.get('report_sha256') != actual_sha:
                         errors.append(
@@ -261,6 +269,46 @@ GCC_RUNTIME_SONAMES = {
 }
 
 
+RUNTIME32 = {f'lib32-{name[3:]}': soname for name, soname in GCC_RUNTIME_SONAMES.items()}
+ALL_RUNTIMES = GCC_RUNTIME_SONAMES | recipes.GCC_EXTRA_SONAMES | RUNTIME32
+
+
+# Development links can point across APKs only to the matching runtime.
+GCC_DEV_RUNTIMES = {
+    'gcc-libitm': ('libitm1',),
+    'gcc-gfortran': ('libgfortran5',),
+    'gcc-objc': ('libobjc4',),
+    'gcc-go': ('libgo25',),
+    'gcc-algol68': ('libga68-2',),
+    'gcc-gdc': ('libgphobos7', 'libgdruntime7'),
+    'gcc-gnat': ('libgnat16', 'libgnarl16'),
+    'gcc-sanitizers': ('libasan8', 'libhwasan0', 'liblsan0', 'libubsan1', 'libtsan2'),
+    'gcc-gm2': tuple(f'libm2{lib}21' for lib in ('cor', 'iso', 'log', 'min', 'pim')),
+    'gcc-multilib': (*RUNTIME32, *recipes.GCC_EXTRA_SONAMES),
+    'gcc-plugin-nvptx': ('gcc-plugin-nvptx',),
+    'gcc-plugin-amdgcn': ('gcc-plugin-amdgcn',),
+}
+
+
+def gcc_development_links(pkg: str, private: Path) -> dict[Path, Path]:
+    sonames = ALL_RUNTIMES | {'gcc-plugin-nvptx': 'libgomp-plugin-nvptx.so.1',
+                              'gcc-plugin-amdgcn': 'libgomp-plugin-gcn.so.1'}
+    m32 = pkg == 'gcc-multilib'
+    parent = private / '32' if m32 else private
+    libdir = Path('usr/lib32' if m32 else 'usr/lib')
+    links = {}
+    for runtime in GCC_DEV_RUNTIMES.get(pkg, ()):
+        soname = sonames[runtime]
+        if soname == 'libgcc_s.so.1':
+            continue  # The unversioned name must be a linker script.
+        if soname.startswith(('libgnat-', 'libgnarl-')):
+            dev = parent / 'adalib' / soname.replace('-16.so', '.so')
+        else:
+            dev = parent / soname.rsplit('.', 1)[0]
+        links[dev] = Path(os.path.relpath(libdir / soname, dev.parent))
+    return links
+
+
 def gcc_package_errors(
     pkg: str, version: str, info: dict, driver_version: str, directory: Path, owners: dict[Path, str],
 ) -> list[str]:
@@ -271,7 +319,7 @@ def gcc_package_errors(
     deps = info.get('depends', [])
     if (pkg in native_m2.GCC_FRONTENDS or pkg.startswith('gcc-')) and f'gcc={driver_version}' not in deps:
         errors.append(f'{pkg} requires an exact dependency on gcc={driver_version}')
-    if pkg in GCC_RUNTIME_SONAMES and any(re.match(r'^gcc(?:$|[=<>~])', dep) for dep in deps):
+    if (pkg in ALL_RUNTIMES or pkg == 'lib32-gcc-extra') and any(re.match(r'^gcc(?:$|[=<>~])', dep) for dep in deps):
         errors.append(f'{pkg} must not depend on gcc')
 
     release = driver_version.rsplit('-r', 1)[0]
@@ -291,8 +339,9 @@ def gcc_package_errors(
             link = directory / path
             if not link.is_symlink() or link.readlink() != target:
                 errors.append(f'Invalid GCC development link: {path} -> {target}')
-    if pkg in GCC_RUNTIME_SONAMES:
-        runtime = directory / 'usr/lib' / GCC_RUNTIME_SONAMES[pkg]
+    libdir = Path('usr/lib32' if pkg in RUNTIME32 else 'usr/lib')
+    if pkg in ALL_RUNTIMES:
+        runtime = directory / libdir / ALL_RUNTIMES[pkg]
         if not runtime.is_file():
             errors.append(f'Missing runtime {runtime.name} in {pkg}')
     for binary in native_m2.GCC_FRONTENDS.get(pkg, ()):
@@ -300,6 +349,7 @@ def gcc_package_errors(
         if path.is_symlink() or not path.is_file():
             errors.append(f'Missing private frontend {binary} in {pkg}')
 
+    optional_links = gcc_development_links(pkg, private) if release == gcc16.VERSION else {}
     for path in directory.rglob('*'):
         if not path.is_symlink() and not path.is_file():
             continue
@@ -307,21 +357,40 @@ def gcc_package_errors(
         if rel in owners:
             errors.append(f'Duplicate GCC file {rel} in {pkg} and {owners[rel]}')
         owners[rel] = pkg
-        if pkg in GCC_RUNTIME_SONAMES and not rel.is_relative_to('usr/lib/apk/packages'):
-            soname = GCC_RUNTIME_SONAMES[pkg]
-            if rel.parent != Path('usr/lib') or not re.fullmatch(re.escape(soname) + r'(?:\.[0-9]+)*', rel.name):
+        if pkg in ALL_RUNTIMES and not rel.is_relative_to('usr/lib/apk/packages'):
+            soname = ALL_RUNTIMES[pkg]
+            if rel.parent != libdir or not re.fullmatch(re.escape(soname) + r'(?:\.[0-9]+)*', rel.name):
                 errors.append(f'Unexpected runtime payload in {pkg}: {rel}')
         if not path.is_symlink() or rel in expected_links:
             continue
-        # Apart from the exact cross-package links above, private links and
-        # SONAME aliases stay next to their real file in this same APK.
         target = path.readlink()
+        if optional_links.get(rel) == target:
+            continue
+        # Other aliases stay next to the real file in this same APK.
         if target.name != str(target) or not path.is_file() or path.with_name(target.name).is_symlink():
             errors.append(f'Invalid GCC package link in {pkg}: {rel} -> {target}')
     return errors
 
 
-def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object]:
+def _i686_archive(path: Path) -> bool:
+    result = subprocess.run(['readelf', '-hW', str(path)], env=dict(os.environ, LC_ALL='C'),
+                            capture_output=True, text=True, check=False)
+    classes = re.findall(r'^\s*Class:\s+(\S+)', result.stdout, re.MULTILINE)
+    machines = re.findall(r'^\s*Machine:\s+(.+)$', result.stdout, re.MULTILINE)
+    return (result.returncode == 0 and len(classes) == len(machines)
+            and set(classes) == {'ELF32'} and set(machines) == {'Intel 80386'})
+
+
+def _m32_payload(pkg: str, rel: str, multilib: bool) -> bool:
+    private = f'usr/lib/gcc/{native_m2.M2_GCC_TARGET_TRIPLE}/{gcc16.install_version(gcc16.VERSION)}/32/'
+    in_m32_dir = rel.startswith(('usr/lib32/', private))
+    declared = multilib and pkg in (*recipes.GCC_MULTILIB_PACKAGES.values(), *recipes.GLIBC_MULTILIB)
+    if in_m32_dir != declared:
+        raise ValueError(f'GCC Multilib package/path mismatch: {pkg}:{rel}')
+    return declared
+
+
+def audit_repo(repo: Path, output_dir: Path, seed_dir: Path, *, extensions: Path | None = None) -> dict[str, object]:
     """Run B3 + B4 static full-repo audit of all signed APKs in m2-toolchain-repo."""
     repo = repo.resolve()
     output_dir = output_dir.resolve()
@@ -398,7 +467,10 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
             errors.append(msg)
             stats['version_collisions'].append(msg)
 
-    expected_pkgs = set(native_m2.M2_REPO_APKS)
+    try:
+        expected_pkgs = set(native_m2.manifest_repo_apks(manifest))
+    except (KeyError, TypeError, ValueError) as exc:
+        return {'passed': False, 'errors': [f'Invalid GCC inputs: {exc}'], 'stats': stats}
     if seen_pkgs != expected_pkgs:
         extra = sorted(seen_pkgs - expected_pkgs)
         missing = sorted(expected_pkgs - seen_pkgs)
@@ -409,15 +481,46 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
     if 'libquadmath0' in seen_pkgs or 'libquadmath1' not in seen_pkgs:
         errors.append('Expected libquadmath1 (not libquadmath0) in m2-toolchain-repo')
 
+    # Keep the optional full-toolchain audit independent of M2 membership.
+    if extensions is not None:
+        from native_build.root.repository.producers import read_producers_ledger
+        from native_build.root.toolchain_packages import OUTPUTS
+        try:
+            ledger = read_producers_ledger(extensions)
+            owners = {name: source for source, names in OUTPUTS.items() for name in names}
+            owners.update(recipes.GCC_LATE_PLUGINS)
+            packages = native_m2.select_stage_apks(extensions, tuple(owners))
+            verify_apk_files_signed(host_apk, keys_dir / 'public-key.pem', [extensions / 'packages.adb', *packages])
+            for path in packages:
+                name, version = parse_apk_name_version(path.name)
+                entry = ledger.get(name, {})
+                if (entry.get('track') != 'userspace' or entry.get('source') != owners[name]
+                        or entry.get('filename') != path.name or entry.get('sha256') != native_seed.sha256_file(path)):
+                    errors.append(f'Invalid userspace toolchain owner or digest: {path.name}')
+                if (name, version) in m1_pairs:
+                    errors.append(f'Userspace version collides with M1: {path.name}')
+            stats['userspace_apk_count'] = len(packages)
+            apks.extend(packages)
+        except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
+            return {'passed': False, 'errors': errors + [str(exc)], 'stats': stats}
+
     # 3. Unpack every APK and scan all ELF / .o / .a / .pc / UAPI / GCC files.
     found_sonames: set[str] = set()
+    sonames32 = set()
     expected_uapi_ver = manifest['kernel_uapi_version']
     gcc_version = _gcc_version(manifest)
-    identity = (native_m2.compiler_identity(manifest['build_inputs']) if 'build_inputs' in manifest
+    try:
+        multilib = (gcc_version == gcc16.VERSION and
+                    native_m2._manifest_gcc_config(manifest)['multilib'] == 'yes')
+    except (KeyError, TypeError, ValueError) as exc:
+        return {'passed': False, 'errors': [f'Invalid GCC configuration: {exc}'], 'stats': stats}
+    inputs = manifest.get('build_inputs') or manifest.get('gcc_build_inputs')
+    identity = (native_m2.compiler_identity(inputs) if inputs
                 else f'(OpenWrt GCC {gcc_version} native-m2) {gcc_version}')
     expected_comment = f'GCC: {identity}'
     expected_uapi_code = expected_linux_version_code(expected_uapi_ver)
-    driver_version = next(ver for name, ver in map(parse_apk_name_version, manifest['apks']) if name == 'gcc')
+    versions = dict(map(parse_apk_name_version, manifest['apks']))
+    driver_version = versions['gcc']
     gcc_owners = {}
 
     with tempfile.TemporaryDirectory(prefix='native-m2-repo-audit.') as td:
@@ -443,8 +546,23 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
                 errors.append(f'apk extract failed for {apk_path.name}: {ext_res.stderr.strip()}')
                 continue
 
+            if multilib and pkg in ('libc32', 'libc32-dev', 'gcc-libitm', 'gcc-plugin-nvptx', 'gcc-plugin-amdgcn'):
+                deps = adbdump_json(host_apk, apk_path)['info'].get('depends', [])
+                peer = {'libc32': 'lib32-gcc1', 'gcc-libitm': 'libitm1'}.get(pkg)
+                if peer and peer not in deps:
+                    errors.append(f'{pkg} missing runtime dependency {peer}')
+                if pkg.startswith('gcc-plugin-') and f"libgomp1={versions.get('libgomp1')}" not in deps:
+                    errors.append(f'{pkg} missing matching libgomp1')
+                if pkg == 'libc32-dev':
+                    for header in ('stubs-32.h', 'lib-names-32.h'):
+                        if not (ext_dir / 'usr/include/gnu' / header).is_file():
+                            errors.append(f'{pkg} missing {header}')
             if pkg in native_m2.GCC_APK_NAMES:
                 info = adbdump_json(host_apk, apk_path)['info']
+                if multilib and pkg == 'gcc':
+                    private = ext_dir / 'usr/lib/gcc' / native_m2.M2_GCC_TARGET_TRIPLE / '16'
+                    if not (private / 'libisl.so.23').is_file():
+                        errors.append('Missing private GCC Graphite library')
                 errors.extend(gcc_package_errors(pkg, version, info, driver_version, ext_dir, gcc_owners))
 
             # Package-specific content checks.
@@ -531,16 +649,24 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
                     continue
                 rel = fpath.relative_to(ext_dir).as_posix()
                 with fpath.open('rb') as fh:
-                    magic = fh.read(8)
+                    header = fh.read(20)
+                    magic = header[:8]
 
                 is_elf = magic.startswith(b'\x7fELF')
                 is_archive = magic == b'!<arch>\n'
                 if not is_elf and not is_archive:
                     continue
 
+                try:
+                    m32 = _m32_payload(pkg, rel, multilib)
+                except ValueError as exc:
+                    errors.append(str(exc))
+                    continue
                 if is_archive:
                     if fpath.stat().st_size == 8:
                         continue
+                    if m32 and not _i686_archive(fpath):
+                        errors.append(f'{apk_path.name}:{rel}: expected i686 archive members')
                     stats['archive_scanned'] = int(stats['archive_scanned']) + 1
                 else:
                     stats['elf_scanned'] = int(stats['elf_scanned']) + 1
@@ -575,8 +701,9 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
                     continue
 
                 meta = inspect_elf_metadata(fpath)
-                if meta['machine'] and 'X86-64' not in str(meta['machine']):
-                    errors.append(f'{apk_path.name}:{rel}: non-x86_64 machine {meta["machine"]!r}')
+                if not gcc_config.matches_x86_elf(header, m32=m32):
+                    expected_abi = 'i686' if m32 else 'x86_64'
+                    errors.append(f'{apk_path.name}:{rel}: expected {expected_abi} ELF, got {meta["machine"]!r}')
                 if meta['rpaths']:
                     # Upstream glibc intentionally sets RPATH=[$ORIGIN] on CJK gconv modules
                     # under usr/lib/gconv/ so they load sibling libGB/libJIS/libKSC tables.
@@ -590,12 +717,13 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
                         msg = f'{apk_path.name}:{rel}: forbidden RPATH/RUNPATH {meta["rpaths"]}'
                         errors.append(msg)
                         stats['rpath_violations'].append(msg)
-                if meta['interp'] is not None and meta['interp'] != EXPECTED_PT_INTERP:
+                expected_interp = '/lib/ld-linux.so.2' if m32 else EXPECTED_PT_INTERP
+                if meta['interp'] is not None and meta['interp'] != expected_interp:
                     msg = f'{apk_path.name}:{rel}: unexpected PT_INTERP {meta["interp"]!r}'
                     errors.append(msg)
                     stats['interp_violations'].append(msg)
                 if meta['soname']:
-                    found_sonames.add(str(meta['soname']))
+                    (sonames32 if m32 else found_sonames).add(str(meta['soname']))
 
                 is_relocatable = bool(meta['type'] and 'REL' in str(meta['type']))
                 if not is_relocatable and meta['has_dynamic']:
@@ -608,6 +736,12 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
                         errors.append(msg)
                         stats['hardening_violations'].append(msg)
 
+    if extensions is not None or 'libc32' in expected_pkgs:
+        stats['sonames32'] = sorted(sonames32)
+        for name in sorted({'libc.so.6', 'ld-linux.so.2', *RUNTIME32.values()} - sonames32):
+            errors.append(f'Missing i686 SONAME: {name}')
+        for name in sorted(set(recipes.GCC_EXTRA_SONAMES.values()) - found_sonames):
+            errors.append(f'Missing GCC SONAME: {name}')
     stats['found_sonames'] = sorted(found_sonames)
     missing_sonames = [s for s in REQUIRED_REPO_SONAMES if s not in found_sonames]
     if missing_sonames:
@@ -725,7 +859,7 @@ def recode_lto_zlib(source: Path, destination: Path, zstd: Path) -> int:
     return streams
 
 
-def run_zero_m1_probes(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object]:
+def run_zero_m1_probes(repo: Path, output_dir: Path, seed_dir: Path, *, support_repo: Path | None = None) -> dict[str, object]:
     """Run B6-B8 zero-M1 standalone read-only mount probes against m2-toolchain-root."""
     repo = repo.resolve()
     output_dir = output_dir.resolve()
@@ -1119,6 +1253,8 @@ def run_zero_m1_probes(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str
             'zstd_h_rc': r_neg_zs.returncode,
         })
 
+        if support_repo is None and manifest.get('schema_version') == native_m2.M2_SCHEMA:
+            support_repo = output_dir / 'layers/m2-final-libs-layer-repo'
         ovl_upper = Path(td) / 'ovl-upper'
         ovl_work = Path(td) / 'ovl-work'
         ovl_upper.mkdir()
@@ -1133,6 +1269,7 @@ def run_zero_m1_probes(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str
                 '--apk-overlay-install',
                 '--overlay-upper', str(ovl_upper),
                 '--overlay-work', str(ovl_work),
+                *(['--extra-repo-dir', str(support_repo)] if support_repo else []),
                 '--apk-pkg', 'zlib-dev',
                 '--apk-pkg', 'libzstd-dev',
             ],
@@ -1241,6 +1378,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--repo', type=Path, default=SCRIPTS_DIR.parent)
     parser.add_argument('--output-dir', type=Path, default=None)
     parser.add_argument('--seed-dir', type=Path, default=None)
+    parser.add_argument('--userspace-repo', type=Path, help='Signed repository for the development header probe')
+    parser.add_argument('--check-extensions', action='store_true', help='Also audit the complete userspace toolchain split')
     parser.add_argument('--check-compare', action='store_true')
     parser.add_argument('--check-repo', action='store_true')
     parser.add_argument('--check-root', action='store_true')
@@ -1254,7 +1393,9 @@ def main(argv: list[str] | None = None) -> int:
     seed_dir = (args.seed_dir or (repo / native_seed.DEFAULT_OUTPUT_REL)).resolve()
 
     run_compare = args.all or args.check_compare
-    run_repo = args.all or args.check_repo
+    if args.check_extensions and not args.userspace_repo:
+        parser.error('--check-extensions requires --userspace-repo')
+    run_repo = args.all or args.check_repo or args.check_extensions
     run_root = args.all or args.check_root
     run_probes = args.all or args.run_probes
     if not any((run_compare, run_repo, run_root, run_probes)):
@@ -1273,13 +1414,14 @@ def main(argv: list[str] | None = None) -> int:
         checks['compare'] = audit_compare(output_dir)
         all_passed = all_passed and bool(checks['compare'].get('passed'))
     if run_repo:
-        checks['repo'] = audit_repo(repo, output_dir, seed_dir)
+        checks['repo'] = audit_repo(repo, output_dir, seed_dir,
+                                    extensions=args.userspace_repo if args.check_extensions else None)
         all_passed = all_passed and bool(checks['repo'].get('passed'))
     if run_root:
         checks['root'] = audit_root(repo, output_dir, seed_dir)
         all_passed = all_passed and bool(checks['root'].get('passed'))
     if run_probes:
-        checks['probes'] = run_zero_m1_probes(repo, output_dir, seed_dir)
+        checks['probes'] = run_zero_m1_probes(repo, output_dir, seed_dir, support_repo=args.userspace_repo)
         all_passed = all_passed and bool(checks['probes'].get('passed'))
 
     report['checks'] = checks

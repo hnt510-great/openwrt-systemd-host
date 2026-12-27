@@ -15,11 +15,13 @@ import sys
 import tempfile
 
 from native_build import hashing
+from native_build.m2 import recipes, toolchain as m2
 from native_build.apk import adbdump_json, verify_signed_apk_repo
 from native_build.compat import scan_for_private_keys
 from native_build.paths import find_host_apk, native_host_root
-from native_build.root.policy import CORE_ROOT_PACKAGES
+from native_build.root.policy import BUILDER_SUPPORT, CORE_ROOT_PACKAGES
 from native_build.root.repository.producers import read_producers_ledger
+from native_build.root.toolchain_packages import SUPPORT
 
 SCRIPTS = Path(__file__).resolve().parent
 LOADER = '/lib64/ld-linux-x86-64.so.2'
@@ -53,10 +55,21 @@ def scan_payload(path: Path, rel: str, path_tokens: tuple[bytes, ...], problems:
             if BUILD_MOUNT_LEAK.search(payload) or any(payload.find(token) >= 0 for token in path_tokens):
                 problems.append(f'{rel}: checkout or build root path in compiled payload')
         dump = command('readelf', '-h', '-l', '-d', '-n', '-V', '-W', path)
-        if any('X86-64' not in line for line in dump.splitlines() if 'Machine:' in line):
-            problems.append(f'{rel}: non-x86-64 object')
+        package, _, installed = rel.partition(':/')
+        private = 'usr/lib/gcc/x86_64-openwrt-linux-gnu/16/32/'
+        m32 = installed.startswith(('usr/lib32/', private))
+        allowed = (*recipes.GCC_MULTILIB_PACKAGES.values(), *recipes.GLIBC_MULTILIB)
+        declared = any(re.fullmatch(re.escape(name) + r'-[0-9][^-]*-r[0-9]+\.apk', package)
+                       for name in allowed)
+        if m32 != declared:
+            problems.append(f'{rel}: unexpected Multilib package or path')
+        machine, elf_class = ('Intel 80386', 'ELF32') if m32 else ('X86-64', 'ELF64')
+        if (any(machine not in line for line in dump.splitlines() if 'Machine:' in line)
+                or any(elf_class not in line for line in dump.splitlines() if 'Class:' in line)):
+            problems.append(f'{rel}: unexpected {elf_class} architecture')
+        prefix = 'so32:' if m32 else ''
         for interp in re.findall(r'Requesting program interpreter: ([^\]]+)', dump):
-            if interp != LOADER:
+            if interp != ('/lib/ld-linux.so.2' if m32 else LOADER):
                 problems.append(f'{rel}: unexpected interpreter {interp}')
         isa = re.search(r'x86 ISA needed:\s*(.*?)(?=, x86 |$)', dump, re.MULTILINE)
         if isa and re.search(r'x86-64-v[234]', isa[1]):
@@ -84,13 +97,13 @@ def scan_payload(path: Path, rel: str, path_tokens: tuple[bytes, ...], problems:
         definitions = dump.partition('Version definition section')[2].partition('Version needs section')[0]
         if definitions:
             name = soname[1] if soname else path.name
-            versions.setdefault(name, set()).update(re.findall(r'\bName: (\S+)', definitions))
+            versions.setdefault(prefix + name, set()).update(re.findall(r'\bName: (\S+)', definitions))
         library = None
         references = dump.partition('Version needs section')[2]
         for line in references.splitlines():
             match = re.search(r'\bFile: (\S+)', line)
             if match:
-                library = match[1]
+                library = prefix + match[1]
             elif library and (match := re.search(r'\bName: (\S+)', line)):
                 version_needs.setdefault(rel, set()).add((library, match[1]))
         # Versioned Perl and glibc conversion plugins have a package-private
@@ -98,7 +111,7 @@ def scan_payload(path: Path, rel: str, path_tokens: tuple[bytes, ...], problems:
         for lib in sorted(needed):
             if any((directory / lib).is_file() for directory in private_dirs):
                 needed.remove(lib)
-        return 1, needed
+        return 1, {prefix + name for name in needed}
     check_metadata = (path.suffix in ('.pc', '.cmake', '.la', '.so', '.spec')
                       or path.name in ('Config.pm', 'Config_heavy.pl', 'specs', 'gtype.state')
                       or ('/plugin/include/' in rel and path.suffix == '.h')
@@ -146,6 +159,8 @@ def scan_batch(apk, keys, files, path_tokens, *, check_hardening):
             pkg_info = adbdump_json(apk, package)['info']
             provides.update(spec[3:].split('=')[0] for spec in pkg_info.get('provides', ())
                             if spec.startswith('so:'))
+            provides.update(spec.split('=')[0] for spec in pkg_info.get('provides', ())
+                            if spec.startswith('so32:'))
             receipt[package.name] = hashing.sha256_file(package)
             extracted = Path(temp) / 'payload'
             extracted.mkdir()
@@ -173,7 +188,12 @@ def audit(repo, m2_dir, repo_dir, root_manifest):
     m2_repo = m2_dir / 'repo'
     verify_signed_apk_repo(apk, m2_repo, keys)
     verify_signed_apk_repo(apk, repo_dir, keys)
-    core_apks = [installed['installed_apks'][name] for name in CORE_ROOT_PACKAGES]
+    frozen = m2.manifest_repo_apks(m2_manifest)
+    signed = m2.select_stage_apks(m2_repo, frozen, exact=True)
+    if {path.name for path in signed} != set(m2_manifest['apks']):
+        raise RuntimeError('M2 manifest does not match the exact frozen package selection')
+    core_apks = [installed['installed_apks'][name] for name in CORE_ROOT_PACKAGES
+                 if name not in BUILDER_SUPPORT]
     core_filenames = {entry['filename'] for entry in core_apks}
     for entry in core_apks:
         if hashing.sha256_file(repo_dir / entry['filename']) != entry['sha256']:
@@ -181,15 +201,23 @@ def audit(repo, m2_dir, repo_dir, root_manifest):
     ledger = read_producers_ledger(repo_dir)
     core_origins = {adbdump_json(apk, repo_dir / name)['info'].get('origin')
                     for name in core_filenames}
-    m3_files = [repo_dir / rec['filename'] for rec in ledger.values()
+    # Builder support shares origins with optional glibc and toolchain packages.
+    # It must not pull those packages into the builder ABI closure.
+    support = set(SUPPORT) - set(frozen)
+    for name in support:
+        if ledger.get(name, {}).get('track') != 'userspace':
+            raise RuntimeError(f'Missing signed M3 builder support: {name}')
+        if name in BUILDER_SUPPORT and installed['installed_apks'][name]['sha256'] != ledger[name]['sha256']:
+            raise RuntimeError(f'M3 root has a different signed APK: {name}')
+    m3_files = [repo_dir / rec['filename'] for name, rec in ledger.items()
                 if rec['track'] == 'userspace'
-                and adbdump_json(apk, repo_dir / rec['filename'])['info'].get('origin') in core_origins]
+                and (name in support or adbdump_json(apk, repo_dir / rec['filename'])['info'].get('origin') in core_origins)]
     if not core_filenames.issubset({path.name for path in m3_files}):
         raise RuntimeError('Signed userspace repository is missing M3 core packages')
     tokens = (os.fsencode(repo), os.fsencode(m2_dir), b'/work/host-gcc', b'/work/gcc-stage1',
               b'/host-ld.so', b'/host-lib', b'/bootstrap/sysroot', b'/bootstrap/wrappers/', b'/bootstrap/startup/')
     m2_result, m2_provides, m2_needs, m2_versions, m2_version_needs = scan_batch(
-        apk, keys, [m2_repo / filename for filename in sorted(m2_manifest['apks'])], tokens,
+        apk, keys, sorted(signed), tokens,
         check_hardening='relro')
     if m2_result['apks'] != m2_manifest['apks']:
         raise RuntimeError('M2 manifest does not match the signed batch')

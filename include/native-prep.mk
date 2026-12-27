@@ -300,6 +300,10 @@ native-prep native-prep-world:
 	if [ -f "$(NATIVE_KERNEL_MANIFEST)" ]; then set -- "$$@" --kernel-manifest "$(NATIVE_KERNEL_MANIFEST)"; fi; \
 	python3 "$(TOPDIR)/scripts/native-root.py" "$$@"
 	$(native_gen_packagedeps)
+	@if [ "$(NATIVE_ALLOW_M2_EXPERIMENTAL)" != "1" ] && grep -q '^NATIVE_TOOLCHAIN_PACKAGES :=' "$(NATIVE_TMP_DIR)/.packagedeps"; then \
+		python3 "$(TOPDIR)/scripts/native-root.py" prepare-toolchain-packages --repo "$(TOPDIR)" \
+			--m2-dir "$(NATIVE_M2_DIR)" --repo-dir "$(NATIVE_REPO_DIR)" --work-dir "$(NATIVE_WORK_DIR)"; \
+	fi
 
 native-prep native-prep-world: private NATIVE_CONFIG_FILE = $(NATIVE_TMP_DIR)/.effective.config
 native-effective-config: private NATIVE_CONFIG_FILE = $(if $(NATIVE_CONFIG),$(abspath $(NATIVE_CONFIG)),$(TOPDIR)/.config)

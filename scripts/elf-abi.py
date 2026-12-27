@@ -149,6 +149,27 @@ def resolve(path, files, links):
     raise ValueError(f'ELF ABI: symlink loop at {path}')
 
 
+def public_dirs(item):
+    return ('/usr/lib32',) if (item.get('class'), item.get('machine')) == (1, 3) else PUBLIC
+
+
+def capability(item):
+    return 'so32:' if public_dirs(item) != PUBLIC else 'so:'
+
+
+def check_abi(path, item):
+    abi = (item.get('class'), item.get('machine'))
+    if abi == (1, 62) or (path.startswith('/usr/lib32/') and abi != (1, 3)):
+        raise ValueError(f'{path}: ELF architecture mismatch')
+    if abi == (1, 3):
+        if posixpath.dirname(path) in PUBLIC:
+            raise ValueError(f'{path}: ELF architecture mismatch')
+        if item.get('interpreter') not in (None, '/lib/ld-linux.so.2'):
+            raise ValueError(f'{path}: invalid i686 interpreter')
+    elif item.get('interpreter') == '/lib/ld-linux.so.2':
+        raise ValueError(f'{path}: invalid x86_64 interpreter')
+
+
 def search_paths(path, item, inherited=()):
     paths = []
     runpath = item.get('runpath')
@@ -162,7 +183,7 @@ def search_paths(path, item, inherited=()):
             # binaries contain a harmless literal "$" RUNPATH).
             continue
         paths.append(canonical(entry))
-    return list(dict.fromkeys(paths + (list(inherited) if runpath is None else []) + list(PUBLIC)))
+    return list(dict.fromkeys(paths + (list(inherited) if runpath is None else []) + list(public_dirs(item))))
 
 
 class Context(dict):
@@ -221,7 +242,7 @@ class Context(dict):
                 search = None
             else:
                 search = search_paths(path, item, inherited)
-                propagated = [p for p in search if p not in PUBLIC]
+                propagated = [p for p in search if p not in public_dirs(item)]
             if not propagated:
                 continue
             if search is None:
@@ -243,7 +264,8 @@ class Context(dict):
 def public_provides(inventory):
     result = set()
     for path, item in inventory['files'].items():
-        if posixpath.dirname(path) not in PUBLIC:
+        check_abi(path, item)
+        if posixpath.dirname(path) not in public_dirs(item):
             continue
         soname = item['soname'] or posixpath.basename(path)
         if '.so' not in soname or '/' in soname:
@@ -251,13 +273,13 @@ def public_provides(inventory):
         target = resolve(posixpath.join(posixpath.dirname(path), soname),
                          inventory['files'], inventory['links'])
         if target == path:
-            result.add('so:' + soname + '=0')
+            result.add(capability(item) + soname + '=0')
     return sorted(result)
 
 
 def has_private_libraries(inventory):
     for path, item in inventory['files'].items():
-        if posixpath.dirname(path) in PUBLIC:
+        if posixpath.dirname(path) in public_dirs(item):
             continue
         soname = item.get('soname') or posixpath.basename(path)
         if '.so' in soname:
@@ -280,6 +302,7 @@ def contracts(inventory, name, context=None):
         inherited = Context({name: inventory}).inherited
     dependencies = set()
     for path, item in sorted(inventory['files'].items()):
+        check_abi(path, item)
         for needed in item['needed'] + ([item['interpreter']] if item['interpreter'] else []):
             if '/' in needed and not needed.startswith('/'):
                 raise ValueError(f'{name}: {path}: relative ELF dependency cannot be verified: {needed}')
@@ -289,7 +312,7 @@ def contracts(inventory, name, context=None):
                 raise ValueError(f'{name}: {path} -> {needed}: ELF architecture mismatch')
             if target in inventory['files']:
                 continue
-            if target and posixpath.dirname(target) not in PUBLIC:
+            if target and posixpath.dirname(target) not in public_dirs(item):
                 owner_list = owners.get(target) or []
                 if not owner_list or not owner_list[0][0] or not owner_list[0][1]:
                     raise ValueError(f'{name}: {path} -> {needed}: private library has no versioned package owner')
@@ -301,7 +324,7 @@ def contracts(inventory, name, context=None):
                     raise ValueError(f'{name}: {path}: invalid needed library {needed!r}')
                 if context is not None and target is None:
                     raise ValueError(f'{name}: {path} -> {needed}: missing library; rebuild the consumer/provider')
-                dependencies.add('so:' + soname)
+                dependencies.add(capability(item) + soname)
     return sorted(dependencies), public_provides(inventory)
 
 
@@ -313,7 +336,7 @@ def validate_record(name, record, context, capabilities, require_metadata=True):
         if missing or absent:
             raise ValueError(f'{name}: missing ELF metadata depends={sorted(missing)} provides={sorted(absent)}; bump release and rebuild')
         for dependency in dependencies:
-            if dependency.startswith('so:') and dependency not in capabilities:
+            if dependency.startswith(('so:', 'so32:')) and dependency not in capabilities:
                 raise ValueError(f'{name}: no provider for {dependency}')
 
 

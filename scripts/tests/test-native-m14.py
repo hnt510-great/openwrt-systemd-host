@@ -39,7 +39,8 @@ class Inputs(unittest.TestCase):
         self.save(self.inputs)
 
     def save(self, inputs):
-        self.path.write_text(json.dumps(dict(schema_version=1, build_inputs=inputs)))
+        schema = toolchain.M2_SCHEMA if inputs.get('bootstrap', {}).get('frozen_packages') == 'root' else 1
+        self.path.write_text(json.dumps(dict(schema_version=schema, build_inputs=inputs)))
 
     def test_fedora_recipe_fingerprints(self):
         spec = recipes.m2_1_spec()
@@ -66,7 +67,13 @@ class Inputs(unittest.TestCase):
             fields['Download/' + name] = (f"  FILE:=$({name.upper()}SRC).tar.gz\n"
                                           f"  HASH:={item['sha256']}")
 
+        common = '--enable-bootstrap --with-build-config=no --with-gcc-major-version-only '
+        baseline = '--enable-languages=c,c++ --disable-multilib'
+        flags = baseline
+
         def query(command, **kwargs):
+            output = next(arg.split('=', 1)[1] for arg in command if arg.startswith('NATIVE_GCC_CONFIG_OUTPUT='))
+            Path(output).write_text(common + flags)
             self.assertEqual(command[-1], 'native-build-inputs')
             self.assertIn('NATIVE_BOOTSTRAP_STAGE=m1', command)
             path = Path(command[-2].split('=', 1)[1])
@@ -84,7 +91,17 @@ class Inputs(unittest.TestCase):
             self.assertEqual(result['decision'], 'rebuild')
             self.assertIn((spec.target, *path), [c['path'] for c in result['changes']])
 
+        self.assertNotIn('gcc_config', inputs()['packages'][spec.target])
         self.save(inputs())
+        flags = '--enable-languages=c,c++,go --enable-multilib --with-multilib-list=m64,m32'
+        changed(('gcc_config',))
+        self.assertEqual(inputs()['packages'][spec.target]['gcc_config']['languages'], 'c,c++,go')
+        for flags in (baseline + ' --enable-multilib', baseline + ' --with-build-config=bootstrap-lto',
+                      baseline + ' --enable-languages=c', baseline + ' --with-abi=mx32',
+                      '--enable-languages=c,c++ --enable-multilib --with-multilib-list=m64,m32,mx32'):
+            with self.subTest(flags=flags), self.assertRaises(ValueError):
+                inputs()
+        flags = baseline
         for key in ('srpm', 'spec', 'gcc', 'isl'):
             edit = copy.deepcopy(lock)
             edit[key]['sha256'] = 'f' * 64
@@ -99,7 +116,7 @@ class Inputs(unittest.TestCase):
         rules.write_text('new preparation')
         changed(('rules', gcc16.FEED + '/gcc16.mk'))
         rules.write_text('prepare')
-        for name in ('cli-help.py', 'late-package.mk', 'linux-uapi-headers.mk'):
+        for name in ('cli-help.py', 'full.mk', 'full.py', 'linux-uapi-headers.mk'):
             (feed / name).write_text('unrelated change')
         self.assertEqual(decide(self.path, inputs(), lambda: [])['decision'], 'reuse')
         fields['GMPSRC'] = 'unlocked'
@@ -183,7 +200,7 @@ class Inputs(unittest.TestCase):
         (self.base / seed.HOST_GCC_M2_MANIFEST).write_text(json.dumps({'root_tree_sha256': 'seed'}))
         packages = {recipes.m2_1_spec().target: self.packages['gcc'] | {'version': '15'}}
         current = record(packages, recipes.bootstrap_inputs())
-        saved = dict(schema_version=1, build_inputs=current, seed_root_sha256='seed')
+        saved = dict(schema_version=toolchain.M2_SCHEMA, build_inputs=current, seed_root_sha256='seed')
         self.path.write_text(json.dumps(saved))
         args = ['--repo', str(self.base), '--seed-dir', str(self.base), '--output-dir', str(self.base)]
         with ExitStack() as stack:
@@ -235,6 +252,7 @@ class Inputs(unittest.TestCase):
             entry = {'sha256': 'old', 'filename': 'headers.apk'}
             args.root_manifest.write_text(json.dumps({'uapi': entry}))
             stub(pipeline, 'read_producers_ledger', {pipeline.UAPI_PACKAGE: entry})
+            stub(pipeline.toolchain_packages, 'ensure_packages')
             stub(pipeline, 'load_script', Mock(audit=Mock(return_value={})))
             assemble = stub(pipeline, 'assemble_native_root')
             for name in ('import_m2_to_repo', 'write_compiler_inputs', 'build_uapi',

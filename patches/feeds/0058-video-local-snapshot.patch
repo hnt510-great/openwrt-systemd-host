@@ -881,14 +881,16 @@ index 0000000000000000000000000000000000000000..ec39a39f2a9566b7e85b1fdae01e5462
 +Sysroot=
 +SysrootifyPrefix=false
 diff --git a/frameworks/qt6/qt6quick/Makefile b/frameworks/qt6/qt6quick/Makefile
-index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..a3cb139033ef986f47c367fcf4ca5e59128d289a 100644
+index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..ade96df5e03eeb01076f15320a20c661295136ad 100644
 --- a/frameworks/qt6/qt6quick/Makefile
 +++ b/frameworks/qt6/qt6quick/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+@@ -8,8 +8,8 @@
+ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=qt6declarative
- PKG_RELEASE:=1
+-PKG_RELEASE:=1
 -PKG_HASH:=5a071b227229afbf5c976b7b59a0d850818d06ae861fcdf6d690351ca3f8a260
++PKG_RELEASE:=2
 +PKG_HASH:=91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc
  
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
@@ -900,7 +902,7 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..a3cb139033ef986f47c367fcf4ca5e59
 -PKG_BUILD_DEPENDS:=qt6quick/host qt6shadertools qt6shadertools/host
 -HOST_BUILD_DEPENDS:=qt6shadertools/host
 +NATIVE_DEV_DEPENDS:=qt6base-dev qt6shadertools-dev
-+NATIVE_TOOL_DEPENDS:=python3 qt6shadertools-dev
++NATIVE_TOOL_DEPENDS:=python3 qt6shadertools-dev spirv-tools
  
  QT_MODULE:=qtdeclarative
  

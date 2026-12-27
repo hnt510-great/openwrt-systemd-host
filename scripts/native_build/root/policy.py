@@ -6,7 +6,7 @@ from native_build.compat import native_seed
 
 
 # Zero-M1 Wave 2 runtime & build-tool packages installed into seed-root-m3
-# alongside M2 (28) and Wave 1 (65). All *-dev packages remain strictly repo-only.
+# alongside M2, builder support and Wave 1. All *-dev packages remain strictly repo-only.
 WAVE2_ROOT_PACKAGES = (
     # Wave 2a
     'libcrypt-compat',
@@ -62,7 +62,7 @@ M3_PACKAGE_MIGRATIONS = {
 }
 
 # Zero-M1 Wave 1 runtime & GNU/Shell packages installed into m3-wave1-root
-# alongside the 28 M2 base packages. All *-dev packages remain strictly repo-only.
+# alongside M2 and builder support. All *-dev packages remain strictly repo-only.
 WAVE1_ROOT_PACKAGES = (
     # Wave 1a runtime libraries & core CLI
     'libpcre2',
@@ -131,7 +131,8 @@ WAVE1_ROOT_PACKAGES = (
     'file',
 )
 
-CORE_ROOT_PACKAGES = tuple(sorted(set(WAVE1_ROOT_PACKAGES) | set(WAVE2_ROOT_PACKAGES)))
+BUILDER_SUPPORT = ('ldd', 'glibc-locale-utf8')
+CORE_ROOT_PACKAGES = tuple(sorted(set(WAVE1_ROOT_PACKAGES) | set(WAVE2_ROOT_PACKAGES) | set(BUILDER_SUPPORT)))
 
 # M1 pure Shell/GNU scaffolding allowed in the temporary Wave 1 bootstrap root.
 # Strictly excludes all M1 toolchain/C-lib/headers, perl, python3, bison, and locate.
@@ -253,5 +254,6 @@ def is_bootstrap_forbidden(pkg: str) -> bool:
 
 
 def builder_m2_packages(manifest):
-    # The builder has bash for ldd and uses the UTF-8 locale for package builds.
-    return sorted(set(manifest['installed_packages']) | {'glibc-locale-utf8', 'ldd'})
+    # Only historical bundles provided the two builder tools from the M2 repository.
+    support = BUILDER_SUPPORT if manifest.get('schema_version') == 1 else ()
+    return sorted(set(manifest['installed_packages']).union(support))

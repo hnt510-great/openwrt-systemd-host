@@ -32,6 +32,12 @@ def main():
     replay = commands.add_parser('replay')
     replay.add_argument('--config', required=True, type=Path)
     replay.add_argument('--out', required=True, type=Path)
+    tools = commands.add_parser('stage1-tools')
+    tools.add_argument('--fetch', action='store_true')
+    late = commands.add_parser('addon')
+    late.add_argument('--dest', type=Path, required=True)
+    late.add_argument('--dl', type=Path, required=True)
+    late.add_argument('--component', choices=('nvptx', 'amdgcn', 'cobol'), required=True)
     verify = commands.add_parser('verify')
     prepare = commands.add_parser('prepare')
     for cmd in (verify, prepare):
@@ -53,6 +59,22 @@ def main():
         elif args.action == 'replay':
             from native_build.bootstrap.gcc16_replay import replay
             replay(REPO, args.config.resolve(), args.out.resolve())
+        elif args.action == 'stage1-tools':
+            import tempfile
+            from native_build.bootstrap import gcc16_tools
+            with tempfile.TemporaryDirectory() as dest:
+                print(json.dumps(gcc16_tools.extract(REPO, REPO / 'dl', Path(dest), args.fetch)))
+        elif args.action == 'addon':
+            gcc16.prepare(REPO, args.dl, args.dest, 'm1')
+            if args.component != 'cobol':
+                with gcc16.verified_sources(REPO, args.dl) as (_, _, sources, _):
+                    for key in ('newlib_cygwin', 'nvptx_tools'):
+                        if key == 'nvptx_tools' and args.component != 'nvptx':
+                            continue
+                        directory = args.dest / key
+                        directory.mkdir()
+                        gcc16.unpack(sources[key], directory, strip=1)
+                (args.dest / 'newlib').symlink_to('newlib_cygwin/newlib')
         elif args.action == 'verify':
             with gcc16.verified_sources(REPO, args.dl, args.key) as (_, _, sources, signature):
                 print(json.dumps(dict(signature=signature, verified=[p.name for p in sources.values()])))

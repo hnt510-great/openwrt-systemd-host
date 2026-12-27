@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=zlib
 PKG_VERSION:=2.3.3
-PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),7)
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://github.com/zlib-ng/zlib-ng.git

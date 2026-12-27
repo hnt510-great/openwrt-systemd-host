@@ -13,6 +13,7 @@ from native_build.paths import (
     DEFAULT_NATIVE_WORK_REL, DEFAULT_UNIFIED_REPO_REL, M3_REPO_NAME, M3_ROOT_NAME, SCRIPTS_DIR,
     WAVE1_REPO_NAME, WAVE1_ROOT_NAME, native_host_root,
 )
+from native_build.root import toolchain_packages
 from native_build.root.assembly import assemble_native_root
 from native_build.root.bootstrap.initial import assemble_bootstrap_root, verify_bootstrap_root
 from native_build.root.bootstrap.m3 import assemble_m3_root, verify_m3_root
@@ -51,7 +52,8 @@ def _assemble_bootstrap(args: argparse.Namespace) -> int:
     m2_dir = (args.m2_dir or (repo / 'build_dir/native-m2')).resolve()
     m1_dir = (args.m1_dir or (repo / native_seed.DEFAULT_OUTPUT_REL)).resolve()
     out_dir = (args.output_dir or (repo / DEFAULT_M3_REL)).resolve()
-    manifest = assemble_bootstrap_root(repo, m2_dir, m1_dir, out_dir, force=args.force)
+    manifest = assemble_bootstrap_root(repo, m2_dir, m1_dir, out_dir, force=args.force,
+                                       bootstrap_repo=args.bootstrap_repo)
     print(
         f"bootstrap root OK: {out_dir / BOOTSTRAP_ROOT_NAME} "
         f"({len(manifest['installed_packages'])} pkgs, tree={manifest['root_tree_sha256'][:16]}...)"
@@ -78,7 +80,8 @@ def _assemble_wave1(args: argparse.Namespace) -> int:
     out_dir = (args.output_dir or (repo / DEFAULT_M3_REL)).resolve()
     stage_pkgs = (args.stage_packages_dir or (out_dir / 'stages/m3/packages')).resolve()
     with checkout_lock.acquire_checkout_lock(repo):
-        manifest = assemble_wave1_root(repo, m2_dir, stage_pkgs, out_dir, force=args.force)
+        manifest = assemble_wave1_root(repo, m2_dir, stage_pkgs, out_dir, force=args.force,
+                                       bootstrap_repo=args.bootstrap_repo)
     print(
         f"m3-wave1-root OK: {out_dir / WAVE1_ROOT_NAME} "
         f"({len(manifest['installed_packages'])} pkgs, 0 M1, "
@@ -178,7 +181,7 @@ def _refresh_m3(args: argparse.Namespace) -> int:
 def _seed_m2_baseline(args: argparse.Namespace) -> int:
     repo = args.repo.resolve()
     m2_dir = (args.m2_dir or (repo / 'build_dir/native-m2')).resolve()
-    seed_m2_baseline(repo, m2_dir, args.stage_dir.resolve())
+    seed_m2_baseline(repo, m2_dir, args.stage_dir.resolve(), bootstrap_repo=args.bootstrap_repo)
     return 0
 
 
@@ -368,6 +371,17 @@ def _verify_root(args: argparse.Namespace) -> int:
     return 0
 
 
+def _prepare_toolchain_packages(args: argparse.Namespace) -> int:
+    repo = args.repo.resolve()
+    work = args.work_dir.resolve()
+    repo_dir = args.repo_dir.resolve()
+    selected = toolchain_packages.selected(work / 'tmp/.packagedeps')
+    if toolchain_packages.ensure_packages(repo, args.m2_dir.resolve(), repo_dir,
+                                          work / 'tmp/.effective.config', work, selected):
+        sync_repo_metadata_to_workspace(repo, repo_dir, repo_dir / '.repo-index.flock', work)
+    return 0
+
+
 def _prepare_workspace(args: argparse.Namespace) -> int:
     repo = args.repo.resolve()
     prepare_workspace(
@@ -417,6 +431,9 @@ def _register_bootstrap(sub) -> None:
     p_w1.add_argument('--stage-packages-dir', type=Path)
     p_w1.add_argument('--output-dir', type=Path)
     p_w1.add_argument('--force', action='store_true')
+    for command in (p_asm, p_seed, p_w1):
+        command.add_argument('--bootstrap-repo', type=Path,
+                             help='Signed compiler and builder support repository for M3 bootstrap')
 
     p_vw1 = _repo_command(sub, 'verify-wave1', _verify_wave1, m2=True)
     p_vw1.add_argument('--output-dir', type=Path)
@@ -533,6 +550,11 @@ def _register_root(sub) -> None:
     p_vr.add_argument('--fast', action='store_true')
     p_vr.add_argument('--no-apk-audit', action='store_true')
 
+    p_tc = _repo_command(sub, 'prepare-toolchain-packages', _prepare_toolchain_packages)
+    p_tc.add_argument('--m2-dir', type=Path, required=True)
+    p_tc.add_argument('--repo-dir', type=Path, required=True)
+    p_tc.add_argument('--work-dir', type=Path, required=True)
+
     p_pw = _repo_command(sub, 'prepare-workspace', _prepare_workspace, m2=True)
     p_pw.add_argument('--root-dir', type=Path)
     p_pw.add_argument('--root-manifest', type=Path)
@@ -557,6 +579,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if getattr(args, 'bootstrap_repo', None):
+            repo = args.repo.resolve()
+            m2_dir = (args.m2_dir or repo / 'build_dir/native-m2').resolve()
+            toolchain_packages.verify_bootstrap_repo(repo, m2_dir, args.bootstrap_repo.resolve())
         return args.handler(args)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         print(f'native-root ERROR: {exc}', file=sys.stderr)

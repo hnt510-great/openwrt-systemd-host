@@ -28,7 +28,7 @@ def toolchain_sonames(index_info: dict, producers: dict) -> str:
     for filename, info in index_info.items():
         owner = producers.get(info['name'], {})
         if owner.get('track') == 'm2' and owner.get('filename') == filename:
-            names.update(p for p in info.get('provides') or () if p.startswith('so:'))
+            names.update(p for p in info.get('provides') or () if p.startswith(('so:', 'so32:')))
     return ''.join(name + '\n' for name in sorted(names))
 
 
@@ -220,7 +220,7 @@ def prepare_workspace(
         if not req.is_file():
             raise FileNotFoundError(f'Missing native-host signing key: {req}')
 
-    # 1. Idempotently import frozen M2 (32 APKs).
+    # 1. Idempotently import the frozen M2 selection.
     import_m2_to_repo(repo, m2_dir, repo_dir, sign_key, pub_key, keep_existing=m2_experimental)
 
     # 2. If Track 1 kernel manifest is present, verify and idempotently import into unified repo.

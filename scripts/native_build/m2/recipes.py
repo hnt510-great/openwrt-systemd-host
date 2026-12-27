@@ -4,15 +4,18 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from native_build import hashing
 from native_build.bootstrap import gcc16, parameters, seed as native_seed
 from native_build.inputs import digest
+from native_build.m2 import gcc_config
 
 M2_FINAL_STAGE = 'm2-final'
 OVERLAY_VERSION = 1
 
 
-def bootstrap_inputs():
-    return dict(parameters.bootstrap_inputs(), overlay_packages=overlay_packages(), overlay_version=OVERLAY_VERSION)
+def bootstrap_inputs(multilib=False):
+    return dict(parameters.bootstrap_inputs(), overlay_packages=overlay_packages(multilib),
+                overlay_version=OVERLAY_VERSION, frozen_packages='root')
 
 
 GLIBC_CORE_PACKAGES = (
@@ -23,10 +26,11 @@ GLIBC_CORE_PACKAGES = (
     'libc-dev',
     'glibc-gconv',
     'ldconfig',
-    'glibc-getent',
 )
 
-GLIBC_ALL_PACKAGES = GLIBC_CORE_PACKAGES + (
+GLIBC_MULTILIB = ('libc32', 'libc32-dev')
+GLIBC_ALL_PACKAGES = GLIBC_CORE_PACKAGES + GLIBC_MULTILIB + (
+    'glibc-getent',
     'ldd',
     'libc-static',
     'glibc-locale-utf8',
@@ -43,14 +47,37 @@ GCC_CORE_PACKAGES = {
     'libgomp': 'libgomp1',
     'gcc': 'gcc',
 }
-GCC_REPO_ONLY_PACKAGES: dict[str, str] = {}
-# Repository-only frontend APK -> private executables built under stage3-gcc.
-GCC_FRONTENDS: dict[str, tuple[str, ...]] = {}
+# Only explicitly declared userspace packages may carry GCC i686 payloads.
+GCC_MULTILIB_PACKAGES = {p: p for p in (
+    'gcc-multilib', 'lib32-gcc1', 'lib32-stdcpp6', 'lib32-atomic1',
+    'lib32-gomp1', 'lib32-quadmath1', 'lib32-gcc-extra',
+)}
+GCC_FRONTENDS = {
+    'gcc-gfortran': ('f951',), 'gcc-objc': ('cc1obj',), 'gcc-objcxx': ('cc1objplus',),
+    'gcc-go': ('go1',), 'gcc-gm2': ('cc1gm2',), 'gcc-algol68': ('a681',),
+    'gcc-gnat': ('gnat1',), 'gcc-gdc': ('d21',), 'gcc-cobol-frontend': ('cobol1',),
+}
+GCC_EXTRA_SONAMES = {
+    'libitm1': 'libitm.so.1', 'libasan8': 'libasan.so.8', 'libhwasan0': 'libhwasan.so.0',
+    'libubsan1': 'libubsan.so.1',
+    'liblsan0': 'liblsan.so.0', 'libtsan2': 'libtsan.so.2', 'libgfortran5': 'libgfortran.so.5',
+    'libobjc4': 'libobjc.so.4', 'libgo25': 'libgo.so.25', 'libga68-2': 'libga68.so.2',
+    'libgnat16': 'libgnat-16.so', 'libgnarl16': 'libgnarl-16.so',
+    'libgphobos7': 'libgphobos.so.7', 'libgdruntime7': 'libgdruntime.so.7',
+    **{f'libm2{lib}21': f'libm2{lib}.so.21' for lib in ('cor', 'iso', 'log', 'min', 'pim')},
+}
+GCC_OPTIONAL_PACKAGES = {p: p for p in (
+    *GCC_MULTILIB_PACKAGES, *GCC_FRONTENDS, *GCC_EXTRA_SONAMES,
+    'gcc-libitm', 'gcc-sanitizers', 'gcc-plugin-nvptx',
+)}
 
+# The AMD discovery plugin is built against the signed libgomp in userspace.
+# It retains its GCC identity for version checks and schema 1 verification.
+GCC_LATE_PLUGINS = {'gcc-plugin-amdgcn': 'package/devel/gcc-plugin-amdgcn'}
 GCC_CORE_APKS = tuple(GCC_CORE_PACKAGES.values())
-GCC_REPO_ONLY_APKS = tuple(GCC_REPO_ONLY_PACKAGES.values())
-GCC_ALL_PACKAGES = (*GCC_CORE_PACKAGES, *GCC_REPO_ONLY_PACKAGES)
-GCC_APK_NAMES = GCC_CORE_APKS + GCC_REPO_ONLY_APKS
+GCC_OPTIONAL_APKS = (*GCC_OPTIONAL_PACKAGES.values(), *GCC_LATE_PLUGINS)
+GCC_ALL_PACKAGES = (*GCC_CORE_PACKAGES, *GCC_OPTIONAL_PACKAGES)
+GCC_APK_NAMES = GCC_CORE_APKS + GCC_OPTIONAL_APKS
 
 BINUTILS_ALL_PACKAGES = (
     'libbfd',
@@ -66,6 +93,24 @@ ZSTD_ALL_PACKAGES = ('libzstd', 'libzstd-dev')
 PKGCONF_ALL_PACKAGES = ('libpkgconf', 'pkgconf')
 MAKE_ALL_PACKAGES = ('make',)
 UAPI_PACKAGE = 'linux-uapi-headers'
+REPACK_SOURCES = ('package/feeds/packages/gcc', 'package/libs/glibc', 'package/libs/zlib',
+                  'package/feeds/packages/zstd')
+
+
+def install_tree(stage, target, version):
+    return stage / 'build_dir' / f'{Path(target).name}-{version}' / 'ipkg-install'
+
+
+def install_receipt(stage, inputs, generation):
+    """Keep the unsigned build cache separate from the frozen APK inventory."""
+    trees = {}
+    for target in REPACK_SOURCES:
+        version = inputs['packages'][target]['version']
+        tree = install_tree(stage, target, version)
+        if not tree.is_dir():
+            raise RuntimeError(f'Missing installed files for separate packaging: {tree}')
+        trees[target] = hashing.compute_tree_sha256(tree)
+    return {'generation_id': generation, 'sha256': trees}
 
 class PackageBuildSpec:
     __slots__ = ('target', 'select_packages', 'extra_make_vars', 'stage', 'rule_file')
@@ -151,8 +196,13 @@ def effective_build_inputs(
         scratch = Path(temp)
         for spec in specs:
             manifest = scratch / 'inputs'
-            cmd = build_make_cmd(repo, scratch, scratch, M2_FINAL_STAGE, spec, 1, config=config, root_stage=root_stage)
-            subprocess.run(cmd[:-2] + [f'NATIVE_INPUT_OUTPUT={manifest}', 'native-build-inputs'],
+            cmd = build_make_cmd(repo, scratch, scratch, M2_FINAL_STAGE, spec, 1,
+                                 config=config, root_stage=root_stage)[:-2]
+            gcc_options = scratch / 'gcc-options'
+            if spec.target == m2_1_spec().target:
+                gcc_options.unlink(missing_ok=True)
+                cmd.append(f'NATIVE_GCC_CONFIG_OUTPUT={gcc_options}')
+            subprocess.run(cmd + [f'NATIVE_INPUT_OUTPUT={manifest}', 'native-build-inputs'],
                            cwd=repo, env=native_seed._clean_make_env(), check=True,
                            stdout=subprocess.DEVNULL)
             values = manifest.read_text().splitlines()
@@ -185,18 +235,30 @@ def effective_build_inputs(
             if fields.get('PKG_NAME') == 'gcc' and fields['PKG_VERSION'] == gcc16.VERSION:
                 item = packages[spec.target]
                 item['sources'], item['patches'] = gcc16.recipe_inputs(repo, fields, item['make'])
+                # Build/Configure in the normal Make receipt contains unexpanded conditionals.
+                # Keep the original 01B fingerprint when the resolved selection is unchanged.
+                flags = [word.strip("'\"") for word in gcc_options.read_text().split()]
+                selected = gcc_config.selection(flags)
+                if selected != gcc_config.BASELINE:
+                    item['gcc_config'] = selected
+                if selected['multilib'] == 'yes':
+                    _, handoff32 = parameters.handoff_command(
+                        Path('<repo>'), '<config>', '<seed>', '<src>', '<work>', '<build>',
+                        '<glibc>', '<jobs>', m32=True)
+                    item['handoff_i686'] = handoff32
     if full:
         tools = gcc_bootstrap_tools(packages[m2_1_spec().target]['version'])
         if tools:
             packages.update(effective_build_inputs(repo, config, tools)['packages'])
-    record = dict(schema=2, packages=packages, bootstrap=bootstrap_inputs())
+    multilib = packages.get(m2_1_spec().target, {}).get('gcc_config', {}).get('multilib') == 'yes'
+    record = dict(schema=2, packages=packages, bootstrap=bootstrap_inputs(multilib))
     return dict(record, sha256=digest(record))
 
 
 def m2_1_spec() -> PackageBuildSpec:
     return PackageBuildSpec(
         target='package/feeds/packages/gcc',
-        select_packages=GCC_ALL_PACKAGES,
+        select_packages=tuple(GCC_CORE_PACKAGES),
         extra_make_vars={
             'NATIVE_GCC_BOOTSTRAP': '1',
         },
@@ -215,18 +277,18 @@ def m2_2_specs() -> tuple[
     )
     glibc_spec = PackageBuildSpec(
         target='package/libs/glibc',
-        select_packages=GLIBC_ALL_PACKAGES,
+        select_packages=GLIBC_CORE_PACKAGES,
     )
     parallel_libs = [
         PackageBuildSpec(
             stage='m2-base',
             target='package/libs/zlib',
-            select_packages=ZLIB_ALL_PACKAGES,
+            select_packages=('zlib',),
         ),
         PackageBuildSpec(
             stage='m2-base',
             target='package/feeds/packages/zstd',
-            select_packages=ZSTD_ALL_PACKAGES,
+            select_packages=('libzstd',),
             rule_file='bootstrap.mk',
         ),
         PackageBuildSpec(
@@ -250,10 +312,11 @@ def m2_2_specs() -> tuple[
     return uapi_spec, glibc_spec, parallel_libs, parallel_tools
 
 
-def overlay_packages():
+def overlay_packages(multilib=False):
     base = (UAPI_PACKAGE,) + GLIBC_CORE_PACKAGES + GCC_CORE_APKS
     return {
         'stage3': GCC_CORE_APKS,
+        **({'glibc32': ('gcc-stage3-i686',)} if multilib else {}),
         'libc': base,
         'libs': base + ZLIB_ALL_PACKAGES + ZSTD_ALL_PACKAGES + PKGCONF_ALL_PACKAGES,
     }

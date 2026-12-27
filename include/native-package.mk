@@ -288,6 +288,7 @@ native_input_vars := PKG_NAME PKG_VERSION PKG_RELEASE PKG_SOURCE PKG_SOURCE_URL 
 	$(sort $(NATIVE_GLOBAL_FLAG_CONFIG_VARS) $(PKG_CONFIG_DEPENDS))
 native-build-inputs:
 	$(file >$(NATIVE_INPUT_OUTPUT),OpenWrt native Make inputs)
+	$(if $(and $(NATIVE_GCC_CONFIG_OUTPUT),$(filter gcc,$(PKG_NAME))),$(file >$(NATIVE_GCC_CONFIG_OUTPUT),$(filter --%,$(Build/Configure))))
 	$(foreach v,$(native_input_vars),$(file >>$(NATIVE_INPUT_OUTPUT),$(v)=$($(v))))
 	$(foreach v,Build/Prepare Build/Configure Build/Compile Build/Install Download/gmp Download/mpfr Download/mpc,$(file >>$(NATIVE_INPUT_OUTPUT),$(v)=$(value $(v))))
 	$(if $(and $(native_daily_inputs),$(filter 1,$(NATIVE_EXPLAIN_INPUTS))),\
@@ -329,7 +330,7 @@ define Native/OverlayInstallCommand
 		--repo "$(TOPDIR)" \
 		$(if $(NATIVE_BOOTSTRAP_STAGE),--root-stage "$(NATIVE_BOOTSTRAP_STAGE)" \
 			--seed-dir "$(NATIVE_BOOTSTRAP_SEED)" --package-dir "$(NATIVE_REPO_DIR)" \
-			--m2-repo-dir "$(NATIVE_M2_DIR)/repo" \
+			--m2-repo-dir "$(or $(NATIVE_BOOTSTRAP_APK_DIR),$(NATIVE_M2_DIR)/repo)" \
 			$(if $(and $(NATIVE_BOOTSTRAP_TOOL_REPO),$(filter $(BUILD_SUBDIR),$(NATIVE_BOOTSTRAP_TOOL_TARGETS))),--extra-repo-dir "$(NATIVE_BOOTSTRAP_TOOL_REPO)"),\
 		--root-dir "$(NATIVE_ROOT_DIR)" \
 		--root-manifest "$(NATIVE_ROOT_MANIFEST)" \

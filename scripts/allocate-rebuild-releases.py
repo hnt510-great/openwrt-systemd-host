@@ -118,7 +118,7 @@ def package_info(apk, package):
 
 
 def so_dependencies(info):
-    return sorted(d for d in info.get('depends', []) if d.startswith('so:'))
+    return sorted(d for d in info.get('depends', []) if d.startswith(('so:', 'so32:')))
 
 
 def classify(old, new, path, apk=APK, keys_dir=None, context=None,

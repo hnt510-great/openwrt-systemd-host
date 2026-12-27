@@ -12,6 +12,7 @@ import tempfile
 
 from native_build import hashing
 from native_build.apk import adbdump_json, verify_apk_files_signed
+from native_build.m2 import toolchain as m2
 from native_build.paths import DEFAULT_NATIVE_WORK_REL, M3_MANIFEST_NAME, M3_REPO_NAME, find_host_apk
 from native_build.root.policy import is_m3_forbidden
 from native_build.root.repository.index import read_repo_index_manifest, retained_entries, stage_index
@@ -255,9 +256,15 @@ def import_m2_to_repo(
     m2_manifest = json.loads(m2_manifest_path.read_text())
     if hashing.sha256_file(pub_key) != m2_manifest.get('public_key_sha256'):
         raise RuntimeError(f'Public key {pub_key} does not match frozen M2 public_key_sha256')
-    apks_map = m2_manifest.get('apks') or {}
-    if len(apks_map) != 32:
-        raise RuntimeError(f'Expected 32 frozen M2 APKs, got {len(apks_map)}')
+    apks_map = m2_manifest.get('apks')
+    if not isinstance(apks_map, dict):
+        raise RuntimeError('Invalid frozen M2 APK manifest')
+    expected = m2.manifest_repo_apks(m2_manifest)
+    if expected != m2.M2_ROOT_APKS:
+        raise RuntimeError('Archived M2 repositories with non-root packages are verification-only')
+    selected = m2.select_stage_apks(m2_repo_dir, expected, exact=True)
+    if set(apks_map) != {p.name for p in selected}:
+        raise RuntimeError('Frozen M2 APK set does not match manifest')
 
     entries: list[tuple[str, Path, str]] = []
     for fname, expected_sha in sorted(apks_map.items()):

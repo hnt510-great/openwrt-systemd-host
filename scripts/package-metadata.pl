@@ -49,7 +49,7 @@ sub load_kernel_manifest_pkgs($) {
 
 sub load_m2_selection($) {
 	my $path = shift;
-	return ({}, {}) unless defined $path;
+	return ({}, {}, 0) unless defined $path;
 	open my $fh, '<', $path or die "Cannot open M2 manifest '$path': $!\n";
 	local $/;
 	my $data = JSON::PP->new->utf8->decode(<$fh>);
@@ -66,7 +66,9 @@ sub load_m2_selection($) {
 		}
 		push @selections, \%selection;
 	}
-	return @selections;
+	my $root_only = ($data->{schema_version} // 0) == 2
+		&& ($data->{build_inputs}{bootstrap}{frozen_packages} // '') eq 'root';
+	return (@selections, $root_only);
 }
 
 sub load_root_manifest_pkgs($) {
@@ -723,7 +725,7 @@ sub gen_package_mk_selective() {
 	parse_make_metadata();
 	my %cfg = load_dotconfig($config_file);
 	my %kernel_pkgs = load_kernel_manifest_pkgs($kernel_manifest_file);
-	my ($m2, $bootstrap) = load_m2_selection($m2_manifest_file);
+	my ($m2, $bootstrap, $root_only) = load_m2_selection($m2_manifest_file);
 	if (($cfg{NATIVE_AMD64_KERNEL} // '') eq 'y') {
 		die "Missing amd64 kernel group\n" unless $kernel_track || $kernel_pkgs{'linux-image-amd64'};
 		# Runtime dependencies on drivers are satisfied by the common kernel.
@@ -870,7 +872,7 @@ sub gen_package_mk_selective() {
 
 	my $line = "";
 	my @kernel_satisfied_dirs;
-	my @m2_satisfied_dirs;
+	my (@m2_satisfied_dirs, @toolchain_packages);
 	foreach my $srcname (sort {uc($a) cmp uc($b)} keys %srcpackage) {
 		my $src = $srcpackage{$srcname};
 		my $variant_default;
@@ -884,7 +886,13 @@ sub gen_package_mk_selective() {
 		# A source may also produce daily APKs outside its M2 selection.
 		my $path = 'package/' . $src->{path};
 		my @outputs = map { $_->{name} } grep { !$_->{buildonly} } @{$src->{packages}};
-		if ($m2->{$path} && @outputs && !grep { !$m2->{$path}{$_} } @outputs) {
+		# These sources split a single installation. Select the userspace
+		# outputs after resolving native build dependencies (e.g. libc-static).
+		# zstd retains its separate daily CLI build.
+		if ($root_only && $m2->{$path} && $path =~ m{^package/(?:feeds/packages/gcc|libs/glibc|libs/zlib)$}) {
+			push @toolchain_packages, grep { $active_pkg{$_} && !$m2->{$path}{$_} } @outputs;
+			push @m2_satisfied_dirs, $src->{path};
+		} elsif ($m2->{$path} && @outputs && !grep { !$m2->{$path}{$_} } @outputs) {
 			push @m2_satisfied_dirs, $src->{path};
 		}
 		# Bootstrap headers are rebuilt in the daily workspace, including on
@@ -1049,6 +1057,9 @@ sub gen_package_mk_selective() {
 		}
 	}
 
+	if (@toolchain_packages) {
+		printf "NATIVE_TOOLCHAIN_PACKAGES := %s\n", join(' ', sort @toolchain_packages);
+	}
 	if (@m2_satisfied_dirs) {
 		printf "NATIVE_M2_SATISFIED_BUILDDIRS := %s\n", join(' ', sort @m2_satisfied_dirs);
 	}

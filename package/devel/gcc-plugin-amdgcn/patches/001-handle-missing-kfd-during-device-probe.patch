@@ -1,0 +1,30 @@
+Treat an inaccessible KFD device as no AMD devices during discovery.
+
+ROCr reports a resource error even on a CPU-only system.  Keep the
+normal error path for accessible drivers, custom HSA implementations
+and explicit GCN diagnostics.  libgomp still enforces mandatory offload.
+
+---
+--- a/libgomp/plugin/plugin-gcn.c
++++ b/libgomp/plugin/plugin-gcn.c
+@@ -48,6 +48,7 @@
+ #include "config/gcn/libgomp-gcn.h"  /* For struct output.  */
+ #include "gomp-constants.h"
+ #include <elf.h>
++#include <errno.h>
+ #include "oacc-plugin.h"
+ #include "oacc-int.h"
+ #include <assert.h>
+@@ -1619,6 +1620,12 @@ init_hsa_context (bool probe)
+       return probe ? true : false;
+     }
+   status = hsa_fns.hsa_init_fn ();
++  /* A missing KFD driver is normal during device discovery.  */
++  if (probe && status == HSA_STATUS_ERROR_OUT_OF_RESOURCES
++      && !suppress_host_fallback && !secure_getenv ("HSA_RUNTIME_LIB")
++      && access ("/dev/kfd", R_OK | W_OK) != 0
++      && (errno == ENOENT || errno == EACCES))
++    return true;
+   if (status != HSA_STATUS_SUCCESS)
+     return hsa_error ("Run-time could not be initialized", status);
+   GCN_DEBUG ("HSA run-time initialized for GCN\n");

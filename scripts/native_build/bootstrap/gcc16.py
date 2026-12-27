@@ -201,6 +201,46 @@ def replace(path, before, after, count):
     path.write_bytes(data.replace(before, after))
 
 
+def prepare_language_runtimes(root):
+    # Fortran, Go and Ada do not inherit CFLAGS_FOR_TARGET. The bootstrap
+    # compiler uses a separate GDC invocation for its own D sources.
+    for variable, default in ((b'DEBUG_PREFIX_CFLAGS_FOR_TARGET', b'@DEBUG_PREFIX_CFLAGS_FOR_TARGET@'),
+                              (b'GDCFLAGS_FOR_TARGET', b'-O2 -g')):
+        setting = variable + b' = ' + default
+        replace(root / 'Makefile.in', setting + b'\n',
+                setting + b' $(filter -ffile-prefix-map=%,$(CFLAGS_FOR_TARGET))\n', 1)
+    # DMD expands __FILE__ and GDC emits assertion locations without going
+    # through the C preprocessor. Use the same prefix maps for those strings.
+    codegen = root / 'gcc/d/d-codegen.cc'
+    replace(codegen, b'#include "d-tree.h"', b'#include "file-prefix-map.h"\n#include "d-tree.h"', 1)
+    replace(codegen, b'return build_string_literal (filename);',
+            b'return build_string_literal (remap_macro_filename (filename));', 1)
+    replace(codegen, b'unsigned len = strlen (filename);',
+            b'filename = remap_macro_filename (filename);\n\t  unsigned len = strlen (filename);', 1)
+    dmd = root / 'gcc/d/dmd/expressionsem.d'
+    replace(dmd, b'module dmd.expressionsem;', b'module dmd.expressionsem;\n'
+            b'private extern (C++) const(char)* remap_macro_filename(const(char)*);', 1)
+    filename = b'sc._module.ident.toChars();\n\n        Expression e = new StringExp(loc, '
+    replace(dmd, filename + b's.toDString());', filename + b'remap_macro_filename(s).toDString());', 1)
+
+    # Preserve the native link policy even in the non-libtool shared links.
+    replace(root / 'gcc/ada/gcc-interface/Makefile.in', b'$(GCC_FOR_ADA_RTS) -shared $(GNATLIBCFLAGS)',
+            b'$(GCC_FOR_ADA_RTS) -shared $(GNATLIBCFLAGS) $(LDFLAGS)', 2)
+    replace(root / 'gcc/m2/Make-lang.in', b'plugin/m2rte.o -shared -o $@',
+            b'plugin/m2rte.o -shared $(LDFLAGS) -o $@', 1)
+    # add_one_import_path already appends imultilib. Passing .../32/ here
+    # makes cc1gm2 look for SYSTEM.def under .../32/32/m2/.
+    gm2 = root / 'gcc/m2/gm2-lang.cc'
+    replace(gm2, b'get_module_source_dir return the libpath/{multilib/}',
+            b'get_module_source_dir return the base libpath/', 1)
+    replace(gm2, b'  if (imultilib)\n    {\n      strcat (lib, imultilib);\n'
+            b'      strcat (lib, dir_sep);\n    }\n', b'', 1)
+    # CXX_FOR_TARGET already selects this ABI's in-tree libstdc++. Do not
+    # let libtool hardcode the .la installation directory as an i686 RPATH.
+    replace(root / 'libsanitizer/configure', br'\$(top_builddir)/../libstdc++-v3/src/libstdc++.la',
+            b'-Wl,-lstdc++', 1)
+
+
 def add_math(root, sources):
     for name in ('gmp', 'mpfr', 'mpc'):
         archive = sources[name]
@@ -258,8 +298,38 @@ def materialize(repo, dl, dest, stage, key):
                        patches=selected(series, stage), common_sha256=compute_tree_sha256(dest))
         if stage == 'm2':
             add_math(dest, sources)
+            prepare_language_runtimes(dest)
+            (dest / 'isl').symlink_to('isl-' + lock['isl']['version'])
+            multilib = gcc / 'config/i386/t-linux64'
+            with multilib.open('a') as rules:
+                rules.write('\nMULTILIB_OSDIRNAMES = m64=../lib m32=../lib32\n')
+            # This tree always installs the default x86_64 ABI under /usr/lib.
+            replace(dest / 'libada/Makefile.in', b'-print-multi-os-directory),../lib64)',
+                    b'-print-multi-os-directory),../lib)', 1)
+            # Do not carry a foreign GNAT into stage 2. Only the three build
+            # generators are needed after the stage 1 driver is unmounted.
+            for makefile, command, name in (
+                ('Make-generated.in', '$(GEN_IL_FLAGS) gen_il-main', 'gen_il-main'),
+                ('Make-generated.in', 'xsnamest', 'xsnamest'),
+                ('gcc-interface/Makefile.in', 'xoscons', 'xoscons'),
+            ):
+                replace(gcc / 'ada' / makefile, f'$(GNATMAKE_FOR_BUILD) {command}'.encode(),
+                        f'$(CP) /work/build/ada-generators/{name} .'.encode(), 1)
+            # Keep libgcobol.spec (math libraries) for explicit archives,
+            # suppress only the duplicate -lgcobol and link XML after the archive.
+            cobol = gcc / 'cobol/gcobolspec.cc'
+            replace(cobol, b'  if( index_libgcobol_a )\n    {\n    need_libgcobol = false;\n    }\n', b'', 1)
+            replace(cobol, b'    add_arg_lib(COBOL_LIBRARY, static_libgcobol);',
+                    b'    if (!index_libgcobol_a)\n'
+                    b'      add_arg_lib(COBOL_LIBRARY, static_libgcobol);\n'
+                    b'    if (index_libgcobol_a || static_libgcobol || static_in_general)\n'
+                    b'      add_arg_lib("xml2", false);', 1)
             apply_patch(dest, series[-1], sources['handoff'])
-            receipt['m2_only'] = ['Makefile.in', 'configure', 'gmp', 'mpfr', 'mpc',
+            receipt['m2_only'] = ['Makefile.in', 'configure', 'gcc/config/i386/t-linux64', 'isl', 'gmp', 'mpfr', 'mpc',
+                                  'libada/Makefile.in', 'gcc/ada/Make-generated.in',
+                                  'gcc/ada/gcc-interface/Makefile.in', 'gcc/cobol/gcobolspec.cc',
+                                  'gcc/d/d-codegen.cc', 'gcc/d/dmd/expressionsem.d',
+                                  'gcc/m2/Make-lang.in', 'gcc/m2/gm2-lang.cc', 'libsanitizer/configure',
                                   *(lock['math'][k]['file'].removesuffix('.tar.gz')
                                     for k in ('gmp', 'mpfr', 'mpc'))]
         receipt['tree_sha256'] = compute_tree_sha256(dest) if stage == 'm2' else receipt['common_sha256']

@@ -39,6 +39,35 @@ gcc -Wall -Wextra hello.c -o hello $(pkg-config --cflags --libs sqlite3 openssl)
 静态依赖。正式升级使用 [签名 LAN APK 源](lan-apk-feeds.md)，整机更换使用安装介质
 或离线写盘。
 
+## GCC 16 与多架构开发
+
+使用提供 GCC 16 的同批签名仓。`gcc` 提供 C 和 C++，默认生成 x86_64 程序。
+普通升级会保留旧仓里同名同版本的已安装包。使用正式发布且已处理
+[同版差异](native-gcc16-validation.md#gcc16-03-delivery)的仓库，不要直接混用本地测试包。
+`gcc-full` 另带 Fortran、Objective-C、Objective-C++、Ada、Go、D、Modula-2、COBOL、
+Algol 68、事务内存、Sanitizer 运行库、NVPTX 和 AMDGCN 后端以及 `gcc-multilib`。
+仅需双架构 C/C++ 时，安装 `gcc-multilib` 即可。它要求 `binutils >= 2.46.1-r2`，
+使 i386 链接器能在 `/usr/lib32` 查找间接依赖。卸载到 GPU 还需兼容的硬件和驱动。
+
+`gcc -dumpfullversion` 显示完整版本，`gcc -dumpversion` 显示用于私有目录的主版本。
+用编译器查询路径。`g++ -m32` 自动选择 i686 的头文件和库，不需要手工指定 `-isystem`。
+执行 32 位程序要求运行内核支持 `CONFIG_IA32_EMULATION=y`。
+
+```sh
+gcc -dumpfullversion
+gcc -print-multi-lib
+g++ -m32 -print-file-name=libstdc++.so
+printf '%s\n' '#include <iostream>' 'int main() { std::cout << 42 << std::endl; }' > answer.cc
+g++ -m64 answer.cc -o answer64
+g++ -m32 answer.cc -o answer32
+./answer64
+./answer32
+```
+
+32 位 Ada 使用 `gnatmake -m32 --RTS="$(dirname "$(gcc -m32 -print-file-name=adalib)")" answer.adb`
+选择配套运行库。COBOL 运行库仅支持 64 位。完整测试见
+[来宾探针](../scripts/tests/test-native-gcc16-guest.sh)和[系统验收记录](native-gcc16-validation.md#gcc16-03-system)。
+
 ## 原生应用依赖与 Cockpit
 
 运行库和构建工具由独立 APK 提供。编译 Cockpit 时，在

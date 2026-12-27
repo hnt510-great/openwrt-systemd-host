@@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
 
 include $(TOPDIR)/toolchain/glibc/source.mk
 
-PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),2)
+PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),3)
 
 PKG_LICENSE:=LGPL-2.1-or-later
 PKG_LICENSE_FILES:=COPYING.LIB
@@ -18,6 +18,7 @@ PATCH_DIR:=$(TOPDIR)/toolchain/glibc/patches
 GLIBC_NSSWITCH:=$(TOPDIR)/package/libs/toolchain/glibc-files/etc/nsswitch.conf
 PKG_FILE_DEPENDS:=$(GLIBC_NSSWITCH)
 NATIVE_INPUT_FILES:=$(GLIBC_NSSWITCH)
+SCAN_DEPS = optional.mk
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -29,9 +30,7 @@ NATIVE_BUILD_DIR:=$(PKG_BUILD_DIR)-build
 NATIVE_RO_SRC:=1
 
 GLIBC_RUNTIME_VERSION:=$(PKG_VERSION)-r$(PKG_RELEASE)
-GLIBC_GCONV_RELEASE:=$(or $(NATIVE_GCONV_RELEASE),2)
-GLIBC_LOCALE_RELEASE:=$(or $(NATIVE_LOCALE_RELEASE),2)
-GLIBC_GETENT_RELEASE:=$(or $(NATIVE_GETENT_RELEASE),2)
+GLIBC_GCONV_RELEASE:=$(or $(NATIVE_GCONV_RELEASE),3)
 
 define Package/glibc/Default
   SECTION:=libs
@@ -52,15 +51,6 @@ $(call Package/glibc/Default)
   CATEGORY:=Development
   TITLE:=C library development headers, CRT objects, and linker scripts
   DEPENDS:=+libc +libpthread +librt +linux-uapi-headers
-  EXTRA_DEPENDS:=libc (=$(GLIBC_RUNTIME_VERSION))
-endef
-
-define Package/libc-static
-$(call Package/glibc/Default)
-  SECTION:=devel
-  CATEGORY:=Development
-  TITLE:=C library static archives (libc.a, libresolv.a)
-  DEPENDS:=+libc-dev
   EXTRA_DEPENDS:=libc (=$(GLIBC_RUNTIME_VERSION))
 endef
 
@@ -94,15 +84,6 @@ $(call Package/glibc/Default)
   EXTRA_DEPENDS:=libc (=$(GLIBC_RUNTIME_VERSION))
 endef
 
-define Package/ldd
-$(call Package/glibc/Default)
-  SECTION:=utils
-  CATEGORY:=Utilities
-  TITLE:=LDD trace utility
-  DEPENDS:=+libc +bash
-  EXTRA_DEPENDS:=libc (=$(GLIBC_RUNTIME_VERSION))
-endef
-
 define Package/ldconfig
 $(call Package/glibc/Default)
   SECTION:=utils
@@ -112,32 +93,10 @@ $(call Package/glibc/Default)
   EXTRA_DEPENDS:=libc (=$(GLIBC_RUNTIME_VERSION))
 endef
 
-define Package/glibc-getent
-$(call Package/glibc/Default)
-  SECTION:=utils
-  CATEGORY:=Utilities
-  VERSION:=$(PKG_VERSION)_p3-r$(GLIBC_GETENT_RELEASE)
-  TITLE:=glibc name service database query utility
-  DEPENDS:=+libc
-  EXTRA_DEPENDS:=libc (=$(GLIBC_RUNTIME_VERSION))
-endef
-
-define Package/glibc-locale-utf8
-$(call Package/glibc/Default)
-  CATEGORY:=Libraries
-  VERSION:=$(PKG_VERSION)_p2-r$(GLIBC_LOCALE_RELEASE)
-  TITLE:=UTF-8 locale data for C, English and Simplified Chinese
-  DEPENDS:=+libc
-  EXTRA_DEPENDS:=libc (=$(GLIBC_RUNTIME_VERSION))
-endef
-
-define Package/glibc-extra-libs
-$(call Package/glibc/Default)
-  CATEGORY:=Libraries
-  TITLE:=Additional glibc shared libraries for distro compatibility
-  DEPENDS:=+libc
-  EXTRA_DEPENDS:=libc (=$(GLIBC_RUNTIME_VERSION))
-endef
+ifneq ($(filter 16.2.1,$(call qstrip,$(CONFIG_GCC_VERSION)))$(DUMP),)
+  NATIVE_INPUT_FILES += $(CURDIR)/multilib.mk
+  include $(CURDIR)/multilib.mk
+endif
 
 define Build/Configure
 	rm -rf $(NATIVE_BUILD_DIR)
@@ -163,10 +122,12 @@ define Build/Configure
 			--disable-werror \
 			--without-gd \
 			--without-cvs'
+	$(Glibc32/Configure)
 endef
 
 define Build/Compile
 	$(NATIVE_PKG_RUN) -- /usr/bin/make -j$(NATIVE_JOBS)
+	$(Glibc32/Compile)
 endef
 
 define Build/Install
@@ -189,6 +150,7 @@ define Build/Install
 		$(PKG_INSTALL_DIR)/usr/lib/libm.a
 	grep -Eq 'GROUP[[:space:]]*\([[:space:]]*libc\.so\.6[[:space:]]+libc_nonshared\.a[[:space:]]+AS_NEEDED[[:space:]]*\([[:space:]]*ld-linux-x86-64\.so\.2[[:space:]]*\)[[:space:]]*\)' \
 		$(PKG_INSTALL_DIR)/usr/lib/libc.so
+	$(Glibc32/Install)
 endef
 
 define Package/libc/install
@@ -260,45 +222,9 @@ define Package/glibc-gconv/install
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/gconv/. $(1)/usr/lib/gconv/
 endef
 
-define Package/ldd/install
-	$(INSTALL_DIR) $(1)/usr/bin
-	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/ldd $(1)/usr/bin/ldd
-	sed -i 's,^#!.*,#!/bin/sh,' $(1)/usr/bin/ldd
-endef
-
 define Package/ldconfig/install
 	$(INSTALL_DIR) $(1)/usr/sbin
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/sbin/ldconfig $(1)/usr/sbin/ldconfig
-endef
-
-define Package/glibc-getent/install
-	$(INSTALL_DIR) $(1)/usr/bin
-	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/getent $(1)/usr/bin/getent
-endef
-
-define Package/glibc-locale-utf8/install
-	$(INSTALL_DIR) $(1)/usr/lib/locale
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/locale/. $(1)/usr/lib/locale/
-	$(LN) en_US.utf8 $(1)/usr/lib/locale/en_us.utf8
-endef
-
-define Package/glibc-extra-libs/install
-	$(INSTALL_DIR) $(1)/usr/lib
-	for f in libBrokenLocale.so.* libc_malloc_debug.so.* libmemusage.so libnss_compat.so.* libnss_db.so.* libnss_hesiod.so.* libpcprofile.so; do \
-		for p in $(PKG_INSTALL_DIR)/usr/lib/$$$$f; do \
-			if [ -e "$$$$p" ] || [ -L "$$$$p" ]; then \
-				$(CP) "$$$$p" $(1)/usr/lib/; \
-			fi; \
-		done; \
-	done
-endef
-
-define Package/libc-static/install
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libc.a $(1)/usr/lib/
-	if [ -f "$(PKG_INSTALL_DIR)/usr/lib/libresolv.a" ]; then \
-		$(CP) $(PKG_INSTALL_DIR)/usr/lib/libresolv.a $(1)/usr/lib/; \
-	fi
 endef
 
 $(eval $(call BuildPackage,libc))
@@ -306,12 +232,10 @@ $(eval $(call BuildPackage,libpthread))
 $(eval $(call BuildPackage,librt))
 $(eval $(call BuildPackage,libthread-db))
 $(eval $(call BuildPackage,libc-dev))
-$(eval $(call BuildPackage,libc-static))
 $(eval $(call BuildPackage,glibc-gconv))
-$(eval $(call BuildPackage,ldd))
 $(eval $(call BuildPackage,ldconfig))
-$(eval $(call BuildPackage,glibc-getent))
-$(eval $(call BuildPackage,glibc-locale-utf8))
-$(eval $(call BuildPackage,glibc-extra-libs))
+ifneq ($(or $(DUMP),$(NATIVE_REPACK_ONLY),$(if $(NATIVE_BOOTSTRAP_STAGE),,1)),)
+  include $(CURDIR)/optional.mk
+endif
 
 endif # NATIVE_BUILD=1
