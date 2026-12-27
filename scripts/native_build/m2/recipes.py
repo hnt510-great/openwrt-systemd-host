@@ -160,6 +160,8 @@ def build_make_cmd(
         'NATIVE_BUILD=1',
         f'NATIVE_WORK_DIR={output_dir.resolve() / "stages" / stage}',
         f'NATIVE_REPO_DIR={output_dir.resolve() / "stages" / stage / "packages"}',
+        # These temporary paths disappear after signed import into the unified repo.
+        'ROLLING_APK_DIR=',
         f'NATIVE_BOOTSTRAP_SEED={seed_dir.resolve()}',
         f'NATIVE_BOOTSTRAP_STAGE={root_stage or spec.stage}',
         'NATIVE_AUTO_INDEX=0',

@@ -344,6 +344,7 @@ class NativeM2GatesTests(unittest.TestCase):
         self.assertIn('NATIVE_BUILD=1', cmd)
         self.assertIn('NATIVE_BOOTSTRAP_STAGE=m1', cmd)
         self.assertIn(f'NATIVE_REPO_DIR={REPO_ROOT}/build_dir/native-m2/stages/m2-final/packages', cmd)
+        self.assertIn('ROLLING_APK_DIR=', cmd)
         self.assertIn('NATIVE_GCC_BOOTSTRAP=1', cmd)
         self.assertIn('compile', cmd)
         self.assertNotIn('package/feeds/packages/gcc/compile', cmd)
