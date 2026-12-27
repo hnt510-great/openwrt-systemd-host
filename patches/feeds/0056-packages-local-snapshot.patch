@@ -1717,7 +1717,7 @@ index ac7311acfdba8c1f2a04650e9e424ad30058550c..02a437a0ecf36e99bb327ac3cf5bc8ee
  
  define Package/lyaml/install
 diff --git a/lang/perl/Makefile b/lang/perl/Makefile
-index c7abfd4bc64d628d67904025cd466c4519840152..672fecc8e1a010b5e1a4279bb4a28aa1cc0ed21d 100644
+index c7abfd4bc64d628d67904025cd466c4519840152..d7db3d518f39b8b514618c642cdf496f86a5115b 100644
 --- a/lang/perl/Makefile
 +++ b/lang/perl/Makefile
 @@ -11,7 +11,7 @@ include perlver.mk
@@ -1725,7 +1725,7 @@ index c7abfd4bc64d628d67904025cd466c4519840152..672fecc8e1a010b5e1a4279bb4a28aa1
  PKG_NAME:=perl
  PKG_VERSION:=$(PERL_VERSION)
 -PKG_RELEASE:=1
-+PKG_RELEASE:=$(if $(NATIVE_BOOTSTRAP_PERL),0,1)
++PKG_RELEASE:=$(if $(NATIVE_BOOTSTRAP_PERL),0,2)
  
  PKG_SOURCE_URL:=https://www.cpan.org/src/5.0
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
@@ -1948,12 +1948,14 @@ index c7abfd4bc64d628d67904025cd466c4519840152..672fecc8e1a010b5e1a4279bb4a28aa1
 +$(eval $(call BuildPackage,perl-dev))
 diff --git a/lang/perl/files/native-config.over b/lang/perl/files/native-config.over
 new file mode 100644
-index 0000000000000000000000000000000000000000..583d079e4f016a496f53ed9d4ff6d02e6dd6099c
+index 0000000000000000000000000000000000000000..ad0e38cd75e100613fb787989742970e7849d7b9
 --- /dev/null
 +++ b/lang/perl/files/native-config.over
-@@ -0,0 +1,9 @@
-+# Configure reads these metadata overrides after its compiler and libc probes.
-+cf_time=$(/usr/bin/date -u -d "@${SOURCE_DATE_EPOCH:?}" '+%a %b %e %H:%M:%S UTC %Y') || exit 1
+@@ -0,0 +1,11 @@
++# OpenWrt records the archive epoch before patching. The recipe's Git time
++# also changes for module helpers unrelated to the installed CORE/config.h.
++read -r SOURCE_DATE_EPOCH < version.date || exit 1
++cf_time=$(LC_ALL=C /usr/bin/date -u -d "@${SOURCE_DATE_EPOCH:?}" '+%a %b %e %H:%M:%S UTC %Y') || exit 1
 +cf_by=builder
 +cf_email=builder@localhost
 +perladmin=$cf_email
