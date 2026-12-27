@@ -214,6 +214,18 @@ class HostGccAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'gcc/sample.h'):
             handoff.verify(build, receipt)
 
+    def test_gcc16_diagnostic_example_is_not_a_build_path(self):
+        header = self.root / 'context.h'
+        example = ('In file included from "/usr/local/include/curses.h:5:\n'
+                   '       from "/home/example/src/nifty_printer.h:56:')
+        for name in ('diagnostic.h', 'diagnostics/context.h', 'unrelated.h'):
+            rel = 'gcc.apk:/usr/lib/gcc/target/16/plugin/include/' + name
+            for extra in ('', '\n#include "/home/example/src/real.h"'):
+                header.write_text('/* ' + example + ' */' + extra)
+                problems = []
+                audit.scan_payload(header, rel, (), problems, {}, {})
+                self.assertEqual(bool(problems), bool(extra) or name == 'unrelated.h')
+
     def test_metadata_and_independent_baseline_checks(self):
         metadata = self.root / 'probe.pc'
         metadata.write_text(f'prefix={self.root}/host-only\n')

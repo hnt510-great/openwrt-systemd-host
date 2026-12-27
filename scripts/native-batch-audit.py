@@ -114,7 +114,7 @@ def scan_payload(path: Path, rel: str, path_tokens: tuple[bytes, ...], problems:
         if upstream_cmake_module and rel.endswith('/FindDoxygen.cmake'):
             # An example in the upstream module's documentation.
             data = data.replace(b'OUTPUT_DIRECTORY       = /home/user/doxygen-example/build', b'')
-        if rel.endswith('/plugin/include/diagnostic.h'):
+        if rel.endswith(('/plugin/include/diagnostic.h', '/plugin/include/diagnostics/context.h')):
             # Verbatim GCC documentation for formatting chained diagnostic locations.
             data = re.sub(rb'In file included from "/usr/local/include/curses[.]h:5:\n'
                           rb'       from "/home/[^/"\n]+/src/nifty_printer[.]h:56:', b'', data)
