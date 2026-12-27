@@ -81,6 +81,12 @@ def expected_linux_version_code(version_str: str) -> int:
     return (parts[0] << 16) + (parts[1] << 8) + parts[2]
 
 
+def expected_uapi_output(version_str: str) -> str:
+    """Match the three components printed by the LINUX_VERSION_CODE probe."""
+    code = expected_linux_version_code(version_str)
+    return f'{code >> 16}.{(code >> 8) & 255}.{code & 255}'
+
+
 def _run_readelf(args: list[str], path: Path) -> str:
     res = subprocess.run(
         ['readelf', *args, str(path)],
@@ -829,7 +835,7 @@ def run_zero_m1_probes(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str
         })
 
         # 5. UAPI version & ELF hardening probe (with native_flags default hardening flags).
-        expected_uapi = manifest['kernel_uapi_version']
+        expected_uapi = expected_uapi_output(manifest['kernel_uapi_version'])
         (work / 'uapi_probe.c').write_text(
             '#include <linux/version.h>\n'
             '#include <stdio.h>\n'

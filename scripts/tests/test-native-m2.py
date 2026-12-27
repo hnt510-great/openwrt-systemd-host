@@ -905,6 +905,11 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
             native_seed.make_tree_writable(out_dir)
             native_seed.make_tree_writable(b_broken)
 
+    def test_uapi_probe_prints_sublevel_even_for_base_release(self):
+        self.assertEqual(native_m2_audit.expected_uapi_output('7.4'), '7.4.0')
+        self.assertEqual(native_m2_audit.expected_uapi_output('7.4.0'), '7.4.0')
+        self.assertEqual(native_m2_audit.expected_uapi_output('7.4.1'), '7.4.1')
+
     def test_gcc_batch_versions(self):
         for version in ('15.3.0', '16.2.1'):
             inputs = {'packages': {native_m2.m2_1_spec().target: {
