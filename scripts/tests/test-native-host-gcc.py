@@ -8,12 +8,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
+from native_build.bootstrap import gcc16
 from native_build.compat import load_script, native_seed as seed
 from native_build.paths import find_host_apk
 
@@ -26,6 +27,74 @@ class HostGccAuditTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
+
+    def test_gcc16_signature_must_cover_the_locked_key_and_payload(self):
+        fpr = 'A' * 40
+        with patch.object(subprocess, 'run'), patch.object(subprocess, 'check_output') as query:
+            for key, signature in [('B' * 40, fpr), (fpr, 'B' * 40), (fpr, ''), (fpr, fpr[-16:])]:
+                query.side_effect = [key + ' Fedora 45', 'gcc.src.rpm:\n'
+                                     f'Header OpenPGP signature, key fingerprint: {signature}: OK\n'
+                                     'Header SHA256 digest: OK\nPayload SHA256 digest: OK\n']
+                with self.subTest(key=key, signature=signature), self.assertRaises(RuntimeError):
+                    gcc16.check_signature('gcc.src.rpm', self.root, 'pubkey', fpr)
+
+    def test_gcc16_missing_or_corrupt_member(self):
+        lock = {}
+        for name in gcc16.MEMBERS:
+            file = self.root / name
+            file.write_text(name)
+            lock[name] = dict(file=name, sha256=seed.sha256_file(file))
+        archive = self.root / 'gcc'
+        archive.write_text('corrupt')
+        with self.assertRaisesRegex(RuntimeError, 'mismatched GCC source'):
+            gcc16.check_members(self.root, lock, [])
+        archive.unlink()
+        with self.assertRaisesRegex(RuntimeError, 'missing GCC SRPM member'):
+            gcc16.check_members(self.root, lock, [])
+
+    def test_gcc16_strict_patch(self):
+        delta = self.root / 'change.patch'
+        delta.write_text('--- a/test\n+++ b/test\n@@ -1,3 +1,3 @@\n one\n-two\n+changed\n three\n')
+        row = dict(cwd='.', strip=1, offsets=[], file=delta.name, sha256=seed.sha256_file(delta))
+        target = self.root / 'test'
+        for case, data in [('offset', 'zero\none\ntwo\nthree\n'), ('fuzz', 'wrong\ntwo\nthree\n'),
+                           ('reverse', 'one\nchanged\nthree\n')]:
+            target.write_text(data)
+            with self.subTest(case=case), self.assertRaises(RuntimeError):
+                gcc16.apply_patch(self.root, row, delta)
+        target.write_text('one\ntwo\nthree\n')
+        gcc16.apply_patch(self.root, row, delta)
+        self.assertEqual(target.read_text(), 'one\nchanged\nthree\n')
+
+    def test_gcc16_series(self):
+        series = json.loads((SCRIPTS.parent / gcc16.FEED / 'gcc16-series.json').read_text())
+        gcc16.validate_series(series)
+        common = gcc16.selected(series, 'm1')
+        self.assertEqual(gcc16.selected(series, 'm2'), [*common, series[-1]])
+        ids = {r['id'] for r in common}
+        self.assertTrue({'5', '6', '50', '990', '991'} <= ids)
+        self.assertFalse({'7', '100', 'handoff'} & ids)
+        for bad in ([series[1], series[0], *series[2:]], [series[0], *series],
+                    [row for row in series if row['id'] != '50'],
+                    [row | {'condition': 'rhel>=9'} if row['id'] == '6' else row for row in series]):
+            with self.assertRaises(RuntimeError):
+                gcc16.validate_series(bad)
+
+    def test_gcc16_m1_uses_verified_tree_without_downloading_a_tarball(self):
+        bootstrap = load_script('native-host-gcc').Bootstrap
+        builder = bootstrap.__new__(bootstrap)
+        builder.repo = builder.output = self.root
+        builder.inputs_file = self.root / 'inputs'
+        builder.sources = {}
+        builder.inputs = Mock(return_value=(
+            dict(PKG_NAME='gcc', PKG_VERSION=gcc16.VERSION, PKG_SOURCE='gcc.tar.xz'),
+            dict(sources={'version': gcc16.VERSION})))
+        with patch.object(gcc16, 'prepare', return_value=dict(sources={'version': gcc16.VERSION})) as prepare:
+            self.assertEqual(builder.unpack(None), self.root / 'sources/gcc')
+            prepare.assert_called_once_with(self.root, self.root / 'dl', self.root / 'sources/gcc', 'm1')
+            with self.assertRaises(RuntimeError):
+                builder.unpack(None, patches=False)
+            self.assertTrue((self.root / 'gcc16-source.json').is_file())
 
     def test_build_python_checks_extensions_with_sysroot_loader(self):
         bootstrap_type = load_script('native-host-gcc').Bootstrap

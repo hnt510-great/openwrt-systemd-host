@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from native_build.bootstrap import parameters, seed as native_seed
+from native_build.bootstrap import gcc16, parameters, seed as native_seed
 from native_build.inputs import digest
 
 M2_FINAL_STAGE = 'm2-final'
@@ -173,6 +173,9 @@ def effective_build_inputs(
                 'rules': [(str(path.resolve().relative_to(repo)), native_seed.sha256_file(path))
                           for path in rule_files],
             }
+            if fields.get('PKG_NAME') == 'gcc' and fields['PKG_VERSION'] == gcc16.VERSION:
+                item = packages[spec.target]
+                item['sources'], item['patches'] = gcc16.recipe_inputs(repo, fields, item['make'])
     record = dict(schema=2, packages=packages, bootstrap=bootstrap_inputs())
     return dict(record, sha256=digest(record))
 

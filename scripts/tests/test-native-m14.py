@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,7 +16,7 @@ from unittest.mock import Mock, patch
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'scripts'))
 
-from native_build.bootstrap import pipeline
+from native_build.bootstrap import gcc16, pipeline
 from native_build.inputs import digest
 from native_build.m2 import recipes, toolchain
 from native_build.m2.decision import decide
@@ -39,6 +40,71 @@ class Inputs(unittest.TestCase):
 
     def save(self, inputs):
         self.path.write_text(json.dumps(dict(schema_version=1, build_inputs=inputs)))
+
+    def test_fedora_recipe_fingerprints(self):
+        spec = recipes.m2_1_spec()
+        feed = self.base / gcc16.FEED
+        feed.mkdir(parents=True)
+        recipe = self.base / spec.target
+        recipe.parent.mkdir(parents=True)
+        recipe.symlink_to(feed)
+        lockfile = self.base / gcc16.LOCK
+        lockfile.parent.mkdir(parents=True)
+        lock = json.loads((REPO / gcc16.LOCK).read_text())
+        lockfile.write_text(json.dumps(lock))
+        seriesfile = feed / 'gcc16-series.json'
+        series = [dict(file=f'{n}.patch', source='srpm', condition='isl', strip=0, sha256=str(n) * 64)
+                  for n in (5, 6)]
+        seriesfile.write_text(json.dumps(series))
+        rules = feed / 'gcc16.mk'
+        rules.write_text('prepare')
+        (feed / 'Makefile').touch()
+        fields = dict(PKG_NAME='gcc', PKG_VERSION=lock['version'], PKG_SOURCE_URL='',
+                      PATCH_DIR='patches-16.x', NATIVE_INPUT_FILES=f'{lockfile} {seriesfile} {rules}')
+        for name, item in lock['math'].items():
+            fields[name.upper() + 'SRC'] = item['file'].removesuffix('.tar.gz')
+            fields['Download/' + name] = (f"  FILE:=$({name.upper()}SRC).tar.gz\n"
+                                          f"  HASH:={item['sha256']}")
+
+        def query(command, **kwargs):
+            self.assertEqual(command[-1], 'native-build-inputs')
+            self.assertIn('NATIVE_BOOTSTRAP_STAGE=m1', command)
+            path = Path(command[-2].split('=', 1)[1])
+            source = json.loads(lockfile.read_text())['gcc']
+            path.write_text(f"PKG_SOURCE={source['file']}\nPKG_HASH={source['sha256']}\n" +
+                            '\n'.join(f'{k}={v}' for k, v in fields.items()))
+
+        def inputs():
+            with patch.object(subprocess, 'run', side_effect=query), \
+                    patch.object(gcc16, 'verified_sources', side_effect=AssertionError('not read-only')):
+                return recipes.effective_build_inputs(self.base, self.base / 'config', (spec,))
+
+        def changed(path):
+            result = decide(self.path, inputs())
+            self.assertEqual(result['decision'], 'rebuild')
+            self.assertIn((spec.target, *path), [c['path'] for c in result['changes']])
+
+        self.save(inputs())
+        for key in ('srpm', 'spec', 'gcc', 'isl'):
+            edit = copy.deepcopy(lock)
+            edit[key]['sha256'] = 'f' * 64
+            lockfile.write_text(json.dumps(edit))
+            changed(('sources', key, 'sha256'))
+            if key == 'gcc':
+                changed(('source_sha256',))
+        lockfile.write_text(json.dumps(lock))
+        seriesfile.write_text(json.dumps(series[::-1]))
+        changed(('patches',))
+        seriesfile.write_text(json.dumps(series))
+        rules.write_text('new preparation')
+        changed(('rules', gcc16.FEED + '/gcc16.mk'))
+        rules.write_text('prepare')
+        for name in ('cli-help.py', 'late-package.mk', 'linux-uapi-headers.mk'):
+            (feed / name).write_text('unrelated change')
+        self.assertEqual(decide(self.path, inputs(), lambda: [])['decision'], 'reuse')
+        fields['GMPSRC'] = 'unlocked'
+        with self.assertRaisesRegex(RuntimeError, 'Make selection'):
+            inputs()
 
     def test_legacy_record_and_rule_change(self):
         old = {'packages': self.packages, 'sha256': digest(self.packages)}
@@ -74,7 +140,7 @@ class Inputs(unittest.TestCase):
         self.assertEqual([c['change'] for c in changes[-3:]], ['changed', 'removed', 'added'])
 
     def test_bootstrap(self):
-        for key in ('crt', 'handoff_command', 'sandbox_version', 'overlay_packages'):
+        for key in ('crt', 'driver', 'handoff_command', 'sandbox_version', 'overlay_packages'):
             bootstrap = recipes.bootstrap_inputs()
             bootstrap[key] = 'changed'
             verify = Mock()

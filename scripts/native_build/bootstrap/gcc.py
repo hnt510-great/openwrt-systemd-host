@@ -14,7 +14,7 @@ import subprocess
 import time
 
 from native_build.apk import adbdump_json
-from native_build.bootstrap import seed
+from native_build.bootstrap import gcc16, seed
 from native_build.compat import load_script
 from native_build.m2 import toolchain as m2
 from native_build.root.policy import M1_SCAFFOLD_EXACT
@@ -86,6 +86,10 @@ class Bootstrap:
         if self.host_triple.split('-', 1)[0] != 'x86_64' or self.host_triple == TARGET:
             raise RuntimeError(f'M1 host-gcc requires a separate x86_64 GCC, found {self.host_triple}')
         self.initial_identity = self.source_record(repo)
+        if self.inputs(m2.m2_1_spec())[0]['PKG_VERSION'] == gcc16.VERSION:
+            # Fail before even the first M1 build step if provenance is missing.
+            with gcc16.verified_sources(repo, repo / 'dl'):
+                pass
         self.inputs_file = self.output / 'sysroot-sources.json'
         self.sources = json.loads(self.inputs_file.read_text()) if self.inputs_file.is_file() else {}
 
@@ -160,6 +164,18 @@ class Bootstrap:
     def unpack(self, spec, *, patches=True) -> Path:
         fields, inputs = self.inputs(spec)
         archive = self.repo / 'dl' / fields['PKG_SOURCE']
+        if fields['PKG_NAME'] == 'gcc' and fields['PKG_VERSION'] == gcc16.VERSION:
+            if not patches:
+                raise RuntimeError('GCC 16 requires the locked patch series')
+            src = self.output / 'sources/gcc'
+            receipt = gcc16.prepare(self.repo, archive.parent, src, 'm1')
+            if receipt['sources'] != inputs['sources']:
+                raise RuntimeError('GCC source lock changed during M1')
+            proof = self.output / 'gcc16-source.json'
+            proof.write_text(json.dumps(receipt, indent=2) + '\n')
+            self.sources[archive.name] = dict(inputs, receipt_sha256=seed.sha256_file(proof))
+            self.inputs_file.write_text(json.dumps(self.sources, indent=2, sort_keys=True) + '\n')
+            return src
         if not archive.is_file():
             raise RuntimeError(f'M1 {spec.target} needs locked source {archive}')
         digest = seed.sha256_file(archive)
