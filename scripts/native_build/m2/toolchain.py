@@ -23,7 +23,8 @@ import time
 from native_build.bootstrap import gcc16, seed as native_seed
 from native_build.m2.decision import decide, explain
 from native_build.m2.recipes import (
-    BINUTILS_ALL_PACKAGES, GCC_ALL_PACKAGES, GCC_APK_NAMES, GLIBC_ALL_PACKAGES, GLIBC_CORE_PACKAGES,
+    BINUTILS_ALL_PACKAGES, GCC_ALL_PACKAGES, GCC_APK_NAMES, GCC_CORE_APKS, GCC_REPO_ONLY_APKS,
+    GLIBC_ALL_PACKAGES, GLIBC_CORE_PACKAGES,
     M2_FINAL_STAGE, MAKE_ALL_PACKAGES, PKGCONF_ALL_PACKAGES, ZLIB_ALL_PACKAGES, ZSTD_ALL_PACKAGES,
     PackageBuildSpec, build_make_cmd, effective_build_inputs, m2_1_spec, m2_2_specs, overlay_packages,
 )
@@ -47,7 +48,7 @@ M2_GCC_COMPARE_EXCLUSION_PATTERNS = ('gcc/cc*-checksum.o',)
 M2_ROOT_APKS = (
     'linux-uapi-headers',
     *GLIBC_CORE_PACKAGES,
-    *GCC_APK_NAMES,
+    *GCC_CORE_APKS,
     *BINUTILS_ALL_PACKAGES,
     'zlib',
     'libzstd',
@@ -56,6 +57,7 @@ M2_ROOT_APKS = (
 )
 
 M2_REPO_ONLY_APKS = (
+    *GCC_REPO_ONLY_APKS,
     'ldd',
     'libc-static',
     'glibc-locale-utf8',
@@ -240,7 +242,7 @@ def _make_env() -> dict[str, str]:
     return env
 
 
-def select_stage_apks(stage_packages_dir: Path, apk_pkg_names: tuple[str, ...]) -> list[Path]:
+def select_stage_apks(stage_packages_dir: Path, apk_pkg_names: tuple[str, ...], *, exact=False) -> list[Path]:
     """Select exactly one APK per requested APK package name from a stage packages directory."""
     if not stage_packages_dir.is_dir():
         raise RuntimeError(f'Missing stage packages directory: {stage_packages_dir}')
@@ -249,6 +251,10 @@ def select_stage_apks(stage_packages_dir: Path, apk_pkg_names: tuple[str, ...]) 
         pkg = native_seed.apk_package_name(apk_path.name)
         by_pkg.setdefault(pkg, []).append(apk_path)
 
+    if len(set(apk_pkg_names)) != len(apk_pkg_names):
+        raise RuntimeError(f'Duplicate APK selection: {apk_pkg_names}')
+    if exact and (extra := sorted(by_pkg.keys() - set(apk_pkg_names))):
+        raise RuntimeError(f'Unexpected APKs in {stage_packages_dir}: {extra}')
     selected: list[Path] = []
     missing: list[str] = []
     ambiguous: list[str] = []
@@ -1408,6 +1414,9 @@ def verify_m2_root(
         if missing_repo_pkgs:
             errors.append(f'M2 repo missing expected packages: {missing_repo_pkgs}')
 
+    if manifest.get('repo_only_packages') != sorted(M2_REPO_ONLY_APKS):
+        errors.append('M2 manifest repo_only_packages does not match expected M2_REPO_ONLY_APKS')
+
     # 5. Verify installed APK DB matches exact M2_ROOT_APKS (0 M1 packages, 0 non-libc -dev).
     installed_db = root_dir / 'usr/lib/apk/db/installed'
     if not installed_db.is_file():
@@ -1631,9 +1640,9 @@ def assemble_m2_toolchain_root(
         staged_compare.write_text(json.dumps(compare_report, indent=2, sort_keys=True) + '\n')
         compare_report_sha = native_seed.sha256_file(staged_compare)
 
-        # 1. Select all 32 formal APKs directly from stages/m2-final/packages and index.
-        print('[M2-assemble 1/4] Indexing & verifying signed m2-toolchain-repo (32 APKs)...', flush=True)
-        selected_apks = select_stage_apks(final_pkgs_dir, M2_REPO_APKS)
+        # Each final APK has exactly one producer in this stage.
+        print(f'[M2-assemble 1/4] Indexing & verifying signed m2-toolchain-repo ({len(M2_REPO_APKS)} APKs)...', flush=True)
+        selected_apks = select_stage_apks(final_pkgs_dir, M2_REPO_APKS, exact=True)
         copied_apks = assemble_and_index_repo(
             repo=repo,
             seed_dir=seed_dir,

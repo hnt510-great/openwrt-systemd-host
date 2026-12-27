@@ -33,23 +33,22 @@ GLIBC_ALL_PACKAGES = GLIBC_CORE_PACKAGES + (
     'glibc-extra-libs',
 )
 
-GCC_ALL_PACKAGES = (
-    'libgcc',
-    'libstdcpp',
-    'libatomic',
-    'libquadmath',
-    'libgomp',
-    'gcc',
-)
+# Kconfig names and APK identities are different namespaces. Only core
+# packages may enter bootstrap overlays or the compiler root.
+GCC_CORE_PACKAGES = {
+    'libgcc': 'libgcc1',
+    'libstdcpp': 'libstdcpp6',
+    'libatomic': 'libatomic1',
+    'libquadmath': 'libquadmath1',
+    'libgomp': 'libgomp1',
+    'gcc': 'gcc',
+}
+GCC_REPO_ONLY_PACKAGES: dict[str, str] = {}
 
-GCC_APK_NAMES = (
-    'libgcc1',
-    'libstdcpp6',
-    'libatomic1',
-    'libquadmath1',
-    'libgomp1',
-    'gcc',
-)
+GCC_CORE_APKS = tuple(GCC_CORE_PACKAGES.values())
+GCC_REPO_ONLY_APKS = tuple(GCC_REPO_ONLY_PACKAGES.values())
+GCC_ALL_PACKAGES = (*GCC_CORE_PACKAGES, *GCC_REPO_ONLY_PACKAGES)
+GCC_APK_NAMES = GCC_CORE_APKS + GCC_REPO_ONLY_APKS
 
 BINUTILS_ALL_PACKAGES = (
     'libbfd',
@@ -250,9 +249,9 @@ def m2_2_specs() -> tuple[
 
 
 def overlay_packages():
-    base = (UAPI_PACKAGE,) + GLIBC_CORE_PACKAGES + GCC_APK_NAMES
+    base = (UAPI_PACKAGE,) + GLIBC_CORE_PACKAGES + GCC_CORE_APKS
     return {
-        'stage3': GCC_APK_NAMES,
+        'stage3': GCC_CORE_APKS,
         'libc': base,
         'libs': base + ZLIB_ALL_PACKAGES + ZSTD_ALL_PACKAGES + PKGCONF_ALL_PACKAGES,
     }

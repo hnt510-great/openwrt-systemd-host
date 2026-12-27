@@ -373,6 +373,16 @@ class NativeM2GatesTests(unittest.TestCase):
         self.assertIn('libquadmath1', native_m2.M2_ROOT_APKS)
         self.assertNotIn('libquadmath0', native_m2.M2_REPO_APKS)
 
+    def test_gcc_core_scope(self):
+        core = {'libgcc1', 'libstdcpp6', 'libatomic1', 'libquadmath1', 'libgomp1', 'gcc'}
+        self.assertEqual(set(native_m2.GCC_CORE_APKS), core)
+        self.assertEqual(set(native_m2.overlay_packages()['stage3']), core)
+        for packages in native_m2.overlay_packages().values():
+            self.assertEqual(set(packages).intersection(native_m2.GCC_APK_NAMES), core)
+        self.assertEqual(set(native_m2.M2_ROOT_APKS).intersection(native_m2.GCC_APK_NAMES), core)
+        self.assertFalse(set(native_m2.M2_REPO_ONLY_APKS).intersection(native_m2.M2_ROOT_APKS))
+        self.assertFalse(set(native_m2.M2_NON_GCC_REPO_APKS).intersection(native_m2.GCC_APK_NAMES))
+
     def test_kernel_and_native_build_modes_are_exclusive(self):
         result = subprocess.run(
             ['make', '-C', str(REPO_ROOT), 'NATIVE_BUILD=1', 'NATIVE_KERNEL_TRACK=1', 'help'],
@@ -393,6 +403,10 @@ class NativeM2GatesTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 native_m2.select_stage_apks(pkg_dir, ('libc', 'missing-pkg'))
 
+            with self.assertRaisesRegex(RuntimeError, 'Unexpected APKs'):
+                native_m2.select_stage_apks(pkg_dir, ('libc',), exact=True)
+            with self.assertRaisesRegex(RuntimeError, 'Duplicate APK selection'):
+                native_m2.select_stage_apks(pkg_dir, ('libc', 'libc'))
             (pkg_dir / 'libc-2.44-r9.apk').write_bytes(b'y')
             with self.assertRaises(RuntimeError):
                 native_m2.select_stage_apks(pkg_dir, ('libc',))
@@ -1111,9 +1125,11 @@ class NativeM2RecipeDumpTests(unittest.TestCase):
         )
         gcc_mk = (REPO_ROOT / 'feeds/packages/devel/gcc/Makefile').read_text()
         self.assertIn('ABI_VERSION:=1', gcc_mk)
-        self.assertIn('liblto_plugin.so', gcc_mk)
-        self.assertIn('gcc-ar', gcc_mk)
-        self.assertIn('gcc-ranlib', gcc_mk)
+        self.assertIn('NATIVE_INPUT_FILES += $(CURDIR)/split.py', gcc_mk)
+        self.assertNotIn('$(CP) $(PKG_INSTALL_DIR)/usr/lib/gcc ', gcc_mk)
+        split = (REPO_ROOT / 'feeds/packages/devel/gcc/split.py').read_text()
+        for tool in ('liblto_plugin.so', 'gcc-ar', 'gcc-ranlib'):
+            self.assertIn(tool, split)
 
     def test_binutils_native_libbfd_zstd(self):
         native_out = self._dump(

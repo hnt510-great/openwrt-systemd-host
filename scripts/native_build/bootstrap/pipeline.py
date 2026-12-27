@@ -353,7 +353,11 @@ def write_compiler_inputs(work: Path, toolchain: Path, *, host_apk: Path | None 
     except (OSError, ValueError):
         previous = None
     old_value = compiler_stamp(previous) if isinstance(previous, dict) and previous else None
-    if (old_value and cache.is_file() and cache.read_text() == identity
+    gcc_tools = ('usr/bin/cpp', 'usr/bin/gcc-ar', 'usr/bin/gcc-nm', 'usr/bin/gcc-ranlib',
+                 'usr/bin/gcov', 'usr/bin/gcov-tool', 'usr/bin/gcov-dump', 'usr/bin/lto-dump',
+                 'usr/lib/bfd-plugins/liblto_plugin.so')
+    if (old_value and all(name in previous for name in gcc_tools)
+            and cache.is_file() and cache.read_text() == identity
             and stamp.is_file() and stamp.read_bytes() == old_value.encode()):
         return
     apk = host_apk or find_host_apk(SCRIPTS.parent)
@@ -370,6 +374,8 @@ def write_compiler_inputs(work: Path, toolchain: Path, *, host_apk: Path | None 
     for name in ('usr/bin/gcc', 'usr/bin/g++', 'usr/bin/as', 'usr/bin/ld', 'usr/bin/ar',
                  'usr/bin/ranlib', 'usr/bin/nm', 'usr/bin/objcopy', 'usr/bin/strip',
                  'usr/lib/libc.so.6', 'usr/lib/libgcc_s.so.1', 'usr/lib/libstdc++.so.6'):
+        record(m2_root / name)
+    for name in gcc_tools:
         record(m2_root / name)
     for directory in ('usr/include', 'usr/lib/gcc', 'usr/libexec/gcc'):
         for path in (m2_root / directory).rglob('*'):

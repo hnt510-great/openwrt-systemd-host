@@ -81,7 +81,9 @@ $(STAMP_BUILT): $(STAMP_CONFIGURED)
 
     def compiler(self):
         root = self.work / pipeline.m2.M2_ROOT_NAME
-        for name in ('bin/gcc', 'bin/g++', 'bin/as', 'bin/ld', 'bin/ar', 'bin/ranlib',
+        for name in ('bin/cpp', 'bin/gcc-ar', 'bin/gcc-nm', 'bin/gcc-ranlib', 'bin/gcov',
+                     'bin/gcov-tool', 'bin/gcov-dump', 'bin/lto-dump', 'lib/bfd-plugins/liblto_plugin.so',
+                     'bin/gcc', 'bin/g++', 'bin/as', 'bin/ld', 'bin/ar', 'bin/ranlib',
                      'bin/nm', 'bin/objcopy', 'bin/strip', 'lib/libc.so.6', 'lib/libgcc_s.so.1',
                      'lib/libstdc++.so.6', 'include/stdio.h', 'libexec/gcc/cc1',
                      'lib/gcc/x86/15/plugin/plugin.la', 'lib/gcc/x86/15/plugin/plugin.so'):
@@ -95,6 +97,18 @@ $(STAMP_BUILT): $(STAMP_CONFIGURED)
             dict(apks={'linux-uapi-headers-1.apk': 'sha'}, root_tree_sha256=identity)))
         with patch.object(pipeline, 'apk_header_paths', return_value=[]):
             pipeline.write_compiler_inputs(self.work, self.work, host_apk=Path('apk'))
+
+    def test_compiler_tools_and_repo_only_payload(self):
+        root = self.compiler()
+        self.inventory('core')
+        stamp = self.work / 'tmp/.compiler-inputs.stamp'
+        before = stamp.read_bytes()
+        (self.work / 'optional.apk').write_bytes(b'new frontend')
+        self.inventory('core')
+        self.assertEqual(stamp.read_bytes(), before)
+        (root / 'usr/bin/gcc-ar').write_bytes(b'changed LTO wrapper')
+        self.inventory('changed')
+        self.assertNotEqual(stamp.read_bytes(), before)
 
     def test_compiler_metadata_and_plugin(self):
         root = self.compiler()
