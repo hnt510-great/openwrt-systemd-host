@@ -41,6 +41,15 @@ class TestNativeFlags(unittest.TestCase):
         self.assertIn('-Wl,-z,pack-relative-relocs', env['LDFLAGS'])
         self.assertEqual(native_flags.validate_native_env(env), [])
 
+    def test_plain_gcc16_bootstrap_flags(self):
+        config = REPO_ROOT / 'configs/native-seed.config'
+        self.assertIn('CONFIG_GCC_VERSION="16.2.1"', config.read_text().splitlines())
+        env = cli.build_sandbox_env(config, 'gcc-bootstrap')
+        for name in ('STAGE1_CFLAGS', 'BOOT_CFLAGS', 'BOOT_LDFLAGS'):
+            self.assertNotIn('-flto', env[name])
+            self.assertNotIn('-fprofile-', env[name])
+        self.assertNotIn('/work/host-gcc', env['PATH'])
+
     def test_reject_cross_and_host_leaks(self):
         base = native_flags.derive_native_env(REPO_ROOT / 'configs/native-seed.config')
 

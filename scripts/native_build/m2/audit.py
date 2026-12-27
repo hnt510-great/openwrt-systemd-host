@@ -166,24 +166,18 @@ def _toolchain_manifest(output_dir: Path) -> dict:
 
 
 def _gcc_version(manifest: dict) -> str:
-    return next((name.removeprefix('gcc-').rsplit('-r', 1)[0] for name in manifest.get('apks', {})
-                 if re.fullmatch(r'gcc-[0-9.]+-r[0-9]+\.apk', name)), native_m2.M2_GCC_VERSION)
+    return native_m2.manifest_gcc_version(manifest)
 
 
 def audit_compare(output_dir: Path) -> dict[str, object]:
-    """Run independent B2 stage2==stage3 verification on the single M2.1 GCC 3-stage bootstrap."""
+    """Recompute the independent comparison using the archived batch version."""
     output_dir = output_dir.resolve()
     errors: list[str] = []
-
-    version = _gcc_version(_toolchain_manifest(output_dir))
-    stage_final = output_dir / 'stages' / native_m2.M2_FINAL_STAGE
-
-    res_boot = native_m2.audit_gcc_bootstrap_compare(
-        stage_final / 'build_dir' / f'gcc-{version}-build',
-        label='m2.1',
-        gcc_install_dir=stage_final / 'build_dir' / f'gcc-{version}' / 'ipkg-install',
-        compile_log=output_dir / 'logs' / native_m2.M2_FINAL_STAGE / '01-gcc-bootstrap.log',
-    )
+    stage = native_m2.M2_FINAL_STAGE
+    try:
+        res_boot = native_m2._load_or_audit_compare(output_dir, stage, 'm2.1', f'{stage}/01-gcc-bootstrap.log')
+    except (KeyError, ValueError) as exc:
+        return {'passed': False, 'errors': [str(exc)]}
 
     if not res_boot.get('passed'):
         errors.extend(f'm2.1: {e}' for e in res_boot.get('errors', []))
@@ -341,7 +335,9 @@ def audit_repo(repo: Path, output_dir: Path, seed_dir: Path) -> dict[str, object
     found_sonames: set[str] = set()
     expected_uapi_ver = manifest['kernel_uapi_version']
     gcc_version = _gcc_version(manifest)
-    expected_comment = f'GCC: (OpenWrt GCC {gcc_version} native-m2) {gcc_version}'
+    identity = (native_m2.compiler_identity(manifest['build_inputs']) if 'build_inputs' in manifest
+                else f'(OpenWrt GCC {gcc_version} native-m2) {gcc_version}')
+    expected_comment = f'GCC: {identity}'
     expected_uapi_code = expected_linux_version_code(expected_uapi_ver)
 
     with tempfile.TemporaryDirectory(prefix='native-m2-repo-audit.') as td:

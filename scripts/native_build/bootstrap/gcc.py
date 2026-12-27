@@ -303,13 +303,14 @@ class Bootstrap:
         # compiler must not introduce the distro's C++ headers or libstdc++.
         src = self.unpack(m2.m2_1_spec())
         gcc_version = self.inputs(m2.m2_1_spec())[0]['PKG_VERSION']
+        include_version = gcc16.install_version(gcc_version)
         build = self.output / 'libstdcxx-build'
         build.mkdir()
         env = self.target_env()
         self.run(build, [
             self.path(src / 'libstdc++-v3/configure'), f'--build={TARGET}', f'--host={TARGET}',
             f'--target={TARGET}', '--prefix=/usr', '--libdir=/usr/lib',
-            f'--with-gxx-include-dir=/usr/include/c++/{gcc_version}',
+            f'--with-gxx-include-dir=/usr/include/c++/{include_version}',
             '--enable-libstdcxx-dual-abi', '--with-default-libstdcxx-abi=new',
             '--enable-clocale=gnu', '--disable-multilib', '--disable-nls',
             '--disable-libstdcxx-pch', '--disable-libstdcxx-debug', '--disable-werror',
@@ -319,7 +320,7 @@ class Bootstrap:
         runtime = self.output / 'cxx-install'
         runtime.mkdir()
         self.run(build, ['make', 'DESTDIR=/work/cxx-install', 'install'], env)
-        (self.output / 'cxx-headers').symlink_to(f'cxx-install/usr/include/c++/{gcc_version}')
+        (self.output / 'cxx-headers').symlink_to(f'cxx-install/usr/include/c++/{include_version}')
         for lib in sorted(runtime.glob('usr/lib*/libstdc++.so*')):
             if not lib.name.endswith('.py'):
                 shutil.copy2(lib, self.libdir / lib.name, follow_symlinks=False)

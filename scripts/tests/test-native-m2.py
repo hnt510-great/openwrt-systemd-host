@@ -905,6 +905,21 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
             native_seed.make_tree_writable(out_dir)
             native_seed.make_tree_writable(b_broken)
 
+    def test_gcc_batch_versions(self):
+        for version in ('15.3.0', '16.2.1'):
+            inputs = {'packages': {native_m2.m2_1_spec().target: {
+                'version': version, 'sources': {'date': '20261029'}}}}
+            files = {f'{pkg}-{version}-r1.apk': 'x' for pkg in native_m2.GCC_APK_NAMES}
+            manifest = {'apks': files, 'build_inputs': inputs}
+            self.assertEqual(native_m2_audit._gcc_version(manifest), version)
+            self.assertEqual(native_m2.compiler_identity(inputs).endswith(' 20261029'), version == '16.2.1')
+            for extra in ('gcc-14.4.0-r1.apk', 'libgcc1-14.4.0-r1.apk'):
+                with self.assertRaises(ValueError):
+                    native_m2_audit._gcc_version({'apks': files | {extra: 'x'}})
+            inputs['packages'][native_m2.m2_1_spec().target]['version'] = '14.4.0'
+            with self.assertRaises(ValueError):
+                native_m2_audit._gcc_version(manifest)
+
     def test_audit_compare_detects_archived_and_manifest_tampering(self):
         with tempfile.TemporaryDirectory(prefix='test-audit-cmp.') as td:
             out_dir = Path(td)
@@ -921,7 +936,8 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
                 lpath.parent.mkdir(parents=True, exist_ok=True)
                 (bdir / 'config.log').write_text(
                     f'  $ /work/src/configure --build={triple} --host={triple} --target={triple} '
-                    '--enable-bootstrap --with-build-config=no\n'
+                    '--enable-bootstrap --with-build-config=no --with-gcc-major-version-only '
+                    '--enable-languages=c,c++ --disable-multilib\n'
                     f"BUILD_CONFIG=''\nbuild='{triple}'\nhost='{triple}'\ntarget='{triple}'\n"
                 )
                 (bdir / 'stage_current').write_text('stage3\n')
@@ -929,6 +945,14 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
                 (bdir / 'stage_last').write_text('stage3\n')
                 (bdir / 'compare').write_text('ok\n')
                 lpath.write_text('Comparing stages 2 and 3\nComparison successful.\n')
+                for component in ('gmp', 'mpfr', 'mpc', 'libbacktrace', 'libcody', 'libcpp',
+                                  'libdecnumber', 'libiberty', 'lto-plugin', triple):
+                    for prefix in ('prev-', ''):
+                        directory = bdir / (prefix + component)
+                        directory.mkdir(exist_ok=True)
+                        (directory / 'unit.o').write_bytes(elf_a + b'content')
+                for sub in ('libstdc++-v3', 'libgcc', 'libgomp'):
+                    (bdir / f'prev-{triple}' / sub).mkdir()
                 (bdir / 'prev-gcc').mkdir()
                 (bdir / 'gcc').mkdir()
                 for i in range(505):
@@ -936,7 +960,7 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
                     (bdir / 'prev-gcc' / f'o{i:04d}.o').write_bytes(elf_a + body)
                     (bdir / 'gcc' / f'o{i:04d}.o').write_bytes(elf_b + body)
                 (bdir / 'lto-plugin/.libs').mkdir(parents=True)
-                libexec = idir / f'usr/lib/gcc/{triple}/{native_m2.M2_GCC_VERSION}'
+                libexec = idir / f'usr/lib/gcc/{triple}/16'
                 libexec.mkdir(parents=True)
                 (idir / 'usr/bin').mkdir(parents=True, exist_ok=True)
                 (idir / 'usr/lib').mkdir(parents=True, exist_ok=True)
@@ -986,6 +1010,7 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
             report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + '\n')
             manifest_path = out_dir / native_m2.M2_MANIFEST_NAME
             manifest_path.write_text(json.dumps({
+                'apks': {'gcc-16.2.1-r1.apk': 'x'},
                 'compare_evidence': {
                     'report_rel': native_m2.M2_COMPARE_REPORT_NAME,
                     'report_sha256': native_seed.sha256_file(report_path),
@@ -995,6 +1020,24 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
             # Clean consistency passes.
             ok_res = native_m2_audit.audit_compare(out_dir)
             self.assertTrue(ok_res['passed'], msg=ok_res['errors'])
+
+            base = out_dir / 'stages' / native_m2.M2_FINAL_STAGE / 'build_dir'
+            private = base / 'gcc-16.2.1/ipkg-install/usr/lib/gcc' / triple
+            old = private / '15.3.0'
+            old.mkdir()
+            (old / 'cc1').write_bytes(b'x')
+            self.assertFalse(native_m2_audit.audit_compare(out_dir)['passed'])
+            (old / 'cc1').unlink()
+            old.rmdir()
+            frontend = private / '16/cc1plus'
+            frontend.rename(private / 'removed')
+            self.assertFalse(native_m2_audit.audit_compare(out_dir)['passed'])
+            (private / 'removed').rename(frontend)
+            cfg = base / 'gcc-16.2.1-build/config.log'
+            original = cfg.read_text()
+            cfg.write_text(original.replace('build-config=no', 'build-config=bootstrap-lto'))
+            self.assertFalse(native_m2_audit.audit_compare(out_dir)['passed'])
+            cfg.write_text(original)
 
             # Tampering archived report count must fail vs live recomputation and manifest hash.
             tampered = json.loads(report_path.read_text())

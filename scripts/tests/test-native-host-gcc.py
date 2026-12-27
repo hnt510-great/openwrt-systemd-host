@@ -158,6 +158,40 @@ class HostGccAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'libgcc.a'):
             handoff.verify(self.root, receipt)
 
+    def test_stage1_resume_after_rotation(self):
+        from native_build.bootstrap.gcc import resume_stage1_handoff
+
+        handoff = load_script('native-stage1-handoff')
+        build = self.root / 'stages/m2-final/build_dir/gcc-16.2.1-build'
+        layer = self.root / 'layers/m2-stage1-crt'
+        upper = layer / 'upper'
+        upper.mkdir(parents=True)
+        for name in handoff.REQUIRED:
+            file = build / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch(mode=0o755)
+        link = build / 'gcc/front.h'
+        link.symlink_to('header.h')
+        current = build / 'stage_current'
+        current.write_text('stage1')
+        self.assertIsNone(resume_stage1_handoff(self.root, gcc16.VERSION))
+        (layer / 'inputs.json').write_text(json.dumps({
+            'stage1_files': handoff.inventory(build), 'layer_sha256': seed.compute_tree_sha256(upper)}))
+        for component in ('gcc', handoff.TARGET):
+            (build / component).rename(build / ('prev-' + component))
+        current.write_text('stage2')
+        self.assertEqual(resume_stage1_handoff(self.root, gcc16.VERSION), upper)
+        link = build / 'prev-gcc/front.h'
+        link.unlink()
+        link.symlink_to('replacement.h')
+        with self.assertRaisesRegex(ValueError, 'front.h'):
+            resume_stage1_handoff(self.root, gcc16.VERSION)
+        link.unlink()
+        link.symlink_to('header.h')
+        (build / 'prev-gcc/lto1').unlink()
+        with self.assertRaisesRegex(ValueError, 'lto1'):
+            resume_stage1_handoff(self.root, gcc16.VERSION)
+
     def test_stage1_source_link_matches_outside_the_build_namespace(self):
         handoff = load_script('native-stage1-handoff')
         source = self.root / 'gcc-15'

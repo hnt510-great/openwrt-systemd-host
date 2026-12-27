@@ -20,7 +20,7 @@ import tempfile
 import time
 
 
-from native_build.bootstrap import seed as native_seed
+from native_build.bootstrap import gcc16, seed as native_seed
 from native_build.m2.decision import decide, explain
 from native_build.m2.recipes import (
     BINUTILS_ALL_PACKAGES, GCC_ALL_PACKAGES, GCC_APK_NAMES, GLIBC_ALL_PACKAGES, GLIBC_CORE_PACKAGES,
@@ -127,7 +127,7 @@ M2_REQUIRED_PROVENANCE_KEYS = (
 )
 
 M2_GCC_TARGET_TRIPLE = 'x86_64-openwrt-linux-gnu'
-M2_GCC_VERSION = '15.3.0'
+M2_GCC_VERSION = gcc16.VERSION
 M2_GCC_POST_COMPARE_HOST_COMPONENTS = frozenset({'fixincludes'})
 M2_PHASE_CHOICES = (
     'm2.1',
@@ -135,6 +135,28 @@ M2_PHASE_CHOICES = (
     'm2-assemble',
     'all',
 )
+
+
+def manifest_gcc_version(manifest):
+    drivers = [match[1] for name in manifest.get('apks', {})
+               if (match := re.fullmatch(r'gcc-([0-9]+\.[0-9]+\.[0-9]+)-r[0-9]+\.apk', name))]
+    if len(drivers) != 1:
+        raise ValueError(f'Expected one M2 GCC driver APK, got {drivers}')
+    version = drivers[0]
+    for name in manifest['apks']:
+        package = native_seed.apk_package_name(name)
+        if package in GCC_APK_NAMES and not re.fullmatch(rf'{package}-{re.escape(version)}-r[0-9]+\.apk', name):
+            raise ValueError(f'GCC {version} conflicts with {name}')
+    if 'build_inputs' in manifest and manifest['build_inputs']['packages'][m2_1_spec().target]['version'] != version:
+        raise ValueError(f'GCC {version} conflicts with M2 build inputs')
+    return version
+
+
+def compiler_identity(inputs):
+    recipe = inputs['packages'][m2_1_spec().target]
+    version = recipe['version']
+    suffix = ' ' + recipe['sources']['date'] if version == gcc16.VERSION else ''
+    return f'(OpenWrt GCC {version} native-m2) {version}{suffix}'
 
 
 def validate_rebuild_env(env: dict[str, str] | None = None) -> bool:
@@ -489,7 +511,7 @@ def audit_gcc_bootstrap_compare(
     compile_log: Path | None = None,
     min_objects: int = M2_MIN_COMPARE_OBJECTS,
 ) -> dict[str, object]:
-    """Independently verify GCC 15.3.0 strict 3-stage bootstrap and stage2 == stage3 objects."""
+    """Independently verify GCC strict 3-stage bootstrap and stage2 == stage3 objects."""
     errors: list[str] = []
     build_dir = gcc_build_dir.resolve()
     result: dict[str, object] = {
@@ -525,6 +547,7 @@ def audit_gcc_bootstrap_compare(
         errors.append(f'Missing GCC build directory: {build_dir}')
         return result
 
+    version = build_dir.name.removeprefix('gcc-').removesuffix('-build')
     # 1. Check config.log for out-of-tree configure, exact autoconf triple assignments,
     #    --enable-bootstrap (without --disable-bootstrap), and BUILD_CONFIG=''.
     config_log = build_dir / 'config.log'
@@ -562,6 +585,15 @@ def audit_gcc_bootstrap_compare(
         config_checks['build_config_no'] = bool(
             re.search(r"^BUILD_CONFIG=''$", cfg_text, re.MULTILINE)
         )
+        if version == gcc16.VERSION:
+            config_checks['plain_bootstrap'] = all(
+                [arg for arg in inv_tokens if arg.split('=')[0] == flag] == [expected]
+                for flag, expected in (('--with-build-config', '--with-build-config=no'),
+                                       ('--enable-languages', '--enable-languages=c,c++'),
+                                       ('--disable-multilib', '--disable-multilib'),
+                                       ('--with-gcc-major-version-only', '--with-gcc-major-version-only'))
+            ) and not any(arg.startswith(('--enable-multilib', '--without-gcc-major-version-only'))
+                          for arg in inv_tokens)
         for key, ok in config_checks.items():
             if not ok:
                 errors.append(f'GCC config.log check failed: {key}')
@@ -728,6 +760,13 @@ def audit_gcc_bootstrap_compare(
             if rel_posix not in seen_s3_rels:
                 missing_stage3_files.append(f'{comp}/{rel_posix}')
 
+    if version == gcc16.VERSION:
+        required = {'gcc', 'gmp', 'mpfr', 'mpc', 'libbacktrace', 'libcody', 'libcpp',
+                    'libdecnumber', 'libiberty', 'lto-plugin', M2_GCC_TARGET_TRIPLE}
+        if missing := required.difference(compared_components):
+            errors.append(f'Missing GCC bootstrap components: {sorted(missing)}')
+        if unexpected := set(skipped_target_subdirs) - {'libatomic', 'libitm', 'libquadmath'}:
+            errors.append(f'Unexpected post-compare target libraries: {sorted(unexpected)}')
     result['compared_components'] = compared_components
     result['skipped_post_compare_host_components'] = skipped_host_components
     result['skipped_post_compare_target_subdirs'] = skipped_target_subdirs
@@ -765,9 +804,11 @@ def audit_gcc_bootstrap_compare(
             errors.append('Cannot verify installed binary provenance without stage3 gcc dir')
         else:
             libexec_root = gcc_install_dir / 'usr/lib/gcc' / M2_GCC_TARGET_TRIPLE
+            private = libexec_root / gcc16.install_version(version)
             available = list(libexec_root.glob('*/cc1'))
-            libexec = (available[0].parent.relative_to(gcc_install_dir) if len(available) == 1
-                       else Path('usr/lib/gcc') / M2_GCC_TARGET_TRIPLE / M2_GCC_VERSION)
+            if available != [private / 'cc1'] or private.is_symlink() or (private / 'cc1').is_symlink():
+                errors.append(f'Expected one GCC {version} frontend in {private}, got {available}')
+            libexec = private.relative_to(gcc_install_dir)
             s3_lto_plugin_candidates = [
                 build_dir / 'stage3-lto-plugin/.libs/liblto_plugin.so',
                 build_dir / 'lto-plugin/.libs/liblto_plugin.so',
@@ -857,7 +898,7 @@ def run_m2_1(
     config: Path | None = None,
     gcc_version: str = M2_GCC_VERSION,
 ) -> tuple[Path, dict[str, object]]:
-    """Execute M2.1 (single strict 3-stage GCC 15.3.0 bootstrap on seed-root-m1 + CRT overlay)."""
+    """Execute M2.1 (single strict 3-stage GCC bootstrap on seed-root-m1 + CRT overlay)."""
     logs_dir = output_dir / 'logs' / M2_FINAL_STAGE
     seed_root = seed_dir / native_seed.SEED_ROOT_NAME
     final_stage = output_dir / 'stages' / M2_FINAL_STAGE
@@ -1339,6 +1380,10 @@ def verify_m2_root(
     if not isinstance(manifest_apks, dict) or not manifest_apks:
         errors.append('M2 manifest has empty apks map')
     else:
+        try:
+            manifest_gcc_version(manifest)
+        except (KeyError, TypeError, ValueError) as exc:
+            errors.append(f'Invalid M2 GCC versions: {exc}')
         actual_apks = sorted(p.name for p in repo_dir.glob('*.apk')) if repo_dir.is_dir() else []
         if actual_apks != sorted(manifest_apks.keys()):
             errors.append('M2 repo APK set does not match manifest')
@@ -1878,10 +1923,17 @@ def _clean_phase_artifacts(output_dir: Path, phase: str) -> None:
 
 def _load_or_audit_compare(output_dir: Path, stage: str, label: str, log_rel: str) -> dict[str, object]:
     stage_dir = output_dir / 'stages' / stage
+    builds = list((stage_dir / 'build_dir').glob('gcc-*-build'))
+    if len(builds) != 1 or not re.fullmatch(r'gcc-\d+\.\d+\.\d+-build', builds[0].name):
+        raise ValueError(f'Expected one versioned GCC build directory, got {builds}')
+    version = builds[0].name.removeprefix('gcc-').removesuffix('-build')
+    manifest = output_dir / M2_MANIFEST_NAME
+    if manifest.is_file() and manifest_gcc_version(json.loads(manifest.read_text())) != version:
+        raise ValueError(f'GCC {version} build conflicts with M2 manifest')
     return audit_gcc_bootstrap_compare(
-        stage_dir / 'build_dir' / f'gcc-{M2_GCC_VERSION}-build',
+        stage_dir / 'build_dir' / f'gcc-{version}-build',
         label=label,
-        gcc_install_dir=stage_dir / 'build_dir' / f'gcc-{M2_GCC_VERSION}' / 'ipkg-install',
+        gcc_install_dir=stage_dir / 'build_dir' / f'gcc-{version}' / 'ipkg-install',
         compile_log=output_dir / 'logs' / log_rel,
     )
 
@@ -1989,9 +2041,10 @@ def main(argv: list[str] | None = None) -> int:
                 compare_bootstrap: dict[str, object] | None = None
 
                 if args.phase in ('m2.1', 'all'):
+                    gcc_inputs = inputs or effective_build_inputs(repo, config, (m2_1_spec(),))
                     _, compare_bootstrap = run_m2_1(
                         repo=repo, seed_dir=seed_dir, output_dir=output_dir, jobs=args.jobs, config=config,
-                        gcc_version=inputs['packages'][m2_1_spec().target]['version'] if inputs else M2_GCC_VERSION,
+                        gcc_version=gcc_inputs['packages'][m2_1_spec().target]['version'],
                     )
                 if args.phase in ('m2.2', 'all'):
                     run_m2_2(repo=repo, seed_dir=seed_dir, output_dir=output_dir, jobs=args.jobs, config=config)

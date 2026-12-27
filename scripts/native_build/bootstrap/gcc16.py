@@ -25,6 +25,11 @@ CONDITIONS = {'5': 'isl', '6': 'isl', '7': 'libstdcxx_docs', '10': 'fedora>=29',
 ENV = {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'}
 
 
+def install_version(version):
+    """GCC 16 uses major-only private directories. Keep historical layouts intact."""
+    return version.split('.')[0] if version == VERSION else version
+
+
 def checked(path, expected):
     if not path.is_file() or path.is_symlink() or sha256_file(path) != expected:
         raise RuntimeError(f'Missing or mismatched GCC source: {path}')
