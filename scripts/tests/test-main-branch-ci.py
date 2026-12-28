@@ -102,6 +102,24 @@ class MainBranchCI(unittest.TestCase):
         diff = subprocess.check_output(['git', 'diff', self.main, sha], cwd=self.origin, env=self.env)
         self.assertEqual((work / 'changes.diff').read_bytes(), header + diff)
 
+    def test_review_escapes_invalid_bytes_only_in_git_reports(self):
+        from jenkins_review import prepare
+
+        # Force a text diff even for a file containing NUL.
+        (self.origin / '.gitattributes').write_text('example.h diff\n')
+        original = '/* 中文 */\r\n'.encode() + b'#define VALUE (0x0000\xa00000)\n// \0\xff\n'
+        (self.origin / 'example.h').write_bytes(original)
+        self.git(self.origin, 'add', '.gitattributes', 'example.h')
+        self.git(self.origin, 'commit', '-qm', '添加示例')
+        sha = self.git(self.origin, 'rev-parse', 'HEAD')
+        with patch.dict(os.environ, self.env, clear=True):
+            work = prepare(self.origin, self.main, sha)
+        diff = (work / 'changes.diff').read_bytes().decode('utf-8')
+        self.assertIn('+/* 中文 */\r\n+#define VALUE (0x0000\\xa00000)\n+// \\x00\\xff\n', diff)
+        self.assertEqual((work / 'tree' / 'example.h').read_bytes(), original)
+        for name in ('commits.txt', 'history.txt'):
+            self.assertIn('添加示例', (work / name).read_text(encoding='utf-8'))
+
     def test_only_main_history_can_be_submitted(self):
         for sha in (self.shared, self.main):
             result = self.stage(sha)

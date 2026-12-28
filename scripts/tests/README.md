@@ -61,7 +61,10 @@ an existing implementation and workarounds that leave the root cause intact.
 Findings with one root cause should be grouped together. It reviews
 changes of uncertain origin. A pure upstream sync still uses quota and can
 return `approve` with a summary explaining that upstream code was skipped.
-It has no shell tool or writable checkout. Symlinks and
+The worker escapes invalid UTF-8 bytes and NUL as `\xNN` in `changes.diff`,
+`commits.txt` and `history.txt` so the reader can open them as text.
+Files in `tree/` retain their original bytes.
+Gemini has no shell tool or writable checkout. Symlinks and
 Git metadata are excluded from the source snapshot. The Google account
 used by `owrt-review` consumes Antigravity quota and review materials can
 be sent to Google. Only submit code suitable for that service.
