@@ -534,3 +534,25 @@ After SHA-256 verification, all 333 Linux 7.4 and 628 Linux 6.18.68
 patches applied with zero fuzz over the generic and x86 overlays.
 All 458 mac80211 patches applied with zero fuzz to backports 7.2.
 These were static checks. No kernel generation was allocated.
+
+## OpenWrt upstream sync through `30e256f721`, 2026-12-28
+
+The [OpenWrt range](https://github.com/openwrt/openwrt/compare/1e7005674e...30e256f721)
+leaves the x86 and generic trees, the 6.18.68 pin, the Linux module
+recipes under `package/kernel/linux` and mac80211 unchanged.
+[Kernel.org](https://www.kernel.org/releases.json) lists 7.4 and 6.18.71.
+The stable branch tips still match the release tags at `87b69755cfd3`
+and `68322516d397`. No additional x86/64 backport is needed.
+
+The new VRX320 PCIe and PTM modules target ipq806x, intel_mips and
+lantiq. Neither the amd64 defconfig and fragments nor the three native
+profiles select them. The saved `7.4.0-2-amd64` inventory contains
+neither module among its 390 entries. The local `include/kernel.mk`
+already stages separate symbol files per build variant and kernel
+generation, covering upstream `8ecd50f508`. Keep the atomic rename and
+the dependency filter for `KBUILD_EXTRA_SYMBOLS`.
+
+The updater reported `current`. A separate `validate_patches()` run
+applied the overlays and all 333 patches with zero fuzz to the
+SHA-256-verified Linux 7.4 archive. This was a static check. No kernel
+generation was allocated.
