@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 include $(TOPDIR)/rules.mk
 PKG_NAME:=gcc-offload-nvptx
-SCAN_DEPS = ../gcc-addon.mk
+SCAN_DEPS = ../gcc-addon.mk ../gcc-addon-pack.mk
 GCC_ADDON:=nvptx
 GCC_DEVICE:=nvptx-none
 include $(TOPDIR)/package/devel/gcc-addon.mk

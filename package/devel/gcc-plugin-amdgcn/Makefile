@@ -2,7 +2,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gcc-plugin-amdgcn
-SCAN_DEPS = ../gcc-addon.mk
+SCAN_DEPS = ../gcc-addon.mk ../gcc-addon-pack.mk
 GCC_ADDON_PEER:=libgomp1
 include $(TOPDIR)/package/devel/gcc-addon.mk
 

@@ -11,7 +11,6 @@ PKG_LICENSE_FILES:=COPYING3 COPYING.RUNTIME
 ifdef GCC_ADDON
   PKG_BUILD_PARALLEL:=1
   PKG_INSTALL:=1
-  GCC_ADDON_PEER:=$(if $(filter cobol,$(GCC_ADDON)),gcc-cobol-frontend,gcc-plugin-$(GCC_ADDON))
 endif
 
 include $(INCLUDE_DIR)/package.mk
@@ -24,26 +23,11 @@ NATIVE_RO_SRC:=1
 GCC_TARGET:=x86_64-openwrt-linux-gnu
 GCC_PRIVATE:=usr/lib/gcc/$(GCC_TARGET)/$(firstword $(subst ., ,$(PKG_VERSION)))
 
-# Resolve each pin once when parsing the packaging rules, even on a warm
-# build. The .version stamps contain ABI suffixes, not APK releases.
-gcc_addon_pin = $(if $(filter 1,$(words $(2))),$(1) (=$(patsubst $(1)-%.apk,%,$(2))),\
-	$(error Expected one $(1)-$(PKG_VERSION)-r*.apk in $(NATIVE_REPO_DIR), found $(words $(2))))
-gcc_addon_dep = $(call gcc_addon_pin,$(1),$(notdir $(wildcard $(NATIVE_REPO_DIR)/$(1)-$(PKG_VERSION)-r*.apk)))
-ifeq ($(DUMP)$(PKG_INPUTS_ONLY),)
-  ifneq ($(filter-out clean clean-build force-clean-build download prepare refresh,$(or $(MAKECMDGOALS),all)),)
-    GCC_ADDON_PINS:=$(call gcc_addon_dep,gcc), $(call gcc_addon_dep,$(GCC_ADDON_PEER))
-  endif
-endif
+# The expanded dependencies enter each APK's .pack-key. Keep the pin
+# checks out of PKG_FILE_DEPENDS so they cannot invalidate device objects.
+include $(TOPDIR)/package/devel/gcc-addon-pack.mk
 
 ifdef GCC_ADDON
-define Package/gcc-addon
-  SECTION:=devel
-  CATEGORY:=Development
-  URL:=https://gcc.gnu.org/
-  DEPENDS:=@GCC_USE_VERSION_16 +gcc $(if $(GCC_DEVICE),+libgmp +libmpfr +libmpc)
-  EXTRA_DEPENDS:=$(GCC_ADDON_PINS)
-endef
-
 define Build/Prepare
 	python3 -B $(SCRIPT_DIR)/native-gcc16.py addon --component $(GCC_ADDON) --dl "$(DL_DIR)" --dest "$(PKG_BUILD_DIR)"
 	$(Build/Patch)
