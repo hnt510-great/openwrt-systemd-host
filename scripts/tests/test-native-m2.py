@@ -1488,7 +1488,7 @@ $(eval $(check))
         if not (REPO_ROOT / 'package/feeds/packages/gcc/Makefile').is_file():
             self.skipTest('requires installed feeds')
         hashes = set()
-        for profile in ('router', 'router-dev', 'desktop'):
+        for profile in ('router', 'router-dev', 'desktop', 'full'):
             config = REPO_ROOT / f'configs/x86-64-native-{profile}.config'
             result = recipes.effective_build_inputs(REPO_ROOT, config, (recipes.m2_1_spec(),))
             hashes.add(result['sha256'])

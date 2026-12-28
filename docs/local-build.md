@@ -20,8 +20,13 @@
 | `configs/x86-64-native-router.config` | 纯路由 |
 | `configs/x86-64-native-router-dev.config` | 纯路由和原生开发工具链 |
 | `configs/x86-64-native-desktop.config` | GNOME、Plasma、虚拟化、开发工具与离线安装 ISO |
+| `configs/x86-64-native-full.config` | 本机全功能快照，含 GNOME、Plasma、虚拟化、离线安装 ISO、`gcc-full` 和 Multilib |
 
-三份快照都已选用 [M12 通用 amd64 内核](native-kernel-m12.md)。使用其他输入文件时，
+全功能快照保留本机的选包，其中未选 `openwrt-build-deps`。复用全功能构建目录时，
+从第一次构建起就指定 `NATIVE_CONFIG=configs/x86-64-native-full.config`。
+切换到基础 GCC 可能连带改变 libdrm 的 AMDGPU 支持和图形栈的开发依赖，建议分目录构建。
+
+以上快照都已选用 [M12 通用 amd64 内核](native-kernel-m12.md)。使用其他输入文件时，
 确认其中有 `CONFIG_NATIVE_AMD64_KERNEL=y`。`.config` 中的 `CONFIG_PACKAGE_kmod-*` 仍可用于选择固件和工具。
 构建时按有效配置移除独立驱动包，保留用户态 `kmod`。新增驱动要核对
 `configs/kernel/amd64.config`、片段和生成的模块清单。
