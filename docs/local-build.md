@@ -19,12 +19,16 @@
 | --- | --- |
 | `configs/x86-64-native-router.config` | 纯路由 |
 | `configs/x86-64-native-router-dev.config` | 纯路由和原生开发工具链 |
-| `configs/x86-64-native-desktop.config` | GNOME、Plasma、虚拟化、开发工具与离线安装 ISO |
-| `configs/x86-64-native-full.config` | 本机全功能快照，含 GNOME、Plasma、虚拟化、离线安装 ISO、`gcc-full` 和 Multilib |
+| `configs/x86-64-native-desktop.config` | 双桌面和完整 GCC，预装 `openwrt-build-deps`，可用于[自托管构建](openwrt-self-host.md) |
+| `configs/x86-64-native-full.config` | 全功能桌面配置，保留完整 GCC，省去 `openwrt-build-deps` 和它引入的 `swig` |
 
-全功能快照保留本机的选包，其中未选 `openwrt-build-deps`。复用全功能构建目录时，
-从第一次构建起就指定 `NATIVE_CONFIG=configs/x86-64-native-full.config`。
-切换到基础 GCC 可能连带改变 libdrm 的 AMDGPU 支持和图形栈的开发依赖，建议分目录构建。
+`desktop` 和 `full` 都提供 GNOME、Plasma、虚拟化和离线安装 ISO。两者均选用
+`gcc-full`，包含 Multilib、NVPTX 和 AMDGCN。两份配置都启用 `xdg-utils`，
+由它带入 `gio` 和 `desktop-file-utils`，提供打开链接和管理文件关联的工具。
+
+`full` 是独立快照，与工作区的 `.config` 分开维护。要使用该快照，从第一次构建起
+就指定 `NATIVE_CONFIG=configs/x86-64-native-full.config`。如果另行定制基础 GCC 配置，
+建议分目录构建，避免来回切换 libdrm 的 AMDGPU 支持导致图形栈重编。
 
 以上快照都已选用 [M12 通用 amd64 内核](native-kernel-m12.md)。使用其他输入文件时，
 确认其中有 `CONFIG_NATIVE_AMD64_KERNEL=y`。`.config` 中的 `CONFIG_PACKAGE_kmod-*` 仍可用于选择固件和工具。

@@ -12,7 +12,7 @@
 | 任务 | 入口 |
 | --- | --- |
 | 在已配置的 Gitea 主仓确认合入 | [`git push-and-wait`、退出码与按提交查询 Jenkins 报告](../scripts/tests/README.md#daily-pushes) |
-| 准备 feed、选择 router、router-dev 或 desktop | [配置与构建](local-build.md#选择配置并构建) · [叠加功能片段](local-build.md#叠加功能片段) |
+| 准备 feed、选择 router、router-dev、desktop 或 full | [配置与构建](local-build.md#选择配置并构建) · [叠加功能片段](local-build.md#叠加功能片段) |
 | 只构建完整镜像 | `python3 scripts/build-and-publish.py build-only -j16 V=s` |
 | 只构建包和内核仓所需产物 | [滚动构建](incremental-build-acceleration-validation.md) |
 | 按源码路径编译、按 APK 名重建或检查签名依赖 | [构建组件与产物](local-build.md#构建组件与产物) |
