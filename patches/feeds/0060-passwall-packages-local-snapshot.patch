@@ -339,7 +339,7 @@ index 1ec94de4869f5abf86633856faf653a2c49206a5..d3981082574ee5b996a5629787c42408
  PKG_BUILD_FLAGS:=no-mips16
  
 diff --git a/smartdns/Makefile b/smartdns/Makefile
-index 36f4aad22eac53209ab89314a9c4c281928c62a3..11108ce016103c04339368e2e1438d11b2e2c142 100644
+index 080de7004eb6eec8bd19e825e337deba73cdfbc9..2d61a57542429ade493b23e313df62af09904730 100644
 --- a/smartdns/Makefile
 +++ b/smartdns/Makefile
 @@ -30,14 +30,9 @@ PKG_BUILD_PARALLEL:=1

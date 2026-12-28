@@ -1,5 +1,5 @@
 diff --git a/ddns-go/Makefile b/ddns-go/Makefile
-index 173aa1e2cf497f905d0b09be9e1c02d56ff43cef..103a01c99b0915632fac91ae02a48952a65a06d2 100644
+index be054e28aacef6755b163748330d1f68f6f8c78a..e421add0b2b2c028bad2b7a4b73342cff4863804 100644
 --- a/ddns-go/Makefile
 +++ b/ddns-go/Makefile
 @@ -17,17 +17,17 @@ PKG_LICENSE:=MIT

@@ -8848,7 +8848,7 @@ index 7cef09d71b71a07c67adfe0b0a66d70e0e1f110f..9bc6ac073527130ee18b99deb069c6f8
  $(eval $(call BuildPackage,libmpc))
 +$(eval $(call BuildPackage,libmpc-dev))
 diff --git a/libs/libnvme/Makefile b/libs/libnvme/Makefile
-index ce7c28f502bab02f84079a1c21a4468c668d0f07..23db74329cb3c91bd35916e3d4c276bf18f456da 100644
+index a2d37fc5c5b3304e9a0be222cb70589df7cee3a5..b324a762228dc5c0a658bafc55810af4a5f19f6b 100644
 --- a/libs/libnvme/Makefile
 +++ b/libs/libnvme/Makefile
 @@ -16,6 +16,8 @@ PKG_LICENSE:=GPL-2.0-or-later
