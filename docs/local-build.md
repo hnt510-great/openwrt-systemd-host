@@ -108,6 +108,8 @@ GCC 16 的 M2 只冻结必要的构建根包。完整语言、Multilib 和其他
 
 `make package/<源码路径>/compile V=s` 编译单个配方。已知 APK 名时，使用
 `make rebuild-targets NATIVE_REBUILD_PACKAGES='包名 …'` 解析生产者并重建。
+即使当前配置未选中 `gcc-go`、`libc32` 等工具链子包，也可以按名从同代 M2 安装缓存
+重打包。已有回执与版本、依赖规则仍匹配时复用签名包，点名不会改变镜像选包。
 `make native-root-refresh` 刷新构建根中已安装的工具。
 使用 `make native-shell NATIVE_OVERLAY_PKGS="包名 …"` 在签名构建根中检查依赖。
 `python3 scripts/native-kernel-track.py --verify-only` 校验默认目录中的 Track 1 资产。

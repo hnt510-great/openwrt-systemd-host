@@ -91,6 +91,24 @@ class BtfTests(unittest.TestCase):
 
 
 class ContentTests(unittest.TestCase):
+    def test_i686_soname_requires_type_abi_only_in_public_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def library(value):
+                subprocess.run(['as', '--32', '-o', 'test.o'], cwd=tmp, check=True, text=True,
+                               input=f'.data\n.globl flag\nflag: .long {value}\n')
+                subprocess.run(['ld', '-m', 'elf_i386', '-shared', '-soname', 'libtest.so.1',
+                                '-o', 'libtest.so.1', 'test.o'], cwd=tmp, check=True)
+                return (Path(tmp) / 'libtest.so.1').read_bytes()
+
+            old, new = library(1), library(2)
+        for directory, role in (('usr/lib32', 'public_shared_lib'), ('usr/lib32/sub', 'private_shared_lib')):
+            with self.subTest(directory=directory):
+                summaries = []
+                findings = diagnose.analyze_content(f'{directory}/libtest.so.1', old, new, elf_summaries=summaries)
+                self.assertEqual(summaries[0]['role'], role)
+                self.assertEqual('missing_type_abi_evidence' in {f.code for f in findings}, role == 'public_shared_lib')
+                self.assertFalse(diagnose._elf_eligible_after_cold_rebuild(summaries[0]))
+
     def test_embedded_bpf_with_reordered_btf(self):
         old_bpf = bpf_object(make_btf([FWD_A, FWD_B]))
         new_bpf = bpf_object(make_btf([FWD_B, FWD_A]))

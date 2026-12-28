@@ -24,6 +24,41 @@ from native_build.root.repository.producers import read_producers_ledger, write_
 RELEASE = load_script('native-release')
 
 
+class RebuildTargetTests(unittest.TestCase):
+    def test_explicit_toolchain_outputs_without_profile_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            repo, work, m2 = tree / 'repo', tree / 'work', tree / 'm2'
+            repo.mkdir()
+            work.mkdir()
+            config, info = work / 'config', work / 'info'
+            config.write_text('CONFIG_PACKAGE_demo=y\n')
+            info.write_text('Source-Makefile: package/feeds/packages/gcc/Makefile\nPackage: gcc-go\n'
+                            'Source-Makefile: package/libs/glibc/Makefile\nPackage: libc32\n'
+                            'Source-Makefile: package/demo/Makefile\nPackage: demo\n')
+            write_producers_ledger(repo, {'libc32': dict(track='userspace', source='package/libs/glibc'),
+                                          'gcc': dict(track='m2', source='m2')})
+            args = ['rebuild-targets', '--repo', str(tree), '--config', str(config), '--packageinfo', str(info),
+                    '--packages-dir', str(repo), '--work-dir', str(work), '--m2-dir', str(m2),
+                    '--make', 'make', '--packages']
+            with (patch.object(RELEASE.toolchain_packages, 'ensure_packages', return_value=True) as ensure,
+                  patch.object(RELEASE, 'sync_repo_metadata_to_workspace') as sync,
+                  patch.object(RELEASE.subprocess, 'run') as make):
+                with self.assertRaisesRegex(ValueError, 'outside userspace'):
+                    RELEASE.main(args + ['gcc-go gcc'])
+                ensure.assert_not_called()
+                RELEASE.main(args + ['gcc-go libc32'])
+                ensure.assert_called_once_with(tree, m2, repo, config, work, {'gcc-go', 'libc32'})
+                sync.assert_called_once_with(tree, repo, repo / '.repo-index.flock', work)
+                make.assert_not_called()
+                ensure.return_value = False
+                RELEASE.main(args + ['gcc-go demo'])
+                self.assertEqual(ensure.call_args.args[-1], {'gcc-go'})
+                sync.assert_called_once()
+                self.assertEqual(make.call_args.args[0], ['make', '-r', f'NATIVE_CONFIG={config}',
+                                                          'NATIVE_EXTRA_PACKAGES=demo', 'package/demo/compile'])
+
+
 class JenkinsSelectionTests(unittest.TestCase):
     def vm_result(self, name):
         row = dict(name=name, status='PASS')

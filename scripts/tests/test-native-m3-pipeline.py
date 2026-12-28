@@ -703,6 +703,11 @@ class TestNativeM3Helpers(unittest.TestCase):
             (candidate / 'm2' / 'data').write_text('new')
             (candidate / 'root.json').write_text('{}')
             (candidate / 'repo' / apk_name).write_text('new')
+            work = base / 'work'
+            receipts = native_bootstrap.toolchain_packages.RECEIPTS
+            for directory, value in ((work, 'old'), (candidate, 'new')):
+                (directory / receipts).parent.mkdir(parents=True)
+                (directory / receipts).write_text(value)
 
             def entries(_, track):
                 return [('gcc', candidate / 'repo' / apk_name, 'package/gcc')] if track == 'm2' else []
@@ -721,19 +726,25 @@ class TestNativeM3Helpers(unittest.TestCase):
                     raise OSError('injected M2 switch failure')
                 original_replace(source, dest)
 
-            arguments = (REPO_ROOT, repo, root, manifest, m2, candidate, base, candidate / 'm2')
+            arguments = (REPO_ROOT, repo, root, manifest, m2, candidate, base, candidate / 'm2', work)
+            assets = (root / 'data', m2 / 'data', repo / 'packages.adb', repo / apk_name, work / receipts)
             with mock.patch.object(native_bootstrap, 'package_entries', entries), \
                  mock.patch.object(native_bootstrap, 'import_packages', publish):
-                with mock.patch.object(native_bootstrap.os, 'replace', fail_m2_switch):
-                    with self.assertRaisesRegex(OSError, 'injected M2 switch failure'):
+                for fault, message in (
+                    (mock.patch.object(native_bootstrap.os, 'replace', fail_m2_switch), 'injected M2 switch failure'),
+                    (mock.patch.object(native_bootstrap, 'write_text_atomic', side_effect=OSError('receipt failure')),
+                     'receipt failure'),
+                ):
+                    with fault, self.assertRaisesRegex(OSError, message):
                         native_bootstrap.activate(*arguments)
-                for path in (root / 'data', m2 / 'data', manifest, repo / 'packages.adb', repo / apk_name):
-                    self.assertEqual(path.read_text(), 'old')
-                (candidate / 'root').mkdir()
-                (candidate / 'root' / 'data').write_text('new')
-                (candidate / 'root.json').write_text('{}')
+                    for path in (*assets, manifest):
+                        self.assertEqual(path.read_text(), 'old')
+                    for name in ('root', 'm2'):
+                        (candidate / name).mkdir(exist_ok=True)
+                        (candidate / name / 'data').write_text('new')
+                    (candidate / 'root.json').write_text('{}')
                 native_bootstrap.activate(*arguments)
-            for path in (root / 'data', m2 / 'data', repo / 'packages.adb', repo / apk_name):
+            for path in assets:
                 self.assertEqual(path.read_text(), 'new')
             self.assertEqual((repo / 'unrelated.apk').read_text(), 'keep')
 

@@ -1404,6 +1404,47 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
 
 
 class NativeM2RecipeDumpTests(unittest.TestCase):
+    def test_addon_pack_keys_require_unique_compiler_and_peer_without_prepare(self):
+        version = recipes.gcc16.VERSION
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            config = work / 'config'
+            config.write_text('CONFIG_USE_APK=y\nCONFIG_TARGET_BOARD="x86"\nCONFIG_TARGET_SUBTARGET="64"\n')
+            repo = work / 'repo'
+            repo.mkdir()
+            gcc = repo / f'gcc-{version}-r2.apk'
+            gcc.touch()
+            for name, peer in (('gcc-offload-amdgcn', 'gcc-plugin-amdgcn'), ('gcc-offload-nvptx', 'gcc-plugin-nvptx'),
+                               ('gcc-gcobol', 'gcc-cobol-frontend'), ('gcc-plugin-amdgcn', 'libgomp1')):
+                with self.subTest(package=name):
+                    recipe = 'package/devel/' + name
+                    key = work / f'build_dir/{name}-{version}/.pkgdir/{name}.pack-key'
+                    cmd = ['make', '-rs', '-C', REPO_ROOT / recipe, f'TOPDIR={REPO_ROOT}', f'BUILD_SUBDIR={recipe}',
+                           'NATIVE_BUILD=1', f'NATIVE_WORK_DIR={work}', f'NATIVE_REPO_DIR={repo}',
+                           f'DOTCONFIG={config}', f'NATIVE_SELECT_PACKAGES={name}', key]
+                    apk = repo / f'{peer}-{version}-r3.apk'
+                    apk.touch()
+                    subprocess.run(cmd, check=True)
+                    before = key.read_text()
+                    self.assertIn(f'Depends: gcc={version}-r2, {peer}={version}-r3', before)
+                    if name == 'gcc-gcobol':
+                        self.assertIn(f', libgcobol2={version}-r', before)
+
+                    def rejected(count):
+                        result = subprocess.run(cmd, capture_output=True, text=True)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(f'found {count}', result.stderr)
+                        self.assertEqual(key.read_text(), before)
+
+                    for required in (gcc, apk):
+                        duplicate = repo / (required.stem + '0.apk')
+                        duplicate.touch()
+                        rejected(2)
+                        duplicate.unlink()
+                        required.unlink()
+                        rejected(0)
+                        required.touch()
+
     def test_glibc32_configure_uses_matching_c_and_cxx(self):
         makefile = r'''
 qstrip = $(subst ",,$(1))

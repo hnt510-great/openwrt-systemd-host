@@ -272,6 +272,7 @@ rebuild-targets:
 	+@python3 "$(SCRIPT_DIR)/native-release.py" rebuild-targets \
 		--repo "$(TOPDIR)" --packages "$(NATIVE_REBUILD_PACKAGES)" \
 		--packageinfo "$(TMP_DIR)/.packageinfo" --packages-dir "$(NATIVE_REPO_DIR)" \
+		--work-dir "$(NATIVE_WORK_DIR)" --m2-dir "$(NATIVE_M2_DIR)" \
 		--make "$(MAKE)" --config "$(DOTCONFIG)"
 
 .PHONY: world rolling-packages rebuild-targets

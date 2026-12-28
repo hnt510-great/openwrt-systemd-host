@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Only the device or COBOL runtime is built here. Host GCC belongs to M2.
+# Device compilers, the COBOL runtime and the AMD host plugin share one source.
 PKG_VERSION:=16.2.1
 PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
 PKG_SOURCE_URL:=
@@ -8,8 +8,11 @@ PKG_SOURCE:=$(word 1,$(gcc16_source))
 PKG_HASH:=$(word 2,$(gcc16_source))
 PKG_LICENSE:=GPL-3.0-or-later WITH GCC-exception-3.1
 PKG_LICENSE_FILES:=COPYING3 COPYING.RUNTIME
-PKG_BUILD_PARALLEL:=1
-PKG_INSTALL:=1
+ifdef GCC_ADDON
+  PKG_BUILD_PARALLEL:=1
+  PKG_INSTALL:=1
+  GCC_ADDON_PEER:=$(if $(filter cobol,$(GCC_ADDON)),gcc-cobol-frontend,gcc-plugin-$(GCC_ADDON))
+endif
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -20,12 +23,19 @@ NATIVE_BUILD_DIR:=$(PKG_BUILD_DIR)-build
 NATIVE_RO_SRC:=1
 GCC_TARGET:=x86_64-openwrt-linux-gnu
 GCC_PRIVATE:=usr/lib/gcc/$(GCC_TARGET)/$(firstword $(subst ., ,$(PKG_VERSION)))
-# The .version stamps contain ABI suffixes, not APK releases.
-gcc_addon_apks=$(notdir $(wildcard $(NATIVE_REPO_DIR)/$(1)-$(PKG_VERSION)-r*.apk))
-gcc_addon_pin=$(if $(filter 1,$(words $(call gcc_addon_apks,$(1)))),$(1) (=$(patsubst $(1)-%.apk,%,$(call gcc_addon_apks,$(1)))))
-GCC_ADDON_PEER:=$(if $(filter cobol,$(GCC_ADDON)),gcc-cobol-frontend,gcc-plugin-$(GCC_ADDON))
-GCC_ADDON_PINS:=$(call gcc_addon_pin,gcc)$(if $(call gcc_addon_pin,$(GCC_ADDON_PEER)),$(comma) $(call gcc_addon_pin,$(GCC_ADDON_PEER)))
 
+# Resolve each pin once when parsing the packaging rules, even on a warm
+# build. The .version stamps contain ABI suffixes, not APK releases.
+gcc_addon_pin = $(if $(filter 1,$(words $(2))),$(1) (=$(patsubst $(1)-%.apk,%,$(2))),\
+	$(error Expected one $(1)-$(PKG_VERSION)-r*.apk in $(NATIVE_REPO_DIR), found $(words $(2))))
+gcc_addon_dep = $(call gcc_addon_pin,$(1),$(notdir $(wildcard $(NATIVE_REPO_DIR)/$(1)-$(PKG_VERSION)-r*.apk)))
+ifeq ($(DUMP)$(PKG_INPUTS_ONLY),)
+  ifneq ($(filter-out clean clean-build force-clean-build download prepare refresh,$(or $(MAKECMDGOALS),all)),)
+    GCC_ADDON_PINS:=$(call gcc_addon_dep,gcc), $(call gcc_addon_dep,$(GCC_ADDON_PEER))
+  endif
+endif
+
+ifdef GCC_ADDON
 define Package/gcc-addon
   SECTION:=devel
   CATEGORY:=Development
@@ -35,7 +45,6 @@ define Package/gcc-addon
 endef
 
 define Build/Prepare
-	test -n "$(call gcc_addon_pin,gcc)" && test -n "$(call gcc_addon_pin,$(GCC_ADDON_PEER))"
 	python3 -B $(SCRIPT_DIR)/native-gcc16.py addon --component $(GCC_ADDON) --dl "$(DL_DIR)" --dest "$(PKG_BUILD_DIR)"
 	$(Build/Patch)
 endef
@@ -64,4 +73,5 @@ define Package/$(PKG_NAME)/install
 	$(INSTALL_DIR) $(1)/usr
 	$(CP) $(PKG_INSTALL_DIR)/usr/. $(1)/usr/
 endef
+endif
 endif
