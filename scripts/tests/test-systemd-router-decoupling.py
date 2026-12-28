@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 import unittest
 
+from native_profiles import profiles_with
+
 
 TREE = Path(__file__).resolve().parents[2]
 KCONFIG_TREE = Path(os.environ.get('OPENWRT_KCONFIG_TREE', str(TREE))).resolve()
@@ -351,11 +353,12 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
             'PACKAGE_openwrt-desktop', 'PACKAGE_gnome-shell', 'PACKAGE_flatpak',
         ])
 
-    def test_full_desktop_config_retains_existing_features(self):
-        cfg = self.normalize(TREE / 'configs/x86-64-native-desktop.config')
-        self.assertSelected(cfg, [
+    def test_desktop_profiles_retain_existing_features(self):
+        features = [
             'OPENWRT_SYSTEMD', 'NATIVE_AMD64_KERNEL', 'USE_GLIBC', 'USE_APK', 'INSTALLER_ISO_IMAGES',
             'PACKAGE_openwrt-desktop', 'PACKAGE_gnome-remote-desktop',
+            'PACKAGE_gcc-full', 'PACKAGE_gcc-multilib', 'PACKAGE_gcc-offload-nvptx', 'PACKAGE_gcc-offload-amdgcn',
+            'PACKAGE_xdg-utils', 'PACKAGE_gio', 'PACKAGE_desktop-file-utils',
             'PACKAGE_openwrt-flatpak', 'PACKAGE_flatpak',
             'PACKAGE_xdg-desktop-portal', 'PACKAGE_xdg-desktop-portal-gnome',
             'PACKAGE_podman', 'PACKAGE_openwrt-podman-rootless',
@@ -363,7 +366,10 @@ class SystemdRouterDecouplingTests(unittest.TestCase):
             'PACKAGE_samba4-server', 'PACKAGE_luci-app-samba4',
             'PACKAGE_wsdd2', 'PACKAGE_avahi-dbus-daemon',
             'PACKAGE_libvirt-daemon', 'PACKAGE_virt-manager', 'PACKAGE_luci-app-qemu',
-        ])
+        ]
+        for path in profiles_with('CONFIG_PACKAGE_openwrt-desktop=y'):
+            with self.subTest(config=path.name):
+                self.assertSelected(self.normalize(path), features)
 
 
 if __name__ == '__main__':

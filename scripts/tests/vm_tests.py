@@ -11,12 +11,14 @@ import sys
 import tempfile
 import time
 
+from native_profiles import PROFILES, check_profile, media_features
 from native_test import ROOT, IMAGES, REPO
 import vm_parallel
 from vm_helpers import GUEST_CHECKS, decompress_base, ovmf_files
 
 sys.path.insert(0, str(ROOT / 'scripts'))
 from native_build import vm_plan
+from native_build.kernel import profile as kernel_profile
 from native_build.vm_plan import ISO_CASES, REQUIRES, guest_checks, select
 
 TESTS = ROOT / 'scripts/tests'
@@ -182,15 +184,17 @@ def metadata(profile, listing):
     if listing and not os.getenv('OPENWRT_FROZEN') and (profile or not path.is_file()):
         if not profile:
             return {}, set(REQUIRES.values()), True
-        config = (ROOT / f'configs/x86-64-native-{profile}.config').read_text().splitlines()
-        packages = {line[15:-2] for line in config if line.startswith('CONFIG_PACKAGE_') and line.endswith('=y')}
-        return {}, packages, 'CONFIG_INSTALLER_ISO_IMAGES=y' in config
+        config = kernel_profile.project(PROFILES[profile].read_text(), {}).splitlines()
+        packages, has_iso = media_features(config)
+        if 'CONFIG_NATIVE_AMD64_HEADERS=y' in config:
+            packages.add('linux-headers-amd64')
+        return {}, packages, has_iso
     media = json.loads(path.read_text())
     packages = {pkg['name'] for pkg in media['installed_packages']}
-    actual = 'desktop' if 'openwrt-desktop' in packages else 'router-dev' if 'gcc' in packages else 'router'
-    if profile and profile != actual:
-        raise ValueError(f'Requested {profile}, found {actual} image')
-    return media, packages, bool(media.get('installer_iso'))
+    has_iso = bool(media.get('installer_iso'))
+    if profile:
+        check_profile(PROFILES[profile], packages, has_iso)
+    return media, packages, has_iso
 
 
 def planned_cases(args, packages, has_iso, summary):

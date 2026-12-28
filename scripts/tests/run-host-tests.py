@@ -16,6 +16,8 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
+from native_profiles import PROFILES
+
 TESTS_DIR = Path(__file__).resolve().parent
 ROOT = TESTS_DIR.parents[1]
 
@@ -403,7 +405,7 @@ def selected_tests(suites, gate, config=None, apk_only=False):
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--gate', choices=('commit', 'artifact', 'vm'), help='Run one test stage')
-    parser.add_argument('--profile', choices=('router', 'router-dev', 'desktop'))
+    parser.add_argument('--profile', choices=PROFILES)
     parser.add_argument('--frozen', type=Path, help='Run artifact or VM checks on a frozen candidate')
     parser.add_argument('--plan', type=Path, help='VM case plan for a frozen candidate (instead of --suite)')
     parser.add_argument('--apk-only', action='store_true', help='Exclude media checks')
@@ -477,7 +479,7 @@ def main() -> int:
         os.environ['CC_FOR_BUILD'] = 'false'
     if args.gate == 'artifact':
         from native_test import WORK
-        path = (ROOT / f'configs/x86-64-native-{args.profile}.config' if args.profile else
+        path = (PROFILES[args.profile] if args.profile else
                 ROOT / os.environ.get('NATIVE_CONFIG', WORK / 'tmp/.effective.config'))
         if path.is_file():
             config = set(path.read_text().splitlines())

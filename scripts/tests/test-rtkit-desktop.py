@@ -9,6 +9,8 @@ import subprocess
 import tempfile
 import unittest
 
+from native_profiles import profiles_with
+
 ROOT = Path(__file__).resolve().parents[2]
 RTKIT = ROOT / 'package/custom/rtkit'
 DESKTOP = ROOT / 'package/custom/openwrt-desktop'
@@ -292,9 +294,9 @@ class KernelBaseline(unittest.TestCase):
         self.assertNotIn('CONFIG_UCLAMP_TASK=y', lines)
 
     def test_desktop_configs(self):
-        for name in ['configs/gnome-desktop.config', 'configs/x86-64-native-desktop.config']:
-            lines = (ROOT / name).read_text().splitlines()
-            with self.subTest(config=name):
+        for path in [ROOT / 'configs/gnome-desktop.config', *profiles_with('CONFIG_PACKAGE_openwrt-desktop=y')]:
+            lines = path.read_text().splitlines()
+            with self.subTest(config=path.name):
                 for line in ['CONFIG_KERNEL_PREEMPT=y', '# CONFIG_KERNEL_PREEMPT_NONE is not set',
                              'CONFIG_KERNEL_RT_GROUP_SCHED_DEFAULT_DISABLED=y', 'CONFIG_PACKAGE_rtkit=y']:
                     self.assertEqual(lines.count(line), 1, line)
