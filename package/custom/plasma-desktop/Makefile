@@ -10,7 +10,7 @@ PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
 
 KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=Plasma Desktop
-KF6_DEPENDS:=+qt6quick +qt6quick-widgets +qt6base-dbus +qt6base-widgets +qt6svg +qt6base-concurrent +qt65compat +qt6base-sql +qt6waylandclient +kf6-kauth +kf6-kcrash +kf6-kconfig +kf6-ki18n +kf6-kcmutils +kf6-knewstuff +kf6-kio +kf6-knotifications +kf6-knotifyconfig +kf6-attica +kf6-krunner +kf6-kglobalaccel +kf6-kcoreaddons +kf6-kguiaddons +kf6-kdbusaddons +kf6-kwidgetsaddons +kf6-kcodecs +kf6-sonnet +kf6-kpackage +kf6-kiconthemes +kf6-kxmlgui +kf6-ksvg +kf6-kirigami +kirigami-addons +kf6-qqc2-desktop-style +kf6-kitemmodels +kf6-kded +plasma5support +libplasma +plasma-activities +plasma-activities-stats +polkit-qt6 +libcanberra +libwayland +plasma-workspace +kwin +kscreenlocker +libksysguard +libX11 +libudev +libxcb +glib2 +libibus +libwacom +libxkbcommon +libxkbfile
+KF6_DEPENDS:=+qt6quick +qt6quick-widgets +qt6base-dbus +qt6base-widgets +qt6svg +qt6base-concurrent +qt65compat +qt6base-sql +qt6waylandclient +kf6-kauth +kf6-kcrash +kf6-kconfig +kf6-ki18n +kf6-kcmutils +kf6-knewstuff +kf6-kio +kf6-knotifications +kf6-knotifyconfig +kf6-attica +kf6-krunner +kf6-kglobalaccel +kf6-kcoreaddons +kf6-kguiaddons +kf6-kdbusaddons +kf6-kwidgetsaddons +kf6-kcodecs +kf6-sonnet +kf6-kpackage +kf6-kiconthemes +kf6-kxmlgui +kf6-ksvg +kf6-kirigami +kirigami-addons +kf6-qqc2-desktop-style +kf6-kitemmodels +kf6-kded +plasma5support +libplasma +plasma-activities +plasma-activities-stats +polkit-qt6 +libcanberra +libwayland +plasma-workspace +kwin +kscreenlocker +libksysguard +libX11 +libudev-systemd +libxcb +glib2 +libibus +libwacom +libxkbcommon +libxkbfile
 KF6_CMAKE_OPTIONS:=-DBUILD_DOC=OFF -DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=ON -DCMAKE_DISABLE_FIND_PACKAGE_AccountsQt6=ON -DCMAKE_DISABLE_FIND_PACKAGE_KAccounts6=ON -DCMAKE_DISABLE_FIND_PACKAGE_KF6Baloo=ON -DCMAKE_DISABLE_FIND_PACKAGE_PackageKitQt6=ON -DCMAKE_DISABLE_FIND_PACKAGE_SDL2=ON
 
 NATIVE_DEV_DEPENDS:=glib2-dev kf6-attica-dev kf6-kauth-dev kf6-kcmutils-dev kf6-kcodecs-dev \
@@ -29,6 +29,7 @@ NATIVE_TOOL_DEPENDS:=kf6-kconfig-dev qt6shadertools-dev spirv-tools wayland-scan
 
 NATIVE_DEV_DEPENDS+=libcanberra-dev libibus-dev polkit-qt6-dev qt65compat-dev xkeyboard-config-dev
 
+KF6_RUNTIME_ONLY:=1
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

@@ -30,6 +30,7 @@ NATIVE_DEV_DEPENDS := \
 	libubox-dev \
 	libjson-c-dev \
 	libustream-openssl-dev \
+	PACKAGE_uhttpd-mod-lua:liblua-dev \
 	PACKAGE_uhttpd-mod-ubus:libubus-dev \
 	PACKAGE_uhttpd-mod-ucode:libucode-dev
 

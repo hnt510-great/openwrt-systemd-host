@@ -320,6 +320,10 @@ def build_image(
                 else:
                     child.unlink()
 
+        # Move boot payloads from installed APKs to the ESP before prepare_rootfs
+        # strips /boot from the squashfs. The installer uses the same ESP tree.
+        boot = prepare_esp(repo_root, work, config, km, source_date_epoch,
+                           rootfs=rootfs, installed=installed)
         prepare_rootfs(
             repo_root=repo_root,
             rootfs=rootfs,
@@ -352,7 +356,6 @@ def build_image(
         output_path.parent.mkdir(parents=True, exist_ok=True)
         staged_dir = Path(cleanup.enter_context(tempfile.TemporaryDirectory(
             dir=output_path.parent, prefix='.native-image-staging.')))
-        boot = prepare_esp(repo_root, work, config, km, source_date_epoch)
         if installer_enabled:
             staged_iso = staged_dir / installer_path.name
             installer_catalog = build_iso(

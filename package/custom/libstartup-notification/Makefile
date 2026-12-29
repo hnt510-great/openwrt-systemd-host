@@ -12,6 +12,7 @@ PKG_INSTALL:=1
 PKG_FIXUP:=autoreconf
 PKG_BUILD_PARALLEL:=1
 
+NATIVE_TOOL_DEPENDS:=autoconf automake libtool
 NATIVE_DEV_DEPENDS:=libX11-dev libxcb-dev libxcb-util-dev libXext-dev
 
 include $(INCLUDE_DIR)/package.mk
@@ -22,8 +23,6 @@ define Package/libstartup-notification
   TITLE:=libstartup-notification GNOME platform dependency
   DEPENDS:=+libX11 +libxcb +libxcb-util +libXext
 endef
-
-NATIVE_EXTRA_ENV:=lf_cv_sane_realloc=yes
 
 NATIVE_CONFIGURE_ARGS += --disable-static
 

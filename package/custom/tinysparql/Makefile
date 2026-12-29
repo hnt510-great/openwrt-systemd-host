@@ -10,7 +10,7 @@ PKG_LICENSE:=LGPL-2.1-or-later
 NATIVE_DEV_DEPENDS:=json-glib-dev libxml2-dev libsqlite3-dev icu-dev \
 	libsoup3-dev systemd-dev
 NATIVE_TOOL_DEPENDS:=glib2-utils gettext-tools
-GNOME_DEV_DEPENDS:=+json-glib-dev +libsoup3-dev +libsqlite3-dev
+GNOME_DEV_DEPENDS:=+libxml2-dev +json-glib-dev +libsoup3-dev +libsqlite3-dev
 GNOME_TITLE:=SPARQL semantic desktop library
 GNOME_DEPENDS:=+glib2-gir +json-glib +libxml2 +libsqlite3 +icu +libsoup3
 GNOME_MESON_ARGS:=-Ddocs=false -Dman=false -Dintrospection=enabled -Dvapi=disabled -Dtests=false -Dstemmer=disabled -Dunicode_support=icu -Davahi=disabled -Dbash_completion=false -Dsystemd_user_services=true

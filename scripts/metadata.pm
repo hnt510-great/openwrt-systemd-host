@@ -255,6 +255,7 @@ sub parse_package_metadata($) {
 		/^Source-Native-Tool-Depends:\s*(.+)\s*$/ and $src->{native_tool_depends} = [ split /\s+/, $1 ];
 		/^Source-Native-Build-Receipt:\s*1\s*$/ and $src->{native_build_receipt} = 1;
 		next unless $pkg;
+		/^Native-Runtime-Depends-Config:\s*(.+)\s*$/ and $pkg->{native_runtime_config} = $1;
 		/^Native-Dev-Depends:\s*(.+)\s*$/ and $pkg->{native_dev_depends} = [ split /\s+/, $1 ];
 		/^Native-Tool-Depends:\s*(.+)\s*$/ and $pkg->{native_tool_depends} = [ split /\s+/, $1 ];
 		/^Version: \s*(.+)\s*$/ and $pkg->{version} = $1;

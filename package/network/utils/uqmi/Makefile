@@ -16,6 +16,9 @@ PKG_LICENSE_FILES:=
 PKG_FLAGS:=nonshared
 PKG_BUILD_FLAGS:=gc-sections
 
+NATIVE_DEV_DEPENDS:=libubox-dev
+NATIVE_TOOL_DEPENDS:=python3
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
@@ -32,16 +35,14 @@ define Package/uqmi/description
   the QMI-protocol.
 endef
 
-TARGET_CFLAGS += \
-	-I$(STAGING_DIR)/usr/include \
-	-Wno-error=maybe-uninitialized
+NATIVE_EXTRA_CFLAGS += -Wno-error=maybe-uninitialized
 
 CMAKE_OPTIONS += \
 	-DDEBUG=1
 
 define Package/uqmi/install
 	$(INSTALL_DIR) $(1)/sbin
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/uqmi/uqmi $(1)/sbin/
+	$(INSTALL_BIN) $(CMAKE_BINARY_DIR)/uqmi/uqmi $(1)/sbin/
 	$(CP) ./files/* $(1)/
 endef
 

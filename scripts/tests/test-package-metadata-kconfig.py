@@ -222,7 +222,9 @@ class PackageMetadataKconfigTests(unittest.TestCase):
             'Source-Makefile: package/libs/glibc/Makefile\n'
             'Package: libc\nPackage: libc-static\nPackage: ldd\n'
             'Source-Makefile: package/feeds/packages/zstd/Makefile\n'
-            'Package: libzstd\nPackage: zstd\n'
+            'Source-Native-Dev-Depends: cli-headers\n'
+            'Package: libzstd\nPackage: libzstd-dev\nPackage: zstd\n'
+            'Source-Makefile: package/headers/Makefile\nPackage: cli-headers\n'
             'Source-Makefile: package/consumer/Makefile\n'
             'Source-Native-Dev-Depends: libc-static\nPackage: consumer\n')
         config = self.root / 'config'
@@ -237,14 +239,41 @@ class PackageMetadataKconfigTests(unittest.TestCase):
         }))
         command = ['perl', str(GENERATOR), '--selective', '--config', str(config),
                    '--m2-manifest', str(manifest), 'mk', str(source)]
-        config.write_text('CONFIG_PACKAGE_gcc=y\nCONFIG_PACKAGE_libc=y\n')
+        config.write_text('CONFIG_PACKAGE_gcc=y\nCONFIG_PACKAGE_libc=y\nCONFIG_PACKAGE_libzstd-dev=m\n')
         graph = subprocess.check_output(command, text=True)
         self.assertNotIn('NATIVE_TOOLCHAIN_PACKAGES', graph)
+        self.assertNotIn('$(curdir)/headers/compile', graph)
         config.write_text('CONFIG_PACKAGE_consumer=y\nCONFIG_PACKAGE_gcc-multilib=m\nCONFIG_PACKAGE_zstd=y\n')
         graph = subprocess.check_output(command, text=True)
         self.assertIn('NATIVE_TOOLCHAIN_PACKAGES := gcc-multilib libc-static\n', graph)
         self.assertIn('NATIVE_M2_SATISFIED_BUILDDIRS := feeds/packages/gcc libs/glibc\n', graph)
         self.assertIn('package-y += feeds/packages/zstd\n', graph)
+        self.assertIn('$(curdir)/feeds/packages/zstd/compile += $(curdir)/headers/compile', graph)
+
+    def test_selective_projects_build_outputs_and_retracts_negative_conditions(self):
+        source = self.root / 'metadata'
+        source.write_text(
+            'Source-Makefile: package/client/Makefile\nPackage: client\n'
+            'Native-Dev-Depends: sdk PACKAGE_feature&&!DISABLE||OTHER:headers !PACKAGE_feature:fallback\n'
+            'Native-Tool-Depends: @TOOL_LIST\nNative-Runtime-Depends-Config: RUNTIME_LIST\n'
+            'Source-Makefile: package/sdk/Makefile\nPackage: sdk\nDepends: +feature +policy\n'
+            'Source-Makefile: package/feature/Makefile\nPackage: feature\n'
+            'Source-Makefile: package/chosen/Makefile\nPackage: chosen\nProvides: @policy\n'
+            'Source-Makefile: package/other/Makefile\nPackage: other\nProvides: @policy\n' +
+            ''.join(f'Source-Makefile: package/{p}/Makefile\nPackage: {p}\n'
+                    for p in ('headers', 'fallback', 'tool', 'runtime')))
+        config = self.root / 'config'
+        config.write_text('CONFIG_PACKAGE_chosen=y\nCONFIG_TOOL_LIST="tool"\nCONFIG_RUNTIME_LIST="+runtime"\n')
+        command = ['perl', str(GENERATOR), '--selective', '--config', str(config),
+                   '--extra-packages', 'client', 'mk', str(source)]
+        graph = subprocess.check_output(command, text=True)
+        self.assertIn('$(curdir)/%: private export NATIVE_GRAPH_PACKAGES := client feature headers runtime sdk tool\n', graph)
+        self.assertIn('$(curdir)/sdk/compile += $(curdir)/chosen/compile $(curdir)/feature/compile', graph)
+        self.assertNotIn('$(curdir)/fallback/compile', graph)
+        source.write_text(source.read_text().replace('!PACKAGE_feature:fallback', '!PACKAGE_fallback:fallback'))
+        bad = subprocess.run(command, text=True, capture_output=True)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn('Unstable native package conditions: fallback', bad.stderr)
 
     def test_selective_split_package_keeps_its_selected_provider(self):
         packageinfo = self.root / 'metadata'

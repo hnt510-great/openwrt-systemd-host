@@ -85,6 +85,8 @@ MBEDTLS_BUILD_OPTS= \
 
 PKG_CONFIG_DEPENDS := $(MBEDTLS_BUILD_OPTS)
 
+NATIVE_TOOL_DEPENDS:=python3
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
@@ -131,32 +133,39 @@ This package contains mbedtls helper programs for private key and
 CSR generation (gen_key, cert_req)
 endef
 
-TARGET_CFLAGS := $(filter-out -O%,$(TARGET_CFLAGS)) -Wno-unterminated-string-initialization
+NATIVE_EXTRA_CFLAGS += -Wno-unterminated-string-initialization
 
 CMAKE_OPTIONS += \
 	-DCMAKE_POSITION_INDEPENDENT_CODE=ON \
 	-DUSE_SHARED_MBEDTLS_LIBRARY:Bool=ON \
+	-DUSE_STATIC_MBEDTLS_LIBRARY:Bool=ON \
 	-DENABLE_TESTING:Bool=OFF \
 	-DENABLE_PROGRAMS:Bool=ON
 
 define Build/Configure
+	$(if $(strip $(foreach opt,$(MBEDTLS_BUILD_OPTS),$($(opt)))),\
+		$(NATIVE_PKG_RUN) --script 'set -e; $(foreach opt,$(MBEDTLS_BUILD_OPTS),\
+			python3 scripts/config.py -f include/mbedtls/mbedtls_config.h \
+				$(if $($(opt)),set,unset) $(patsubst CONFIG_%,%,$(opt));)')
 	$(call Build/Configure/Default)
-
-	$(if $(strip $(foreach opt,$(MBEDTLS_BUILD_OPTS),$($(opt)))),
-		$(foreach opt,$(MBEDTLS_BUILD_OPTS),
-			$(PKG_BUILD_DIR)/scripts/config.py \
-			-f $(PKG_BUILD_DIR)/include/mbedtls/mbedtls_config.h \
-			$(if $($(opt)),set,unset) $(patsubst CONFIG_%,%,$(opt))),)
 endef
 
-define Build/InstallDev
+define Package/libmbedtls-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libmbedtls development files
+  DEPENDS:=+libmbedtls
+endef
+
+define Package/libmbedtls-dev/install
 	$(INSTALL_DIR) $(1)/usr/include
 	$(CP) \
 		$(PKG_INSTALL_DIR)/usr/include/mbedtls \
 		$(PKG_INSTALL_DIR)/usr/include/psa \
 		$(1)/usr/include/
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so $(1)/usr/lib/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.a $(1)/usr/lib/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake $(1)/usr/lib/
 	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
@@ -179,4 +188,5 @@ define Package/mbedtls-util/install
 endef
 
 $(eval $(call BuildPackage,libmbedtls))
+$(eval $(call BuildPackage,libmbedtls-dev))
 $(eval $(call BuildPackage,mbedtls-util))

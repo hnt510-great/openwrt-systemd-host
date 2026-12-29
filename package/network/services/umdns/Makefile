@@ -20,6 +20,8 @@ PKG_MAINTAINER:=John Crispin <john@phrozen.org>
 PKG_LICENSE:=LGPL-2.1
 
 include $(INCLUDE_DIR)/package-seccomp.mk
+NATIVE_DEV_DEPENDS:=libubox-dev libubus-dev libudebug-dev
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
@@ -29,8 +31,6 @@ define Package/umdns
   TITLE:=OpenWrt Multicast DNS Daemon
   DEPENDS:=+libubox +libubus +libblobmsg-json +libudebug
 endef
-
-TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include
 
 define Package/umdns/conffiles
 /etc/config/umdns
@@ -44,7 +44,7 @@ define Package/umdns/install
 		$(1)/etc/config \
 		$(1)/usr/share/ucode/cli/modules
 	$(INSTALL_DATA) ./files/mdns.uc $(1)/usr/share/ucode/cli/modules
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/umdns $(1)/usr/sbin/
+	$(INSTALL_BIN) $(CMAKE_BINARY_DIR)/umdns $(1)/usr/sbin/
 	$(INSTALL_BIN) ./files/umdns.init $(1)/etc/init.d/umdns
 	$(INSTALL_CONF) ./files/umdns.config $(1)/etc/config/umdns
 	$(INSTALL_DATA) ./files/umdns.capabilities $(1)/etc/capabilities/umdns.json

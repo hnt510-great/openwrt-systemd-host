@@ -35,12 +35,19 @@ MESON_ARGS += --prefix=/usr --libdir=lib --sysconfdir=/etc --localstatedir=/var 
 	-Dsystemduserenvgendir=/usr/lib/systemd/user-environment-generators \
 	-Dsystemdsystemenvgendir=/usr/lib/systemd/system-environment-generators
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig $(1)/usr/share/dbus-1/interfaces
+define Package/flatpak-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=flatpak development files
+  DEPENDS:=+flatpak +glib2-dev +libostree-dev +dconf-dev +libgpgme-dev +json-glib-dev +libarchive-dev +libcurl-dev +libseccomp-dev +systemd-dev +libxml2-dev +libzstd-dev +polkit-dev +libXau-dev +libwayland-dev
+endef
+
+define Package/flatpak-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/*.so $(1)/usr/lib/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
-	$(CP) $(PKG_INSTALL_DIR)/usr/share/dbus-1/interfaces/. $(1)/usr/share/dbus-1/interfaces/
 endef
 define Package/flatpak/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/lib $(1)/usr/libexec $(1)/usr/share $(1)/etc/profile.d \
@@ -69,3 +76,4 @@ exit 0
 endef
 
 $(eval $(call BuildPackage,flatpak))
+$(eval $(call BuildPackage,flatpak-dev))

@@ -27,7 +27,7 @@ define Package/pipewire
   SECTION:=sound
   CATEGORY:=Sound
   TITLE:=PipeWire desktop audio server
-  DEPENDS:=+libpipewire +alsa-lib +libudev +alsa-ucm-conf +libsndfile +glib2 +libgstreamer1 +libgst1allocators +libgst1audio +libgst1video
+  DEPENDS:=+libpipewire +alsa-lib +libudev-systemd +alsa-ucm-conf +libsndfile +glib2 +libgstreamer1 +libgst1allocators +libgst1audio +libgst1video
 endef
 
 define Package/pipewire-pulse

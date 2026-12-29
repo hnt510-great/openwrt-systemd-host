@@ -24,7 +24,15 @@ endef
 
 MESON_ARGS += --wrap-mode=nofallback -Dxkb-config-root=/usr/share/X11/xkb
 
-define Build/InstallDev
+define Package/xkbcomp-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=xkbcomp development files
+  DEPENDS:=+xkbcomp +libX11-dev +libxkbfile-dev
+endef
+
+define Package/xkbcomp-dev/install
 	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/xkbcomp.pc $(1)/usr/lib/pkgconfig/
 endef
@@ -35,3 +43,4 @@ define Package/xkbcomp/install
 endef
 
 $(eval $(call BuildPackage,xkbcomp))
+$(eval $(call BuildPackage,xkbcomp-dev))

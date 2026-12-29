@@ -2,6 +2,13 @@
 #
 # Copyright (C) 2011-2020 OpenWrt.org
 
+PKG_CONFIG_DEPENDS += CONFIG_BUILD_NLS
+
+ifeq ($(NATIVE_USERSPACE_BUILD),1)
+# glibc provides iconv and gettext. All native configure probes must stay
+# inside the build root, including CMake's prefix search when NLS is enabled.
+NATIVE_CONFIGURE_NLS = $(if $(CONFIG_BUILD_NLS),--enable-nls,--disable-nls)
+else
 # iconv full
 ifeq ($(CONFIG_BUILD_NLS),y)
 	ICONV_PREFIX:=$(STAGING_DIR)/usr/lib/libiconv-full
@@ -19,13 +26,8 @@ else
 	INTL_FULL:=
 endif
 
-PKG_CONFIG_DEPENDS += CONFIG_BUILD_NLS
-
-# Native x86/64 uses glibc's iconv and gettext APIs.
-ifneq ($(NATIVE_BUILD),1)
 ICONV_DEPENDS:=+BUILD_NLS:libiconv-full
 INTL_DEPENDS:=+BUILD_NLS:libintl-full
-endif
 
 ifeq ($(CONFIG_BUILD_NLS),y)
 	ICONV_CFLAGS:=-I$(ICONV_PREFIX)/include
@@ -50,3 +52,4 @@ endif
 TARGET_CFLAGS += $(ICONV_CFLAGS) $(INTL_CFLAGS)
 TARGET_CPPFLAGS += $(ICONV_CPPFLAGS) $(INTL_CPPFLAGS)
 TARGET_LDFLAGS += $(ICONV_LDFLAGS) $(INTL_LDFLAGS)
+endif

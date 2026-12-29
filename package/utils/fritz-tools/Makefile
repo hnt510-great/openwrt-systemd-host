@@ -4,6 +4,8 @@ PKG_NAME:=fritz-tools
 PKG_RELEASE:=4
 CMAKE_INSTALL:=1
 
+NATIVE_DEV_DEPENDS:=zlib-dev
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
@@ -42,17 +44,17 @@ endef
 
 define Package/fritz-tffs/install
 	$(INSTALL_DIR) $(1)/usr/bin
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/fritz_tffs_read $(1)/usr/bin/fritz_tffs
+	$(INSTALL_BIN) $(CMAKE_BINARY_DIR)/fritz_tffs_read $(1)/usr/bin/fritz_tffs
 endef
 
 define Package/fritz-tffs-nand/install
 	$(INSTALL_DIR) $(1)/usr/bin
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/fritz_tffs_nand_read $(1)/usr/bin/fritz_tffs_nand
+	$(INSTALL_BIN) $(CMAKE_BINARY_DIR)/fritz_tffs_nand_read $(1)/usr/bin/fritz_tffs_nand
 endef
 
 define Package/fritz-caldata/install
 	$(INSTALL_DIR) $(1)/usr/bin
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/fritz_cal_extract $(1)/usr/bin/
+	$(INSTALL_BIN) $(CMAKE_BINARY_DIR)/fritz_cal_extract $(1)/usr/bin/
 endef
 
 $(eval $(call BuildPackage,fritz-tffs))

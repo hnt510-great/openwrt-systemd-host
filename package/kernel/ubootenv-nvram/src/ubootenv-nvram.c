@@ -105,6 +105,8 @@ static int ubootenv_probe(struct platform_device *pdev)
 	struct ubootenv_drvdata *data = &drvdata;
 	struct device *dev = &pdev->dev;
 	struct device_node *np;
+	void *env;
+	int ret;
 
 	/* enforce single instance */
 	if (data->env)
@@ -125,11 +127,18 @@ static int ubootenv_probe(struct platform_device *pdev)
 	if (!PAGE_ALIGNED(data->rmem->base) || !PAGE_ALIGNED(data->rmem->size))
 		return -EINVAL;
 
-	data->env = devm_memremap(&pdev->dev, data->rmem->base, data->rmem->size, MEMREMAP_WB);
+	env = devm_memremap(dev, data->rmem->base, data->rmem->size, MEMREMAP_WB);
+	if (IS_ERR(env))
+		return PTR_ERR(env);
+	data->env = env;
 	platform_set_drvdata(pdev, data);
 
 	data->misc.parent = &pdev->dev;
-	return misc_register(&data->misc);
+	ret = misc_register(&data->misc);
+	if (ret)
+		data->env = NULL;
+
+	return ret;
 }
 
 static void ubootenv_remove(struct platform_device *pdev)

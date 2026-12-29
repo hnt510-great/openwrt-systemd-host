@@ -24,6 +24,8 @@ PKG_CPE_ID:=cpe:/a:nilf:nilfs
 PKG_FIXUP:=autoreconf
 PKG_INSTALL:=1
 
+NATIVE_DEV_DEPENDS:=util-linux-dev
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/nilfs-mkfs
@@ -113,7 +115,7 @@ endef
 
 # libmount is used and support of the selinux context mount options
 # depends on the libmount that distro provides.
-CONFIGURE_ARGS += \
+NATIVE_CONFIGURE_ARGS += \
 	--enable-usrmerge \
 	--without-selinux
 

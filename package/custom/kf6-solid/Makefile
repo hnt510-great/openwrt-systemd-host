@@ -9,7 +9,7 @@ PKG_HASH:=01c936b4d9e1282431cce631d78fd2d27386f5cece2e1141d45fb925d23a659c
 PKG_LICENSE:=LGPL-2.1-or-later
 
 KF6_TITLE:=Solid device integration
-KF6_DEPENDS:=+qt6base-core +qt6base-gui +qt6base-xml +qt6base-dbus +libudev \
+KF6_DEPENDS:=+qt6base-core +qt6base-gui +qt6base-xml +qt6base-dbus +libudev-systemd \
 	+libmount
 KF6_CMAKE_OPTIONS:=-DUSE_DBUS=ON
 

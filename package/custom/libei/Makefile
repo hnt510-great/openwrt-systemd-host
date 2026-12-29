@@ -15,7 +15,6 @@ GNOME_MESON_ARGS:=-Dlibei=enabled -Dlibeis=enabled -Dliboeffis=enabled -Dtests=d
 
 include $(INCLUDE_DIR)/gnome-package.mk
 
-PKG_BUILD_DEPENDS:=
 MESON_VARS:=
 
 define Package/$(PKG_NAME)/install/remove-linker-files
@@ -32,7 +31,7 @@ $(eval $(call BuildPackage,$(PKG_NAME)))
 define Package/$(PKG_NAME)-dev
   $(call Package/$(PKG_NAME))
   TITLE+= development files
-  DEPENDS:=+$(PKG_NAME)
+  DEPENDS:=+$(PKG_NAME) +systemd-dev
 endef
 
 define Package/$(PKG_NAME)-dev/install

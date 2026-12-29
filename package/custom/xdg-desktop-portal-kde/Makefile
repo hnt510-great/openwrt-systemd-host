@@ -22,6 +22,7 @@ NATIVE_DEV_DEPENDS:=kf6-kcoreaddons-dev kf6-kcrash-dev kf6-kglobalaccel-dev kf6-
 	kf6-kjobwidgets-dev kf6-solid-dev
 NATIVE_TOOL_DEPENDS:=kf6-kconfig-dev wayland-scanner
 
+KF6_RUNTIME_ONLY:=1
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

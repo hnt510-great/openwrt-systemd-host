@@ -19,10 +19,17 @@ PKG_MAINTAINER:=Stijn Tintel <stijn@linux-ipv6.be>
 PKG_LICENSE:=ISC
 PKG_CPE_ID:=cpe:/a:lldpd_project:lldpd
 
+PKG_CONFIG_DEPENDS:=CONFIG_LLDPD_WITH_PRIVSEP CONFIG_LLDPD_WITH_CDP CONFIG_LLDPD_WITH_FDP \
+	CONFIG_LLDPD_WITH_EDP CONFIG_LLDPD_WITH_SONMP CONFIG_LLDPD_WITH_LLDPMED \
+	CONFIG_LLDPD_WITH_DOT1 CONFIG_LLDPD_WITH_DOT3 CONFIG_LLDPD_WITH_CUSTOM \
+	CONFIG_LLDPD_WITH_JSON CONFIG_LLDPD_WITH_SNMP
 PKG_FIXUP:=autoreconf
 PKG_BUILD_PARALLEL:=1
 PKG_BUILD_FLAGS:=lto
 PKG_INSTALL:=1
+
+NATIVE_DEV_DEPENDS:=libcap-dev libevent2-dev USE_GLIBC:libbsd-dev LLDPD_WITH_JSON:libjson-c-dev \
+	LLDPD_WITH_SNMP:libnetsnmp-nossl-dev
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -50,9 +57,18 @@ define Package/lldpd/description
 	Link-Layer notifications to adjacent network devices.
 endef
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/liblldpctl.so* $(1)/usr/lib/
+define Package/liblldpctl-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=lldpd development files
+  DEPENDS:=+lldpd
+endef
+
+define Package/liblldpctl-dev/install
+	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/liblldpctl.so $(1)/usr/lib/
 	$(INSTALL_DIR) $(1)/usr/include
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/lldpctl.h $(1)/usr/include/lldpctl.h
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/lldp-const.h $(1)/usr/include/lldp-const.h
@@ -64,7 +80,7 @@ define Package/lldpd/install
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/sbin
 	$(CP) $(PKG_INSTALL_DIR)/usr/sbin/lldp{cli,ctl,d} $(1)/usr/sbin/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/liblldpctl.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/liblldpctl.so.* $(1)/usr/lib/
 	$(INSTALL_BIN) ./files/lldpd.init $(1)/etc/init.d/lldpd
 	$(INSTALL_CONF) ./files/lldpd.config $(1)/etc/config/lldpd
 ifneq ($(CONFIG_LLDPD_WITH_CDP),y)
@@ -99,7 +115,7 @@ define Package/lldpd/conffiles
 /etc/config/lldpd
 endef
 
-CONFIGURE_ARGS += \
+NATIVE_CONFIGURE_ARGS += \
 	$(if $(CONFIG_LLDPD_WITH_PRIVSEP), \
 	--with-privsep-user=lldp \
 	--with-privsep-group=lldp \
@@ -119,10 +135,11 @@ CONFIGURE_ARGS += \
 	$(if $(CONFIG_LLDPD_WITH_DOT3),,--disable-dot3) \
 	$(if $(CONFIG_LLDPD_WITH_CUSTOM),,--disable-custom) \
 	$(if $(CONFIG_LLDPD_WITH_SONMP),,--disable-sonmp) \
-	$(if $(CONFIG_LLDPD_WITH_JSON),--enable-json0,) \
-	$(if $(CONFIG_LLDPD_WITH_SNMP),--with-snmp,) \
+	$(if $(CONFIG_LLDPD_WITH_JSON),--enable-json0,--disable-json0) \
+	$(if $(CONFIG_LLDPD_WITH_SNMP),--with-snmp,--without-snmp) \
 	$(if $(CONFIG_USE_GLIBC),,--without-libbsd)
 
-TARGET_LDFLAGS += -Wl,--gc-sections,--as-needed
+NATIVE_EXTRA_LDFLAGS += -Wl,--gc-sections,--as-needed
 
 $(eval $(call BuildPackage,lldpd))
+$(eval $(call BuildPackage,liblldpctl-dev))

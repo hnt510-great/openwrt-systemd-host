@@ -17,8 +17,6 @@ PKG_MIRROR_HASH:=d46b5b0c7584003b01fffc27cd9ca74f06caf0d46194c8b777c7b55a376adfb
 PKG_LICENSE:=GPL-2.0
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 
-PKG_BUILD_DEPENDS:=bpf-headers
-
 PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
@@ -46,9 +44,9 @@ endef
 
 PKG_CONFIG_DEPENDS += CONFIG_BRIDGER_CLIENT_BRIDGE
 
-TARGET_CFLAGS += \
-	-I$(STAGING_DIR)/usr/include/libnl-tiny \
-	-I$(STAGING_DIR)/usr/include
+NATIVE_DEV_DEPENDS:=libnl-tiny-dev libubox-dev libubus-dev libudebug-dev $(BPF_DEV_DEPENDS)
+NATIVE_TOOL_DEPENDS:=$(BPF_TOOL_DEPENDS)
+NATIVE_EXTRA_CFLAGS+=-I/usr/include/libnl-tiny
 
 CMAKE_OPTIONS += \
 	-DLIBNL_LIBS=-lnl-tiny \
@@ -56,8 +54,8 @@ CMAKE_OPTIONS += \
 	-DMAT_SUPPORT=$(if $(CONFIG_BRIDGER_CLIENT_BRIDGE),ON,OFF)
 
 define Build/Compile
-	$(call CompileBPF,$(PKG_BUILD_DIR)/bridger-bpf.c)
-	$(if $(CONFIG_BRIDGER_CLIENT_BRIDGE),$(call CompileBPF,$(PKG_BUILD_DIR)/bridger-mat-bpf.c))
+	$(call CompileBPF,bridger-bpf.c)
+	$(if $(CONFIG_BRIDGER_CLIENT_BRIDGE),$(call CompileBPF,bridger-mat-bpf.c))
 	$(Build/Compile/Default)
 endef
 

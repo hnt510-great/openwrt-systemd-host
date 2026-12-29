@@ -6,7 +6,6 @@
 #
 
 include $(TOPDIR)/rules.mk
-include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=qosify
 PKG_SOURCE_URL=$(PROJECT_GIT)/project/qosify.git
@@ -19,7 +18,6 @@ PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 
-PKG_BUILD_DEPENDS:=bpf-headers
 PKG_FLAGS:=nonshared
 
 include $(INCLUDE_DIR)/package.mk
@@ -34,16 +32,15 @@ define Package/qosify
   DEPENDS:=+libbpf +libubox +libubus +libnl-tiny +kmod-sched-cake +kmod-sched-flower +kmod-sched-bpf +kmod-ifb +tc $(BPF_DEPENDS)
 endef
 
-TARGET_CFLAGS += \
-	-Wno-error=deprecated-declarations \
-	-I$(STAGING_DIR)/usr/include/libnl-tiny \
-	-I$(STAGING_DIR)/usr/include
+NATIVE_DEV_DEPENDS:=libnl-tiny-dev libubox-dev libubus-dev $(BPF_DEV_DEPENDS)
+NATIVE_TOOL_DEPENDS:=$(BPF_TOOL_DEPENDS)
+NATIVE_EXTRA_CFLAGS+=-I/usr/include/libnl-tiny -Wno-error=deprecated-declarations
 
 CMAKE_OPTIONS += \
 	-DLIBNL_LIBS=-lnl-tiny
 
 define Build/Compile
-	$(call CompileBPF,$(PKG_BUILD_DIR)/qosify-bpf.c)
+	$(call CompileBPF,qosify-bpf.c)
 	$(Build/Compile/Default)
 endef
 

@@ -55,6 +55,18 @@ $(call Package/libnl/default)
   DEPENDS:=+libnl-route
 endef
 
+define Package/libnl-idiag
+$(call Package/libnl/default)
+  TITLE:=Socket diagnostics Netlink Library
+  DEPENDS:=+libnl-core
+endef
+
+define Package/libnl-xfrm
+$(call Package/libnl/default)
+  TITLE:=IP transformation Netlink Library
+  DEPENDS:=+libnl-core
+endef
+
 define Package/libnl-cli
 $(call Package/libnl/default)
   TITLE:=CLI Netlink Library
@@ -115,6 +127,16 @@ define Package/libnl-nf/install
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libnl-nf-3.so.* $(1)/usr/lib/
 endef
 
+define Package/libnl-idiag/install
+	$(INSTALL_DIR) $(1)/usr/lib
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libnl-idiag-3.so.* $(1)/usr/lib/
+endef
+
+define Package/libnl-xfrm/install
+	$(INSTALL_DIR) $(1)/usr/lib
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libnl-xfrm-3.so.* $(1)/usr/lib/
+endef
+
 define Package/libnl-cli/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libnl-cli-3.so.* $(1)/usr/lib/
@@ -128,13 +150,15 @@ $(eval $(call BuildPackage,libnl-core))
 $(eval $(call BuildPackage,libnl-genl))
 $(eval $(call BuildPackage,libnl-route))
 $(eval $(call BuildPackage,libnl-nf))
+$(eval $(call BuildPackage,libnl-idiag))
+$(eval $(call BuildPackage,libnl-xfrm))
 $(eval $(call BuildPackage,libnl-cli))
 define Package/libnl-dev
   SECTION:=devel
   CATEGORY:=Development
   SUBMENU:=Libraries
   TITLE:=Development files for libnl
-  DEPENDS:=+libnl-core +libnl-route +libnl-genl +libnl-nf +libnl-cli
+  DEPENDS:=+libnl-core +libnl-route +libnl-genl +libnl-nf +libnl-cli +libnl-idiag +libnl-xfrm
 endef
 
 define Package/libnl-dev/install

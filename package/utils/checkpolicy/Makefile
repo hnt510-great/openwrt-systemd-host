@@ -13,8 +13,8 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/SELinuxProject/selinux/releases/download/v$(PKG_VERSION)
 PKG_HASH:=5f5767f431e7f97b0c1b5d66151e132254ce8c62906c13bdc284b22b915ac55d
 PKG_INSTALL:=1
-PKG_BUILD_DEPENDS:=libselinux
-HOST_BUILD_DEPENDS:=libselinux/host
+NATIVE_DEV_DEPENDS:=libsepol-dev
+NATIVE_TOOL_DEPENDS:=flex bison
 
 PKG_MAINTAINER:=Thomas Petazzoni <thomas.petazzoni@bootlin.com>
 PKG_CPE_ID:=cpe:/a:selinuxproject:checkpolicy
@@ -38,15 +38,9 @@ define Package/checkpolicy/description
 	shared library interface.
 endef
 
-include $(INCLUDE_DIR)/host-build.mk
-
-HOST_MAKE_FLAGS += \
-	PREFIX=$(STAGING_DIR_HOSTPKG)
-
 define Package/checkpolicy/install
 	$(INSTALL_DIR) $(1)/usr/bin
 	$(CP) $(PKG_INSTALL_DIR)/usr/bin/* $(1)/usr/bin/
 endef
 
-$(eval $(call HostBuild))
 $(eval $(call BuildPackage,checkpolicy))

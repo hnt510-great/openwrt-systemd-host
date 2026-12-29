@@ -12,6 +12,7 @@ KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=Plasma Workspace Wallpapers
 KF6_DEPENDS:=
 
+KF6_RUNTIME_ONLY:=1
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

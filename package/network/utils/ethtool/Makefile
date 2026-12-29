@@ -24,7 +24,7 @@ PKG_FIXUP:=autoreconf
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
 
-NATIVE_DEV_DEPENDS += libmnl-dev
+NATIVE_DEV_DEPENDS/full:=libmnl-dev
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -58,9 +58,9 @@ endef
 Package/ethtool-full/description:=$(Package/ethtool/description)
 
 ifeq ($(BUILD_VARIANT),full)
-CONFIGURE_ARGS += --enable-netlink --enable-pretty-dump
+NATIVE_CONFIGURE_ARGS += --enable-netlink --enable-pretty-dump
 else
-CONFIGURE_ARGS += --disable-netlink --disable-pretty-dump
+NATIVE_CONFIGURE_ARGS += --disable-netlink --disable-pretty-dump
 endif
 
 define Package/ethtool/install

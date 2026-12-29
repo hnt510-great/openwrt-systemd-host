@@ -18,7 +18,6 @@ PKG_CPE_ID:=cpe:/a:kernel:util-linux
 
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=ncurses readline
 
 include $(INCLUDE_DIR)/package.mk
 NATIVE_DEV_DEPENDS:=libncurses-dev libreadline-dev zlib-dev

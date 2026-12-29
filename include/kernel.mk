@@ -234,7 +234,9 @@ define ModuleAutoLoad
       ln -sf ../modules.d/$(3)$(1) $(2)/etc/modules-boot.d/;))
 endef
 
-ifeq ($(DUMP)$(TARGET_BUILD),)
+# A mixed userspace/module recipe is also parsed by the native APK stage.
+# Only the kernel phase may use a prepared Linux tree and export its symbols.
+ifeq ($(DUMP)$(TARGET_BUILD)$(filter 1,$(NATIVE_USERSPACE_BUILD)),)
   -include $(LINUX_DIR)/.config
 endif
 
@@ -284,8 +286,10 @@ $(call KernelPackage/$(1)/config)
     endef
   endif
 
-  $(call KernelPackage/depends)
-  $(call KernelPackage/hooks)
+  ifneq ($(NATIVE_USERSPACE_BUILD),1)
+    $(call KernelPackage/depends)
+    $(call KernelPackage/hooks)
+  endif
 
   ifneq ($(if $(filter-out %=y %=n %=m,$(KCONFIG)),$(filter m y,$(foreach c,$(call version_filter,$(filter-out %=y %=n %=m,$(KCONFIG))),$($(c)))),.),)
     define Package/kmod-$(1)/install

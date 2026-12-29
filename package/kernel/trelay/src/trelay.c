@@ -69,13 +69,12 @@ static int trelay_do_remove(struct trelay *tr)
 	 * to prevent dangling pointer in file->private_data */
 	debugfs_remove_recursive(tr->debugfs);
 
-	dev_put(tr->dev1);
-	dev_put(tr->dev2);
-
 	netdev_rx_handler_unregister(tr->dev1);
 	netdev_rx_handler_unregister(tr->dev2);
 
 	trelay_log(KERN_INFO, tr, "stopped");
+	dev_put(tr->dev1);
+	dev_put(tr->dev2);
 
 	kfree(tr);
 
@@ -156,8 +155,8 @@ static int trelay_do_add(char *name, char *devn1, char *devn2)
 	if (!tr)
 		return -ENOMEM;
 
+	/* RTNL protects lookup. Unregistering an RX handler can sleep. */
 	rtnl_lock();
-	rcu_read_lock();
 
 	ret = -EEXIST;
 	list_for_each_entry(tr1, &trelay_devs, list) {
@@ -166,8 +165,8 @@ static int trelay_do_add(char *name, char *devn1, char *devn2)
 	}
 
 	ret = -ENOENT;
-	dev1 = dev_get_by_name_rcu(&init_net, devn1);
-	dev2 = dev_get_by_name_rcu(&init_net, devn2);
+	dev1 = __dev_get_by_name(&init_net, devn1);
+	dev2 = __dev_get_by_name(&init_net, devn2);
 	if (!dev1 || !dev2)
 		goto out;
 
@@ -176,30 +175,39 @@ static int trelay_do_add(char *name, char *devn1, char *devn2)
 		goto out;
 
 	ret = netdev_rx_handler_register(dev2, trelay_handle_frame, dev1);
-	if (ret < 0) {
-		netdev_rx_handler_unregister(dev1);
-		goto out;
-	}
-
-	dev_hold(dev1);
-	dev_hold(dev2);
+	if (ret < 0)
+		goto unregister_dev1;
 
 	strcpy(tr->name, name);
 	tr->dev1 = dev1;
 	tr->dev2 = dev2;
-	list_add_tail(&tr->list, &trelay_devs);
-
-	trelay_log(KERN_INFO, tr, "started");
 
 	tr->debugfs = debugfs_create_dir(name, debugfs_dir);
-	debugfs_create_file("remove", S_IWUSR, tr->debugfs, tr, &fops_remove);
-	ret = 0;
+	if (IS_ERR(tr->debugfs)) {
+		ret = PTR_ERR(tr->debugfs);
+		goto unregister_dev2;
+	}
+	ret = PTR_ERR_OR_ZERO(debugfs_create_file("remove", S_IWUSR, tr->debugfs,
+						 tr, &fops_remove));
+	if (ret) {
+		debugfs_remove_recursive(tr->debugfs);
+		goto unregister_dev2;
+	}
 
-out:
-	rcu_read_unlock();
+	dev_hold(dev1);
+	dev_hold(dev2);
+	list_add_tail(&tr->list, &trelay_devs);
+	trelay_log(KERN_INFO, tr, "started");
 	rtnl_unlock();
-	if (ret < 0)
-		kfree(tr);
+	return 0;
+
+unregister_dev2:
+	netdev_rx_handler_unregister(dev2);
+unregister_dev1:
+	netdev_rx_handler_unregister(dev1);
+out:
+	rtnl_unlock();
+	kfree(tr);
 
 	return ret;
 }
@@ -259,10 +267,13 @@ static int __init trelay_init(void)
 	int ret;
 
 	debugfs_dir = debugfs_create_dir("trelay", NULL);
-	if (!debugfs_dir)
-		return -ENOMEM;
+	if (IS_ERR(debugfs_dir))
+		return PTR_ERR(debugfs_dir);
 
-	debugfs_create_file("add", S_IWUSR, debugfs_dir, NULL, &fops_add);
+	ret = PTR_ERR_OR_ZERO(debugfs_create_file("add", S_IWUSR, debugfs_dir,
+					      NULL, &fops_add));
+	if (ret)
+		goto error;
 
 	ret = register_netdevice_notifier(&tr_dev_notifier);
 	if (ret < 0)

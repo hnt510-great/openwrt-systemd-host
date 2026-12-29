@@ -76,21 +76,10 @@ define Package/bzip2/description
 	data compressor. This package provides the binary.
 endef
 
-TARGET_CFLAGS += $(FPIC)
-TARGET_LDFLAGS += $(FPIC)
-
-CONFIGURE_ARGS += --prefix=/usr
-
-MAKE_FLAGS += \
-	-f Makefile-libbz2_so \
-	CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" \
-	LDFLAGS="$(TARGET_LDFLAGS)" \
-	all
-
 define Package/libbz2/install
 	$(INSTALL_DIR) $(1)/usr/lib/
 	$(CP) $(PKG_BUILD_DIR)/libbz2.so.$(PKG_VERSION) $(1)/usr/lib/
-	$(LN) libbz2.so.$(PKG_VERSION) $(1)/usr/lib/libbz2.so.1.0
+	$(CP) $(PKG_BUILD_DIR)/libbz2.so.1.0 $(1)/usr/lib/
 endef
 
 define Package/bzip2/install
@@ -104,7 +93,7 @@ define Package/libbz2-dev/install
 	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/bzlib.h $(1)/usr/include/
 	$(LN) libbz2.so.1.0 $(1)/usr/lib/libbz2.so
-	printf 'prefix=/usr\nexec_prefix=/usr\nlibdir=/usr/lib\nincludedir=/usr/include\n\nName: bzip2\nDescription: High-quality data compressor library\nVersion: $(PKG_VERSION)\nLibs: -L/usr/lib -lbz2\nCflags: -I/usr/include\n' > $(1)/usr/lib/pkgconfig/bzip2.pc
+	sed 's|@VERSION@|$(PKG_VERSION)|g' ./files/bzip2.pc.in > $(1)/usr/lib/pkgconfig/bzip2.pc
 endef
 
 $(eval $(call BuildPackage,libbz2))

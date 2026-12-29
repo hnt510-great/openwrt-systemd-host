@@ -19,7 +19,10 @@ else ifeq ($(BUILD_VARIANT),wolfssl)
   CMAKE_OPTIONS+=-DUSE_WOLFSSL=1
 endif
 
-TARGET_CFLAGS+=-Wall
+NATIVE_DEV_DEPENDS/openssl:=libopenssl-dev
+NATIVE_DEV_DEPENDS/mbedtls:=libmbedtls-dev
+NATIVE_DEV_DEPENDS/wolfssl:=libwolfssl-dev
+NATIVE_EXTRA_CFLAGS += -Wall
 
 define Package/uencrypt/default
   SECTION:=utils

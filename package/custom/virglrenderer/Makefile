@@ -56,7 +56,7 @@ define Package/virglrenderer-dev
   CATEGORY:=Development
   SUBMENU:=Libraries
   TITLE:=Development files for virglrenderer
-  DEPENDS:=+virglrenderer
+  DEPENDS:=+virglrenderer +libepoxy-dev +libdrm-dev +libmesa-dev
 endef
 
 define Package/virglrenderer-dev/install

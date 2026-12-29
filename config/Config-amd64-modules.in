@@ -1,0 +1,285 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Retain independent module requests when the normalised package graph drops
+# the legacy driver APKs. Userspace consumers also select matching modules in
+# configs/kernel/external-modules.json.
+
+menu "External drivers in linux-modules"
+	depends on NATIVE_AMD64_KERNEL
+
+	config NATIVE_AMD64_GPIO_BUTTON_HOTPLUG
+		bool "GPIO key hotplug events" if !PACKAGE_kmod-gpio-button-hotplug
+		depends on GPIO_SUPPORT
+		default y if PACKAGE_kmod-gpio-button-hotplug
+
+	config NATIVE_AMD64_GPIO_NCT5104D
+		bool "Nuvoton NCT5104D Super I/O GPIO" if !PACKAGE_kmod-gpio-nct5104d
+		depends on GPIO_SUPPORT
+		default y if PACKAGE_kmod-gpio-nct5104d
+
+	config NATIVE_AMD64_TRELAY
+		bool "Trivial Ethernet Relay" if !PACKAGE_kmod-trelay
+		default y if PACKAGE_kmod-trelay
+
+	config NATIVE_AMD64_UBOOTENV_NVRAM
+		bool "U-Boot environment in reserved device-tree memory" if !PACKAGE_kmod-ubootenv-nvram
+		default y if PACKAGE_kmod-ubootenv-nvram
+		help
+		  Requires a firmware-supplied device tree with a ubootenv node
+		  and a memory-region reserved for the environment by firmware.
+
+	config NATIVE_AMD64_NTFS
+		bool "Linux NTFS with Windows system compression" if !PACKAGE_kmod-fs-ntfs
+		default y if PACKAGE_kmod-fs-ntfs
+
+	config NATIVE_AMD64_DAHDI
+		bool "Include DAHDI drivers and OSLEC in linux-modules" if !PACKAGE_kmod-dahdi
+		depends on USB_SUPPORT && PCI_SUPPORT
+		default y if PACKAGE_kmod-dahdi
+
+	config NATIVE_AMD64_OSLEC
+		bool "Include standalone OSLEC in linux-modules" if !PACKAGE_kmod-oslec && !NATIVE_AMD64_DAHDI
+		default y if PACKAGE_kmod-oslec
+
+	config NATIVE_AMD64_NAT46
+		bool "Include NAT46 in linux-modules" if !PACKAGE_kmod-nat46
+		depends on IPV6
+		default y if PACKAGE_kmod-nat46
+
+	config NATIVE_AMD64_DMX_USB
+		bool "Include the USB DMX driver in linux-modules" if !PACKAGE_kmod-usb-serial-dmx_usb_module
+		default y if PACKAGE_kmod-usb-serial-dmx_usb_module
+
+	config NATIVE_AMD64_LTTNG
+		bool "Include LTTng kernel tracers in linux-modules" if !PACKAGE_kmod-lttng
+		depends on KERNEL_FTRACE_SYSCALLS && KERNEL_KPROBES
+		default y if PACKAGE_kmod-lttng
+
+	config NATIVE_AMD64_RTSP
+		bool "Include RTSP conntrack and NAT helpers in linux-modules" if !PACKAGE_kmod-nf-nathelper-rtsp
+		default y if PACKAGE_kmod-nf-nathelper-rtsp
+
+	config NATIVE_AMD64_V4L2LOOPBACK
+		bool "Include the V4L2 loopback driver in linux-modules" if !PACKAGE_kmod-v4l2loopback
+		default y if PACKAGE_kmod-v4l2loopback
+
+	config NATIVE_AMD64_AMNEZIAWG
+		bool "amneziawg" if !PACKAGE_kmod-amneziawg
+		default y if PACKAGE_kmod-amneziawg
+
+	config NATIVE_AMD64_CRYPTODEV
+		bool "cryptodev" if !PACKAGE_kmod-cryptodev
+		default y if PACKAGE_kmod-cryptodev
+
+	config NATIVE_AMD64_IPT_COOVA
+		bool "ipt-coova" if !PACKAGE_kmod-ipt-coova
+		default y if PACKAGE_kmod-ipt-coova
+
+	config NATIVE_AMD64_IPT_RTPENGINE
+		bool "ipt-rtpengine" if !PACKAGE_kmod-ipt-rtpengine
+		default y if PACKAGE_kmod-ipt-rtpengine
+
+	config NATIVE_AMD64_IPT_WGOBFS
+		bool "ipt-wgobfs" if !PACKAGE_kmod-ipt-wgobfs
+		default y if PACKAGE_kmod-ipt-wgobfs
+
+	config NATIVE_AMD64_JOOL
+		bool "jool-netfilter" if !PACKAGE_kmod-jool-netfilter
+		depends on IPV6
+		default y if PACKAGE_kmod-jool-netfilter
+
+	config NATIVE_AMD64_MDIO_NETLINK
+		bool "mdio-netlink" if !PACKAGE_kmod-mdio-netlink
+		default y if PACKAGE_kmod-mdio-netlink
+
+	config NATIVE_AMD64_NETATOP
+		bool "netatop" if !PACKAGE_kmod-netatop
+		default y if PACKAGE_kmod-netatop
+
+	config NATIVE_AMD64_PF_RING
+		bool "pf-ring" if !PACKAGE_kmod-pf-ring
+		default y if PACKAGE_kmod-pf-ring
+
+	comment "xtables-addons"
+
+	config NATIVE_AMD64_IPT_ACCOUNT
+		bool "ipt-account" if !PACKAGE_kmod-ipt-account
+		default y if PACKAGE_kmod-ipt-account
+
+	config NATIVE_AMD64_IPT_ASN
+		bool "ipt-asn" if !PACKAGE_kmod-ipt-asn
+		default y if PACKAGE_kmod-ipt-asn
+
+	config NATIVE_AMD64_IPT_CHAOS
+		bool "ipt-chaos" if !PACKAGE_kmod-ipt-chaos
+		default y if PACKAGE_kmod-ipt-chaos
+
+	config NATIVE_AMD64_IPT_CONDITION
+		bool "ipt-condition" if !PACKAGE_kmod-ipt-condition
+		default y if PACKAGE_kmod-ipt-condition
+
+	config NATIVE_AMD64_IPT_DELUDE
+		bool "ipt-delude" if !PACKAGE_kmod-ipt-delude
+		default y if PACKAGE_kmod-ipt-delude
+
+	config NATIVE_AMD64_IPT_DHCPMAC
+		bool "ipt-dhcpmac" if !PACKAGE_kmod-ipt-dhcpmac
+		default y if PACKAGE_kmod-ipt-dhcpmac
+
+	config NATIVE_AMD64_IPT_DNETMAP
+		bool "ipt-dnetmap" if !PACKAGE_kmod-ipt-dnetmap
+		default y if PACKAGE_kmod-ipt-dnetmap
+
+	config NATIVE_AMD64_IPT_FUZZY
+		bool "ipt-fuzzy" if !PACKAGE_kmod-ipt-fuzzy
+		default y if PACKAGE_kmod-ipt-fuzzy
+
+	config NATIVE_AMD64_IPT_GEOIP
+		bool "ipt-geoip" if !PACKAGE_kmod-ipt-geoip
+		default y if PACKAGE_kmod-ipt-geoip
+
+	config NATIVE_AMD64_IPT_IFACE
+		bool "ipt-iface" if !PACKAGE_kmod-ipt-iface
+		default y if PACKAGE_kmod-ipt-iface
+
+	config NATIVE_AMD64_IPT_IPMARK
+		bool "ipt-ipmark" if !PACKAGE_kmod-ipt-ipmark
+		default y if PACKAGE_kmod-ipt-ipmark
+
+	config NATIVE_AMD64_IPT_IPP2P
+		bool "ipt-ipp2p" if !PACKAGE_kmod-ipt-ipp2p
+		default y if PACKAGE_kmod-ipt-ipp2p
+
+	config NATIVE_AMD64_IPT_IPV4OPTIONS
+		bool "ipt-ipv4options" if !PACKAGE_kmod-ipt-ipv4options
+		default y if PACKAGE_kmod-ipt-ipv4options
+
+	config NATIVE_AMD64_IPT_LENGTH2
+		bool "ipt-length2" if !PACKAGE_kmod-ipt-length2
+		default y if PACKAGE_kmod-ipt-length2
+
+	config NATIVE_AMD64_IPT_LOGMARK
+		bool "ipt-logmark" if !PACKAGE_kmod-ipt-logmark
+		default y if PACKAGE_kmod-ipt-logmark
+
+	config NATIVE_AMD64_IPT_LSCAN
+		bool "ipt-lscan" if !PACKAGE_kmod-ipt-lscan
+		default y if PACKAGE_kmod-ipt-lscan
+
+	config NATIVE_AMD64_IPT_LUA
+		bool "ipt-lua" if !PACKAGE_kmod-ipt-lua
+		default y if PACKAGE_kmod-ipt-lua
+
+	config NATIVE_AMD64_IPT_PROTO
+		bool "ipt-proto" if !PACKAGE_kmod-ipt-proto
+		default y if PACKAGE_kmod-ipt-proto
+
+	config NATIVE_AMD64_IPT_PSD
+		bool "ipt-psd" if !PACKAGE_kmod-ipt-psd
+		default y if PACKAGE_kmod-ipt-psd
+
+	config NATIVE_AMD64_IPT_QUOTA2
+		bool "ipt-quota2" if !PACKAGE_kmod-ipt-quota2
+		default y if PACKAGE_kmod-ipt-quota2
+
+	config NATIVE_AMD64_IPT_SYSRQ
+		bool "ipt-sysrq" if !PACKAGE_kmod-ipt-sysrq
+		default y if PACKAGE_kmod-ipt-sysrq
+
+	config NATIVE_AMD64_IPT_TARPIT
+		bool "ipt-tarpit" if !PACKAGE_kmod-ipt-tarpit
+		default y if PACKAGE_kmod-ipt-tarpit
+
+endmenu
+
+# Keep these symbols visible when normalizing the projected configuration.
+# The original kmod selections have been removed by then. Require the same
+# signed firmware chosen by those packages before exposing standalone choices.
+menu "In-tree amd64 wireless drivers"
+	depends on NATIVE_AMD64_KERNEL
+
+	config NATIVE_AMD64_ATH10K
+		bool "ATH10K (Linux driver)" if !(PACKAGE_kmod-ath10k || PACKAGE_kmod-ath10k-smallbuffers || PACKAGE_kmod-ath10k-ct || PACKAGE_kmod-ath10k-ct-smallbuffers)
+		depends on PCI_SUPPORT
+		default y if (PACKAGE_kmod-ath10k || PACKAGE_kmod-ath10k-smallbuffers || PACKAGE_kmod-ath10k-ct || PACKAGE_kmod-ath10k-ct-smallbuffers)
+
+	config NATIVE_AMD64_MT7601U
+		bool "MT7601U (Linux driver)" if !PACKAGE_kmod-mt7601u
+		depends on USB_SUPPORT && PACKAGE_mt7601u-firmware
+		default y if PACKAGE_kmod-mt7601u
+
+	config NATIVE_AMD64_MT76X0E
+		bool "MT76X0E (Linux driver)" if !(PACKAGE_kmod-mt76x0e)
+		depends on PCI_SUPPORT && PACKAGE_mt76x0-firmware
+		default y if (PACKAGE_kmod-mt76x0e)
+
+	config NATIVE_AMD64_MT76X0U
+		bool "MT76X0U (Linux driver)" if !(PACKAGE_kmod-mt76x0u)
+		depends on USB_SUPPORT && PACKAGE_mt76x0-firmware
+		default y if (PACKAGE_kmod-mt76x0u)
+
+	config NATIVE_AMD64_MT76X2E
+		bool "MT76X2E (Linux driver)" if !(PACKAGE_kmod-mt76x2 || PACKAGE_kmod-mt76)
+		depends on PCI_SUPPORT && PACKAGE_mt76x2-firmware
+		default y if (PACKAGE_kmod-mt76x2 || PACKAGE_kmod-mt76)
+
+	config NATIVE_AMD64_MT76X2U
+		bool "MT76X2U (Linux driver)" if !(PACKAGE_kmod-mt76x2u)
+		depends on USB_SUPPORT && PACKAGE_mt76x2-firmware
+		default y if (PACKAGE_kmod-mt76x2u)
+
+	config NATIVE_AMD64_MT7603E
+		bool "MT7603E (Linux driver)" if !(PACKAGE_kmod-mt7603 || PACKAGE_kmod-mt76)
+		depends on PCI_SUPPORT && PACKAGE_mt7603-firmware
+		default y if (PACKAGE_kmod-mt7603 || PACKAGE_kmod-mt76)
+
+	config NATIVE_AMD64_MT7615E
+		bool "MT7615E (Linux driver)" if !(PACKAGE_kmod-mt7615e)
+		depends on PCI_SUPPORT && PACKAGE_mt76-test-firmware
+		default y if (PACKAGE_kmod-mt7615e)
+
+	config NATIVE_AMD64_MT7663S
+		bool "MT7663S (Linux driver)" if !(PACKAGE_kmod-mt7663s)
+		depends on PACKAGE_mt76-test-firmware
+		default y if (PACKAGE_kmod-mt7663s)
+
+	config NATIVE_AMD64_MT7663U
+		bool "MT7663U (Linux driver)" if !(PACKAGE_kmod-mt7663u)
+		depends on USB_SUPPORT && PACKAGE_mt76-test-firmware
+		default y if (PACKAGE_kmod-mt7663u)
+
+	config NATIVE_AMD64_MT7915E
+		bool "MT7915E (Linux driver)" if !(PACKAGE_kmod-mt7915e)
+		depends on PCI_SUPPORT && PACKAGE_mt76-test-firmware
+		default y if (PACKAGE_kmod-mt7915e)
+
+	config NATIVE_AMD64_MT7921E
+		bool "MT7921E (Linux driver)" if !(PACKAGE_kmod-mt7921e)
+		depends on PCI_SUPPORT && PACKAGE_mt76-test-firmware
+		default y if (PACKAGE_kmod-mt7921e)
+
+	config NATIVE_AMD64_MT7921S
+		bool "MT7921S (Linux driver)" if !(PACKAGE_kmod-mt7921s)
+		depends on PACKAGE_mt76-test-firmware
+		default y if (PACKAGE_kmod-mt7921s)
+
+	config NATIVE_AMD64_MT7921U
+		bool "MT7921U (Linux driver)" if !(PACKAGE_kmod-mt7921u)
+		depends on USB_SUPPORT && PACKAGE_mt76-test-firmware
+		default y if (PACKAGE_kmod-mt7921u)
+
+	config NATIVE_AMD64_MT7925E
+		bool "MT7925E (Linux driver)" if !(PACKAGE_kmod-mt7925e)
+		depends on PCI_SUPPORT && PACKAGE_mt76-test-firmware
+		default y if (PACKAGE_kmod-mt7925e)
+
+	config NATIVE_AMD64_MT7925U
+		bool "MT7925U (Linux driver)" if !(PACKAGE_kmod-mt7925u)
+		depends on USB_SUPPORT && PACKAGE_mt76-test-firmware
+		default y if (PACKAGE_kmod-mt7925u)
+
+	config NATIVE_AMD64_MT7996E
+		bool "MT7996E (Linux driver)" if !(PACKAGE_kmod-mt7996e)
+		depends on PCI_SUPPORT && PACKAGE_mt7996e-firmware
+		default y if (PACKAGE_kmod-mt7996e)
+
+endmenu

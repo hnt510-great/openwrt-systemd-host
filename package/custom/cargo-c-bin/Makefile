@@ -7,29 +7,27 @@ PKG_SOURCE:=cargo-c-$(PKG_VERSION)-x86_64-linux-musl.tar.gz
 PKG_SOURCE_URL:=https://github.com/lu-zero/cargo-c/releases/download/v$(PKG_VERSION)/cargo-c-x86_64-unknown-linux-musl.tar.gz?
 PKG_HASH:=debde8114216946e3f48cd8ec0c92e79734ec728baacd73e99d2889b56f18b3b
 PKG_LICENSE:=MIT
-PKG_HOST_ONLY:=1
-HOST_UNPACK=mkdir -p $(HOST_BUILD_DIR); $(TAR) -xf $(DL_DIR)/$(PKG_SOURCE) -C $(HOST_BUILD_DIR)
+PKG_UNPACK = $(TAR) -xf $(DL_DIR)/$(PKG_SOURCE) -C $(PKG_BUILD_DIR)
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
 
 define Package/cargo-c-bin
   SECTION:=devel
   CATEGORY:=Development
-  TITLE:=Official cargo-c host tools (Linux x86_64)
-  BUILDONLY:=1
+  TITLE:=Official cargo-c prebuilt tools (Linux x86_64)
+  DEPENDS:=@TARGET_x86_64 @USE_GLIBC +cargo
+  CONFLICTS:=cargo-c
 endef
 
-define Host/Configure
+define Build/Configure
 endef
 
-define Host/Compile
+define Build/Compile
 endef
 
-define Host/Install
-	$(INSTALL_DIR) $(STAGING_DIR_HOSTPKG)/bin
-	$(INSTALL_BIN) $(HOST_BUILD_DIR)/cargo-c* $(STAGING_DIR_HOSTPKG)/bin/
+define Package/cargo-c-bin/install
+	$(INSTALL_DIR) $(1)/usr/bin
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/cargo-c{api,build,install,test} $(1)/usr/bin/
 endef
 
-$(eval $(call HostBuild))
 $(eval $(call BuildPackage,cargo-c-bin))

@@ -10,7 +10,7 @@ PKG_LICENSE:=LGPL-2.0-or-later
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
 
-NATIVE_DEV_DEPENDS:=glib2-dev python3-dev
+NATIVE_DEV_DEPENDS:=glib2-dev libffi-dev python3-dev
 NATIVE_TOOL_DEPENDS:=python3 python3-setuptools
 
 include $(INCLUDE_DIR)/package.mk

@@ -10,7 +10,7 @@ PKG_LICENSE:=GPL-2.0-or-later LGPL-2.1-or-later
 
 KF6_SUBMENU:=KDE Plasma 6
 KF6_PACKAGE_TITLE:=libksysguard
-KF6_DEPENDS:=+qt6base-dbus +qt6base-network +qt6base-widgets +qt6quick +kf6-kcoreaddons +kf6-kconfig +kf6-ki18n +kf6-kauth +kf6-kservice +kf6-kpackage +kf6-knewstuff +kf6-solid +zlib +libnl +libpcap +libcap +libsensors +libdrm +libudev
+KF6_DEPENDS:=+qt6base-dbus +qt6base-network +qt6base-widgets +qt6quick +kf6-kcoreaddons +kf6-kconfig +kf6-ki18n +kf6-kauth +kf6-kservice +kf6-kpackage +kf6-knewstuff +kf6-solid +zlib +libnl +libpcap +libcap +libsensors +libdrm +libudev-systemd
 
 NATIVE_DEV_DEPENDS:=kf6-kauth-dev kf6-kcoreaddons-dev kf6-ki18n-dev kf6-knewstuff-dev kf6-kpackage-dev \
 	kf6-kservice-dev kf6-solid-dev libcap-dev libdrm-dev libnl-dev libpcap-dev libsensors-dev qt6quick-dev \

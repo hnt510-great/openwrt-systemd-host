@@ -17,14 +17,11 @@ PKG_LICENSE:=LGPL-2.1-or-later
 PKG_LICENSE_FILES:=LICENSE
 PKG_CPE_ID:=cpe:/a:selinuxproject:libsemanage
 
-
-HOST_BUILD_DEPENDS:=audit/host libselinux/host bzip2/host
-
+NATIVE_DEV_DEPENDS:=libsepol-dev libselinux-dev libaudit-dev libbz2-dev
+NATIVE_TOOL_DEPENDS:=flex bison
+PKG_INSTALL:=1
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
-
-PKG_INSTALL:=1
 
 define Package/libsemanage
   SECTION:=libs
@@ -44,23 +41,22 @@ define Package/libsemanage/description
 	change at least for the bootstrapping case (for rpm).
 endef #'
 
+NATIVE_MAKE_FLAGS:=PREFIX=/usr SHLIBDIR=/usr/lib OS=Linux
+NATIVE_MAKE_INSTALL_FLAGS:=$(NATIVE_MAKE_FLAGS)
 
-HOST_MAKE_FLAGS += \
-	DESTDIR=$(STAGING_DIR_HOSTPKG) \
-	PREFIX=""
-
-define Build/Configure
+define Package/libsemanage-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libsemanage development files
+  DEPENDS:=+libsemanage +libsepol-dev +libselinux-dev +libaudit-dev +libbz2-dev
 endef
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+define Package/libsemanage-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libsemanage.{a,so} $(1)/usr/lib/
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libsemanage.pc $(1)/usr/lib/pkgconfig/
-	$(SED) 's,/usr/include,$$$${prefix}/include,g' $(1)/usr/lib/pkgconfig/libsemanage.pc
-	$(SED) 's,/usr/lib,$$$${exec_prefix}/lib,g' $(1)/usr/lib/pkgconfig/libsemanage.pc
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/* $(1)/usr/lib/
 endef
 
 define Package/libsemanage/install
@@ -68,5 +64,5 @@ define Package/libsemanage/install
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libsemanage.so.* $(1)/usr/lib/
 endef
 
-$(eval $(call HostBuild))
 $(eval $(call BuildPackage,libsemanage))
+$(eval $(call BuildPackage,libsemanage-dev))

@@ -21,7 +21,10 @@ PKG_CPE_ID:=cpe:/a:kernel:kexec-tools
 
 PKG_CONFIG_DEPENDS := CONFIG_KEXEC_ZLIB CONFIG_KEXEC_LZMA CONFIG_KEXEC_ZSTD
 
+PKG_INSTALL:=1
 PKG_BUILD_FLAGS:=gc-sections
+
+NATIVE_DEV_DEPENDS:=KEXEC_ZLIB:zlib-dev KEXEC_LZMA:liblzma-dev KEXEC_ZSTD:libzstd-dev
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -70,32 +73,11 @@ define Package/kexec/config
 	source "$(SOURCE)/Config.in"
 endef
 
-KEXEC_TARGET_NAME:=$(ARCH)-linux-$(TARGET_SUFFIX)
-
-CONFIGURE_ARGS = \
-		--target=$(KEXEC_TARGET_NAME) \
-		--host=$(REAL_GNU_TARGET_NAME) \
-		--build=$(GNU_HOST_NAME) \
-		--program-prefix="" \
-		--program-suffix="" \
-		--prefix=/usr \
-		--exec-prefix=/usr \
-		--bindir=/usr/bin \
-		--sbindir=/usr/sbin \
-		--libexecdir=/usr/lib \
-		--sysconfdir=/etc \
-		$(if $(CONFIG_KEXEC_ZLIB),--with,--without)-zlib \
-		$(if $(CONFIG_KEXEC_LZMA),--with,--without)-lzma \
-		$(if $(CONFIG_KEXEC_ZSTD),--with,--without)-zstd \
-		TARGET_LD="$(TARGET_CROSS)ld"
-
-CONFIGURE_VARS += \
-	BUILD_CC="$(HOSTCC)" \
-	TARGET_CC="$(TARGET_CC)"
-
-define Build/Compile
-	$(MAKE) -C $(PKG_BUILD_DIR) DESTDIR="$(PKG_INSTALL_DIR)" all install
-endef
+NATIVE_CONFIGURE_ARGS += \
+	--sbindir=/usr/sbin --libexecdir=/usr/lib \
+	$(if $(CONFIG_KEXEC_ZLIB),--with,--without)-zlib \
+	$(if $(CONFIG_KEXEC_LZMA),--with,--without)-lzma \
+	$(if $(CONFIG_KEXEC_ZSTD),--with,--without)-zstd
 
 define Package/kexec-tools/install
 	:

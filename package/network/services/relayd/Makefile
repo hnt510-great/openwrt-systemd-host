@@ -19,6 +19,8 @@ PKG_MIRROR_HASH:=64d579ca972b99c320971eab8726c42f3380053ce4685bc051bbcd586964b17
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 PKG_LICENSE:=GPL-2.0
 
+NATIVE_DEV_DEPENDS:=libubox-dev
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
@@ -30,11 +32,9 @@ define Package/relayd
   DEPENDS:=+libubox
 endef
 
-TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include
-
 define Package/relayd/install
 	$(INSTALL_DIR) $(1)/usr/sbin
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/relayd $(1)/usr/sbin/relayd
+	$(INSTALL_BIN) $(CMAKE_BINARY_DIR)/relayd $(1)/usr/sbin/relayd
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/relay.init $(1)/etc/init.d/relayd
 endef

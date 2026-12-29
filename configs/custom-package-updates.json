@@ -112,6 +112,12 @@
       "project": "mozilla/cbindgen",
       "catalog": "releases"
     },
+    "cgif": {
+      "provider": "github",
+      "policy": "series",
+      "project": "dloebl/cgif",
+      "catalog": "tags"
+    },
     "cmake-bin": {
       "provider": "github",
       "policy": "series",
@@ -767,6 +773,12 @@
       "host": "https://gitlab.freedesktop.org",
       "project": "libinput/libei"
     },
+    "libimagequant": {
+      "provider": "github",
+      "policy": "series",
+      "project": "ImageOptim/libimagequant",
+      "catalog": "tags"
+    },
     "libfontenc": {
       "provider": "directory",
       "policy": "series",
@@ -1324,6 +1336,11 @@
       "provider": "sourceforge",
       "policy": "series",
       "project": "traceroute"
+    },
+    "trousers": {
+      "provider": "sourceforge",
+      "policy": "series",
+      "project": "trousers"
     },
     "uci-history": {
       "provider": "local",

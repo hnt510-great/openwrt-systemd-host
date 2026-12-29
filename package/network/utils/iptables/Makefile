@@ -20,6 +20,7 @@ PKG_FIXUP:=autoreconf
 PKG_FLAGS:=nonshared
 
 PKG_INSTALL:=1
+PKG_CONFIG_DEPENDS+=CONFIG_IPV6 CONFIG_IPTABLES_CONNLABEL
 PKG_BUILD_FLAGS:=gc-sections no-lto
 PKG_BUILD_PARALLEL:=1
 PKG_LICENSE:=GPL-2.0
@@ -40,7 +41,7 @@ ifeq ($(DUMP),)
     include $(IPTABLES_KERNEL_CONFIG)
   endif
   include $(INCLUDE_DIR)/netfilter.mk
-  STAMP_CONFIGURED:=$(strip $(STAMP_CONFIGURED))_$(shell if [ -n "$(IPTABLES_KERNEL_CONFIG)" ]; then grep 'NETFILTER' "$(IPTABLES_KERNEL_CONFIG)"; fi | $(MKHASH) md5)
+  STAMP_CONFIGURED:=$(strip $(STAMP_CONFIGURED))_$(shell if [ -n "$(IPTABLES_KERNEL_CONFIG)" ]; then grep -E '^CONFIG_(NETFILTER|NF_|IP6?_NF_|IP_SET|BRIDGE_NF_|BRIDGE_EBT_)' "$(IPTABLES_KERNEL_CONFIG)"; fi | $(MKHASH) md5)
 endif
 
 
@@ -614,8 +615,11 @@ NATIVE_CONFIGURE_ARGS += \
 	$(if $(CONFIG_IPTABLES_CONNLABEL),,--disable-connlabel) \
 	$(if $(CONFIG_IPV6),,--disable-ipv6)
 
-NATIVE_MAKE_FLAGS += \
+IPTABLES_MODULE_FLAGS = \
 	BUILTIN_MODULES="$(patsubst ip6t_%,%,$(patsubst ipt_%,%,$(patsubst xt_%,%,$(IPT_BUILTIN) $(IPT_CONNTRACK-m) $(IPT_NAT-m))))"
+
+NATIVE_MAKE_FLAGS += $(IPTABLES_MODULE_FLAGS)
+NATIVE_MAKE_INSTALL_FLAGS += $(IPTABLES_MODULE_FLAGS)
 
 ifneq ($(wildcard $(PKG_BUILD_DIR)/.config_*),$(subst .configured_,.config_,$(STAMP_CONFIGURED)))
   define Build/Configure/rebuild
@@ -631,27 +635,22 @@ $(Build/Configure/rebuild)
 $(Build/Configure/Default)
 endef
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include
-	$(INSTALL_DIR) $(1)/usr/include/iptables
-	$(INSTALL_DIR) $(1)/usr/include/net/netfilter
+define Package/iptables-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=iptables and xtables development files
+  DEPENDS:=+libip4tc +libip6tc +libxtables +libiptext +IPV6:libiptext6
+endef
 
-	# XXX: iptables header fixup, some headers are not installed by iptables anymore
-	$(CP) $(PKG_BUILD_DIR)/include/iptables/*.h $(1)/usr/include/iptables/
-	$(CP) $(PKG_BUILD_DIR)/include/iptables.h $(1)/usr/include/
-	$(CP) $(PKG_BUILD_DIR)/include/ip6tables.h $(1)/usr/include/
-	$(CP) $(PKG_BUILD_DIR)/include/libiptc $(1)/usr/include/
-
+define Package/iptables-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/iptables $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libxtables.so* $(1)/usr/lib/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libip*tc.so* $(1)/usr/lib/
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/xtables.pc $(1)/usr/lib/pkgconfig/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libip*tc.pc $(1)/usr/lib/pkgconfig/
-
-	# XXX: needed by firewall3
-	$(CP) $(PKG_BUILD_DIR)/extensions/libiptext*.so $(1)/usr/lib/
+	# firewall3 also uses headers outside the upstream install set.
+	$(CP) $(PKG_BUILD_DIR)/include/iptables/*.h $(1)/usr/include/iptables/
+	$(CP) $(PKG_BUILD_DIR)/include/{iptables,ip6tables}.h $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib{xtables,ip4tc,ip6tc}.{so,a} $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/{xtables,libiptc,libip4tc,libip6tc}.pc $(1)/usr/lib/pkgconfig/
 endef
 
 define Package/xtables-legacy/install
@@ -730,12 +729,16 @@ define BuildPlugin
 		fi; \
 	done
 	$(3)
+	find $$(1)/usr/lib/iptables -name '*.so' -print -quit | grep -q . || { \
+		echo "No extensions installed for $(1) from $(2)" >&2; exit 1; \
+	}
   endef
 
   $$(eval $$(call BuildPackage,$(1)))
 endef
 
 $(eval $(call BuildPackage,libxtables))
+$(eval $(call BuildPackage,iptables-dev))
 $(eval $(call BuildPackage,libip4tc))
 $(eval $(call BuildPackage,libip6tc))
 $(eval $(call BuildPackage,libiptext))
@@ -772,4 +775,3 @@ $(eval $(call BuildPackage,ip6tables-nft))
 $(eval $(call BuildPackage,ip6tables-zz-legacy))
 $(eval $(call BuildPlugin,ip6tables-extra,$(IPT_IPV6_EXTRA-m)))
 $(eval $(call BuildPlugin,ip6tables-mod-nat,$(IPT_NAT6-m)))
-

@@ -10,10 +10,6 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=openssl
 PKG_VERSION:=3.5.10
 PKG_RELEASE:=1
-# The native tool dependency below already resolves Perl from the build root.
-ifneq ($(NATIVE_BUILD),1)
-PKG_BUILD_DEPENDS:=perl
-endif
 PKG_BUILD_FLAGS:=no-mips16 gc-sections no-lto
 
 PKG_BUILD_PARALLEL:=1
@@ -32,6 +28,10 @@ PKG_LICENSE_FILES:=LICENSE.txt
 PKG_MAINTAINER:=Eneas U de Queiroz <cotequeiroz@gmail.com>
 PKG_CPE_ID:=cpe:/a:openssl:openssl
 PKG_CONFIG_DEPENDS:= \
+	CONFIG_OPENSSL_CUSTOM_FEATURES \
+	CONFIG_PACKAGE_libopenssl-afalg \
+	CONFIG_PACKAGE_libopenssl-devcrypto \
+	CONFIG_PACKAGE_libopenssl-padlock \
 	CONFIG_OPENSSL_ENGINE \
 	CONFIG_OPENSSL_ENGINE_BUILTIN \
 	CONFIG_OPENSSL_ENGINE_BUILTIN_AFALG \
@@ -68,11 +68,6 @@ PKG_CONFIG_DEPENDS:= \
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/openssl-module.mk
 
-ifneq ($(CONFIG_CCACHE),)
-HOSTCC=$(HOSTCC_NOCACHE)
-HOSTCXX=$(HOSTCXX_NOCACHE)
-endif
-
 define Package/openssl/Default
   TITLE:=Open source SSL toolkit
   URL:=https://www.openssl.org/
@@ -94,7 +89,7 @@ endef
 define Package/libopenssl
 $(call Package/openssl/Default)
   SUBMENU:=SSL
-DEPENDS:=+zlib
+  DEPENDS:=+zlib +(NATIVE_AMD64_KERNEL&&OPENSSL_ENGINE_BUILTIN_DEVCRYPTO):cryptodev-config
   TITLE+= (libraries)
   ABI_VERSION:=$(firstword $(subst .,$(space),$(PKG_VERSION)))
   MENU:=1
@@ -134,6 +129,7 @@ endef
 
 define Package/libopenssl-conf/conffiles
 /etc/ssl/openssl.cnf
+$(if $(CONFIG_OPENSSL_ENGINE_BUILTIN_AFALG),/etc/ssl/modules.cnf.d/afalg.cnf)
 $(if $(CONFIG_OPENSSL_ENGINE_BUILTIN_DEVCRYPTO),/etc/ssl/modules.cnf.d/devcrypto.cnf)
 $(if $(CONFIG_OPENSSL_ENGINE_BUILTIN_PADLOCK),/etc/ssl/modules.cnf.d/padlock.cnf)
 endef
@@ -143,44 +139,26 @@ $(call Package/openssl/Default/description)
 This package installs the OpenSSL configuration file /etc/ssl/openssl.cnf.
 endef
 
-ifneq ($(CONFIG_OPENSSL_ENGINE_BUILTIN_PADLOCK)$(CONFIG_OPENSSL_ENGINE_BUILTIN_DEVCRYPTO),)
-define Package/libopenssl-conf/postinst
-#!/bin/sh
-
-add_engine_config() {
-	if [ -z "$${IPKG_INSTROOT}" ] && uci -q get "openssl.$$1" >/dev/null; then
-		[ "$$(uci -q get "openssl.$$1.builtin")" = 1 ] && return
-		uci set "openssl.$$1.builtin=1" && uci commit openssl
-		return
-	fi
-}
-
-$(if $(CONFIG_OPENSSL_ENGINE_BUILTIN_DEVCRYPTO),add_engine_config devcrypto)
-$(if $(CONFIG_OPENSSL_ENGINE_BUILTIN_PADLOCK),add_engine_config padlock)
-endef
-endif
-
-$(eval $(call Package/openssl/add-provider,legacy))
-define Package/libopenssl-legacy
-  $(call Package/openssl/Default)
-  $(call Package/openssl/module/Default)
-  TITLE:=OpenSSL legacy provider
+# legacy.so belongs to libopenssl. Loadable engines ship separate configuration
+# fragments for openssl.cnf and need no init script.
+define Package/libopenssl-engine/install
+	$(INSTALL_DIR) $(1)/usr/lib/$(ENGINES_DIR) $(1)/etc/ssl/modules.cnf.d
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/$(ENGINES_DIR)/$(2).so $(1)/usr/lib/$(ENGINES_DIR)/
+	$(INSTALL_DATA) ./files/$(2).cnf $(1)/etc/ssl/modules.cnf.d/
 endef
 
-define Package/libopenssl-legacy/description
-The OpenSSL legacy provider supplies OpenSSL implementations of algorithms that
-have been deemed legacy. Such algorithms have commonly fallen out of use, have
-been deemed insecure by the cryptography community, or something similar.  See
-https://www.openssl.org/docs/man3.0/man7/OSSL_PROVIDER-legacy.html
-endef
-
-$(eval $(call Package/openssl/add-engine,afalg))
 define Package/libopenssl-afalg
   $(call Package/openssl/Default)
   $(call Package/openssl/engine/Default)
   TITLE:=AFALG hardware acceleration engine
   DEPENDS += @KERNEL_AIO +PACKAGE_libopenssl-afalg:kmod-crypto-user \
 	     @!OPENSSL_ENGINE_BUILTIN
+endef
+
+Package/libopenssl-afalg/conffiles:=/etc/ssl/modules.cnf.d/afalg.cnf
+
+define Package/libopenssl-afalg/install
+	$(call Package/libopenssl-engine/install,$(1),afalg)
 endef
 
 define Package/libopenssl-afalg/description
@@ -191,29 +169,39 @@ and https://openwrt.org/docs/techref/hardware/cryptographic.hardware.accelerator
 The engine_id is "afalg"
 endef
 
-$(eval $(call Package/openssl/add-engine,devcrypto))
 define Package/libopenssl-devcrypto
   $(call Package/openssl/Default)
   $(call Package/openssl/engine/Default)
   TITLE:=/dev/crypto hardware acceleration engine
-  DEPENDS += +PACKAGE_libopenssl-devcrypto:kmod-cryptodev @!OPENSSL_ENGINE_BUILTIN
+  DEPENDS += +PACKAGE_libopenssl-devcrypto:kmod-cryptodev +NATIVE_AMD64_KERNEL:cryptodev-config \
+	@!OPENSSL_ENGINE_BUILTIN
+endef
+
+Package/libopenssl-devcrypto/conffiles:=/etc/ssl/modules.cnf.d/devcrypto.cnf
+
+define Package/libopenssl-devcrypto/install
+	$(call Package/libopenssl-engine/install,$(1),devcrypto)
 endef
 
 define Package/libopenssl-devcrypto/description
-This package adds an engine that enables hardware acceleration
-through the /dev/crypto kernel interface.
+This package requires the cryptodev-linux driver and its /dev/crypto device.
+The common amd64 kernel needs the external module for the booted release.
 See https://www.openssl.org/docs/man3.0/man5/config.html#Engine-Configuration
 and https://openwrt.org/docs/techref/hardware/cryptographic.hardware.accelerators
 The engine_id is "devcrypto"
 endef
 
-$(eval $(call Package/openssl/add-engine,padlock))
 define Package/libopenssl-padlock
   $(call Package/openssl/Default)
   $(call Package/openssl/engine/Default)
   TITLE:=VIA Padlock hardware acceleration engine
-  DEPENDS += @TARGET_x86 +PACKAGE_libopenssl-padlock:kmod-crypto-hw-padlock \
-	     @!OPENSSL_ENGINE_BUILTIN
+  DEPENDS += @TARGET_x86 @OPENSSL_WITH_ASM @!OPENSSL_ENGINE_BUILTIN
+endef
+
+Package/libopenssl-padlock/conffiles:=/etc/ssl/modules.cnf.d/padlock.cnf
+
+define Package/libopenssl-padlock/install
+	$(call Package/libopenssl-engine/install,$(1),padlock)
 endef
 
 define Package/libopenssl-padlock/description
@@ -223,7 +211,23 @@ and https://openwrt.org/docs/techref/hardware/cryptographic.hardware.accelerator
 The engine_id is "padlock"
 endef
 
-OPENSSL_OPTIONS:= shared no-tests
+OPENSSL_OPTIONS:= shared no-tests enable-ec_nistp_64_gcc_128
+
+ifeq ($(CONFIG_OPENSSL_OPTIMIZE_SPEED),y)
+  NATIVE_EXTRA_CFLAGS += -O3
+endif
+
+ifeq ($(CONFIG_OPENSSL_SMALL_FOOTPRINT),y)
+  OPENSSL_OPTIONS += -DOPENSSL_SMALL_FOOTPRINT
+endif
+
+ifdef CONFIG_OPENSSL_KTLS
+  OPENSSL_OPTIONS += enable-ktls
+endif
+
+# Existing native packages link against the full OpenSSL ABI. Only apply
+# the embedded feature selections when explicitly requested.
+ifeq ($(CONFIG_OPENSSL_CUSTOM_FEATURES),y)
 
 ifndef CONFIG_OPENSSL_WITH_BLAKE2
   OPENSSL_OPTIONS += no-blake2
@@ -293,18 +297,6 @@ ifdef CONFIG_OPENSSL_NO_DEPRECATED
   OPENSSL_OPTIONS += no-deprecated
 endif
 
-ifeq ($(CONFIG_OPENSSL_OPTIMIZE_SPEED),y)
-  TARGET_CFLAGS := $(filter-out -O%,$(TARGET_CFLAGS)) -O3
-endif
-
-ifeq ($(CONFIG_OPENSSL_SMALL_FOOTPRINT),y)
-  OPENSSL_OPTIONS += -DOPENSSL_SMALL_FOOTPRINT
-endif
-
-ifdef CONFIG_OPENSSL_KTLS
-  OPENSSL_OPTIONS += enable-ktls
-endif
-
 ifdef CONFIG_OPENSSL_ENGINE
   ifdef CONFIG_OPENSSL_ENGINE_BUILTIN
     OPENSSL_OPTIONS += disable-dynamic-engine
@@ -364,9 +356,17 @@ ifdef CONFIG_i386
   endif
 endif
 
-NATIVE_DEV_DEPENDS:=zlib-dev
+else
+  OPENSSL_OPTIONS += zlib-dynamic
+  ifneq ($(CONFIG_PACKAGE_libopenssl-devcrypto)$(CONFIG_OPENSSL_ENGINE_BUILTIN_DEVCRYPTO),)
+    OPENSSL_OPTIONS += enable-devcryptoeng
+  endif
+endif
+
+NATIVE_DEV_DEPENDS:=zlib-dev OPENSSL_ENGINE_BUILTIN_DEVCRYPTO:cryptodev-headers \
+	PACKAGE_libopenssl-devcrypto:cryptodev-headers
 NATIVE_TOOL_DEPENDS:=perl
-NATIVE_CONFIGURE_ARGS:=linux-x86_64 --prefix=/usr --libdir=lib --openssldir=/etc/ssl shared zlib-dynamic enable-ec_nistp_64_gcc_128 no-tests
+NATIVE_CONFIGURE_ARGS:=linux-x86_64 --prefix=/usr --libdir=lib --openssldir=/etc/ssl $(OPENSSL_OPTIONS)
 
 define Build/Configure
 	$(NATIVE_PKG_RUN) --script './Configure $(NATIVE_CONFIGURE_ARGS)'
@@ -390,8 +390,11 @@ define Package/libopenssl/install
 endef
 
 define Package/libopenssl-conf/install
-	$(INSTALL_DIR) $(1)/etc/ssl
+	$(INSTALL_DIR) $(1)/etc/ssl/modules.cnf.d
 	$(CP) $(PKG_INSTALL_DIR)/etc/ssl/openssl.cnf $(1)/etc/ssl/
+	$(if $(CONFIG_OPENSSL_ENGINE_BUILTIN_AFALG),$(INSTALL_DATA) ./files/afalg.cnf $(1)/etc/ssl/modules.cnf.d/)
+	$(if $(CONFIG_OPENSSL_ENGINE_BUILTIN_DEVCRYPTO),$(INSTALL_DATA) ./files/devcrypto.cnf $(1)/etc/ssl/modules.cnf.d/)
+	$(if $(CONFIG_OPENSSL_ENGINE_BUILTIN_PADLOCK),$(INSTALL_DATA) ./files/padlock.cnf $(1)/etc/ssl/modules.cnf.d/)
 endef
 
 define Package/openssl-util/install
@@ -414,3 +417,6 @@ $(eval $(call BuildPackage,libopenssl))
 $(eval $(call BuildPackage,libopenssl-conf))
 $(eval $(call BuildPackage,openssl-util))
 $(eval $(call BuildPackage,libopenssl-dev))
+$(eval $(call BuildPackage,libopenssl-afalg))
+$(eval $(call BuildPackage,libopenssl-devcrypto))
+$(eval $(call BuildPackage,libopenssl-padlock))

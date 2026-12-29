@@ -11,13 +11,15 @@ PKG_NAME:=map
 PKG_RELEASE:=7
 PKG_LICENSE:=GPL-2.0
 
+NATIVE_DEV_DEPENDS:=libubox-dev libubus-dev
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
 define Package/map
   SECTION:=net
   CATEGORY:=Network
-  DEPENDS:=@IPV6 +kmod-ip6-tunnel +libubox +libubus +iptables-mod-conntrack-extra +kmod-nat46
+  DEPENDS:=@IPV6 +kmod-ip6-tunnel +libubox +libubus +iptables-mod-conntrack-extra +kmod-nat46 +NATIVE_AMD64_KERNEL:nat46-config
   TITLE:=MAP-E/MAP-T and Lightweight 4over6 configuration support
   MAINTAINER:=Hans Dedecker <dedeckeh@gmail.com>
   PROVIDES:=map-t
@@ -34,7 +36,7 @@ define Package/map/install
 	$(INSTALL_DIR) $(1)/lib/netifd/proto
 	$(INSTALL_BIN) ./files/map.sh $(1)/lib/netifd/proto/map.sh
 	$(INSTALL_DIR) $(1)/usr/sbin
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/mapcalc $(1)/usr/sbin/
+	$(INSTALL_BIN) $(CMAKE_BINARY_DIR)/mapcalc $(1)/usr/sbin/
 endef
 
 $(eval $(call BuildPackage,map))

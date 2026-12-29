@@ -8,6 +8,17 @@ ifeq ($(NATIVE_BUILD),1)
 ifndef __native_package_pre
 __native_package_pre:=1
 
+# rules.mk has already loaded the profile. Recipes can test CONFIG_PACKAGE_*
+# immediately after that include, before their first BuildPackage. The graph
+# adds build-only outputs as m, never overriding profile selections or the
+# explicit package lists used to split a bootstrap installation.
+ifeq ($(strip $(DUMP)$(NATIVE_SELECT_PACKAGES)$(NATIVE_BOOTSTRAP_STAGE)$(filter 1,$(NATIVE_BUILD_ALL_SUBPKGS))),)
+  ifneq ($(CURDIR),$(TOPDIR))
+    $(foreach p,$(if $(filter undefined,$(origin NATIVE_GRAPH_PACKAGES)),$(NATIVE_EXTRA_PACKAGES),$(NATIVE_GRAPH_PACKAGES)),\
+      $(if $(filter y m,$(CONFIG_PACKAGE_$(p))),,$(eval CONFIG_PACKAGE_$(p):=m)))
+  endif
+endif
+
 NATIVE_WORK_DIR ?= $(TOPDIR)/build_dir/native
 NATIVE_M2_DIR ?= $(TOPDIR)/build_dir/native-m2
 NATIVE_ROOT_DIR ?= $(TOPDIR)/build_dir/native-root
@@ -155,12 +166,20 @@ NATIVE_COMPILER_STAMP := $(firstword $(wildcard $(NATIVE_WORK_DIR)/tmp/.compiler
 	$(NATIVE_WORK_DIR)/tmp/.compiler-inputs))
 NATIVE_PUBLISH_STAMP := $(NATIVE_PKG_STATE_DIR)/published.stamp
 
-# Evaluate optional COND:pkg or !COND:pkg entries against CONFIG_<COND>.
-native_eval_dep = $(if $(findstring :,$(1)),\
-	$(if $(filter !%,$(1)),\
-		$(if $(CONFIG_$(patsubst !%,%,$(firstword $(subst :, ,$(1))))),,$(word 2,$(subst :, ,$(1)))),\
-		$(if $(CONFIG_$(firstword $(subst :, ,$(1)))),$(word 2,$(subst :, ,$(1))))),\
-	$(1))
+# Native conditions use ! on a single symbol, && within a clause and ||
+# between clauses. Keep tokens whitespace-free so DUMP retains every edge:
+#   A&&B||!C:pkg
+# @SYMBOL in the tool list names a Kconfig string of signed package names.
+# scripts/package-metadata.pl validates the same grammar for graph generation.
+native_dep_atom = $(if $(filter-out n,$(CONFIG_$(patsubst !%,%,$(1)))),\
+	$(if $(filter !%,$(1)),,1),$(if $(filter !%,$(1)),1))
+native_dep_clause = $(if $(strip $(foreach a,$(subst &&, ,$(1)),$(if $(strip $(call native_dep_atom,$(a))),,no))),,1)
+native_dep_enabled = $(strip $(foreach c,$(subst ||, ,$(1)),$(call native_dep_clause,$(c))))
+native_eval_dep = $(if $(filter @%,$(1)),\
+	$(call qstrip,$(CONFIG_$(patsubst @%,%,$(1)))),\
+	$(if $(findstring :,$(1)),\
+		$(if $(call native_dep_enabled,$(firstword $(subst :, ,$(1)))),$(word 2,$(subst :, ,$(1)))),\
+		$(1)))
 native_resolve_deps = $(strip $(foreach d,$(1),$(call native_eval_dep,$(d))))
 NATIVE_RESOLVED_DEV_DEPENDS = $(call native_resolve_deps,$(NATIVE_DEV_DEPENDS) $(if $(BUILD_VARIANT),$(NATIVE_DEV_DEPENDS/$(BUILD_VARIANT))))
 NATIVE_RESOLVED_TOOL_DEPENDS = $(call native_resolve_deps,$(NATIVE_TOOL_DEPENDS) $(if $(BUILD_VARIANT),$(NATIVE_TOOL_DEPENDS/$(BUILD_VARIANT))))
@@ -169,7 +188,9 @@ NATIVE_RESOLVED_TOOL_DEPENDS = $(call native_resolve_deps,$(NATIVE_TOOL_DEPENDS)
 native_dev_graph = $(sort $(NATIVE_RESOLVED_DEV_DEPENDS) \
 	$(call native_dev_packages,$(call _dep_closure,$(NATIVE_RESOLVED_DEV_DEPENDS),)))
 # Conditions that change the dependency requests are recipe configuration inputs.
-native_dependency_conditions = $(foreach req,$(1),$(if $(findstring :,$(req)),CONFIG_$(subst !,,$(firstword $(subst :, ,$(req))))))
+native_dependency_conditions = $(foreach req,$(1),\
+	$(if $(filter @%,$(req)),CONFIG_$(patsubst @%,%,$(req)),\
+		$(if $(findstring :,$(req)),$(addprefix CONFIG_,$(subst !,,$(subst ||, ,$(subst &&, ,$(firstword $(subst :, ,$(req))))))))))
 NATIVE_DEPENDENCY_CONFIG_VARS = $(if $(NATIVE_DAILY_USERSPACE),$(call native_dependency_conditions,$(NATIVE_DEV_DEPENDS) $(NATIVE_TOOL_DEPENDS) $(NATIVE_DEV_DEPENDS/$(BUILD_VARIANT)) $(NATIVE_TOOL_DEPENDS/$(BUILD_VARIANT))))
 
 NATIVE_EFFECTIVE_CFLAGS = $(strip $(NATIVE_EXTRA_CFLAGS) $(NATIVE_EXTRA_CFLAGS_$(PKG_NAME)))
@@ -214,13 +235,14 @@ NATIVE_PKG_RUN = python3 "$(SCRIPT_DIR)/native-pkg.py" \
 	$(NATIVE_EXTRA_ENV_ARGS) \
 	--env "SOURCE_DATE_EPOCH=$(PKG_SOURCE_DATE_EPOCH)"
 
+NATIVE_CONFIGURE_NLS ?= --disable-nls
 NATIVE_CONFIGURE_ARGS ?= \
 	--build=x86_64-openwrt-linux-gnu \
 	--host=x86_64-openwrt-linux-gnu \
 	--prefix=/usr \
 	--libdir=/usr/lib \
 	--sysconfdir=/etc \
-	--disable-nls
+	$(NATIVE_CONFIGURE_NLS)
 
 define Native/CleanBeforeReconfigure
 	if [ -f "$(STAMP_BUILT)" ] || [ -f "$(NATIVE_PKG_STATE_DIR)/configured.seen" ] || [ -d "$(PKG_BUILD_DIR)/openwrt-build" ] || [ -d "$(PKG_BUILD_DIR)/openwrt-native-build" ]; then \
@@ -513,7 +535,14 @@ ifneq ($(native_daily_inputs),)
   # names and contents. The build tree still has its separate rdep check.
   PKG_PREPARE_CONTENT_HASH := 1
   PKG_PREPARED_DEPENDS += $(if $(NATIVE_RESOLVED_DEV_DEPENDS),native_dev_graph)
-  native_recipe_hash = set -o pipefail; digest=$$(find "$(CURDIR)" $(abspath $(wildcard $(PKG_FILE_DEPENDS))) \
+  # Shared build adapters can change the invoked command without changing
+  # recipe flags. Only fingerprint adapters included by this producer.
+  native_adapter_inputs = $(filter-out $(CURDIR)/%,$(filter $(TOPDIR)/feeds/%.mk $(TOPDIR)/package/feeds/%.mk \
+	$(addprefix $(INCLUDE_DIR)/,cmake.mk meson.mk rust-%.mk bpf.mk nls.mk \
+	gnome-%.mk kf6-package.mk gobject-introspection.mk openssl-module.mk \
+	$(if $(filter autoreconf gettext-version libtool,$(PKG_FIXUP)),autotools.mk)),\
+	$(abspath $(MAKEFILE_LIST))))
+  native_recipe_hash = set -o pipefail; digest=$$(find "$(CURDIR)" $(sort $(native_adapter_inputs) $(abspath $(wildcard $(PKG_FILE_DEPENDS)))) \
 	$(patsubst -x,-not -path,$(DEP_FINDPARAMS)) \
 	$(foreach path,$(PKG_PREPARE_EXCLUDE),-not -path "$(path)" -not -path "$(patsubst %/*,%,$(path))") \
 	-print0 | python3 -B "$(SCRIPT_DIR)/native_build/hashing.py" "$(TOPDIR)" "$(NATIVE_WORK_DIR)") && printf '%s' "$$digest"

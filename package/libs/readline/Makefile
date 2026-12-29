@@ -59,16 +59,6 @@ define Package/libreadline/description
 	history expansion on previous commands.
 endef
 
-CONFIGURE_ARGS += --with-curses --disable-install-examples
-
-CONFIGURE_VARS += \
-	bash_cv_wcwidth_broken=no \
-	bash_cv_func_sigsetjmp=yes \
-	bash_cv_termcap_lib=libncursesw
-
-TARGET_CFLAGS += $(FPIC)
-TARGET_LDFLAGS += $(FPIC)
-
 define Package/libreadline/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib{history,readline}.so.* $(1)/usr/lib/

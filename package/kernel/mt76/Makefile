@@ -6,11 +6,9 @@ PKG_RELEASE:=1
 PKG_LICENSE:=BSD-3-Clause-Clear
 PKG_LICENSE_FILES:=
 
-PKG_SOURCE_URL:=https://github.com/openwrt/mt76
-PKG_SOURCE_PROTO:=git
-PKG_SOURCE_DATE:=2026-12-17
-PKG_SOURCE_VERSION:=8ff5a5a13ace9dc7156bd53644243b30d9ef7df9
-PKG_MIRROR_HASH:=0d3830403a1e03c10671eedf0cce4ad17f71132f69377de5bc839f2c2fea5e21
+SCAN_DEPS = ../../firmware/mt7603-firmware/source.mk
+include $(TOPDIR)/package/firmware/mt7603-firmware/source.mk
+PKG_FILE_DEPENDS+=$(TOPDIR)/package/firmware/mt7603-firmware/source.mk
 
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 PKG_USE_NINJA:=0
@@ -28,18 +26,20 @@ PKG_CONFIG_DEPENDS += \
 	CONFIG_PACKAGE_CFG80211_TESTMODE \
 	CONFIG_PACKAGE_mt76-test
 
-STAMP_CONFIGURED_DEPENDS := $(STAGING_DIR)/usr/include/mac80211-backport/backport/autoconf.h
+# Only the backport driver consumes the mac80211 staging tree.
+ifneq ($(NATIVE_USERSPACE_BUILD),1)
+  STAMP_CONFIGURED_DEPENDS := $(STAGING_DIR)/usr/include/mac80211-backport/backport/autoconf.h
+endif
+
+NATIVE_DEV_DEPENDS:=PACKAGE_mt76-test:libnl-tiny-dev PACKAGE_mt76-test:linux-uapi-headers
 
 include $(INCLUDE_DIR)/kernel.mk
 include $(INCLUDE_DIR)/package.mk
 
-ifneq ($(CONFIG_PACKAGE_mt76-test),)
-include $(INCLUDE_DIR)/cmake.mk
-
-CMAKE_SOURCE_DIR:=$(PKG_BUILD_DIR)/tools
-CMAKE_BINARY_DIR:=$(PKG_BUILD_DIR)/tools
-TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include/libnl-tiny
-TARGET_LDFLAGS += -L$(STAGING_DIR)/usr/lib
+ifeq ($(NATIVE_USERSPACE_BUILD),1)
+  CMAKE_SOURCE_SUBDIR:=tools
+  NATIVE_EXTRA_CFLAGS+=-I/usr/include/libnl-tiny
+  include $(INCLUDE_DIR)/cmake.mk
 endif
 
 define KernelPackage/mt76-default
@@ -97,6 +97,7 @@ define KernelPackage/mt76x0-common
   DEPENDS+=+kmod-mt76x02-common
   HIDDEN:=1
   FILES:=$(PKG_BUILD_DIR)/mt76x0/mt76x0-common.ko
+  DEPENDS+=+NATIVE_AMD64_KERNEL:mt76x0-firmware
 endef
 
 define KernelPackage/mt76x0e
@@ -123,6 +124,7 @@ define KernelPackage/mt76x2-common
   DEPENDS+=+kmod-mt76-core +kmod-mt76x02-common
   HIDDEN:=1
   FILES:=$(PKG_BUILD_DIR)/mt76x2/mt76x2-common.ko
+  DEPENDS+=+NATIVE_AMD64_KERNEL:mt76x2-firmware
 endef
 
 define KernelPackage/mt76x2u
@@ -150,6 +152,7 @@ define KernelPackage/mt7603
   FILES:=\
 	$(PKG_BUILD_DIR)/mt7603/mt7603e.ko
   AUTOLOAD:=$(call AutoProbe,mt7603e)
+  DEPENDS+=+NATIVE_AMD64_KERNEL:mt7603-firmware
 endef
 
 define KernelPackage/mt76-connac
@@ -174,6 +177,7 @@ define KernelPackage/mt7615-common
   HIDDEN:=1
   DEPENDS+=@PCI_SUPPORT +kmod-mt76-core +kmod-mt76-connac +kmod-hwmon-core
   FILES:= $(PKG_BUILD_DIR)/mt7615/mt7615-common.ko
+  DEPENDS+=+NATIVE_AMD64_KERNEL:mt76-test-firmware
 endef
 
 define KernelPackage/mt7615-firmware
@@ -199,11 +203,13 @@ endef
 define KernelPackage/mt7663-firmware-ap
   $(KernelPackage/mt76-default)
   TITLE:=MediaTek MT7663e firmware (optimized for AP)
+  DEPENDS+=+NATIVE_AMD64_KERNEL:mt76-test-firmware
 endef
 
 define KernelPackage/mt7663-firmware-sta
   $(KernelPackage/mt76-default)
   TITLE:=MediaTek MT7663e firmware (client mode offload)
+  DEPENDS+=+NATIVE_AMD64_KERNEL:mt76-test-firmware
 endef
 
 define KernelPackage/mt7663-usb-sdio
@@ -244,6 +250,7 @@ define KernelPackage/mt7915e
   DEPENDS+=@PCI_SUPPORT +kmod-mt76-connac +kmod-hwmon-core +kmod-thermal +@DRIVER_11AX_SUPPORT +@KERNEL_RELAY
   FILES:= $(PKG_BUILD_DIR)/mt7915/mt7915e.ko
   AUTOLOAD:=$(call AutoProbe,mt7915e)
+  DEPENDS+=+NATIVE_AMD64_KERNEL:mt76-test-firmware
 endef
 
 define KernelPackage/mt7916-firmware
@@ -267,11 +274,13 @@ endef
 define KernelPackage/mt7921-firmware
   $(KernelPackage/mt76-default)
   TITLE:=MediaTek MT7921 firmware
+  DEPENDS+=+NATIVE_AMD64_KERNEL:mt76-test-firmware
 endef
 
 define KernelPackage/mt7922-firmware
   $(KernelPackage/mt76-default)
   TITLE:=MediaTek MT7922 firmware
+  DEPENDS+=+NATIVE_AMD64_KERNEL:mt76-test-firmware
 endef
 
 define KernelPackage/mt792x-common
@@ -280,6 +289,7 @@ define KernelPackage/mt792x-common
   HIDDEN:=1
   DEPENDS+=+kmod-mt76-connac +@DRIVER_11AX_SUPPORT
   FILES:= $(PKG_BUILD_DIR)/mt792x-lib.ko
+  DEPENDS+=+NATIVE_AMD64_KERNEL:mt76-test-firmware
 endef
 
 define KernelPackage/mt792x-usb
@@ -329,6 +339,7 @@ define KernelPackage/mt7996e
   	   +@KERNEL_RELAY +@DRIVER_11BE_SUPPORT
   FILES:= $(PKG_BUILD_DIR)/mt7996/mt7996e.ko
   AUTOLOAD:=$(call AutoProbe,mt7996e)
+  DEPENDS+=+NATIVE_AMD64_KERNEL:mt7996e-firmware
 endef
 
 define KernelPackage/mt7990-firmware
@@ -401,9 +412,11 @@ define Package/mt76-test
   SECTION:=devel
   CATEGORY:=Development
   TITLE:=mt76 testmode CLI
-  DEPENDS:=kmod-mt76-core +libnl-tiny
+  DEPENDS:=+kmod-mt76-core +@PACKAGE_CFG80211_TESTMODE +libnl-tiny \
+	+NATIVE_AMD64_KERNEL:mt76-test-firmware
 endef
 
+ifneq ($(NATIVE_USERSPACE_BUILD),1)
 NOSTDINC_FLAGS := \
 	$(KERNEL_NOSTDINC_FLAGS) \
 	-I$(PKG_BUILD_DIR) \
@@ -532,12 +545,13 @@ define Build/Compile
 		M="$(PKG_BUILD_DIR)" \
 		NOSTDINC_FLAGS="$(NOSTDINC_FLAGS)" \
 		modules
-	+$(if $(CONFIG_PACKAGE_mt76-test),$(MAKE) -C $(PKG_BUILD_DIR)/tools)
 endef
 
 define Build/Install
 	:
 endef
+
+endif
 
 define Package/kmod-mt76/install
 	true
@@ -742,13 +756,15 @@ endef
 
 define Package/mt76-test/install
 	mkdir -p $(1)/usr/sbin
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/tools/mt76-test $(1)/usr/sbin
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/mt76-test $(1)/usr/sbin
 endef
 
+ifneq ($(NATIVE_USERSPACE_BUILD),1)
 define Build/InstallDev
 	mkdir -p $(STAGING_DIR_IMAGE)
 	$(CP) $(PKG_BUILD_DIR)/firmware/mt7981_eeprom_mt7976_dbdc.bin $(STAGING_DIR_IMAGE)/
 endef
+endif
 
 $(eval $(call KernelPackage,mt76-core))
 $(eval $(call KernelPackage,mt76-usb))

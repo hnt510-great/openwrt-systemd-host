@@ -14,7 +14,6 @@ GNOME_MESON_ARGS:=-Dintrospection=true -Dvapi=false -Dgtk_doc=false -Dmanpage=fa
 
 include $(INCLUDE_DIR)/gnome-package.mk
 
-PKG_BUILD_DEPENDS:=
 MESON_VARS:=
 
 define Package/$(PKG_NAME)/install/remove-linker-files

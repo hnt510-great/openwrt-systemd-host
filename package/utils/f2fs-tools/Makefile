@@ -79,6 +79,8 @@ endef
 Hooks/Prepare/Post += Build/check-selinux-usage
 
 NATIVE_DEV_DEPENDS:=util-linux-dev
+NATIVE_DEV_DEPENDS/selinux:=libselinux-dev
+NATIVE_TOOL_DEPENDS:=autoconf automake libtool
 NATIVE_CONFIGURE_ARGS += \
 	--disable-static \
 	--without-blkid \

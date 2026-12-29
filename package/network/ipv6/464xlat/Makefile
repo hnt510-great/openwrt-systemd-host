@@ -12,7 +12,7 @@ include $(INCLUDE_DIR)/package.mk
 define Package/464xlat
   SECTION:=net
   CATEGORY:=Network
-  DEPENDS:=@IPV6 +kmod-nat46 +ip
+  DEPENDS:=@IPV6 +kmod-nat46 +NATIVE_AMD64_KERNEL:nat46-config +ip
   TITLE:=464xlat CLAT support
 endef
 
@@ -21,13 +21,7 @@ define Build/Prepare
 	$(CP) ./src/* $(PKG_BUILD_DIR)/
 endef
 
-define Build/Compile
-	$(MAKE) -C $(PKG_BUILD_DIR) \
-		CC="$(TARGET_CC)" \
-		CFLAGS="$(TARGET_CFLAGS) -Wall" \
-		CPPFLAGS="$(TARGET_CPPFLAGS)" \
-		LDFLAGS="$(TARGET_LDFLAGS)"
-endef
+NATIVE_EXTRA_CFLAGS += -Wall
 
 define Package/464xlat/description
   464xlat provides support to deploy limited IPv4 access services to mobile

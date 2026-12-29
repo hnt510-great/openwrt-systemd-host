@@ -1,5 +1,6 @@
 include $(TOPDIR)/rules.mk
 
+PKG_NAME:=uboot-tools
 PKG_DISTNAME:=u-boot
 PKG_VERSION:=2026.10
 PKG_RELEASE:=11
@@ -12,7 +13,9 @@ PKG_URL:=https://docs.u-boot-project.org/en/latest/
 PKG_HASH:=3f856da3cbbc93af51ff95fde18588a348b4a26723b01d9841e999d988481015
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_DISTNAME)-v$(PKG_VERSION)
 
-PKG_BUILD_DEPENDS:=fstools
+PKG_CONFIG_DEPENDS:=CONFIG_PACKAGE_uboot-envtools CONFIG_PACKAGE_dumpimage CONFIG_PACKAGE_fit-check-sign
+NATIVE_TOOL_DEPENDS:=bison flex
+NATIVE_DEV_DEPENDS:=linux-uapi-headers libopenssl-dev
 
 PKG_LICENSE:=GPL-2.0 GPL-2.0+
 PKG_LICENSE_FILES:=Licenses/README
@@ -26,6 +29,7 @@ define Package/dumpimage
 	SECTION:=utils
 	CATEGORY:=Utilities
 	SUBMENU:=Boot Loaders
+	DEPENDS:=+libopenssl
 	TITLE:=dumpimage lists and extracts data from U-Boot images.
 endef
 
@@ -40,6 +44,7 @@ define Package/fit-check-sign
 	SECTION:=utils
 	CATEGORY:=Utilities
 	SUBMENU:=Boot Loaders
+	DEPENDS:=+libopenssl
 	TITLE:=verify uImage.FIT
 endef
 
@@ -69,29 +74,22 @@ endef
 define Build/Configure
 	$(call Build/Compile/Default,tools-only_defconfig)
 
-	$(PKG_BUILD_DIR)/scripts/config \
-		--file $(PKG_BUILD_DIR)/.config \
+	$(NATIVE_PKG_RUN) -- ./scripts/config \
+		--file .config \
 		--disable TOOLS_KWBIMAGE \
-		--disable TOOLS_LIBCRYPTO \
+		--enable TOOLS_LIBCRYPTO \
 		--disable TOOLS_MKEFICAPSULE
 endef
 
-MAKE_FLAGS += \
-	ARCH="sandbox" \
-	TARGET_CFLAGS="$(TARGET_CFLAGS)" \
-	TARGET_LDFLAGS="$(TARGET_LDFLAGS)" \
-	NO_PYTHON=1 \
-	V=$(if $(findstring c,$(OPENWRT_VERBOSE)),1,)
+NATIVE_MAKE_FLAGS += ARCH=sandbox NO_PYTHON=1
+NATIVE_MAKE_FLAGS += V=$(if $(findstring c,$(OPENWRT_VERBOSE)),1,0)
 
 define Build/Compile
-
-ifneq ($(CONFIG_PACKAGE_uboot-envtools),)
-	$(call Build/Compile/Default,envtools)
-endif
-ifneq ($(CONFIG_PACKAGE_dumpimage)$(CONFIG_PACKAGE_fit-check-sign),)
-	$(call Build/Compile/Default,cross_tools)
-endif
-
+	+$(NATIVE_PKG_RUN) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") --script \
+		'make $(NATIVE_MAKE_JOB_ARG) $(NATIVE_MAKE_FLAGS) \
+			TARGET_CFLAGS="$$$${CPPFLAGS-} $$$${CFLAGS-}" TARGET_LDFLAGS="$$$${LDFLAGS-}" \
+			$(if $(CONFIG_PACKAGE_uboot-envtools),envtools) \
+			$(if $(CONFIG_PACKAGE_dumpimage)$(CONFIG_PACKAGE_fit-check-sign),tools-only)'
 endef
 
 define Package/dumpimage/install

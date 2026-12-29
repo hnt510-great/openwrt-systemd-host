@@ -1,3 +1,496 @@
 {
-    "button-hotplug": "package/kernel/button-hotplug/src"
+    "button-hotplug": "package/kernel/button-hotplug/src",
+    "gpio-button-hotplug": {
+        "local": "package/kernel/gpio-button-hotplug/src",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_GPIO_BUTTON_HOTPLUG"
+        ]
+    },
+    "gpio-nct5104d": {
+        "local": "package/kernel/gpio-nct5104d/src",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_GPIO_NCT5104D"
+        ]
+    },
+    "trelay": {
+        "local": "package/kernel/trelay/src",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_TRELAY"
+        ]
+    },
+    "ubootenv-nvram": {
+        "local": "package/kernel/ubootenv-nvram/src",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_UBOOTENV_NVRAM"
+        ]
+    },
+    "amneziawg": {
+        "recipe": "feeds/packages/net/amneziawg",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_AMNEZIAWG",
+            "CONFIG_PACKAGE_amneziawg-tools"
+        ],
+        "requires": [
+            "CONFIG_NET_UDP_TUNNEL",
+            "CONFIG_CRYPTO_LIB_CURVE25519",
+            "CONFIG_CRYPTO_LIB_CHACHA20POLY1305"
+        ],
+        "parts": [
+            {
+                "dir": "src",
+                "modules": [
+                    "amneziawg"
+                ],
+                "flags": [
+                    "WIREGUARD_VERSION=@upstream@"
+                ]
+            }
+        ]
+    },
+    "cryptodev": {
+        "recipe": "package/kernel/cryptodev-linux",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_CRYPTODEV",
+            "CONFIG_PACKAGE_cryptodev-config",
+            "CONFIG_OPENSSL_ENGINE_BUILTIN_DEVCRYPTO",
+            "CONFIG_PACKAGE_libopenssl-devcrypto",
+            "CONFIG_WOLFSSL_HAS_DEVCRYPTO",
+            "CONFIG_GNUTLS_CRYPTODEV"
+        ],
+        "requires": [
+            "CONFIG_CRYPTO_AUTHENC",
+            "CONFIG_CRYPTO_HASH"
+        ],
+        "parts": [
+            {
+                "dir": ".",
+                "modules": [
+                    "cryptodev"
+                ]
+            }
+        ],
+        "prepare_target": "version.h"
+    },
+    "echo": {
+        "local": "feeds/telephony/libs/oslec/src",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_OSLEC",
+            "CONFIG_NATIVE_AMD64_DAHDI"
+        ]
+    },
+    "dahdi": {
+        "recipe": "feeds/telephony/libs/dahdi-linux",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_DAHDI"
+        ],
+        "requires": [
+            "CONFIG_PCI",
+            "CONFIG_USB",
+            "CONFIG_CRC_CCITT",
+            "CONFIG_HIGH_RES_TIMERS"
+        ],
+        "symbol_dependencies": [
+            "echo"
+        ],
+        "inputs": [
+            "feeds/telephony/libs/oslec/src/oslec.h"
+        ],
+        "prepare_target": "include/dahdi/version.h",
+        "parts": [
+            {
+                "dir": "drivers/dahdi",
+                "modules": [
+                    "dahdi",
+                    "dahdi_dummy",
+                    "dahdi_echocan_oslec",
+                    "hfcs/dahdi_hfcs"
+                ],
+                "flags": [
+                    "DAHDI_INCLUDE=/work/module/include",
+                    "CONFIG_DAHDI=m",
+                    "CONFIG_DAHDI_DUMMY=m",
+                    "CONFIG_DAHDI_HFCS=m"
+                ]
+            }
+        ]
+    },
+    "dmx-usb": {
+        "recipe": "feeds/packages/libs/dmx_usb_module",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_DMX_USB"
+        ],
+        "requires": [
+            "CONFIG_USB_SERIAL"
+        ],
+        "parts": [
+            {
+                "dir": ".",
+                "modules": [
+                    "dmx_usb"
+                ]
+            }
+        ]
+    },
+    "ipt-coova": {
+        "recipe": "feeds/packages/net/coova-chilli",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_IPT_COOVA",
+            "CONFIG_COOVACHILLI_NFCOOVA"
+        ],
+        "requires": [
+            "CONFIG_NETFILTER_XTABLES"
+        ],
+        "parts": [
+            {
+                "dir": "src/linux",
+                "modules": [
+                    "xt_coova"
+                ]
+            }
+        ]
+    },
+    "ipt-rtpengine": {
+        "recipe": "feeds/telephony/net/rtpengine-kmod",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_IPT_RTPENGINE",
+            "CONFIG_PACKAGE_iptables-mod-rtpengine"
+        ],
+        "requires": [
+            "CONFIG_NETFILTER_XTABLES",
+            "CONFIG_CRYPTO_AEAD",
+            "CONFIG_CRYPTO_HASH"
+        ],
+        "parts": [
+            {
+                "dir": "kernel-module",
+                "modules": [
+                    "xt_RTPENGINE"
+                ],
+                "flags": [
+                    "RTPENGINE_VERSION=@version@"
+                ]
+            }
+        ],
+        "inputs": [
+            "feeds/telephony/net/rtpengine/source.mk"
+        ]
+    },
+    "ipt-wgobfs": {
+        "recipe": "feeds/packages/net/xtables-wgobfs",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_IPT_WGOBFS",
+            "CONFIG_PACKAGE_iptables-mod-wgobfs"
+        ],
+        "requires": [
+            "CONFIG_NETFILTER_XTABLES"
+        ],
+        "parts": [
+            {
+                "dir": "src",
+                "modules": [
+                    "xt_WGOBFS"
+                ]
+            }
+        ]
+    },
+    "jool": {
+        "recipe": "feeds/packages/net/jool",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_JOOL",
+            "CONFIG_PACKAGE_jool-tools-netfilter"
+        ],
+        "requires": [
+            "CONFIG_IPV6",
+            "CONFIG_NF_CONNTRACK",
+            "CONFIG_CRYPTO_MD5"
+        ],
+        "parts": [
+            {
+                "dir": "src/mod/common",
+                "modules": [
+                    "jool_common"
+                ],
+                "flags": [
+                    "CFLAGS_MODULE=-DXTABLES_DISABLED"
+                ]
+            },
+            {
+                "dir": "src/mod/nat64",
+                "modules": [
+                    "jool"
+                ],
+                "flags": [
+                    "CFLAGS_MODULE=-DXTABLES_DISABLED"
+                ]
+            },
+            {
+                "dir": "src/mod/siit",
+                "modules": [
+                    "jool_siit"
+                ],
+                "flags": [
+                    "CFLAGS_MODULE=-DXTABLES_DISABLED"
+                ]
+            }
+        ]
+    },
+    "nat46": {
+        "recipe": "package/kernel/nat46",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_NAT46"
+        ],
+        "requires": [
+            "CONFIG_IPV6",
+            "CONFIG_NF_CONNTRACK"
+        ],
+        "parts": [
+            {
+                "dir": "nat46/modules",
+                "modules": [
+                    "nat46"
+                ],
+                "flags": [
+                    "CFLAGS_MODULE=-DNAT46_VERSION=\\\"@upstream@\\\""
+                ]
+            }
+        ]
+    },
+    "mdio-netlink": {
+        "recipe": "feeds/packages/kernel/mdio-netlink",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_MDIO_NETLINK",
+            "CONFIG_PACKAGE_mdio-tools"
+        ],
+        "requires": [
+            "CONFIG_PHYLIB"
+        ],
+        "parts": [
+            {
+                "dir": "kernel",
+                "modules": [
+                    "mdio-netlink"
+                ]
+            }
+        ]
+    },
+    "netatop": {
+        "recipe": "feeds/packages/admin/netatop",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_NETATOP",
+            "CONFIG_PACKAGE_netatop"
+        ],
+        "requires": [
+            "CONFIG_NETFILTER",
+            "CONFIG_INET"
+        ],
+        "parts": [
+            {
+                "dir": "module",
+                "modules": [
+                    "netatop"
+                ]
+            }
+        ]
+    },
+    "pf-ring": {
+        "recipe": "feeds/packages/libs/libpfring",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_PF_RING",
+            "CONFIG_PACKAGE_libpfring"
+        ],
+        "requires": [
+            "CONFIG_INET"
+        ],
+        "parts": [
+            {
+                "dir": "kernel",
+                "modules": [
+                    "pf_ring"
+                ],
+                "flags": [
+                    "CFLAGS_MODULE=-I/work/module/kernel"
+                ]
+            }
+        ]
+    },
+    "v4l2loopback": {
+        "recipe": "feeds/packages/kernel/v4l2loopback",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_V4L2LOOPBACK"
+        ],
+        "requires": [
+            "CONFIG_VIDEO_DEV"
+        ],
+        "parts": [
+            {
+                "dir": ".",
+                "modules": [
+                    "v4l2loopback"
+                ]
+            }
+        ]
+    },
+    "xtables-addons": {
+        "recipe": "feeds/packages/net/xtables-addons",
+        "requires": [
+            "CONFIG_NETFILTER_XTABLES"
+        ],
+        "extensions": {
+            "ACCOUNT": "ACCOUNT/xt_ACCOUNT",
+            "CHAOS": "xt_CHAOS",
+            "DELUDE": "xt_DELUDE",
+            "DHCPMAC": "xt_DHCPMAC",
+            "DNETMAP": "xt_DNETMAP",
+            "ECHO": null,
+            "IPMARK": "xt_IPMARK",
+            "LOGMARK": "xt_LOGMARK",
+            "LUA": "LUA/xt_LUA",
+            "PROTO": "xt_PROTO",
+            "SYSRQ": "xt_SYSRQ",
+            "TARPIT": "xt_TARPIT",
+            "asn": "xt_asn",
+            "condition": "xt_condition",
+            "fuzzy": "xt_fuzzy",
+            "geoip": "xt_geoip",
+            "gradm": null,
+            "iface": "xt_iface",
+            "ipp2p": "xt_ipp2p",
+            "ipv4options": "xt_ipv4options",
+            "length2": "xt_length2",
+            "lscan": "xt_lscan",
+            "pknock": null,
+            "psd": "xt_psd",
+            "quota2": "xt_quota2",
+            "rtsp": [
+                "rtsp/nf_conntrack_rtsp",
+                "rtsp/nf_nat_rtsp"
+            ]
+        }
+    },
+    "lttng": {
+        "recipe": "feeds/packages/devel/lttng-modules",
+        "when_any": [
+            "CONFIG_NATIVE_AMD64_LTTNG"
+        ],
+        "fragment": "optional/lttng.config",
+        "requires": [
+            "CONFIG_64BIT",
+            "CONFIG_X86",
+            "CONFIG_TRACEPOINTS",
+            "CONFIG_KPROBES",
+            "CONFIG_FTRACE_SYSCALLS"
+        ],
+        "parts": [
+            {
+                "dir": ".",
+                "flags": [
+                    "CONFIG_LTTNG=m"
+                ],
+                "modules": [
+                    "src/lttng-ring-buffer-client-discard",
+                    "src/lttng-ring-buffer-client-overwrite",
+                    "src/lttng-ring-buffer-metadata-client",
+                    "src/lttng-ring-buffer-client-mmap-discard",
+                    "src/lttng-ring-buffer-client-mmap-overwrite",
+                    "src/lttng-ring-buffer-metadata-mmap-client",
+                    "src/lttng-ring-buffer-event-notifier-client",
+                    "src/lttng-counter-client-percpu-32-modular",
+                    "src/lttng-counter-client-percpu-64-modular",
+                    "src/lttng-clock",
+                    "src/lttng-tracer",
+                    "src/lttng-wrapper",
+                    "src/lttng-statedump",
+                    "src/lib/lttng-lib-ring-buffer",
+                    "src/lib/lttng-counter",
+                    "src/probes/lttng-probe-sched",
+                    "src/probes/lttng-probe-irq",
+                    "src/probes/lttng-probe-timer",
+                    "src/probes/lttng-probe-kmem",
+                    "src/probes/lttng-probe-module",
+                    "src/probes/lttng-probe-power",
+                    "src/probes/lttng-probe-statedump",
+                    "src/probes/lttng-probe-i2c",
+                    "src/probes/lttng-probe-x86-irq-vectors",
+                    "src/probes/lttng-probe-signal",
+                    "src/probes/lttng-probe-vmscan",
+                    "src/probes/lttng-probe-printk",
+                    "src/probes/lttng-probe-rcu",
+                    "src/probes/lttng-probe-workqueue"
+                ],
+                "modules_if": {
+                    "CONFIG_NET_9P": [
+                        "src/probes/lttng-probe-9p"
+                    ],
+                    "CONFIG_KVM": [
+                        "src/probes/lttng-probe-kvm"
+                    ],
+                    "CONFIG_KVM CONFIG_KALLSYMS_ALL": [
+                        "src/probes/lttng-probe-kvm-x86",
+                        "src/probes/lttng-probe-kvm-x86-mmu"
+                    ],
+                    "CONFIG_DMA_SHARED_BUFFER": [
+                        "src/probes/lttng-probe-dma-fence"
+                    ],
+                    "CONFIG_BLOCK CONFIG_EVENT_TRACING": [
+                        "src/probes/lttng-probe-block"
+                    ],
+                    "CONFIG_NET": [
+                        "src/probes/lttng-probe-napi",
+                        "src/probes/lttng-probe-skb",
+                        "src/probes/lttng-probe-net",
+                        "src/probes/lttng-probe-sock",
+                        "src/probes/lttng-probe-udp"
+                    ],
+                    "CONFIG_SND_SOC": [
+                        "src/probes/lttng-probe-asoc"
+                    ],
+                    "CONFIG_GPIOLIB": [
+                        "src/probes/lttng-probe-gpio"
+                    ],
+                    "CONFIG_JBD2": [
+                        "src/probes/lttng-probe-jbd2"
+                    ],
+                    "CONFIG_JBD": [
+                        "src/probes/lttng-probe-jbd"
+                    ],
+                    "CONFIG_REGULATOR": [
+                        "src/probes/lttng-probe-regulator"
+                    ],
+                    "CONFIG_SCSI": [
+                        "src/probes/lttng-probe-scsi"
+                    ],
+                    "CONFIG_BTRFS_FS": [
+                        "src/probes/lttng-probe-btrfs"
+                    ],
+                    "CONFIG_COMPACTION": [
+                        "src/probes/lttng-probe-compaction"
+                    ],
+                    "CONFIG_EXT4_FS": [
+                        "src/probes/lttng-probe-ext4"
+                    ],
+                    "CONFIG_REGMAP": [
+                        "src/probes/lttng-probe-regmap"
+                    ],
+                    "CONFIG_PM_RUNTIME": [
+                        "src/probes/lttng-probe-rpm"
+                    ],
+                    "CONFIG_SUNRPC": [
+                        "src/probes/lttng-probe-sunrpc"
+                    ],
+                    "CONFIG_VIDEO_V4L2": [
+                        "src/probes/lttng-probe-v4l2"
+                    ],
+                    "CONFIG_KALLSYMS_ALL": [
+                        "src/probes/lttng-probe-writeback"
+                    ],
+                    "CONFIG_PREEMPTIRQ_EVENTS": [
+                        "src/probes/lttng-probe-preemptirq"
+                    ]
+                },
+                "test_modules": [
+                    "src/tests/lttng-test"
+                ]
+            }
+        ]
+    }
 }

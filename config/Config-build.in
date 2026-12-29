@@ -101,6 +101,8 @@ menu "Global build settings"
 		depends on NATIVE_AMD64_KERNEL
 		default y if PACKAGE_kernel-dev-headers=y
 
+	source "config/Config-amd64-modules.in"
+
 	config JSON_OVERVIEW_IMAGE_INFO
 		bool "Create JSON info file overview per target"
 		default y

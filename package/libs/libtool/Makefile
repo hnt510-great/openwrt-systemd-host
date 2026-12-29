@@ -12,7 +12,6 @@ PKG_VERSION:=2.6.2
 PKG_RELEASE:=1
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=perl
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=@GNU/libtool
@@ -29,6 +28,7 @@ define Package/libtool
   CATEGORY:=Development
   TITLE:=GNU libtool generic library support script
   URL:=https://www.gnu.org/software/libtool/
+  PROVIDES:=libtool-bin
   DEPENDS:=+m4 +bash +coreutils +sed +grep +autoconf +automake
 endef
 

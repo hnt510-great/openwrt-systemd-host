@@ -20,6 +20,8 @@ PKG_MIRROR_HASH:=488aacca75f0a9bc0020098f13579bcf55179e91f6a199836c079152e133678
 PKG_MAINTAINER:=Marek Mojik <marek.mojik@nic.cz>
 PKG_LICENSE:=GPL-2.0-or-later
 
+NATIVE_DEV_DEPENDS:=libopenssl-dev
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/omnia-mcutool
@@ -36,15 +38,9 @@ microcontroller on the Turris Omnia router. It can also show state of MCU
 settings and configure MCU options (GPIOs, LEDs, power).
 endef
 
-TARGET_LDFLAGS += -lcrypto
-
-define Build/Compile
-	$(MAKE) -C $(PKG_BUILD_DIR) \
-		CC="$(TARGET_CC)" \
-		CFLAGS="$(TARGET_CFLAGS) -Wall" \
-		LDFLAGS="$(TARGET_LDFLAGS)" \
-		MCUTOOL_VERSION="$(PKG_VERSION_REAL)"
-endef
+NATIVE_EXTRA_CFLAGS += -Wall
+NATIVE_EXTRA_LDFLAGS += -lcrypto
+NATIVE_MAKE_FLAGS += MCUTOOL_VERSION="$(PKG_VERSION_REAL)"
 
 define Package/omnia-mcutool/install
 	$(INSTALL_DIR) $(1)/usr/bin

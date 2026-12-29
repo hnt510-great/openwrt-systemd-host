@@ -6,7 +6,8 @@ PKG_LICENSE:=ISC
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/nls.mk
+
+NATIVE_DEV_DEPENDS:=libucode-dev libbpf-dev
 
 define Package/ucode-mod-bpf
   SECTION:=utils
@@ -32,9 +33,9 @@ define Build/Configure
 endef
 
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CPPFLAGS) $(TARGET_CFLAGS) $(TARGET_LDFLAGS) $(FPIC) \
-		-Wall -ffunction-sections -Wl,--gc-sections -shared -Wl,--no-as-needed -lbpf \
-		-o $(PKG_BUILD_DIR)/bpf.so $(PKG_BUILD_DIR)/bpf.c
+	$(NATIVE_PKG_RUN) --script 'exec gcc $$$${CPPFLAGS-} $$$$CFLAGS -fPIC \
+		-Wall -ffunction-sections -Wl,--gc-sections -shared $$$$LDFLAGS \
+		-o bpf.so bpf.c -lbpf -lucode'
 endef
 
 $(eval $(call BuildPackage,ucode-mod-bpf))

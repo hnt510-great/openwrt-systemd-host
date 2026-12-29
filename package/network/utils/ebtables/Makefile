@@ -19,6 +19,8 @@ PKG_SOURCE_VERSION:=48cff25dfea5b37e16ba5dc6601e98ab140f5f99
 PKG_LICENSE:=GPL-2.0
 PKG_CPE_ID:=cpe:/a:netfilter:ebtables
 
+NATIVE_DEV_DEPENDS:=linux-uapi-headers
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/ebtables-legacy
@@ -53,11 +55,7 @@ define Package/ebtables-legacy-utils/description
 	$(call Package/ebtables-legacy/description)
 endef
 
-MAKE_VARS += EXT_LIBSI="$(LIBGCC_S)"
-
-MAKE_FLAGS += \
-	CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" \
-	LIBDIR="/usr/lib/ebtables"
+NATIVE_MAKE_FLAGS += LIBDIR=/usr/lib/ebtables
 
 define Package/ebtables-legacy/install
 	$(INSTALL_DIR) $(1)/etc

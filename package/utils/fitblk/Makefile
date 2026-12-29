@@ -9,6 +9,10 @@ PKG_BUILD_DIR := $(BUILD_DIR)/$(PKG_NAME)
 
 PKG_FLAGS:=nonshared
 
+NATIVE_DEV_DEPENDS:=linux-uapi-headers
+LINUX_TOOLS_NEED_HEADERS:=1
+include $(TOPDIR)/package/devel/linux-tools.mk
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/fitblk
@@ -24,14 +28,10 @@ Release uImage.FIT block devices using ioctl.
 endef
 
 define Build/Configure
+	$(NATIVE_PKG_RUN) --script 'mkdir -p linux && cp $(LINUX_TOOLS_HEADERS)/include/uapi/linux/fitblk.h linux/'
 endef
 
-define Build/Compile
-	$(MAKE) -C $(PKG_BUILD_DIR) \
-		CC="$(TARGET_CC)" \
-		CFLAGS="$(TARGET_CFLAGS) -Wall -Werror" \
-		LDFLAGS="$(TARGET_LDFLAGS)"
-endef
+NATIVE_EXTRA_CFLAGS += -I. -Wall -Werror
 
 define Package/fitblk/install
 	$(INSTALL_DIR) $(1)/usr/sbin

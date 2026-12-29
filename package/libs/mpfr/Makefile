@@ -57,9 +57,6 @@ It aims to provide a class of floating-point numbers with precise
 semantics.
 endef
 
-CONFIGURE_ARGS += \
-	--enable-thread-safe
-
 define Package/libmpfr/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libmpfr.so.* $(1)/usr/lib/

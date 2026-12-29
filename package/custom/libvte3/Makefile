@@ -28,7 +28,7 @@ define Package/libvte3-dev
   CATEGORY:=Development
   SUBMENU:=Libraries
   TITLE:=Development files for libvte3
-  DEPENDS:=+libvte3
+  DEPENDS:=+libvte3 +libgtk3-dev
 endef
 
 define Package/libvte3-dev/install

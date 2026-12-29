@@ -14,7 +14,6 @@ PKG_CPE_ID:=cpe:/a:freedesktop:libbsd
 
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS := libmd
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -58,8 +57,6 @@ endef
 define Package/libbsd/description
  This library provides useful functions commonly found on BSD systems, and lacking on others like GNU systems, thus making it easier to port projects with strong BSD origins, without needing to embed the same code over and over again on each project.
 endef
-
-TARGET_CFLAGS += -D_LARGEFILE64_SOURCE
 
 define Package/libbsd/install
 	$(INSTALL_DIR) $(1)/usr/lib

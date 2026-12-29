@@ -23,10 +23,11 @@ PKG_CPE_ID:=cpe:/a:libevent_project:libevent
 
 PKG_CONFIG_DEPENDS:= \
 	CONFIG_PACKAGE_libevent2-openssl \
-	CONFIG_PACKAGE_libevent2-pthreads \
-	CONFIG_PACKAGE_libevent2-mbedtls
+	CONFIG_PACKAGE_libevent2-pthreads
 
 PKG_BUILD_FLAGS:=gc-sections lto
+
+NATIVE_DEV_DEPENDS:=PACKAGE_libevent2-openssl:libopenssl-dev
 
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
@@ -115,10 +116,11 @@ define Package/libevent2-pthreads/description
 	threading & locking.
 endef
 
-TARGET_CFLAGS += $(FPIC)
-TARGET_LDFLAGS += -Wl,--as-needed
+NATIVE_EXTRA_CFLAGS += -fPIC
+NATIVE_EXTRA_LDFLAGS += -Wl,--as-needed
 
 CMAKE_OPTIONS += \
+	-DEVENT__LIBRARY_TYPE=BOTH \
 	-DEVENT__DISABLE_BENCHMARK:BOOL=ON \
 	-DEVENT__DISABLE_DEBUG_MODE:BOOL=ON \
 	-DEVENT__DISABLE_REGRESS:BOOL=ON \
@@ -127,12 +129,6 @@ CMAKE_OPTIONS += \
 	$(if $(CONFIG_PACKAGE_libevent2-pthreads),-DEVENT__DISABLE_THREAD_SUPPORT:BOOL=OFF,-DEVENT__DISABLE_THREAD_SUPPORT:BOOL=ON) \
 	-DEVENT__DISABLE_TESTS:BOOL=ON \
 	-DBUILD_TESTING:BOOL=OFF
-
-define Build/InstallDev
-	$(call Build/InstallDev/cmake,$(1))
-	$(SED) 's,/usr/include,$$$${prefix}/include,g' $(1)/usr/lib/pkgconfig/libevent*.pc
-	$(SED) 's,/usr/lib,$$$${exec_prefix}/lib,g' $(1)/usr/lib/pkgconfig/libevent*.pc
-endef
 
 define Package/libevent2/install
 	$(INSTALL_DIR) $(1)/usr/lib
@@ -163,14 +159,46 @@ define Package/libevent2-dev
   SECTION:=devel
   CATEGORY:=Development
   TITLE:=Libevent development files
-  DEPENDS:=+libevent2
+  DEPENDS:=+libevent2 +libevent2-extra +PACKAGE_libevent2-pthreads:libevent2-pthreads \
+	+PACKAGE_libevent2-openssl:libevent2-openssl +PACKAGE_libevent2-openssl:libopenssl-dev
 endef
 
 define Package/libevent2-dev/install
 	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/*.h $(PKG_INSTALL_DIR)/usr/include/event2 $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libevent.so $(1)/usr/lib/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libevent.pc $(1)/usr/lib/pkgconfig/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libevent{,_core,_extra}{,-2.1}.so $(1)/usr/lib/
+	# The generated CMake export checks every built component on import.
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libevent*.a $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cmake $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libevent{,_core,_extra}.pc $(1)/usr/lib/pkgconfig/
+endef
+
+define Package/libevent2-pthreads-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libevent2-pthreads development files
+  DEPENDS:=+libevent2-pthreads +libevent2-dev
+endef
+
+define Package/libevent2-pthreads-dev/install
+	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libevent_pthreads{,-2.1}.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libevent_pthreads.pc $(1)/usr/lib/pkgconfig/
+endef
+
+define Package/libevent2-openssl-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libevent2-openssl development files
+  DEPENDS:=+libevent2-openssl +libevent2-dev +libopenssl-dev
+endef
+
+define Package/libevent2-openssl-dev/install
+	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libevent_openssl{,-2.1}.so $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libevent_openssl.pc $(1)/usr/lib/pkgconfig/
 endef
 
 $(eval $(call BuildPackage,libevent2-dev))
@@ -179,3 +207,5 @@ $(eval $(call BuildPackage,libevent2-core))
 $(eval $(call BuildPackage,libevent2-extra))
 $(eval $(call BuildPackage,libevent2-openssl))
 $(eval $(call BuildPackage,libevent2-pthreads))
+$(eval $(call BuildPackage,libevent2-pthreads-dev))
+$(eval $(call BuildPackage,libevent2-openssl-dev))

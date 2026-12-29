@@ -1,0 +1,19 @@
+libpcap 1.11 provides stub functions even when ENABLE_REMOTE is off.
+Let the caller disable this feature while keeping the normal function
+checks for builds with remote capture enabled.
+
+--- a/configure.ac
++++ b/configure.ac
+@@ -840,7 +840,11 @@
+ # why we don't check for remote-capture APIs if we're building
+ # with the system libpcap on macOS.
+ #
+-if test "$_dont_check_for_remote_apis" != "yes"; then
++AC_ARG_ENABLE([remote],
++    [AS_HELP_STRING([--disable-remote], [disable remote capture])],
++    [], [enable_remote=yes])
++if test "$enable_remote" = yes &&
++   test "$_dont_check_for_remote_apis" != "yes"; then
+ 	AC_CHECK_FUNCS(pcap_open pcap_findalldevs_ex)
+ fi
+ AC_REPLACE_FUNCS(pcap_dump_ftell)

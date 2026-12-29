@@ -54,15 +54,6 @@ It is intended to be invoked by hotplug scripts when the unprogrammed
 device appears on the bus.
 endef
 
-TARGET_CFLAGS += $(FPIC)
-CONFIGURE_ARGS += \
-	--enable-examples-build \
-	--disable-log \
-	--disable-udev
-# after its 64-bit probe fails configure searches libatomic for the 4-byte
-# builtin, which every target inlines
-CONFIGURE_VARS += ac_cv_search___atomic_fetch_add_4="none required"
-
 NATIVE_CONFIGURE_ARGS += \
 	--enable-examples-build \
 	--disable-log \

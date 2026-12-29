@@ -6,19 +6,22 @@
 #
 
 include $(TOPDIR)/rules.mk
-include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=kselftests-bpf
-PKG_VERSION:=$(LINUX_VERSION)
-PKG_RELEASE:=1
+PKG_RELEASE:=$(CONFIG_OPENWRT_KERNEL_SEQUENCE)
 PKG_MAINTAINER:=Tony Ambardar <itugrok@yahoo.com>
 
 PKG_BUILD_FLAGS:=no-lto
 PKG_BUILD_PARALLEL:=1
 PKG_FLAGS:=nonshared
 
+NATIVE_DEV_DEPENDS:=elfutils-dev libpcap-dev zlib-dev
+NATIVE_TOOL_DEPENDS:=clang llvm-tools lld pahole bpftool-minimal xz gzip zstd file
+LINUX_TOOLS_FILES:=Makefile arch/x86 include scripts tools
+LINUX_TOOLS_NEED_HEADERS:=1
+include $(TOPDIR)/package/devel/linux-tools.mk
+
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/nls.mk
 
 define Package/kselftests-bpf
   SECTION:=devel
@@ -26,6 +29,7 @@ define Package/kselftests-bpf
   DEPENDS:= \
 	+libelf +zlib +libpthread +librt +libpcap @!IN_SDK \
 	@KERNEL_DEBUG_FS @KERNEL_DEBUG_INFO_BTF @KERNEL_BPF_EVENTS
+  EXTRA_DEPENDS:=linux-image-$(LINUX_TOOLS_RELEASE)
   TITLE:=Linux Kernel Selftests (BPF)
   URL:=https://www.kernel.org
 endef
@@ -34,47 +38,35 @@ define Package/kselftests-bpf/description
   kselftests-bpf is the Linux kernel BPF test suite
 endef
 
-EXE_TARGETS:= \
-	test_verifier
+SELFTEST_DIR:=tools/testing/selftests/bpf
 
-MOD_TARGETS:= \
-	bpf_testmod.ko
+# The verified manifest identifies the kernel asset and checks its digest.
+# Schema 3 stores bzImage, schema 2 retains vmlinux alongside linux.config.
+define Build/Configure
+	set -eu; \
+	config="$$$$(python3 "$(SCRIPT_DIR)/native-kernel-track.py" --manifest "$(NATIVE_KERNEL_MANIFEST)" --print-linux-config)"; \
+	grep -qx CONFIG_DEBUG_INFO_BTF=y "$$$$config"; \
+	cp "$$$$config" "$(PKG_BUILD_DIR)/linux.config"; \
+	cp "$$$$(dirname "$$$$config")/$(if $(CONFIG_NATIVE_AMD64_KERNEL),bzImage,vmlinux)" "$(PKG_BUILD_DIR)/"
+	$(NATIVE_PKG_RUN) --script 'set -eu; \
+		grep -Fx "$(LINUX_TOOLS_RELEASE)" $(LINUX_TOOLS_HEADERS)/include/config/kernel.release; \
+		cmp $(LINUX_TOOLS_HEADERS)/.config linux.config; \
+		rm -rf kbuild; cp -a $(LINUX_TOOLS_HEADERS) kbuild; \
+		$(if $(CONFIG_NATIVE_AMD64_KERNEL),scripts/extract-vmlinux bzImage > kbuild/vmlinux,cp vmlinux kbuild/vmlinux); \
+		/usr/libexec/bpftool-minimal btf dump file kbuild/vmlinux format raw > /dev/null'
+endef
 
-MAKE_PATH:=tools/testing/selftests/bpf
-
-# Use SAN_CFLAGS to cover target libbpf as well as userspace selftests,
-# without passing target flags to host tools or kernel modules.
-# Clear SAN_LDFLAGS to prevent its default from exporting SAN_CFLAGS
-# through LDFLAGS to host tools.
-MAKE_VARS:= \
-	ARCH="$(LINUX_KARCH)" \
-	CROSS_COMPILE="$(TARGET_CROSS)" \
-	SAN_CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" \
-	SAN_LDFLAGS="" \
-	LDLIBS="$(TARGET_LDFLAGS)" \
-	TOOLCHAIN_INCLUDE="$(TOOLCHAIN_INC_DIRS)" \
-	KBUILD_OUTPUT="$(LINUX_DIR)"
-
-MAKE_FLAGS:= \
-	$(if $(findstring c,$(OPENWRT_VERBOSE)),V=1,V='') \
-	OUTPUT=$(PKG_BUILD_DIR)
-
+# Let the selftests Makefile build its matching resolve_btfids and pass it
+# through to Kbuild. The signed headers stay on the read-only overlay.
 define Build/Compile
-	+$(MAKE_VARS) \
-	$(MAKE) $(PKG_JOBS) -C $(LINUX_DIR)/$(MAKE_PATH) \
-		$(MAKE_FLAGS) $(EXE_TARGETS) $(MOD_TARGETS) ;
+	$(call Build/Compile/Default,-C $(SELFTEST_DIR) VMLINUX_BTF=/work/src/kbuild/vmlinux \
+		KDIR=/work/src/kbuild BPFTOOL=/usr/libexec/bpftool-minimal test_verifier bpf_testmod.ko)
 endef
 
 define Package/kselftests-bpf/install
 	$(INSTALL_DIR) $(1)/usr/libexec/$(PKG_NAME)
-	$(foreach tgt,$(MOD_TARGETS), \
-		$(INSTALL_DATA) \
-			$(PKG_BUILD_DIR)/$(tgt) $(1)/usr/libexec/$(PKG_NAME); \
-	)
-	$(foreach tgt,$(EXE_TARGETS), \
-		$(INSTALL_BIN) \
-			$(PKG_BUILD_DIR)/$(tgt) $(1)/usr/libexec/$(PKG_NAME); \
-	)
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/$(SELFTEST_DIR)/test_verifier $(1)/usr/libexec/$(PKG_NAME)/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/$(SELFTEST_DIR)/bpf_testmod.ko $(1)/usr/libexec/$(PKG_NAME)/
 endef
 
 $(eval $(call BuildPackage,kselftests-bpf))

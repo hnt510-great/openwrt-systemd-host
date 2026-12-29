@@ -27,7 +27,15 @@ endef
 
 MESON_ARGS += --prefix=/usr --datadir=share
 
-define Build/InstallDev
+define Package/adwaita-icons-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=adwaita-icons development files
+  DEPENDS:=+adwaita-icons
+endef
+
+define Package/adwaita-icons-dev/install
 	$(INSTALL_DIR) $(1)/usr/share/pkgconfig
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/pkgconfig/adwaita-icon-theme.pc $(1)/usr/share/pkgconfig/
 endef
@@ -46,3 +54,4 @@ exit 0
 endef
 
 $(eval $(call BuildPackage,adwaita-icons))
+$(eval $(call BuildPackage,adwaita-icons-dev))

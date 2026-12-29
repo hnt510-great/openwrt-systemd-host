@@ -12,6 +12,9 @@ PKG_MAINTAINER:=Nick Hainke <nick.hainke@posteo.de>
 
 PKG_INSTALL:=1
 
+NATIVE_DEV_DEPENDS:=libtraceevent-dev
+NATIVE_TOOL_DEPENDS:=flex bison
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/libtracefs
@@ -27,17 +30,27 @@ define Package/libtracefs/description
 The libtracefs library provides APIs to access kernel trace file system.
 endef
 
-MAKE_FLAGS += \
+NATIVE_MAKE_FLAGS += \
 	prefix=/usr \
 	libdir_relative=lib \
 	includedir_relative=include \
 	pkgconfig_dir=/usr/lib/pkgconfig
 
-define Build/InstallDev
+NATIVE_MAKE_INSTALL_FLAGS:=$(NATIVE_MAKE_FLAGS)
+
+define Package/libtracefs-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libtracefs development files
+  DEPENDS:=+libtracefs +libtraceevent-dev
+endef
+
+define Package/libtracefs-dev/install
 	$(INSTALL_DIR) $(1)/usr/include
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libtracefs.{a,so*} $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libtracefs.{a,so} $(1)/usr/lib/
 	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libtracefs.pc $(1)/usr/lib/pkgconfig/
 endef
@@ -48,3 +61,4 @@ define Package/libtracefs/install
 endef
 
 $(eval $(call BuildPackage,libtracefs))
+$(eval $(call BuildPackage,libtracefs-dev))

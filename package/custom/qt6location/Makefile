@@ -17,18 +17,6 @@ include $(INCLUDE_DIR)/cmake.mk
 
 CMAKE_OPTIONS += -DQT_GENERATE_SBOM=OFF
 
-ifneq ($(CONFIG_USE_SSTRIP),)
-  STRIP:=$(TARGET_CROSS)strip $(call qstrip,$(CONFIG_STRIP_ARGS))
-  RSTRIP:= \
-    export CROSS="$(TARGET_CROSS)" \
-		$(if $(CONFIG_KERNEL_KALLSYMS),NO_RENAME=1) \
-		$(if $(CONFIG_KERNEL_PROFILING),KEEP_SYMBOLS=1); \
-    NM="$(TARGET_CROSS)nm" \
-    STRIP="$(STRIP)" \
-    STRIP_KMOD="$(SCRIPT_DIR)/strip-kmod.sh" \
-    $(SCRIPT_DIR)/rstrip.sh
-endif
-
 define Package/qt6location
   SECTION:=video-frameworks
   CATEGORY:=Video

@@ -13,12 +13,14 @@ PKG_MIRROR_HASH:=2ff96b4342cd05f475083207a4927635548c6693771c12a24cfa99f175fdb10
 PKG_MAINTAINER:=Henryk Heisig <hyniu@o2.pl>
 PKG_CPE_ID:=cpe:/a:google:android_debug_bridge
 
+NATIVE_DEV_DEPENDS:=zlib-dev libmbedtls-dev
+
 include $(INCLUDE_DIR)/package.mk
 
 ifeq ($(CONFIG_BIG_ENDIAN),y)
-TARGET_CFLAGS+= -DHAVE_BIG_ENDIAN=1
+NATIVE_EXTRA_CFLAGS += -DHAVE_BIG_ENDIAN=1
 endif
-TARGET_CFLAGS+= -D_GNU_SOURCE
+NATIVE_EXTRA_CFLAGS += -D_GNU_SOURCE
 
 define Package/adb
   SECTION:=utils
@@ -32,17 +34,7 @@ define Package/adb/description
  Android Debug Bridge (adb) is a versatile command line tool that lets you communicate with an emulator instance or connected Android-powered device.
 endef
 
-# Nothing just to be sure
-#define Build/Configure
-#endef
-
-define Build/Compile
-	$(MAKE) -C $(PKG_BUILD_DIR)/adb/ \
-		$(TARGET_CONFIGURE_OPTS) \
-		TARGET=Linux \
-		CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" \
-		LDFLAGS="$(TARGET_LDFLAGS)"
-endef
+NATIVE_MAKE_FLAGS += -C adb TARGET=Linux
 
 define Package/adb/install
 	$(INSTALL_DIR) $(1)/usr/bin

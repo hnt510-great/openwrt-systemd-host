@@ -55,26 +55,11 @@ define Package/zlib/config
 	source "$(SOURCE)/Config.in"
 endef
 
-TARGET_CFLAGS += $(FPIC) -DNO_QUICK_STRATEGY
-
-ifeq ($(CONFIG_ZLIB_OPTIMIZE_SPEED),y)
-	TARGET_CFLAGS := $(filter-out -O%,$(TARGET_CFLAGS)) -O3
+# The frozen compiler layers use their established optimisation level.
+# Standalone builds also support the profile's speed/size choice.
+ifneq ($(strip $(NATIVE_BOOTSTRAP_STAGE)$(CONFIG_ZLIB_OPTIMIZE_SPEED)),)
+  NATIVE_FLAGS_PROFILE:=opt-o3
 endif
-
-CMAKE_OPTIONS += \
-	-DZLIB_COMPAT=ON \
-	-DBUILD_TESTING=OFF
-
-# POWER8 and POWER9 are 64-bit server ISAs; zlib-ng enables them from a probe
-# that only looks for getauxval and PPC_FEATURE2_ARCH_2_07, so it offers them
-# on e500 and PPC464 as well, where the compiler has no VSX to emit.
-ifeq ($(ARCH),powerpc)
-CMAKE_OPTIONS += \
-	-DWITH_POWER8=OFF \
-	-DWITH_POWER9=OFF
-endif
-
-NATIVE_FLAGS_PROFILE:=opt-o3
 NATIVE_EXTRA_CFLAGS:=-DNO_QUICK_STRATEGY
 
 define Build/Configure

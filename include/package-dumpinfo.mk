@@ -23,7 +23,8 @@ $(if $(MENU),Menu: $(MENU)
 )$(if $(findstring $(PREREQ_CHECK),1),Prereq-Check: 1
 )Version: $(VERSION)
 Depends: $(call PKG_FIXUP_DEPENDS,$(1),$(DEPENDS))
-Conflicts: $(CONFLICTS)
+$(if $(and $(filter 1,$(NATIVE_BUILD)),$(NATIVE_RUNTIME_DEPENDS_CONFIG)),Native-Runtime-Depends-Config: $(NATIVE_RUNTIME_DEPENDS_CONFIG)
+)Conflicts: $(CONFLICTS)
 Menu-Depends: $(MDEPENDS)
 Provides: $(PROVIDES)
 $(if $(VARIANT),Build-Variant: $(VARIANT)
@@ -56,6 +57,7 @@ SOURCE_INFO :=
 endef
 
 dumpinfo: FORCE
+	$(if $(NATIVE_SCAN_DEP_FILE),$(file >$(NATIVE_SCAN_DEP_FILE),$(sort $(realpath $(MAKEFILE_LIST)))))
 	$(if $(SOURCE_INFO),$(info $(SOURCE_INFO)))$(if $(and $(filter 1,$(NATIVE_BUILD)),$(NATIVE_DEV_DEPENDS)),$(info Source-Native-Dev-Depends: $(NATIVE_DEV_DEPENDS)))$(if $(and $(filter 1,$(NATIVE_BUILD)),$(NATIVE_TOOL_DEPENDS)),$(info Source-Native-Tool-Depends: $(NATIVE_TOOL_DEPENDS)))
 	$(if $(and $(filter 1,$(NATIVE_BUILD)),$(filter 1,$(NATIVE_BUILD_RECEIPT))),$(info Source-Native-Build-Receipt: 1))
 

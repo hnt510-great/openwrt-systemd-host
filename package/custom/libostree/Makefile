@@ -41,7 +41,7 @@ define Package/libostree-dev
   CATEGORY:=Development
   SUBMENU:=Libraries
   TITLE:=Development files for libostree
-  DEPENDS:=+libostree
+  DEPENDS:=+libostree +glib2-dev +liblzma-dev +zlib-dev +libcurl-dev +libgpgme-dev +libgpg-error-dev +libarchive-dev +systemd-dev
 endef
 
 $(eval $(call BuildPackage,libostree))

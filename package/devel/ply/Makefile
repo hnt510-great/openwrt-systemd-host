@@ -20,6 +20,9 @@ PKG_LICENSE:=GPLv2
 PKG_LICENSE_FILES:=COPYING
 PKG_MAINTAINER:=Tony Ambardar <itugrok@yahoo.com>
 
+NATIVE_DEV_DEPENDS:=linux-uapi-headers
+NATIVE_TOOL_DEPENDS:=autoconf automake libtool bison flex
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/ply
@@ -38,11 +41,11 @@ define Package/ply/description
   arbitrary points in the kernel.
 endef
 
-CONFIGURE_ARGS += --enable-shared=yes --enable-static=no
+NATIVE_CONFIGURE_ARGS += --enable-shared=yes --enable-static=no
 
-define Build/Prepare
-	$(call Build/Prepare/Default)
-	cd $(PKG_BUILD_DIR) && exec ./autogen.sh
+define Build/Configure
+	$(NATIVE_PKG_RUN) -- ./autogen.sh
+	$(call Build/Configure/Default)
 endef
 
 define Package/ply/install

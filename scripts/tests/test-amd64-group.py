@@ -73,7 +73,12 @@ def verify(group, baseline, host, repo):
         subprocess.run([apk, 'extract', '--keys-dir', keys, '--destination', root, *files],
                        stdout=subprocess.DEVNULL, check=True)
         tree = root / 'usr/lib/modules' / release
-        modules = packaging.check_modules(tree, release, json.loads((amd64.CONFIG / 'external-modules.json').read_text()))
+        recipes = json.loads((amd64.CONFIG / 'external-modules.json').read_text())
+        required = {name for name, item in recipes.items() if isinstance(item, str)}
+        external = manifest.get('external_modules', sorted(required))
+        if not required.issubset(external):
+            raise ValueError('Missing required external modules')
+        modules = packaging.check_modules(tree, release, external)
         expected_headers = root / 'usr/src' / ('linux-headers-' + release)
         if modules != manifest['modules'] or (tree / 'build').resolve(strict=True) != expected_headers:
             raise ValueError('Invalid module or header layout')

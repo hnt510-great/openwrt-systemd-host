@@ -16,6 +16,8 @@ PKG_INSTALL:=1
 PKG_BUILD_FLAGS:=no-mips16
 PKG_BUILD_PARALLEL:=1
 
+NATIVE_DEV_DEPENDS:=libtracefs-dev libtraceevent-dev zlib-dev
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/trace-cmd
@@ -25,11 +27,13 @@ define Package/trace-cmd
   DEPENDS:=+libtracefs +zlib
 endef
 
-MAKE_FLAGS += \
+NATIVE_MAKE_FLAGS += \
 	NO_PYTHON=1 \
 	NO_AUDIT=1 \
 	NO_LIBZSTD=1 \
-	prefix=/usr
+	prefix=/usr \
+	libdir_relative=lib
+NATIVE_MAKE_INSTALL_FLAGS:=$(NATIVE_MAKE_FLAGS)
 
 define Package/trace-cmd/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/usr/lib/traceevent/plugins

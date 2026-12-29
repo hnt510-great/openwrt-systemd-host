@@ -15,6 +15,7 @@ my $kernel_manifest_file;
 my $m2_manifest_file;
 my $root_manifest_file;
 my $repo_metadata_file;
+my $extra_packages = '';
 
 sub load_dotconfig($) {
 	my $path = shift;
@@ -158,7 +159,10 @@ sub eval_config_expr($$) {
 		}
 		return $v;
 	};
-	return $parse_or->();
+	my $result = $parse_or->();
+	# Release the recursive parser closures between fixed-point passes.
+	($parse_unary, $parse_and, $parse_or) = ();
+	return $result;
 }
 
 sub package_abi_names() {
@@ -185,14 +189,15 @@ sub parse_make_metadata() {
 
 sub resolve_native_dep_pkg($$) {
 	my ($name, $active) = @_;
-	return $package{$name} if defined $package{$name};
+	return $package{$name} if $active->{$name} && defined $package{$name};
 	my $vlist = $vpackage{$name};
-	return undef unless defined $vlist && @$vlist;
+	return $package{$name} unless defined $vlist && @$vlist;
 	my @cands = grep { !$_->{buildonly} } @$vlist;
 	@cands = @$vlist unless @cands;
 	for my $p (@cands) {
 		return $p if $active->{$p->{name}};
 	}
+	return $package{$name} if defined $package{$name};
 	for my $p (@cands) {
 		return $p if $p->{variant_default};
 	}
@@ -720,10 +725,54 @@ sub gen_kernel_selection {
 	print JSON::PP->new->canonical->encode(\%selected), "\n";
 }
 
+# DUMP runs without .config. Keep native conditions in metadata and expand
+# explicit string lists only when the effective build configuration is known.
+sub native_config_packages {
+	my ($cfg, $key, $runtime) = @_;
+	die "Invalid native package list symbol '$key'\n" unless $key =~ /^[A-Za-z0-9_.-]+$/;
+	my $value = $cfg->{$key} // '';
+	$value =~ s/^"(.*)"$/$1/;
+	my @packages = split ' ', $value;
+	for my $name (@packages) {
+		$name =~ s/^\+// if $runtime;
+		die "Invalid APK name '$name' in CONFIG_$key\n"
+			unless $name =~ /^[A-Za-z0-9_][A-Za-z0-9_.+-]*$/;
+	}
+	return @packages;
+}
+
+sub prepare_native_dependencies {
+	my ($cfg) = @_;
+	my $atom = qr/!?[A-Za-z0-9_.-]+/;
+	my $condition = qr/$atom(?:(?:&&|\|\|)$atom)*/;
+	for my $owner (values %srcpackage, values %package) {
+		if (my $key = $owner->{native_runtime_config}) {
+			my @names = native_config_packages($cfg, $key, 1);
+			$owner->{native_runtime_packages} = {map { $_ => 1 } @names};
+			push @{$owner->{depends}}, @names;
+		}
+		for my $kind (qw(native_dev_depends native_tool_depends)) {
+			next unless $owner->{$kind};
+			my @requests;
+			for my $token (@{$owner->{$kind}}) {
+				if ($kind eq 'native_tool_depends' && $token =~ /^\@(.+)$/) {
+					push @requests, native_config_packages($cfg, $1, 0);
+					next;
+				}
+				die "Invalid $kind request '$token' in '$owner->{name}'\n"
+					unless $token =~ /^(?:$condition:)?[A-Za-z0-9_][A-Za-z0-9_.+-]*$/;
+				push @requests, $token;
+			}
+			$owner->{$kind} = \@requests;
+		}
+	}
+}
+
 sub gen_package_mk_selective() {
 	die "--selective requires --config <path>\n" unless defined $config_file && $config_file ne '';
 	parse_make_metadata();
 	my %cfg = load_dotconfig($config_file);
+	prepare_native_dependencies(\%cfg);
 	my %kernel_pkgs = load_kernel_manifest_pkgs($kernel_manifest_file);
 	my ($m2, $bootstrap, $root_only) = load_m2_selection($m2_manifest_file);
 	if (($cfg{NATIVE_AMD64_KERNEL} // '') eq 'y') {
@@ -740,6 +789,9 @@ sub gen_package_mk_selective() {
 
 	my %active_pkg;
 	my %extra_pkg;
+	# Track the actual compile graph as well as the package selection. A
+	# selected target does not activate its same-source /host recipe.
+	my (%compile_edges, %compile_roots, @diagnostics);
 	# A prebuilt Track 1 APK can require packages produced by this Make graph.
 	# Follow the actual signed APK relationships when the recipe graph enters Track 1.
 	my $kernel_runtime_deps = sub {
@@ -778,27 +830,29 @@ sub gen_package_mk_selective() {
 				push @stack, $dp->{name} if defined $dp;
 			}
 		}
-		return values %runtime;
+		return map { $runtime{$_} } sort keys %runtime;
 	};
 	# Resolve in activation order: an earlier dependency can select the
 	# provider for a later one. Only report missing dependencies when emitting edges.
 	my $each_native_dep = sub {
-		my ($visit, $makefile, @owners) = @_;
+		my ($visit, $source, @owners) = @_;
 		for my $kind (qw(native_dev_depends native_tool_depends)) {
 			my $tool = $kind eq 'native_tool_depends';
 			for my $tok (map { @{$_->{$kind} || []} } @owners) {
 				my ($cond, $dep) = $tok =~ /^(.+):(.+)$/ ? ($1, $2) : ('', $tok);
 				next if $cond ne '' && !eval_config_expr($cond, \%cfg);
 				next if $tool && $root_pkgs{$dep};
-				my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
+				# Kernel-generated packages (notably linux-headers-amd64)
+				# have no BuildPackage stanza. Their signed dependencies still
+				# go through kernel_runtime_deps in both passes.
+				my $dp = $kernel_pkgs{$dep} ? {name => $dep} : resolve_native_dep_pkg($dep, \%active_pkg);
 				unless (defined $dp) {
-					next unless defined $makefile;
-					warn sprintf "WARNING: Makefile '%s' has a %s dependency on '%s', which does not exist\n",
-						$makefile, $tool ? 'native tool' : 'native', $dep;
+					next unless defined $source;
+					push @diagnostics, [$source, '', $tool ? 'native tool' : 'native', $dep];
 					next;
 				}
 				next if $tool && $root_pkgs{$dp->{name}};
-				$visit->($dp);
+				$visit->($dp, $dep, 1);
 			}
 		}
 	};
@@ -810,49 +864,113 @@ sub gen_package_mk_selective() {
 		}
 	}
 
-	my $changed = 1;
-	my $activate = sub {
-		my ($name) = @_;
-		return if $active_pkg{$name};
-		$active_pkg{$name} = 1;
-		$extra_pkg{$name} = 1;
-		$changed = 1;
-	};
-	my $activate_native_dep = sub {
-		my ($dp) = @_;
-		$activate->($dp->{name});
-		$activate->($_->{name}) for $kernel_runtime_deps->($dp->{name});
-	};
-	while ($changed) {
-		$changed = 0;
-		for my $pname (sort keys %active_pkg) {
+	# A frozen output can share a recipe with a daily output (e.g. libzstd
+	# and zstd). Only the latter needs the source's build dependencies.
+	my (%covered, %split);
+	for my $path (keys %$m2) {
+		$split{$path} = $root_only && $path =~ m{^package/(?:feeds/packages/gcc|libs/glibc|libs/zlib)$};
+		for my $name (keys %{$m2->{$path}}) {
+			$covered{$name} = 1 if $package{$name} && 'package/'.$package{$name}{src}{path} eq $path;
+		}
+	}
+	for my $name (keys %package) {
+		my $path = 'package/'.$package{$name}{src}{path};
+		$covered{$name} = 1 if $split{$path} || ($root_only && $m2->{$path}
+			&& $path eq 'package/feeds/packages/zstd' && $name eq 'libzstd-dev');
+	}
+
+	my %profile = %cfg;
+	my %roots = %active_pkg;
+	my %requested;
+	for my $name (split ' ', $extra_packages) {
+		my $dp = $package{$name} || resolve_native_dep_pkg($name, \%roots);
+		die "Unknown requested native package '$name'\n" unless $dp;
+		$requested{$dp->{name}} = 1 unless $roots{$dp->{name}};
+	}
+
+	# Recompute from the same roots after projecting the previous result
+	# into CONFIG_PACKAGE_*. An append-only walk cannot retract !PACKAGE_x
+	# dependencies when x is activated later in another source.
+	my %previous = %requested;
+	my %seen;
+	while (1) {
+		my $state = join(' ', sort keys %previous);
+		$seen{$state} = 1;
+		%cfg = %profile;
+		unless ($kernel_track) {
+			$cfg{"PACKAGE_$_"} = 'm' for grep { defined $package{$_} } keys %previous;
+		}
+		%active_pkg = (%roots, %requested);
+		%extra_pkg = %requested;
+		my @queue = sort keys %active_pkg;
+		my %pending;
+		my $activate = sub {
+			my ($name) = @_;
+			return if $active_pkg{$name};
+			$active_pkg{$name} = $extra_pkg{$name} = 1;
+			push @queue, $name;
+		};
+		my $visit = sub {
+			my ($dp, $dep, $native) = @_;
+			# Give concrete selections priority over a virtual default,
+			# even when their source sorts after the requesting source.
+			if (!$active_pkg{$dp->{name}} && @{$vpackage{$dep} || []} > 1 && !$kernel_pkgs{$dep}) {
+				$pending{$dep} ||= $native || 0;
+				return;
+			}
+			$activate->($dp->{name});
+			if ($native && !$kernel_pkgs{$dp->{name}}) {
+				$activate->($_->{name}) for $kernel_runtime_deps->($dp->{name});
+			}
+		};
+		while (@queue || keys %pending) {
+			unless (@queue) {
+				my ($dep) = sort keys %pending;
+				my $native = delete $pending{$dep};
+				my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
+				$activate->($dp->{name});
+				if ($native && !$kernel_pkgs{$dp->{name}}) {
+					$activate->($_->{name}) for $kernel_runtime_deps->($dp->{name});
+				}
+				next;
+			}
+			my $pname = shift @queue;
 			if ($kernel_pkgs{$pname}) {
 				$activate->($_->{name}) for $kernel_runtime_deps->($pname);
 				next;
 			}
 			my $pkg = $package{$pname};
 			next unless $pkg;
-			my $src = $pkg->{src};
+			$each_native_dep->($visit, undef, $pkg->{src}, $pkg) unless $covered{$pname};
 
-			$each_native_dep->($activate_native_dep, undef, $src, $pkg);
-
-			if ($extra_pkg{$pname}) {
-				for my $raw_dep (@{$pkg->{depends} || []}) {
-					next if $raw_dep =~ /@/;
-					my $dep = $raw_dep;
-					my $cond = '';
-					$dep =~ s/\+//g;
-					if ($dep =~ /^(.+):(.+)$/) {
-						($cond, $dep) = ($1, $2);
-					}
-					next if $cond ne '' && !eval_config_expr($cond, \%cfg);
-					my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
-					next unless defined $dp;
-					$activate->($dp->{name});
-				}
+			# Kconfig already selected the profile's runtime dependencies.
+			# Follow those of extra outputs and newly enabled branches.
+			for my $raw_dep (@{$pkg->{depends} || []}) {
+				next if $raw_dep =~ /@/;
+				my $dep = $raw_dep;
+				$dep =~ s/\+//g;
+				my $cond = $dep =~ s/^(.+):// ? $1 : '';
+				next unless $extra_pkg{$pname} || $pkg->{native_runtime_packages}{$raw_dep}
+					|| ($cond ne '' && !eval_config_expr($cond, \%profile));
+				next if $cond ne '' && !eval_config_expr($cond, \%cfg);
+				my $dp = resolve_native_dep_pkg($dep, \%active_pkg);
+				$visit->($dp, $dep) if $dp;
 			}
 		}
+		my $next = join(' ', sort keys %extra_pkg);
+		last if $state eq $next || $kernel_track;
+		if ($seen{$next}) {
+			my @diff = (grep { !$previous{$_} } keys %extra_pkg);
+			push @diff, grep { !$extra_pkg{$_} } keys %previous;
+			die "Unstable native package conditions: " . join(' ', sort @diff) . "\n";
+		}
+		%previous = %extra_pkg;
 	}
+	# One private variable for package submakes, never a profile edit or
+	# thousands of exported CONFIG_PACKAGE_* variables in the image phase.
+	my @projected = sort grep { defined $package{$_} } keys %extra_pkg;
+	printf "\$(curdir)/%%: private export NATIVE_GRAPH_PACKAGES := %s\n", join(' ', @projected)
+		if (@projected || length $extra_packages) && !$kernel_track;
 
 	if ($have_kernel_manifest) {
 		my @missing_kernel;
@@ -889,12 +1007,13 @@ sub gen_package_mk_selective() {
 		# These sources split a single installation. Select the userspace
 		# outputs after resolving native build dependencies (e.g. libc-static).
 		# zstd retains its separate daily CLI build.
-		if ($root_only && $m2->{$path} && $path =~ m{^package/(?:feeds/packages/gcc|libs/glibc|libs/zlib)$}) {
-			push @toolchain_packages, grep { $active_pkg{$_} && !$m2->{$path}{$_} } @outputs;
-			push @m2_satisfied_dirs, $src->{path};
-		} elsif ($m2->{$path} && @outputs && !grep { !$m2->{$path}{$_} } @outputs) {
-			push @m2_satisfied_dirs, $src->{path};
+		my @active_outputs = grep { $active_pkg{$_} } @outputs;
+		my $satisfied = $m2->{$path} && @outputs
+			&& !(grep { !$covered{$_} } (@active_outputs ? @active_outputs : @outputs));
+		if ($split{$path}) {
+			push @toolchain_packages, grep { !$m2->{$path}{$_} } @active_outputs;
 		}
+		push @m2_satisfied_dirs, $src->{path} if $satisfied;
 		# Bootstrap headers are rebuilt in the daily workspace, including on
 		# an explicit compile target with no Kconfig selection.
 		if ($bootstrap->{$path} && @outputs && !grep { !$bootstrap->{$path}{$_} } @outputs) {
@@ -908,8 +1027,7 @@ sub gen_package_mk_selective() {
 			push @deps, $dp unless $kernel_pkgs{$dp->{name}};
 			for my $dep (@deps) {
 				next if $srcname eq $dep->{src}{name};
-				my $depstr = sprintf '$(curdir)/%s/compile', $dep->{src}{path};
-				$deplines{''}{$depstr}++;
+				$deplines{''}{$dep->{src}{path}}++;
 			}
 		};
 
@@ -965,24 +1083,24 @@ sub gen_package_mk_selective() {
 
 					foreach my $vdep (@vdeps) {
 						next if $srcname eq $vdep->{src}{name} || $kernel_pkgs{$vdep->{name}};
-						my $depstr = sprintf '$(curdir)/%s/compile', $vdep->{src}{path};
-						$deplines{''}{$depstr}++;
+						$deplines{''}{$vdep->{src}{path}}++;
 					}
 				}
 
-				$each_native_dep->($add_native_edge, $src->{makefile}, $pkg);
+				$each_native_dep->($add_native_edge, $src, $pkg) unless $covered{$pkg->{name}};
 			}
 
 			my $config = sprintf '$(CONFIG_PACKAGE_%s)', $pkg->{name};
 			$pkg->{prereq} and printf "prereq-%s += %s\n", $config, $src->{path};
 		}
 
-		$each_native_dep->($add_native_edge, $src->{makefile}, $src);
+		$each_native_dep->($add_native_edge, $src, $src) unless $satisfied;
 
 		if ($has_track1_active && !$has_track2_active) {
 			push @kernel_satisfied_dirs, $src->{path};
 			printf "package- += %s\n", $src->{path};
 		} elsif ($emit_y || $emit_m) {
+			$compile_roots{$src->{path}} = 1;
 			printf "package-y += %s\n", $src->{path} if $emit_y;
 			printf "package-m += %s\n", $src->{path} if $emit_m && !$emit_y;
 		} else {
@@ -1039,22 +1157,37 @@ sub gen_package_mk_selective() {
 
 				my $src_dep = $srcpackage{$dep};
 				unless (defined($src_dep) && (!$deptype || grep { $_ eq $deptype } @{$src_dep->{buildtypes}})) {
-					warn sprintf "WARNING: Makefile '%s' has a build dependency on '%s', which does not exist\n",
-						$src->{makefile}, $dep.$depsuffix;
+					push @diagnostics, [$src, $suffix, 'build', $dep.$depsuffix];
 					next;
 				}
 
-				my $depstr = sprintf '$(curdir)/%s/compile', $src_dep->{path}.$depsuffix;
-				$deplines{$suffix}{$depstr}++;
+				$deplines{$suffix}{$src_dep->{path}.$depsuffix}++;
 			}
 		}
 
 		foreach my $suffix (sort keys %deplines) {
-			my $depline = join(" ", sort keys %{$deplines{$suffix}});
-			if ($depline) {
+			my @edges = keys %{$deplines{$suffix}};
+			if (@edges) {
+				$compile_edges{$src->{path}.$suffix} = \@edges;
+				my $depline = join(' ', sort map { sprintf '$(curdir)/%s/compile', $_ } @edges);
 				$line .= sprintf "\$(curdir)/%s/compile += %s\n", $src->{path}.$suffix, $depline;
 			}
 		}
+	}
+
+	my %satisfied = map { $_ => 1 } (@m2_satisfied_dirs, @kernel_satisfied_dirs);
+	my %reachable;
+	my @queue = keys %compile_roots;
+	while (@queue) {
+		my $node = pop @queue;
+		next if $satisfied{$node} || $reachable{$node}++;
+		push @queue, @{$compile_edges{$node} || []};
+	}
+	for my $issue (@diagnostics) {
+		my ($src, $suffix, $kind, $dep) = @$issue;
+		my $severity = $reachable{$src->{path}.$suffix} ? 'WARNING' : 'INACTIVE';
+		warn sprintf "%s: Makefile '%s' has a %s dependency on '%s', which does not exist\n",
+			$severity, $src->{makefile}, $kind, $dep;
 	}
 
 	if (@toolchain_packages) {
@@ -1235,6 +1368,10 @@ sub gen_package_auxiliary() {
 			$depends{get_conditional_dep($condition, $depname)}++;
 		}
 		my @depends = sort keys %depends;
+		if (my $key = $pkg->{native_runtime_config}) {
+			die "Invalid native package list symbol '$key'\n" unless $key =~ /^[A-Za-z0-9_.-]+$/;
+			push @depends, "\$(patsubst +%,%,\$(call qstrip,\$(CONFIG_$key)))";
+		}
 		if (@depends > 0) {
 			print "Package/$name/depends = @depends\n";
 		}
@@ -1532,6 +1669,7 @@ sub parse_command() {
 		"m2-manifest=s" => \$m2_manifest_file,
 		"root-manifest=s" => \$root_manifest_file,
 		"repo-metadata=s" => \$repo_metadata_file,
+		"extra-packages=s" => \$extra_packages,
 	);
 	my $cmd = shift @ARGV;
 	for ($cmd) {

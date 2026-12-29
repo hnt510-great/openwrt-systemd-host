@@ -63,13 +63,31 @@ define Package/libustream-openssl-dev
   VARIANT:=openssl
 endef
 
-define Package/libustream-openssl-dev/install
+define Package/libustream-ssl-dev/install
 	$(INSTALL_DIR) $(1)/usr/include/libubox
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/include/libubox/ustream-ssl.h $(1)/usr/include/libubox/
 endef
 
+define Package/libustream-wolfssl-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=ustream SSL Library (wolfssl development files)
+  DEPENDS:=+libustream-wolfssl +libubox-dev +libwolfssl-dev
+  VARIANT:=wolfssl
+endef
+
+define Package/libustream-mbedtls-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=ustream SSL Library (mbedtls development files)
+  DEPENDS:=+libustream-mbedtls +libubox-dev +libmbedtls-dev
+  VARIANT:=mbedtls
+endef
+
 ifeq ($(BUILD_VARIANT),wolfssl)
-  TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include/wolfssl
+  NATIVE_EXTRA_CPPFLAGS += -I/usr/include/wolfssl
   CMAKE_OPTIONS += -DWOLFSSL=on
 endif
 ifeq ($(BUILD_VARIANT),mbedtls)
@@ -81,11 +99,16 @@ define Package/libustream/default/install
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/libustream-ssl.so $(1)/lib/
 endef
 
+Package/libustream-openssl-dev/install = $(Package/libustream-ssl-dev/install)
 Package/libustream-openssl/install = $(Package/libustream/default/install)
+Package/libustream-wolfssl-dev/install = $(Package/libustream-ssl-dev/install)
 Package/libustream-wolfssl/install = $(Package/libustream/default/install)
+Package/libustream-mbedtls-dev/install = $(Package/libustream-ssl-dev/install)
 Package/libustream-mbedtls/install = $(Package/libustream/default/install)
 
 $(eval $(call BuildPackage,libustream-mbedtls))
 $(eval $(call BuildPackage,libustream-wolfssl))
 $(eval $(call BuildPackage,libustream-openssl))
 $(eval $(call BuildPackage,libustream-openssl-dev))
+$(eval $(call BuildPackage,libustream-mbedtls-dev))
+$(eval $(call BuildPackage,libustream-wolfssl-dev))

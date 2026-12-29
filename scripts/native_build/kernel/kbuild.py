@@ -32,10 +32,33 @@ def amd64_args(config, release, linux, module=None):
             f'KAFLAGS=-ffile-prefix-map={LINUX}=linux', *([f'M={module}'] if module else [])]
 
 
+def _uses_module(module, arguments):
+    """A module may build a subtree of the prepared package."""
+    root = Path(module)
+    used = str(module) in arguments or f'M={module}' in arguments
+    for arg in arguments:
+        if not arg.startswith(f'M={module}/'):
+            continue
+        relative = Path(arg[2:]).relative_to(root)
+        if not root.is_absolute() or '..' in relative.parts or root.resolve() != root:
+            raise ValueError(f'Invalid module directory: {arg}')
+        # Bind the package root, preserving sibling headers and symbol files.
+        # A symlink component must never redirect a nested M= outside it.
+        path = root
+        for component in relative.parts:
+            path /= component
+            if path.is_symlink():
+                raise ValueError(f'Symlink in module directory: {arg}')
+        if not path.is_dir():
+            raise ValueError(f'Missing module directory: {arg}')
+        used = True
+    return used
+
+
 def map_arguments(linux, module, arguments):
     """Rewrite the actual Make invocation, longest names first, including symbol files."""
     bindings = {str(linux): LINUX}
-    if module and module != linux and (str(module) in arguments or f'M={module}' in arguments):
+    if module and module != linux and _uses_module(module, arguments):
         bindings[str(module)] = MODULE
     mounts = [item for src, guest in bindings.items() for item in ('--bind-rw', f'{src}:{guest}')]
     for arg in arguments:
@@ -64,6 +87,8 @@ def execution_inputs(config, modern):
                       external_arguments=amd64_args(config, RELEASE, LINUX, MODULE),
                       config_goals=list(CONFIG_GOALS), goals=list(BUILD_GOALS),
                       external_goals=list(EXTERNAL_GOALS))
+    else:
+        record['nested_module_directories'] = True
     return record
 
 

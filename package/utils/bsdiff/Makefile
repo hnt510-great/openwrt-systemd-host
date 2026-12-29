@@ -20,7 +20,11 @@ HOST_BUILD_DEPENDS:=bzip2/host
 PKG_LICENSE:=BSD-2-Clause
 PKG_CPE_ID:=cpe:/a:daemonology:bsdiff
 
+ifneq ($(NATIVE_BUILD),1)
 include $(INCLUDE_DIR)/host-build.mk
+endif
+NATIVE_DEV_DEPENDS:=libbz2-dev
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/bsdiff
@@ -41,12 +45,8 @@ endef
 
 
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_CPPFLAGS) $(TARGET_LDFLAGS) \
-		-o $(PKG_BUILD_DIR)/bsdiff \
-		$(PKG_BUILD_DIR)/bsdiff.c -lbz2
-	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_CPPFLAGS) $(TARGET_LDFLAGS) \
-		-o $(PKG_BUILD_DIR)/bspatch \
-		$(PKG_BUILD_DIR)/bspatch.c -lbz2
+	$(NATIVE_PKG_RUN) --script 'gcc $$$${CPPFLAGS-} $$$${CFLAGS-} -Wall -o bsdiff bsdiff.c $$$${LDFLAGS-} -lbz2'
+	$(NATIVE_PKG_RUN) --script 'gcc $$$${CPPFLAGS-} $$$${CFLAGS-} -Wall -o bspatch bspatch.c $$$${LDFLAGS-} -lbz2'
 endef
 
 define Package/bsdiff/install
@@ -59,11 +59,7 @@ define Package/bspatch/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/bspatch $(1)/usr/bin/bspatch
 endef
 
-define Host/Install
-	$(INSTALL_DIR) $(STAGING_DIR_HOSTPKG)/bin/
-	$(MAKE) -C $(HOST_BUILD_DIR) PREFIX=$(STAGING_DIR_HOSTPKG)/ install
-endef
-
+ifneq ($(NATIVE_BUILD),1)
 define Host/Compile
 	$(HOSTCC) $(HOST_CFLAGS) $(HOST_LDFLAGS) \
 		-o $(HOST_BUILD_DIR)/bsdiff \
@@ -75,6 +71,7 @@ define Host/Install
 endef
 
 $(eval $(call HostBuild))
+endif
 
 $(eval $(call BuildPackage,bsdiff))
 $(eval $(call BuildPackage,bspatch))

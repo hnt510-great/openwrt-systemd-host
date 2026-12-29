@@ -120,7 +120,11 @@ def seed_kernel_baseline(repo: Path, kernel_manifest_path: Path, stage_dir: Path
 
     write_text_atomic(stage_dir / '.kernel-packages-dir', f'{pkg_dir}\n')
 
-    if stamp_path.is_file() and stamp_path.read_text() == stamp_val and pkg_info_dir.is_dir():
+    # Older baselines did not store development digests for generation-specific
+    # headers. Refresh that metadata even if the signed manifest is unchanged.
+    if (stamp_path.is_file() and stamp_path.read_text() == stamp_val and pkg_info_dir.is_dir()
+            and all((pkg_info_dir / f'{name}.dev-hash').is_file()
+                    for name in pkgs if is_dev_package(name))):
         return
 
     seed_apk_repo_metadata(host_apk, pkg_dir, apk_names, pkg_info_dir, staging_root)
@@ -183,7 +187,8 @@ def declared_dev_packages(packageinfo: Path) -> frozenset[str]:
 
 
 def is_dev_package(name: str, declared: frozenset[str] = frozenset()) -> bool:
-    return name.endswith(('-dev', '-static', '-headers')) or name in declared
+    return (name.startswith('linux-headers-') or name.endswith(('-dev', '-static', '-headers'))
+            or name in declared)
 
 
 def write_dev_selection(packageinfo: Path, pkg_info_dir: Path) -> frozenset[str]:

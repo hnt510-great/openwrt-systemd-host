@@ -29,14 +29,6 @@ define Package/libunistring/description
   and for manipulating C strings according to the Unicode standard.
 endef
 
-TARGET_CFLAGS += $(FPIC)
-
-CONFIGURE_ARGS += \
-	--enable-static \
-	--enable-shared \
-	--without-libiconv-prefix \
-	--with-pic
-
 define Package/libunistring/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libunistring.so.* $(1)/usr/lib/

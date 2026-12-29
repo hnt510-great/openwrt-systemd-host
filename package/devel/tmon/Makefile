@@ -1,12 +1,14 @@
 include $(TOPDIR)/rules.mk
-include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=tmon
-PKG_VERSION:=$(LINUX_VERSION)
 PKG_RELEASE:=1
 
 PKG_MAINTAINER:=Florian Eckert <fe@dev.tdt.de>
 PKG_LICENSE:=GPL-2.0-only
+
+NATIVE_DEV_DEPENDS:=libncurses-dev
+LINUX_TOOLS_FILES:=tools/thermal/tmon tools/build/Build.include
+include $(TOPDIR)/package/devel/linux-tools.mk
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -29,23 +31,11 @@ define Package/tmon/description
   complex thermal subsystem.
 endef
 
-MAKE_FLAGS = \
-	ARCH="$(LINUX_KARCH)" \
-	CROSS_COMPILE="$(TARGET_CROSS)" \
-	CC="$(TARGET_CC)" \
-	CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" \
-	LDFLAGS="$(TARGET_LDFLAGS)"
-
-define Build/Compile
-	-$(MAKE) clean \
-		-C $(LINUX_DIR)/tools/thermal/tmon
-	+$(MAKE_FLAGS) $(MAKE) \
-		-C $(LINUX_DIR)/tools/thermal/tmon
-endef
+NATIVE_MAKE_FLAGS += -C tools/thermal/tmon
 
 define Package/tmon/install
 	$(INSTALL_DIR) $(1)/usr/bin
-	$(INSTALL_BIN) $(LINUX_DIR)/tools/thermal/tmon/tmon \
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/tools/thermal/tmon/tmon \
 		$(1)/usr/bin/
 endef
 

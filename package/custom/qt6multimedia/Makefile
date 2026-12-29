@@ -72,11 +72,6 @@ define Package/qt6multimedia-dev
   DEPENDS:=+qt6base-dev +qt6multimedia +qt6multimedia-widgets
 endef
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/
-	$(CP) $(PKG_INSTALL_DIR)/usr $(1)/
-endef
-
 define Package/qt6multimedia/install
 	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/lib/qt6/plugins/multimedia
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6Multimedia.so.* $(1)/usr/lib/

@@ -406,6 +406,16 @@ if load_env; then
  fi
 fi
 if [ -f $prefix/openwrt.cfg ]; then source $prefix/openwrt.cfg; fi
+if [ "$grub_platform" = "pc" -a -f /boot/memtest86+/memtest.bin ]; then
+ menuentry "Memtest86+ (BIOS)" {{
+  linux /boot/memtest86+/memtest.bin
+ }}
+fi
+if [ "$grub_platform" = "efi" -a -f /boot/memtest86+/memtest.efi ]; then
+ menuentry "Memtest86+ (EFI)" {{
+  chainloader /boot/memtest86+/memtest.efi
+ }}
+fi
 '''
         atomic(self.boot / 'grub/grub.cfg', config, 0o644)
 

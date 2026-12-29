@@ -1,3 +1,7 @@
+[engines_sect]
+padlock = padlock_sect
+
 [padlock_sect]
+soft_load = 1
 default_algorithms = ALL
 

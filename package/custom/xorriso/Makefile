@@ -9,6 +9,7 @@ PKG_BUILD_DIR:=$(BUILD_DIR)/xorriso-1.5.8
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
+NATIVE_DEV_DEPENDS:=zlib-dev libbz2-dev
 include $(INCLUDE_DIR)/package.mk
 define Package/xorriso
   SECTION:=utils
@@ -16,7 +17,7 @@ define Package/xorriso
   TITLE:=ISO 9660 image manipulation
   DEPENDS:=+zlib +libbz2
 endef
-CONFIGURE_ARGS += --disable-shared --enable-static --disable-libacl --disable-xattr --disable-libreadline --disable-libedit --disable-libjte
+NATIVE_CONFIGURE_ARGS += --disable-shared --enable-static --disable-libacl --disable-xattr --disable-libreadline --disable-libedit --disable-libjte
 
 define Package/xorriso/install
 	$(INSTALL_DIR) $(1)/usr/bin

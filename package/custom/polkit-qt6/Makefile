@@ -41,7 +41,7 @@ $(eval $(call BuildPackage,polkit-qt6))
 define Package/polkit-qt6-dev
   $(call Package/polkit-qt6)
   TITLE+= development files
-  DEPENDS:=+polkit-qt6
+  DEPENDS:=+polkit-qt6 +qt6base-dev
 endef
 
 define Package/polkit-qt6-dev/install

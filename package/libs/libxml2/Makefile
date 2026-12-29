@@ -3,7 +3,6 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=libxml2
 PKG_VERSION:=2.15.4
 PKG_RELEASE:=1
-PKG_BUILD_DEPENDS:=cmake ninja
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=@GNOME/libxml2/$(basename $(PKG_VERSION))
@@ -81,7 +80,7 @@ endef
 define Package/libxml2-dev/install
 	$(INSTALL_DIR) $(1)/usr/bin
 	$(CP) $(PKG_INSTALL_DIR)/usr/bin/xml2-config $(1)/usr/bin/
-	$(SED) "s,$(STAGING_DIR),,g" $(1)/usr/bin/xml2-config
+
 
 	$(INSTALL_DIR) $(1)/usr/include/
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
@@ -91,7 +90,7 @@ define Package/libxml2-dev/install
 
 	$(INSTALL_DIR) $(1)/usr/lib/{cmake,pkgconfig}
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/{cmake,pkgconfig} $(1)/usr/lib/
-	$(SED) "s,$(STAGING_DIR),,g" $(1)/usr/lib/pkgconfig/*.pc
+
 endef
 
 define Package/libxml2-utils/install

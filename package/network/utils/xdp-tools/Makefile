@@ -11,9 +11,6 @@ PKG_ABI_VERSION:=$(call abi_version_str,$(PKG_VERSION))
 
 PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
 
-PKG_BUILD_DEPENDS:=bpf-headers
-NATIVE_TOOL_DEPENDS:=bpftool-minimal
-
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/bpf.mk
 include $(INCLUDE_DIR)/nls.mk
@@ -143,40 +140,28 @@ xdpdump - a simple tcpdump like tool for capturing packets at the XDP layer
 endef
 
 
-TARGET_LDFLAGS += $(INTL_LDFLAGS)
+NATIVE_DEV_DEPENDS:=libbpf-dev libpcap-dev linux-uapi-headers
+NATIVE_TOOL_DEPENDS:=$(BPF_TOOL_DEPENDS) bpftool-minimal
+NATIVE_EXTRA_ENV+=FORCE_SYSTEM_LIBBPF=1 CLANG=/usr/bin/clang BPFTOOL=/usr/libexec/bpftool-minimal
+NATIVE_MAKE_FLAGS:=PREFIX=/usr RUNDIR=/tmp/run $(if $(findstring s,$(OPENWRT_VERBOSE)),V=1)
+NATIVE_MAKE_INSTALL_FLAGS:=$(NATIVE_MAKE_FLAGS)
 
-CONFIGURE_VARS += \
-	FORCE_SYSTEM_LIBBPF=1 \
-	CC="$(TARGET_CC)" \
-	CFLAGS="$(TARGET_CFLAGS)" \
-	LDFLAGS="$(TARGET_LDFLAGS)" \
-	CLANG="$(CLANG)" \
-	ARCH_INCLUDES="$(patsubst %,-idirafter%,$(TOOLCHAIN_INC_DIRS))" \
-	BPFTOOL="/usr/libexec/bpftool-minimal"
+define Build/Configure
+	$(NATIVE_PKG_RUN) -- ./configure
+endef
 
-ifneq ($(findstring s,$(OPENWRT_VERBOSE)),)
-	MAKE_FLAGS+=V=1
-endif
+define Package/libxdp-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  TITLE:=XDP library development files
+  DEPENDS:=+libxdp +libbpf-dev
+endef
 
-MAKE_VARS += \
-	PREFIX=/usr \
-	RUNDIR=/tmp/run \
-	CFLAGS="$(TARGET_CFLAGS)" \
-	LDFLAGS="$(TARGET_LDFLAGS)"
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include/xdp
+define Package/libxdp-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/xdp $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/xdp/*.h $(1)/usr/include/xdp/
-	$(INSTALL_DIR) $(1)/usr/lib/bpf
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libxdp.{a,so*} $(1)/usr/lib/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/bpf/*.o $(1)/usr/lib/bpf
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libxdp.pc \
-		$(1)/usr/lib/pkgconfig/
-	$(SED) 's,/usr/include,$$$${prefix}/include,g' \
-		$(1)/usr/lib/pkgconfig/libxdp.pc
-	$(SED) 's,/usr/lib,$$$${exec_prefix}/lib,g' \
-		$(1)/usr/lib/pkgconfig/libxdp.pc
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libxdp.{a,so} $(1)/usr/lib/
+	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libxdp.pc $(1)/usr/lib/pkgconfig/
 endef
 
 define Package/xdp-bench/install
@@ -221,6 +206,7 @@ define Package/libxdp/install
 endef
 
 $(eval $(call BuildPackage,libxdp))
+$(eval $(call BuildPackage,libxdp-dev))
 $(eval $(call BuildPackage,xdp-bench))
 $(eval $(call BuildPackage,xdp-filter))
 $(eval $(call BuildPackage,xdp-forward))

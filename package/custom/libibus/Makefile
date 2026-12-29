@@ -49,7 +49,7 @@ endef
 define Package/libibus-dev
   $(call Package/libibus)
   TITLE+= development files
-  DEPENDS:=+libibus
+  DEPENDS:=+libibus +glib2-dev
 endef
 
 define Package/libibus-dev/install

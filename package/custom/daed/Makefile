@@ -10,10 +10,10 @@ PKG_RELEASE:=1
 #
 # Primary download source: upstream dae core release (including the BPF headers
 # submodule), tracked automatically by scripts/update-custom-packages.py.
-# patches/ carries five local changes on top: a Vision UDP fix in the outbound
+# patches/ carries six local changes on top: a Vision UDP fix in the outbound
 # library (001), the splice handover for Vision flows after their direct switch
 # (002 in the outbound library, 003 in dae core), and opt-in router-audit
-# DNS/connection events (004-005).
+# DNS/connection events (004-005) and pinned Go module requirements (006).
 PKG_SOURCE:=dae-$(PKG_VERSION)-full-src.tar.xz
 PKG_SOURCE_URL:=https://github.com/daeuniverse/dae/releases/download/v$(PKG_VERSION)/
 PKG_SOURCE_URL_FILE:=dae-full-src.tar.xz
@@ -31,6 +31,12 @@ PKG_MAINTAINER:=daeuniverse <https://github.com/daeuniverse/daed>
 PKG_LICENSE:=AGPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE dae-core/LICENSE
 
+DAED_OUTBOUND_FILE:=olicesx-outbound-$(DAED_OUTBOUND_VERSION).zip
+DAED_MODULE_PATCHES:=$(CURDIR)/patches/001-outbound-vision-udp-read-with-64k-buffer.patch \
+	$(CURDIR)/patches/006-align-go-module-requirements.patch
+GO_MODULE_DIRS:=dae-core .
+GO_MODULE_EXTRA_DEPS:=$(DL_DIR)/$(DAED_OUTBOUND_FILE) $(CURDIR)/src/go.mod $(CURDIR)/src/go.sum $(DAED_MODULE_PATCHES)
+
 NATIVE_TOOL_DEPENDS:=clang llvm-tools
 PKG_BUILD_PARALLEL:=1
 
@@ -41,7 +47,6 @@ ifeq ($(NATIVE_BUILD),1)
 NATIVE_TOOL_DEPENDS += golang$(NATIVE_GO_VERSION)
 endif
 
-DAED_OUTBOUND_FILE:=olicesx-outbound-$(DAED_OUTBOUND_VERSION).zip
 DAED_OUTBOUND_DIR:=$(PKG_BUILD_DIR)/third_party/outbound
 DAED_CORE_DIR:=$(PKG_BUILD_DIR)/dae-core
 DAED_MAX_MATCH_SET_LEN:=1024
@@ -137,19 +142,29 @@ define Build/Prepare
 	$(Build/Patch)
 endef
 
+# The two go.mod files must resolve the same local replacements as Build/Prepare.
+define GoPackage/Prepare/Manifests
+	mkdir -p "$(1)/dae-core" "$(1)/third_party/outbound"; \
+	cp "$(CURDIR)/src/go.mod" "$(CURDIR)/src/go.sum" "$(1)/"; \
+	$(HOST_TAR) -C "$(1)/dae-core" -xJf "$(DL_DIR)/$(PKG_SOURCE)" ./go.mod ./go.sum; \
+	unzip -j -q -d "$(1)/third_party/outbound" "$(DL_DIR)/$(DAED_OUTBOUND_FILE)" \
+		"github.com/olicesx/outbound@$(DAED_OUTBOUND_VERSION)/go.mod" \
+		"github.com/olicesx/outbound@$(DAED_OUTBOUND_VERSION)/go.sum"; \
+	(cd "$(1)" && GIT_CEILING_DIRECTORIES="$$tmp" git apply \
+		--include=go.mod --include=dae-core/go.mod $(DAED_MODULE_PATCHES));
+endef
+
 define Build/Configure
-	$(call GoPackage/Download/Modules,dae-core)
-	$(call GoPackage/Download/Modules)
 endef
 
 define Build/Compile
-	$(NATIVE_GO_RUN) $(DAED_BPF_ENV) --env CGO_ENABLED=0 --env GOFLAGS=-mod=mod --chdir /work/src/dae-core \
+	$(NATIVE_GO_RUN) $(DAED_BPF_ENV) --env CGO_ENABLED=0 --env GOFLAGS=-mod=readonly --chdir /work/src/dae-core \
 		-- "$(NATIVE_GO)" generate ./control/control.go
-	$(NATIVE_GO_RUN) $(DAED_BPF_ENV) --env CGO_ENABLED=0 --env GOFLAGS=-mod=mod --chdir /work/src/dae-core \
+	$(NATIVE_GO_RUN) $(DAED_BPF_ENV) --env CGO_ENABLED=0 --env GOFLAGS=-mod=readonly --chdir /work/src/dae-core \
 		-- "$(NATIVE_GO)" generate ./trace/trace.go
-	$(NATIVE_GO_RUN) --env CGO_ENABLED=0 --env GOFLAGS=-mod=mod -- "$(NATIVE_GO)" generate ./...
-	$(NATIVE_GO_RUN) --env CGO_ENABLED=0 --env GOFLAGS=-mod=mod -- "$(NATIVE_GO)" build \
-		-mod=mod -trimpath -buildvcs=false -tags embedallowed,trace \
+	$(NATIVE_GO_RUN) --env CGO_ENABLED=0 --env GOFLAGS=-mod=readonly -- "$(NATIVE_GO)" generate ./...
+	$(NATIVE_GO_RUN) --env CGO_ENABLED=0 --env GOFLAGS=-mod=readonly -- "$(NATIVE_GO)" build \
+		-mod=readonly -trimpath -buildvcs=false -tags embedallowed,trace \
 		-ldflags "$(DAED_LDFLAGS)" -o /work/src/daed .
 endef
 

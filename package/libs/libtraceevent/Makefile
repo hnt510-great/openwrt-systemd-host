@@ -36,18 +36,28 @@ define Package/libtraceevent-extra
 endef
 
 MESON_ARGS += \
-        -Ddoc=false
+        -Ddoc=false -Ddefault_library=both
 
 PLUGINS_DIR := $(PKG_INSTALL_DIR)/usr/lib/traceevent/plugins
 PLUGINS_MAIN := function hrtimer mac80211 sched_switch
 
-define Build/InstallDev
+define Package/libtraceevent-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libtraceevent development files
+  DEPENDS:=+libtraceevent
+endef
+
+define Package/libtraceevent-dev/install
 	$(INSTALL_DIR) $(1)/usr/include
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/traceevent $(1)/usr/include/
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libtraceevent.{a,so*} $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libtraceevent.{a,so} $(1)/usr/lib/
 	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libtraceevent.pc $(1)/usr/lib/pkgconfig/
+	$(INSTALL_DIR) $(1)/usr/lib/traceevent/plugins
+	$(INSTALL_DATA) $(PLUGINS_DIR)/libtraceevent-dynamic-list $(1)/usr/lib/traceevent/plugins/
 endef
 
 define Package/libtraceevent/install
@@ -70,4 +80,5 @@ define Package/libtraceevent-extra/install
 endef
 
 $(eval $(call BuildPackage,libtraceevent))
+$(eval $(call BuildPackage,libtraceevent-dev))
 $(eval $(call BuildPackage,libtraceevent-extra))

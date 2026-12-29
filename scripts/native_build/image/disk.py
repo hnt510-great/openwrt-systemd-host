@@ -102,7 +102,7 @@ def read_gpt_partition_uuids(disk_image: Path) -> list[str]:
     return uuids
 
 
-def prepare_esp(repo_root, work, config, kernel, source_date_epoch):
+def prepare_esp(repo_root, work, config, kernel, source_date_epoch, *, rootfs, installed):
     grub_image_dir = Path(kernel['grub_image_dir'])
     bzimage_path = Path(kernel['bzimage_path'])
     # Prepare ESP tree and GRUB EFI configuration.
@@ -125,6 +125,19 @@ def prepare_esp(repo_root, work, config, kernel, source_date_epoch):
     shutil.copyfile(grub_image_dir / 'boot.img', esp_dir / 'boot/grub/boot.img')
     shutil.copyfile(grub_image_dir / 'gpt-core.img', esp_dir / 'boot/grub/core.img')
     shutil.copyfile(grub_image_dir / 'bootx64.efi', esp_dir / 'efi/boot/bootx64.efi')
+
+    # Only the two bootable images belong on the ESP. Never import a package's
+    # /boot tree wholesale or follow links outside the signed installation.
+    for package, name in (('memtest86plus', 'memtest.bin'), ('memtest86plus-efi', 'memtest.efi')):
+        if package not in installed:
+            continue
+        relative = Path('boot/memtest86+') / name
+        source = rootfs / relative
+        if source.resolve() != rootfs.resolve() / relative or not source.is_file():
+            raise RuntimeError(f'Invalid or missing boot image for {package}: {relative}')
+        target = esp_dir / relative
+        target.parent.mkdir(exist_ok=True)
+        shutil.copyfile(source, target)
 
     if sha256_file(esp_dir / 'boot/vmlinuz') != kernel['bzimage_sha256']:
         raise RuntimeError('EFI kernel differs from the verified bzImage')

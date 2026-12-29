@@ -47,7 +47,7 @@ define Package/$(PKG_NAME)
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC @OPENWRT_SYSTEMD $(KF6_DEPENDS)
 endef
 
-define Package/$(PKG_NAME)/install
+define KF6/Install
 	[ ! -d $(PKG_INSTALL_DIR)/usr ] || $(CP) $(PKG_INSTALL_DIR)/usr $(1)/
 	[ ! -d $(PKG_INSTALL_DIR)/etc ] || $(CP) $(PKG_INSTALL_DIR)/etc $(1)/
 	for lib in $(1)/usr/lib/*.so; do \
@@ -58,13 +58,23 @@ define Package/$(PKG_NAME)/install
 	find $(1) -type f \( -name '*.a' -o -name '*.la' \) -delete
 endef
 
+define Package/$(PKG_NAME)/install
+	$(call KF6/Install,$(1))
+endef
 
 define Package/$(PKG_NAME)-dev
   $(call Package/$(PKG_NAME))
-  TITLE+= development files
-  DEPENDS:=+$(PKG_NAME)
+  TITLE+= $(if $(KF6_RUNTIME_ONLY),compatibility metapackage,development files)
+  DEPENDS:=+$(PKG_NAME) $(if $(KF6_RUNTIME_ONLY),,+qt6base-dev)
 endef
 
+# Some historical -dev names only pulled in a signed application or QML
+# module. Preserve those APK identities without advertising a link interface.
+ifdef KF6_RUNTIME_ONLY
+define Package/$(PKG_NAME)-dev/install
+	:
+endef
+else
 define Package/$(PKG_NAME)-dev/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	for dir in include lib/cmake lib/pkgconfig; do \
@@ -77,5 +87,6 @@ define Package/$(PKG_NAME)-dev/install
 		[ ! -L "$$$$lib" ] || $(CP) "$$$$lib" $(1)/usr/lib/; \
 	done
 endef
+endif
 
 $(eval $(call BuildPackage,$(PKG_NAME)-dev))

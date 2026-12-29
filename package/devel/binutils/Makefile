@@ -72,51 +72,10 @@ define Package/binutils/description
   The Binutils package contains a linker, an assembler, and other tools for handling object files
 endef
 
-TARGET_CFLAGS += $(FPIC) -Wno-unused-value
-
-TARGET_LDFLAGS += $(if $(INTL_FULL),-lintl)
-
-CONFIGURE_ARGS += \
-	--host=$(REAL_GNU_TARGET_NAME) \
-	--target=$(REAL_GNU_TARGET_NAME) \
-	--enable-shared \
-	--enable-dependency-tracking \
-	--enable-serial-configure \
-	--enable-obsolete \
-	--enable-deterministic-archives \
-	--enable-install-libiberty \
-	--enable-install-libbfd \
-	--enable-install-libctf \
-	--disable-werror \
-	--disable-gprofng \
-	--disable-nls \
-	--disable-sim \
-	--disable-gdb \
-	--with-system-zlib \
-	--without-debuginfod \
-	--without-msgpack \
-	--without-zstd \
-
-BINUTILS_VARS = \
-	ac_cv_path_EXPECT= \
-	ac_cv_prog_CARGO= \
-	ac_cv_prog_EXPECT= \
-	ac_cv_prog_GDC= \
-	ac_cv_prog_GNATBIND= \
-	ac_cv_prog_GNATMAKE= \
-	ac_cv_prog_MAKEINFO= \
-	ac_cv_prog_ac_ct_GDC= \
-	ac_cv_prog_ac_ct_GNATBIND= \
-	ac_cv_prog_ac_ct_GNATMAKE= \
-	ac_cv_dejagnu_compat=no \
-	ac_cv_libctf_tcl_try=no \
-	acx_cv_cc_gcc_supports_ada=no \
-	acx_cv_d_compiler_works=no \
-
-CONFIGURE_VARS += $(BINUTILS_VARS)
-
-MAKE_VARS += $(BINUTILS_VARS) \
-	CPPFLAGS="$(TARGET_CPPFLAGS) $(EXTRA_CPPFLAGS)"
+# During M2 the compression libraries are part of the bootstrap seed.
+ifeq ($(NATIVE_BOOTSTRAP_STAGE),)
+  NATIVE_DEV_DEPENDS:=zlib-dev libzstd-dev
+endif
 
 NATIVE_BUILD_DIR:=$(PKG_BUILD_DIR)-build
 NATIVE_RO_SRC:=1

@@ -33,16 +33,25 @@ MESON_ARGS += \
 	-Dtests=false \
 	-Dbenchmarks=false
 
-define Build/InstallDev
+define Package/libneatvnc-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libneatvnc development files
+  DEPENDS:=+libneatvnc +libdrm-dev +libaml-dev +pixman-dev +zlib-dev +libgnutls-dev +libnettle-dev +libgmp-dev
+endef
+
+define Package/libneatvnc-dev/install
 	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libneatvnc.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libneatvnc.so $(1)/usr/lib/
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/neatvnc.pc $(1)/usr/lib/pkgconfig/
 endef
 
 define Package/libneatvnc/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libneatvnc.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libneatvnc.so.* $(1)/usr/lib/
 endef
 
 $(eval $(call BuildPackage,libneatvnc))
+$(eval $(call BuildPackage,libneatvnc-dev))

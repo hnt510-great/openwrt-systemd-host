@@ -38,6 +38,7 @@ NATIVE_DEV_DEPENDS:=icu-dev kf6-breeze-icons-dev kf6-kbookmarks-dev kf6-kconfig-
 
 NATIVE_DEV_DEPENDS+=libutempter-dev
 
+KF6_RUNTIME_ONLY:=1
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

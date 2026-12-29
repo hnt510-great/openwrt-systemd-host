@@ -108,7 +108,7 @@ endif
 
 ifneq ($(CONFIG_BUSYBOX_$(BUSYBOX_SYM)_FEATURE_MOUNT_NFS)$(CONFIG_BUSYBOX_$(BUSYBOX_SYM)_FEATURE_INETD_RPC),)
 ifndef CONFIG_USE_MUSL
-  TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include/tirpc
+  NATIVE_EXTRA_CFLAGS += -I/usr/include/tirpc
   LDLIBS += tirpc
 endif
 endif
@@ -117,18 +117,10 @@ ifeq ($(BUILD_VARIANT),selinux)
   LDLIBS += selinux sepol
 endif
 
-MAKE_VARS :=
-MAKE_FLAGS += \
-	EXTRA_CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" \
-	EXTRA_LDFLAGS="$(TARGET_LDFLAGS) $(TARGET_CFLAGS)" \
-	LDLIBS="$(LDLIBS)" \
-	LD="$(TARGET_CC)" \
-	SKIP_STRIP=y
-ifneq ($(findstring c,$(OPENWRT_VERBOSE)),)
-  MAKE_FLAGS += V=1
-endif
-
-NATIVE_DEV_DEPENDS:=libpam-dev libcrypt-compat-dev
+NATIVE_DEV_DEPENDS:=libpam-dev libcrypt-compat-dev \
+	BUSYBOX_CONFIG_FEATURE_MOUNT_NFS:libtirpc-dev BUSYBOX_CONFIG_FEATURE_INETD_RPC:libtirpc-dev \
+	BUSYBOX_DEFAULT_FEATURE_MOUNT_NFS:libtirpc-dev BUSYBOX_DEFAULT_FEATURE_INETD_RPC:libtirpc-dev
+NATIVE_DEV_DEPENDS/selinux:=libselinux-dev libsepol-dev
 
 define Build/Configure
 	rm -f $(PKG_BUILD_DIR)/.config

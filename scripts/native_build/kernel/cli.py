@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 from functools import partial
 import json
 import os
@@ -228,22 +229,28 @@ def main(argv: list[str] | None = None) -> int:
     ]
 
     reuse_grub = action == 'support' and firmware_only_change(previous, batch_inputs)
-    phase, linux = build_unified(repo, topdir, cfg_path, outer_packageinfo, tools, common_make_vars,
-                                 args.jobs, batch_inputs, collect=collect, reuse_linux=action == 'support',
-                                 previous_manifest=original, verified_grub=existing if reuse_grub else None)
-    if modern:
-        options = argparse.Namespace(action='build', series=series, host=host_root, sequence=sequence, jobs=args.jobs,
-                                     config=topdir / 'config', root=root, manifest=root_manifest)
-        manifest = install_amd64(repo, manifest_path, phase, linux, options, work, wanted,
-                                 fields, tools, existing if action == 'support' else None, args.sync_repo, recheck)
-        print(f"Verified amd64 group: {manifest['kernel_release']} ({len(manifest['modules'])} modules)")
-    else:
-        manifest = collect_and_verify_track1(
-            repo, phase, priv_key, pub_key, host_apk, build_index=True,
-            build_inputs_sha256=build_inputs_sha256, kernel_config_signature=config_signature,
-            tools=tools, linux_dir=linux, phase_config=topdir / 'config')
-        manifest.update(fields)
-        install_assets(repo, manifest_path, manifest, priv_key, pub_key, host_apk, args.sync_repo, recheck)
+    prepare_sources = modern and action != 'support' and batch_inputs['linux'].get('external_recipes')
+    workspace = tempfile.TemporaryDirectory(dir=topdir, prefix='external-') if prepare_sources else nullcontext()
+    with workspace as directory:
+        stage = Path(directory) if directory else None
+        phase, linux = build_unified(repo, topdir, cfg_path, outer_packageinfo, tools, common_make_vars,
+                                     args.jobs, batch_inputs, collect=collect, reuse_linux=action == 'support',
+                                     previous_manifest=original, verified_grub=existing if reuse_grub else None,
+                                     external_stage=stage)
+        if modern:
+            options = argparse.Namespace(action='build', external_stage=stage,
+                                         series=series, host=host_root, sequence=sequence, jobs=args.jobs,
+                                         config=topdir / 'config', root=root, manifest=root_manifest)
+            manifest = install_amd64(repo, manifest_path, phase, linux, options, work, wanted,
+                                     fields, tools, existing if action == 'support' else None, args.sync_repo, recheck)
+            print(f"Verified amd64 group: {manifest['kernel_release']} ({len(manifest['modules'])} modules)")
+        else:
+            manifest = collect_and_verify_track1(
+                repo, phase, priv_key, pub_key, host_apk, build_index=True,
+                build_inputs_sha256=build_inputs_sha256, kernel_config_signature=config_signature,
+                tools=tools, linux_dir=linux, phase_config=topdir / 'config')
+            manifest.update(fields)
+            install_assets(repo, manifest_path, manifest, priv_key, pub_key, host_apk, args.sync_repo, recheck)
     registry = topdir / 'objects.json'
     record = json.loads(registry.read_text())
     record['manifest'] = sha256_file(manifest_path)
