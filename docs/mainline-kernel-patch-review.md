@@ -556,3 +556,32 @@ The updater reported `current`. A separate `validate_patches()` run
 applied the overlays and all 333 patches with zero fuzz to the
 SHA-256-verified Linux 7.4 archive. This was a static check. No kernel
 generation was allocated.
+
+## OpenWrt upstream sync through `1a0bec5ae6`, 2026-12-29
+
+The [OpenWrt range](https://github.com/openwrt/openwrt/compare/30e256f721...1a0bec5ae6)
+leaves x86, the 6.18.68 pin, the generic configs, overlays, backports
+and hack patches unchanged. [Kernel.org](https://www.kernel.org/releases.json)
+lists 7.4 and 6.18.71. Their stable branch tips still match the tags at
+`87b69755cfd3` and `68322516d397`.
+
+The generic 6.18 pending series moves power retries out of
+`_pse_pi_disable()` and revises Si3474 interrupt handling to let the
+PSE core control port power. The intervening patches adjust context
+and offsets. Linux 7.4 still retries before clearing the administrative
+or detection state. Its Si3474 driver handles interrupts but lacks the
+new semi-automatic control. Revisit both changes before enabling PoE.
+`PSE_CONTROLLER` requires `REGULATOR`, which is disabled in the saved
+`7.4.0-2-amd64` configuration. The amd64 defconfig, fragments and four
+native profiles do not select these drivers. No x86/64 backport is
+needed for this configuration.
+
+The shared ath11k options and removal of two mvebu mwlwifi firmware
+packages do not change the native wireless selection. Both WLAN vendors
+are disabled and the saved 390-module inventory contains none of
+ath11k, mwlwifi, pse_core or si3474.
+
+The updater reported `current`. Separate `validate_patches()` runs
+applied the generic and x86 overlays and all 333 Linux 7.4 and 629
+Linux 6.18.68 patches with zero fuzz to SHA-256-verified archives.
+These were static checks. No generation was allocated.
