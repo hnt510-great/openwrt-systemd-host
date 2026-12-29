@@ -44,6 +44,19 @@
 - 保留源码、参数、条件、ABI、私有库、分包键等已有依赖。旧式构建、自举和内核工具不采用
   上述放宽。没有改变依赖求解、对象缓存、已发布包的取舍或签名校验。
 
+## GCC 设备编译器
+
+`gcc-offload-nvptx` 和 `gcc-offload-amdgcn` 共用
+[编译规则](../package/devel/gcc-addon.mk)。设备目标、源码、补丁、构建工具和
+[`gcc-offload.sh`](../package/devel/gcc-offload.sh) 仍参与编译判定。
+仅用于生成 APK 依赖的逻辑放在 [打包规则](../package/devel/gcc-addon-pack.mk)，由
+`SCAN_DEPS` 跟踪。避免将该文件加入 `PKG_FILE_DEPENDS`，也不要在里面设置编译参数。
+
+每次进入打包规则都会检查同一 GCC 版本的编译器和配对插件，各自只允许一个 APK。
+缺失或重复时即使已有编译结果也会失败。展开后的精确依赖写入 `.pack-key`。
+只改校验且依赖不变时复用原包。仅依赖的 APK 修订号变化时重新打包，
+编译器、工具或开发文件的实际输入变化仍触发编译。发布前继续核对签名和已发布的 APK 身份。
+
 ## 用户态 Linux 头文件
 
 沿用 `linux-uapi-headers` 包名和现有签名仓。与

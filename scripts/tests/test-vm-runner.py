@@ -43,6 +43,36 @@ def smoke_evidence():
 
 
 class Selection(unittest.TestCase):
+    def test_manifest_matches_only_the_requested_profile(self):
+        desktop = {'gcc', 'gcc-full', 'openwrt-desktop'}
+        images = {
+            'router': (set(), False),
+            'router-dev': ({'gcc', 'openwrt-build-deps'}, False),
+            'desktop': (desktop | {'openwrt-build-deps'}, True),
+            'full': (desktop, True),
+        }
+        with tempfile.TemporaryDirectory() as tmp, patch.object(vm, 'IMAGES', Path(tmp)), \
+                patch.dict(os.environ, OPENWRT_FROZEN=tmp):
+            manifest = vm.IMAGES / 'image-manifest.json'
+            for name, (packages, iso) in images.items():
+                media = dict(installed_packages=[dict(name=pkg) for pkg in packages])
+                if iso:
+                    media['installer_iso'] = dict(path='installer.iso')
+                manifest.write_text(json.dumps(media))
+                with self.subTest(image=name):
+                    self.assertEqual(vm.metadata(name, True)[1:], (packages, iso))
+                    self.assertEqual(vm.metadata(None, False)[1:], (packages, iso))
+                    for other in vm.PROFILES.keys() - {name}:
+                        with self.assertRaisesRegex(ValueError, 'Image differs'):
+                            vm.metadata(other, False)
+            for missing in (*desktop, 'installer ISO'):
+                incomplete = dict(installed_packages=[dict(name=p) for p in desktop - {missing}])
+                if missing != 'installer ISO':
+                    incomplete['installer_iso'] = dict(path='installer.iso')
+                manifest.write_text(json.dumps(incomplete))
+                with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, missing):
+                    vm.metadata('full', True)
+
     def test_network_coverage_and_pasta_selection(self):
         packages = {'passt', 'openwrt-podman-rootless'}
         plan = vm.select(['network'], packages, False)

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# Only the device or COBOL runtime is built here. Host GCC belongs to M2.
+# Device compilers, the COBOL runtime and the AMD host plugin share one source.
 PKG_VERSION:=16.2.1
 PKG_RELEASE:=$(or $(NATIVE_PKG_RELEASE),1)
 PKG_SOURCE_URL:=
@@ -8,8 +8,10 @@ PKG_SOURCE:=$(word 1,$(gcc16_source))
 PKG_HASH:=$(word 2,$(gcc16_source))
 PKG_LICENSE:=GPL-3.0-or-later WITH GCC-exception-3.1
 PKG_LICENSE_FILES:=COPYING3 COPYING.RUNTIME
-PKG_BUILD_PARALLEL:=1
-PKG_INSTALL:=1
+ifdef GCC_ADDON
+  PKG_BUILD_PARALLEL:=1
+  PKG_INSTALL:=1
+endif
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -20,22 +22,13 @@ NATIVE_BUILD_DIR:=$(PKG_BUILD_DIR)-build
 NATIVE_RO_SRC:=1
 GCC_TARGET:=x86_64-openwrt-linux-gnu
 GCC_PRIVATE:=usr/lib/gcc/$(GCC_TARGET)/$(firstword $(subst ., ,$(PKG_VERSION)))
-# The .version stamps contain ABI suffixes, not APK releases.
-gcc_addon_apks=$(notdir $(wildcard $(NATIVE_REPO_DIR)/$(1)-$(PKG_VERSION)-r*.apk))
-gcc_addon_pin=$(if $(filter 1,$(words $(call gcc_addon_apks,$(1)))),$(1) (=$(patsubst $(1)-%.apk,%,$(call gcc_addon_apks,$(1)))))
-GCC_ADDON_PEER:=$(if $(filter cobol,$(GCC_ADDON)),gcc-cobol-frontend,gcc-plugin-$(GCC_ADDON))
-GCC_ADDON_PINS:=$(call gcc_addon_pin,gcc)$(if $(call gcc_addon_pin,$(GCC_ADDON_PEER)),$(comma) $(call gcc_addon_pin,$(GCC_ADDON_PEER)))
 
-define Package/gcc-addon
-  SECTION:=devel
-  CATEGORY:=Development
-  URL:=https://gcc.gnu.org/
-  DEPENDS:=@GCC_USE_VERSION_16 +gcc $(if $(GCC_DEVICE),+libgmp +libmpfr +libmpc)
-  EXTRA_DEPENDS:=$(GCC_ADDON_PINS)
-endef
+# The expanded dependencies enter each APK's .pack-key. Keep the pin
+# checks out of PKG_FILE_DEPENDS so they cannot invalidate device objects.
+include $(TOPDIR)/package/devel/gcc-addon-pack.mk
 
+ifdef GCC_ADDON
 define Build/Prepare
-	test -n "$(call gcc_addon_pin,gcc)" && test -n "$(call gcc_addon_pin,$(GCC_ADDON_PEER))"
 	python3 -B $(SCRIPT_DIR)/native-gcc16.py addon --component $(GCC_ADDON) --dl "$(DL_DIR)" --dest "$(PKG_BUILD_DIR)"
 	$(Build/Patch)
 endef
@@ -64,4 +57,5 @@ define Package/$(PKG_NAME)/install
 	$(INSTALL_DIR) $(1)/usr
 	$(CP) $(PKG_INSTALL_DIR)/usr/. $(1)/usr/
 endef
+endif
 endif

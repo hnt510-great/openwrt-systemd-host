@@ -19,9 +19,18 @@
 | --- | --- |
 | `configs/x86-64-native-router.config` | 纯路由 |
 | `configs/x86-64-native-router-dev.config` | 纯路由和原生开发工具链 |
-| `configs/x86-64-native-desktop.config` | GNOME、Plasma、虚拟化、开发工具与离线安装 ISO |
+| `configs/x86-64-native-desktop.config` | 双桌面和完整 GCC，预装 `openwrt-build-deps`，可用于[自托管构建](openwrt-self-host.md) |
+| `configs/x86-64-native-full.config` | 全功能桌面配置，保留完整 GCC，省去 `openwrt-build-deps` 和它引入的 `swig` |
 
-三份快照都已选用 [M12 通用 amd64 内核](native-kernel-m12.md)。使用其他输入文件时，
+`desktop` 和 `full` 都提供 GNOME、Plasma、虚拟化和离线安装 ISO。两者均选用
+`gcc-full`，包含 Multilib、NVPTX 和 AMDGCN。两份配置都启用 `xdg-utils`，
+由它带入 `gio` 和 `desktop-file-utils`，提供打开链接和管理文件关联的工具。
+
+`full` 是独立快照，与工作区的 `.config` 分开维护。要使用该快照，从第一次构建起
+就指定 `NATIVE_CONFIG=configs/x86-64-native-full.config`。如果另行定制基础 GCC 配置，
+建议分目录构建，避免来回切换 libdrm 的 AMDGPU 支持导致图形栈重编。
+
+以上快照都已选用 [M12 通用 amd64 内核](native-kernel-m12.md)。使用其他输入文件时，
 确认其中有 `CONFIG_NATIVE_AMD64_KERNEL=y`。`.config` 中的 `CONFIG_PACKAGE_kmod-*` 仍可用于选择固件和工具。
 构建时按有效配置移除独立驱动包，保留用户态 `kmod`。新增驱动要核对
 `configs/kernel/amd64.config`、片段和生成的模块清单。
@@ -108,6 +117,8 @@ GCC 16 的 M2 只冻结必要的构建根包。完整语言、Multilib 和其他
 
 `make package/<源码路径>/compile V=s` 编译单个配方。已知 APK 名时，使用
 `make rebuild-targets NATIVE_REBUILD_PACKAGES='包名 …'` 解析生产者并重建。
+即使当前配置未选中 `gcc-go`、`libc32` 等工具链子包，也可以按名从同代 M2 安装缓存
+重打包。已有回执与版本、依赖规则仍匹配时复用签名包，点名不会改变镜像选包。
 `make native-root-refresh` 刷新构建根中已安装的工具。
 使用 `make native-shell NATIVE_OVERLAY_PKGS="包名 …"` 在签名构建根中检查依赖。
 `python3 scripts/native-kernel-track.py --verify-only` 校验默认目录中的 Track 1 资产。
@@ -237,7 +248,7 @@ strip 命令及脚本、维护脚本、配置文件列表和包元数据。仅�
 `patches/feeds/` 和 `configs/feed-mirrors-snapshot.json` 保存历史 feed 补丁及其基线。
 仅在复现清单对应的历史 checkout 时，向干净且基线匹配的 feed 应用其中的累积快照。
 `python3 scripts/audit-feed-mirrors.py` 在临时索引重放补丁，并与 feed 的 HEAD 树及上游引用比较。公开镜像与快照不同时，可直接核对清单中的 `tree`。
-GitHub feed 镜像已同步到当前清单版本（顶层公开 README 保留）。复现原生分支的配方时，请按[源码同步记录](gitea-source-sync-20261228-validation.md#matching-source-revisions)从清单基线重放快照；各 feed 的公开修订见 [feed 同步记录](gitea-feed-sync-20261228-validation.md)。
+本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[源码同步记录](gitea-source-sync-20261229-validation.md#matching-source-revisions)从清单基线重放快照。
 早期版本见 [M9 交接](archive/native/native-userspace-build-validation.md#m9-原生-gnome-与双桌面实施记录)。
 
 ## SPICE / VirtIO / OpenGL

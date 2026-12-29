@@ -252,7 +252,7 @@ class Inputs(unittest.TestCase):
             entry = {'sha256': 'old', 'filename': 'headers.apk'}
             args.root_manifest.write_text(json.dumps({'uapi': entry}))
             stub(pipeline, 'read_producers_ledger', {pipeline.UAPI_PACKAGE: entry})
-            stub(pipeline.toolchain_packages, 'ensure_packages')
+            packages = stub(pipeline.toolchain_packages, 'ensure_packages')
             stub(pipeline, 'load_script', Mock(audit=Mock(return_value={})))
             assemble = stub(pipeline, 'assemble_native_root')
             for name in ('import_m2_to_repo', 'write_compiler_inputs', 'build_uapi',
@@ -271,10 +271,24 @@ class Inputs(unittest.TestCase):
             m1.assert_not_called()
             m2.assert_not_called()
             restore.return_value = False
-            stub(pipeline, 'candidate_directory', nullcontext(self.base))
+            candidate = self.base / 'candidate'
+            stub(pipeline, 'candidate_directory', nullcontext(candidate))
+            receipt = pipeline.toolchain_packages.RECEIPTS
+            live = args.work_dir / receipt
+            live.parent.mkdir()
+            live.write_text('{"gcc-go": {"generation_id": "live"}}')
+
+            def stage(repo, m2_dir, repo_dir, config, work, names, *, reuse_from):
+                self.assertEqual(work, candidate)
+                self.assertEqual(reuse_from, args.repo_dir)
+                self.assertEqual((work / receipt).read_bytes(), live.read_bytes())
+                (work / receipt).write_text('{"ldd": {"generation_id": "candidate"}}')
+
+            packages.side_effect = stage
             m1.side_effect = RuntimeError('stop before building')
             with self.assertRaisesRegex(RuntimeError, 'stop before building'):
                 pipeline.ensure(args)
+            self.assertEqual(json.loads(live.read_text()), {'gcc-go': {'generation_id': 'live'}})
             m1.assert_called_once()
             m2.assert_not_called()
 

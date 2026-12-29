@@ -89,6 +89,7 @@ DF_1_PIE = 0x08000000
 PUBLIC_LIB_DIRS = (
     'lib',
     'usr/lib',
+    'usr/lib32',
     'lib64',
     'usr/lib64',
     'lib/x86_64-linux-gnu',

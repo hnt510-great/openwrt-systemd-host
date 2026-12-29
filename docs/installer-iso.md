@@ -18,8 +18,8 @@ and `gcc`. Existing systems may still have exact constraints. See
 
 ## Build
 
-The native desktop profile, `configs/x86-64-native-desktop.config`, enables
-`CONFIG_INSTALLER_ISO_IMAGES=y` and includes the packages for both desktops.
+The [desktop and full profiles](local-build.md#选择配置并构建) enable
+`CONFIG_INSTALLER_ISO_IMAGES=y` and include the packages for both desktops.
 Plasma is optional at installation time. Its APKs must be available at build
 time so the offline repository can offer that choice.
 `scripts/build-installer-components.py` verifies that the build repository is
@@ -31,7 +31,8 @@ optional components defined in `configs/installer-components.json` (`gnome`,
 rejected, and disabling `CONFIG_SIGNED_PACKAGES` is rejected because the live
 installer verifies the offline repository against `/rom/etc/apk/keys`.
 
-The build can add an eleventh component, `full-profile`. It covers the
+Any ISO build can add an eleventh component, `full-profile`, regardless of
+the selected profile name. It covers the
 remaining packages from the same build's combined image. The builder checks that the
 base plus all components can install every combined-image APK at the same
 version using only the signed offline repository. Packages selected as

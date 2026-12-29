@@ -11,6 +11,7 @@ import unittest
 from installer_fixture import ROOT, core
 from installer_media import check_components
 import apply
+from native_profiles import profiles_with
 from native_test import APK, IMAGES, WORK, test_keys, unsquashfs_tool
 
 CATALOG_CFG = json.loads((ROOT / 'configs/installer-components.json').read_text())
@@ -66,18 +67,24 @@ class InstallerArtifacts(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 apply.install_components(t / 'target', plan, t / 'install', base_root=t / 'rom', apk_bin=apk)
 
-    def test_native_desktop_config_selects_installer_and_all_ten_components(self):
+    def test_native_iso_profiles_select_installer_and_all_components(self):
         conf = ROOT / 'scripts/config/conf'
-        metadata = WORK / 'tmp'
+        metadata = Path(os.environ.get('OPENWRT_KCONFIG_TMP_DIR', WORK / 'tmp'))
         if not conf.is_file() or not (metadata / '.config-package.in').is_file():
             self.skipTest('native Kconfig metadata and conf binary have not been generated')
-        base = ROOT / 'configs/x86-64-native-desktop.config'
+        profiles = profiles_with('CONFIG_INSTALLER_ISO_IMAGES=y')
+        self.assertTrue(profiles)
+        for base in profiles:
+            with self.subTest(config=base.name):
+                self.check_installer_config(conf, metadata, base)
+
+    def check_installer_config(self, conf, metadata, base):
         with tempfile.TemporaryDirectory(prefix='test-kconfig-iso-') as td:
-            config = Path(td) / 'desktop.config'
+            config = Path(td) / base.name
             env = dict(os.environ, KCONFIG_CONFIG=str(config), TOPDIR=str(ROOT),
                        OPENWRT_KCONFIG_TMP_DIR=str(metadata))
             result = subprocess.run(
-                [str(conf), f'--defconfig={base}', 'Config.in'],
+                [str(conf), '--fatalrecursive', f'--defconfig={base}', 'Config.in'],
                 cwd=ROOT, env=env, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)

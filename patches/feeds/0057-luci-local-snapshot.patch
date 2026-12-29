@@ -78,10 +78,10 @@ index ec827b02c3abd0bf51b0df65bf8d0bd4f6aa0e11..42d85ae6ca7850153c377593c0ce9405
  #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/rules.js:229
  #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/snats.js:213
 diff --git a/applications/luci-app-firewall/po/zh_Hant/firewall.po b/applications/luci-app-firewall/po/zh_Hant/firewall.po
-index d99662d07acf7dbb11b1bd07495bcba3588a3b82..335b6ef875114d15d49ba0f02166ad51c55b7307 100644
+index 81a188c1cfd59009c62cb26e6e57ba4f2edc1ebd..2b0a51045fd50ade745f5834b311f6ef9a07d36e 100644
 --- a/applications/luci-app-firewall/po/zh_Hant/firewall.po
 +++ b/applications/luci-app-firewall/po/zh_Hant/firewall.po
-@@ -315,6 +315,18 @@ msgstr "允許轉送連線追蹤狀態無效的流量。對於複雜的不對稱
+@@ -314,6 +314,18 @@ msgstr "允許轉送連線追蹤狀態無效的流量。對於複雜的不對稱
  msgid "Drop invalid packets"
  msgstr "丟棄無效封包"
  
@@ -678,10 +678,10 @@ index 82dd1c641c1b33ee35f388bd78eac6a54a1da99f..7403cd8ec4a8ca2bbb7f3052dc54d969
  msgid "CPU usage (%)"
  msgstr ""
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index cc2e4a55d60c7c52ce1728fe96c6654aaebe0df2..67e3c66d0e677a19b8579f882180cfc84038c26b 100644
+index 2cf570551a6bd52055e1973ab27f0785b13e791e..f18c38b0cdb28a0281057432d37753890ff91424 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
-@@ -2241,6 +2241,14 @@ msgstr "CNAME"
+@@ -2240,6 +2240,14 @@ msgstr "CNAME"
  msgid "CNAME or fqdn"
  msgstr "CNAME 或 fqdn"
  
@@ -696,7 +696,7 @@ index cc2e4a55d60c7c52ce1728fe96c6654aaebe0df2..67e3c66d0e677a19b8579f882180cfc8
  #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/processes.js:68
  msgid "CPU usage (%)"
  msgstr "CPU 使用率（%）"
-@@ -16579,3 +16587,43 @@ msgstr "…"
+@@ -16576,3 +16584,43 @@ msgstr "…"
  #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/switch-vlan.js:926
  msgid "… and %d more."
  msgstr "… 及另外 %d 个。"

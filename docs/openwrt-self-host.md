@@ -1,7 +1,8 @@
 # 在 OpenWrt 上构建 OpenWrt
 
-`openwrt-build-deps` 由 x86_64/glibc 原生桌面版、桌面安装器 ISO 的基础系统和开发版
-路由配置预装。它通过 `native-build-deps` 安装 GCC/G++、binutils、glibc 开发头、
+`desktop`、用它制作的安装 ISO 基础系统和 `router-dev` 预装 `openwrt-build-deps`。
+`full` 保留完整 GCC，若要在该系统上构建 OpenWrt，另行安装 `openwrt-build-deps`。
+它通过 `native-build-deps` 安装 GCC/G++、binutils、glibc 开发头、
 GNU Make、Flex、Bison、
 Perl、Python 及常用构建工具。`native-libs-dev` 提供 ncurses、zlib、OpenSSL、
 libelf 等库的头文件和链接文件。

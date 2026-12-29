@@ -29,7 +29,9 @@ from native_build.kernel.profile import default_kernel_dir
 from native_build.release.kernel import explain, normalize, plan_kernel
 from native_build.kernel.verification import validate_amd64_packages, validate_release_record, verify_assets
 from native_build.release.retention import published_replacements, reviewed_apks
+from native_build.root import toolchain_packages
 from native_build.root.repository.producers import read_producers_ledger, write_producers_ledger
+from native_build.root.workspace import sync_repo_metadata_to_workspace
 
 from native_build.release import candidate, coordinator, transaction
 from native_build.release.transaction import atomic_link, release_aliases, stage_view, managed_elf_apks
@@ -98,6 +100,7 @@ def rebuild_targets(args):
     metadata, _ = parse_packageinfo(args.packageinfo)
     targets = {}
     selected = []
+    repack = set()
     for name in args.packages.split():
         entry = ledger.get(name)
         if entry and entry['track'] != 'userspace':
@@ -110,14 +113,25 @@ def rebuild_targets(args):
             source = candidates.pop()
         if not re.fullmatch(r'package/[a-zA-Z0-9_./+-]+', source):
             raise ValueError(f'Invalid native producer for {name}: {source}')
+        # These compile targets are satisfied by M2. Explicit requests can
+        # include outputs absent from this profile's .packagedeps.
+        if name in toolchain_packages.OUTPUTS.get(source, ()):
+            repack.add(name)
+            continue
         targets[source] = None
         base_names = [base for base, records in metadata.items() if name.startswith(base) and any(
             record['source_makefile'] == source + '/Makefile' for record in records)]
         if not base_names:
             raise ValueError(f'Cannot resolve Kconfig name for native APK {name}')
         selected.append(max(base_names, key=len))
-    if not targets:
+    if not targets and not repack:
         raise ValueError('Set NATIVE_REBUILD_PACKAGES to the APK names to rebuild')
+    if repack and toolchain_packages.ensure_packages(
+            args.repo, args.m2_dir, args.packages_dir, args.config, args.work_dir, repack):
+        sync_repo_metadata_to_workspace(args.repo, args.packages_dir,
+                                        args.packages_dir / '.repo-index.flock', args.work_dir)
+    if not targets:
+        return
     subprocess.run([args.make, '-r', f'NATIVE_CONFIG={args.config}',
                     f'NATIVE_EXTRA_PACKAGES={" ".join(selected)}', *(p + '/compile' for p in targets)],
                    check=True, cwd=args.repo, pass_fds=tuple(
@@ -159,7 +173,7 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == 'rebuild-targets':
         parser = argparse.ArgumentParser(description='Rebuild native APK producers')
-        for key in ('repo', 'packageinfo', 'packages-dir', 'config'):
+        for key in ('repo', 'packageinfo', 'packages-dir', 'config', 'work-dir', 'm2-dir'):
             parser.add_argument('--' + key, type=Path, required=True)
         parser.add_argument('--make', required=True)
         parser.add_argument('--packages', required=True)

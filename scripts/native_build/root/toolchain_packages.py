@@ -25,6 +25,7 @@ from native_build.root.repository.producers import read_producers_ledger
 
 
 GCC, GLIBC, ZLIB, ZSTD = recipes.REPACK_SOURCES
+RECEIPTS = Path('toolchain-packages/receipts.json')
 SUPPORT = (*BUILDER_SUPPORT, 'zlib-dev', 'libzstd-dev')
 OUTPUTS = {
     GCC: tuple(recipes.GCC_OPTIONAL_PACKAGES.values()),
@@ -33,6 +34,9 @@ OUTPUTS = {
     ZSTD: ('libzstd-dev',),
 }
 RULES = {GCC: ('split.py', 'full.py', 'full.mk'), GLIBC: ('optional.mk',)}
+# Version overrides use recipe names, dependency rewrites use APK names
+# after ABI suffix expansion (e.g. libgomp -> libgomp1).
+PROVIDERS = {GCC: ('gcc', 'libgomp', 'libgomp1'), GLIBC: ('libc',), ZLIB: ('zlib',), ZSTD: ('libzstd',)}
 
 
 def selected(graph: Path) -> set[str]:
@@ -57,7 +61,8 @@ def _rules(repo, source):
     paths = [repo / source / name for name in ('Makefile', *RULES.get(source, ()))]
     paths += [repo / name for name in ('include/package-pack.mk', 'scripts/elf-abi.py',
                                        'scripts/merge-usr.py', 'scripts/rstrip.sh')]
-    prefixes = tuple('ELF_REBUILD_' + name + '_' for name in (*OUTPUTS[source], 'gcc', 'libgomp', 'libc'))
+    prefixes = tuple(f'{kind}_{name}_' for name in (*OUTPUTS[source], *PROVIDERS[source])
+                     for kind in ('ELF_REBUILD', 'ELF_DEP'))
     versions = (repo / 'configs/native-apk-releases.mk').read_text().splitlines()
     return digest([*(hashing.sha256_file(p) for p in paths), *(s for s in versions if s.startswith(prefixes))])
 
@@ -73,7 +78,7 @@ def verified_install_sources(repo, work_dir, manifest, packages) -> dict[str, st
     if not manifest or manifest.get('schema_version') != m2.M2_SCHEMA:
         return {}
     entries = {entry['name']: entry for entry in packages}
-    saved = work_dir / 'toolchain-packages/receipts.json'
+    saved = work_dir / RECEIPTS
     records = json.loads(saved.read_text()) if saved.is_file() else {}
     sources = {}
     for source, outputs in OUTPUTS.items():
@@ -188,9 +193,9 @@ def ensure_packages(repo, m2_dir, repo_dir, config, work_dir, names, *, reuse_fr
     manifest = json.loads((m2_dir / m2.M2_MANIFEST_NAME).read_text())
     if manifest.get('schema_version') != m2.M2_SCHEMA:
         raise RuntimeError('Separate toolchain packages require a root-only M2 generation')
-    work = work_dir / 'toolchain-packages'
+    saved = work_dir / RECEIPTS
+    work = saved.parent
     work.mkdir(parents=True, exist_ok=True)
-    saved = work / 'receipts.json'
     records = json.loads(saved.read_text()) if saved.is_file() else {}
     keys = native_host_root(repo) / 'keys'
     public_key = keys / 'public-key.pem'

@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import unittest
 
+from native_profiles import check_profile, media_features
 from native_test import IMAGES, ROOT, WORK
 
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -17,11 +18,8 @@ class NativeMedia(unittest.TestCase):
         frozen = os.getenv('OPENWRT_FROZEN')
         effective = IMAGES / 'effective.config' if frozen else WORK / 'tmp/.effective.config'
         profile = Path(os.environ.get('OPENWRT_TEST_CONFIG', effective))
-        selected = set(profile.read_text().splitlines())
-        actual = set(effective.read_text().splitlines())
-        # Router, router-dev and desktop differ in the installed compiler and ISO.
-        for symbol in ('CONFIG_PACKAGE_gcc=y', 'CONFIG_INSTALLER_ISO_IMAGES=y'):
-            self.assertEqual(symbol in selected, symbol in actual, f'{profile} differs from {effective} for {symbol}')
+        packages, has_iso = media_features(effective.read_text().splitlines())
+        check_profile(profile, packages, has_iso)
         manifest = IMAGES / 'openwrt-x86-64-generic-squashfs-combined-efi.manifest.json'
         if frozen:
             manifest = IMAGES / 'image-manifest.json'
@@ -33,7 +31,7 @@ class NativeMedia(unittest.TestCase):
             self.assertEqual(data['public_key_sha256'], bundle['public_key_sha256'])
         self.assertEqual(data['config_sha256'], sha256_file(effective))
         self.assertEqual(sha256_file(IMAGES / Path(data['image_path']).name), data['image_sha256'])
-        if 'CONFIG_INSTALLER_ISO_IMAGES=y' in selected:
+        if has_iso:
             iso = data['installer_iso']
             self.assertEqual(sha256_file(IMAGES / Path(iso['path']).name), iso['sha256'])
 

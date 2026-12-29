@@ -2534,6 +2534,68 @@ index 4a2464db86be8ecbbd7dd768e7e7914b05d13ff7..5cc1d3c45412fbb130a0971daa65c293
  
  $(eval $(call BuildPackage,libepoxy))
 +$(eval $(call BuildPackage,libepoxy-dev))
+diff --git a/libs/libglvnd/Makefile b/libs/libglvnd/Makefile
+deleted file mode 100644
+index 88e7271514ec380e0c5dd68287f8968dcf8d55ff..0000000000000000000000000000000000000000
+--- a/libs/libglvnd/Makefile
++++ /dev/null
+@@ -1,56 +0,0 @@
+-include $(TOPDIR)/rules.mk
+-
+-PKG_NAME:=libglvnd
+-PKG_VERSION:=1.7.1
+-PKG_RELEASE:=1
+-
+-PKG_SOURCE_PROTO:=git
+-PKG_SOURCE_URL:=https://gitlab.freedesktop.org/glvnd/libglvnd.git
+-PKG_SOURCE_VERSION:=cb80b23fd3d85c25c3d9c026b9828093d8e7fb27
+-PKG_MIRROR_HASH:=fcd239165ea30cfb30e67a6a174dd6793abdec49d941936bd221defb08c02e8a
+-
+-PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
+-PKG_LICENSE:=MIT
+-PKG_LICENSE_FILES:=README.md
+-
+-include $(INCLUDE_DIR)/package.mk
+-include $(INCLUDE_DIR)/meson.mk
+-
+-define Package/libglvnd
+-  SECTION:=libs
+-  CATEGORY:=Libraries
+-  SUBMENU:=Video
+-  TITLE:=GL Vendor-Neutral Dispatch library
+-  URL:=https://gitlab.freedesktop.org/glvnd/libglvnd
+-  DEPENDS:=+libpthread
+-endef
+-
+-define Package/libglvnd/description
+-  libglvnd provides libEGL, libGLESv1_CM, libGLESv2 and libOpenGL, and
+-  dispatches their calls to the EGL vendor libraries listed in
+-  /usr/share/glvnd/egl_vendor.d, so that the drivers of several vendors
+-  can be installed side by side.
+-endef
+-
+-MESON_ARGS += \
+-	-Dx11=disabled \
+-	-Dglx=disabled \
+-	-Degl=true \
+-	-Dgles1=true \
+-	-Dgles2=true \
+-	-Dhgl=false \
+-	-Dheaders=true
+-
+-define Build/InstallDev
+-	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+-	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so* $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig
+-endef
+-
+-define Package/libglvnd/install
+-	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/share/glvnd/egl_vendor.d
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so.* $(1)/usr/lib
+-endef
+-
+-$(eval $(call BuildPackage,libglvnd))
 diff --git a/libs/libva/Makefile b/libs/libva/Makefile
 index 382060091be7757cf9fcc9ddd881d9bfb229c237..84338a90853d613d5634a783b4659d42ac359b3c 100644
 --- a/libs/libva/Makefile
@@ -2784,10 +2846,18 @@ index 0000000000000000000000000000000000000000..91ebb52267bf9e841c2fe9b775056221
 +
 +endmenu
 diff --git a/libs/llvm/Makefile b/libs/llvm/Makefile
-index ab21edb7e4abdbb99fa26bc9c08d3e0ebff437a4..a72e1f6e483a2fe808b961707241846e68fa398b 100644
+index 0acc103de35c6b8c8f9b15f4b6d951613b0d1683..a72e1f6e483a2fe808b961707241846e68fa398b 100644
 --- a/libs/llvm/Makefile
 +++ b/libs/llvm/Makefile
-@@ -9,24 +9,40 @@ PKG_SOURCE_URL:=https://github.com/llvm/llvm-project/releases/download/llvmorg-$
+@@ -2,38 +2,47 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=llvm-project
+ PKG_VERSION:=23.1.6
+-PKG_RELEASE:=2
++PKG_RELEASE:=1
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).src.tar.xz
+ PKG_SOURCE_URL:=https://github.com/llvm/llvm-project/releases/download/llvmorg-$(PKG_VERSION)
  PKG_HASH:=d3b86ab29cfb4445a6652e5c2642ccc75e04e38084dde3701d323320f35a31da
  PKG_CPE_ID:=cpe:/a:llvm:llvm
  
@@ -2798,23 +2868,29 @@ index ab21edb7e4abdbb99fa26bc9c08d3e0ebff437a4..a72e1f6e483a2fe808b961707241846e
  SPIRV_LLVM_TRANSLATOR_URL:=https://codeload.github.com/KhronosGroup/SPIRV-LLVM-Translator/tar.gz/v$(SPIRV_LLVM_TRANSLATOR_VERSION)?
  SPIRV_LLVM_TRANSLATOR_HASH:=9ed57de3f31c575c836bef8f05ce5dfa98a8d80e64d948a02aac83c2e124f842
  
--HOST_BUILD_DIR:=$(BUILD_DIR_HOST)/llvm-mesa/$(PKG_NAME)-$(PKG_VERSION).src
--PKG_BUILD_DIR:=$(BUILD_DIR)/llvm-mesa/$(PKG_NAME)-$(PKG_VERSION).src
--
--CMAKE_BINARY_SUBDIR:=build
--CMAKE_SOURCE_SUBDIR:=llvm
+-# The libclc release mesa's CI pins, carrying the fixes rusticl relies on.
+-MESA_LIBCLC_VERSION:=22.1.8.3
+-MESA_LIBCLC_FILE:=mesa-libclc-$(MESA_LIBCLC_VERSION).tar.zst
+-MESA_LIBCLC_URL:=https://gitlab.freedesktop.org/karolherbst/mesa-libclc.git
+-MESA_LIBCLC_SOURCE_VERSION:=87f66007242ff10e9e84bf32be84f9057f6abc75
+-MESA_LIBCLC_HASH:=8fef24c7518e76575e177060afba0f696f6afbb6c0255b9396ee7cdecb1975bf
 +PKG_MAINTAINER:=OpenWrt Developers
 +PKG_LICENSE:=Apache-2.0 WITH LLVM-exception
 +PKG_LICENSE_FILES:=LICENSE.TXT
  
--HOST_BUILD_DEPENDS:=spirv-headers/host spirv-tools/host
--PKG_BUILD_DEPENDS:=llvm/host spirv-headers spirv-tools
+-HOST_BUILD_DIR:=$(BUILD_DIR_HOST)/llvm-mesa/$(PKG_NAME)-$(PKG_VERSION).src
+-PKG_BUILD_DIR:=$(BUILD_DIR)/llvm-mesa/$(PKG_NAME)-$(PKG_VERSION).src
 +PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION).src
 +PKG_PREPARE_CONTENT_HASH:=1
 +NATIVE_BUILD_RECEIPT:=1
  
+-CMAKE_BINARY_SUBDIR:=build
+ CMAKE_SOURCE_SUBDIR:=llvm
+-
+-HOST_BUILD_DEPENDS:=spirv-headers/host spirv-tools/host
+-PKG_BUILD_DEPENDS:=llvm/host spirv-headers spirv-tools
+-
 -CMAKE_INSTALL:=1
-+CMAKE_SOURCE_SUBDIR:=llvm
 +CMAKE_BINARY_SUBDIR:=openwrt-native-build
 +
 +PKG_CONFIG_DEPENDS:= \
@@ -2837,10 +2913,19 @@ index ab21edb7e4abdbb99fa26bc9c08d3e0ebff437a4..a72e1f6e483a2fe808b961707241846e
  include $(INCLUDE_DIR)/cmake.mk
  
  define Download/spirv-llvm-translator
-@@ -35,242 +51,217 @@ define Download/spirv-llvm-translator
+@@ -42,282 +51,217 @@ define Download/spirv-llvm-translator
    HASH:=$(SPIRV_LLVM_TRANSLATOR_HASH)
  endef
  
+-define Download/mesa-libclc
+-  FILE:=$(MESA_LIBCLC_FILE)
+-  PROTO:=git
+-  URL:=$(MESA_LIBCLC_URL)
+-  SOURCE_VERSION:=$(MESA_LIBCLC_SOURCE_VERSION)
+-  MIRROR_HASH:=$(MESA_LIBCLC_HASH)
+-  SUBDIR:=mesa-libclc-$(MESA_LIBCLC_VERSION)
+-endef
+-
 -ifneq ($(HOST_OS),Linux)
 -  HOST_CFLAGS := $(filter-out -I$(STAGING_DIR_HOST)/include,$(HOST_CFLAGS))
 -  HOST_CXXFLAGS := $(filter-out -I$(STAGING_DIR_HOST)/include,$(HOST_CXXFLAGS))
@@ -3012,15 +3097,15 @@ index ab21edb7e4abdbb99fa26bc9c08d3e0ebff437a4..a72e1f6e483a2fe808b961707241846e
 +		$(TAR) -C $(PKG_BUILD_DIR)/llvm/projects $(TAR_OPTIONS)
 +	$(call Build/Patch/Default)
 +endef
-+
+ 
+-define Package/llvm
 +define Package/llvm-library
 +  SECTION:=libs
 +  CATEGORY:=Libraries
 +  URL:=https://llvm.org/
 +  DEPENDS:=+libstdcpp
 +endef
- 
--define Package/llvm
++
 +define Package/llvm-program
    SECTION:=devel
    CATEGORY:=Development
@@ -3086,10 +3171,33 @@ index ab21edb7e4abdbb99fa26bc9c08d3e0ebff437a4..a72e1f6e483a2fe808b961707241846e
 -define Host/Prepare
 -	$(call Host/Prepare/Default)
 -	$(STAGING_DIR_HOST)/bin/libdeflate-gzip -dc $(DL_DIR)/$(SPIRV_LLVM_TRANSLATOR_FILE) | $(TAR) -C $(HOST_BUILD_DIR)/llvm/projects $(TAR_OPTIONS)
+-	mkdir -p $(HOST_BUILD_DIR)/mesa-libclc
+-	zstdcat $(DL_DIR)/$(MESA_LIBCLC_FILE) | \
+-		$(TAR) -C $(HOST_BUILD_DIR)/mesa-libclc $(TAR_OPTIONS) --strip-components=1
 +define Package/libllvmspirv
 +  $(call Package/llvm-library)
 +  TITLE:=LLVM/SPIR-V translation library
 +  DEPENDS+=@LLVM_ENABLE_SPIRV_TRANSLATOR $(LLVM_LINK_DEPS)
+ endef
+ 
+-define Host/Install/libclc
+-	cmake -S $(HOST_BUILD_DIR)/mesa-libclc -B $(HOST_BUILD_DIR)/build-mesa-libclc \
+-		--no-warn-unused-cli \
+-		-DCMAKE_GENERATOR=Ninja \
+-		-DCMAKE_BUILD_TYPE=Release \
+-		-DCMAKE_C_COMPILER="$(CMAKE_HOST_C_COMPILER)" \
+-		-DCMAKE_CXX_COMPILER="$(CMAKE_HOST_CXX_COMPILER)" \
+-		-DCMAKE_CLC_COMPILER=$(CMAKE_HOST_INSTALL_PREFIX)/bin/clang \
+-		-DCMAKE_AR=$(CMAKE_HOST_INSTALL_PREFIX)/bin/llvm-ar \
+-		-DCMAKE_RANLIB=$(CMAKE_HOST_INSTALL_PREFIX)/bin/llvm-ranlib \
+-		-DCMAKE_INSTALL_PREFIX=$(CMAKE_HOST_INSTALL_PREFIX) \
+-		-DLLVM_DIR=$(CMAKE_HOST_INSTALL_PREFIX)/lib/cmake/llvm \
+-		-DLIBCLC_TARGETS_TO_BUILD="spirv-mesa3d-;spirv64-mesa3d-"
+-	+$(NINJA) -C $(HOST_BUILD_DIR)/build-mesa-libclc install
++define Package/llvm-tools
++  $(call Package/llvm-program)
++  TITLE:=LLVM command-line tools
++  DEPENDS:=+libstdcpp +liblto $(LLVM_LINK_DEPS) +LLVM_ENABLE_SPIRV_TRANSLATOR:libllvmspirv
  endef
  
 -define Host/Install
@@ -3103,51 +3211,54 @@ index ab21edb7e4abdbb99fa26bc9c08d3e0ebff437a4..a72e1f6e483a2fe808b961707241846e
 -		; do \
 -		$(INSTALL_BIN) $(HOST_BUILD_DIR)/build/bin/$$$${file} $(CMAKE_HOST_INSTALL_PREFIX)/bin ; \
 -	done
+-	$(Host/Install/libclc)
 -	ln -s $(LLVM_MESA_PREFIX) $(STAGING_DIR_HOST)/llvm-mesa
 -	STRIP_KMOD= PATCHELF= STRIP=strip $(SCRIPT_DIR)/rstrip.sh $(STAGING_DIR_HOST)/llvm-mesa
 -	echo "$(PKG_VERSION)" > $(CMAKE_HOST_INSTALL_PREFIX)/.llvm-version
 -	$(INSTALL_DIR) $(STAGING_DIR_HOSTPKG)/lib/pkgconfig
 -	$(INSTALL_DATA) $(STAGING_DIR_HOST)/llvm-mesa/lib/pkgconfig/LLVMSPIRVLib.pc $(STAGING_DIR_HOSTPKG)/lib/pkgconfig
 -	$(INSTALL_DATA) $(STAGING_DIR_HOST)/llvm-mesa/lib/libLLVMSPIRVLib.a $(STAGING_DIR_HOSTPKG)/lib
-+define Package/llvm-tools
-+  $(call Package/llvm-program)
-+  TITLE:=LLVM command-line tools
-+  DEPENDS:=+libstdcpp +liblto $(LLVM_LINK_DEPS) +LLVM_ENABLE_SPIRV_TRANSLATOR:libllvmspirv
- endef
- 
--define Host/Uninstall
--	rm -rf $(STAGING_DIR_HOST)/llvm-mesa*
--	rm -f $(STAGING_DIR_HOSTPKG)/lib/pkgconfig/LLVMSPIRVLib.pc
 +define Package/clang
 +  $(call Package/llvm-program)
 +  TITLE:=Clang C and C++ compiler
 +  DEPENDS:=+gcc +binutils +libc-dev +libstdcpp $(LLVM_LINK_DEPS) +LLVM_LINK_DYLIB:libclang-cpp
  endef
  
--define Build/Prepare
--	$(call Build/Prepare/Default)
--	$(STAGING_DIR_HOST)/bin/libdeflate-gzip -dc $(DL_DIR)/$(SPIRV_LLVM_TRANSLATOR_FILE) | $(TAR) -C $(PKG_BUILD_DIR)/llvm/projects $(TAR_OPTIONS)
+-define Host/Uninstall
+-	rm -rf $(STAGING_DIR_HOST)/llvm-mesa*
+-	rm -f $(STAGING_DIR_HOSTPKG)/lib/pkgconfig/LLVMSPIRVLib.pc
 +define Package/lld
 +  $(call Package/llvm-program)
 +  TITLE:=LLVM linker
 +  DEPENDS:=@LLVM_ENABLE_LLD +libstdcpp $(LLVM_LINK_DEPS)
  endef
  
--define Package/libclang/install
+-define Build/InstallDev
+-	$(call Build/InstallDev/cmake,$(1))
+-	$(INSTALL_DIR) $(1)/usr/share $(1)/usr/lib/pkgconfig
+-	$(CP) $(STAGING_DIR_HOST)/llvm-mesa/share/mesa-clc $(1)/usr/share
+-	$(INSTALL_DATA) $(STAGING_DIR_HOST)/llvm-mesa/share/pkgconfig/mesa-libclc.pc \
+-		$(1)/usr/lib/pkgconfig
+-	$(SED) 's,^libexecdir=.*,prefix=/usr\nlibexecdir=$$$${prefix}/share/mesa-clc,' \
+-		$(1)/usr/lib/pkgconfig/mesa-libclc.pc
 +define Package/llvm-dev
 +  $(call Package/llvm-program)
 +  TITLE:=LLVM, Clang and LLD development files
 +  DEPENDS:=+clang +LLVM_ENABLE_LLD:lld +llvm-tools +libclang +libclang-cpp +liblto +libremarks \
 +	+LLVM_ENABLE_SPIRV_TRANSLATOR:libllvmspirv +LLVM_ENABLE_ZLIB:zlib-dev +LLVM_ENABLE_ZSTD:libzstd-dev +LLVM_ENABLE_LIBXML2:libxml2-dev
-+endef
-+
+ endef
+ 
+-define Build/Prepare
+-	$(call Build/Prepare/Default)
+-	$(STAGING_DIR_HOST)/bin/libdeflate-gzip -dc $(DL_DIR)/$(SPIRV_LLVM_TRANSLATOR_FILE) | $(TAR) -C $(PKG_BUILD_DIR)/llvm/projects $(TAR_OPTIONS)
 +define Package/llvm-toolchain
 +  $(call Package/llvm-program)
 +  TITLE:=Complete LLVM development toolchain
 +  DEPENDS:=+clang +LLVM_ENABLE_LLD:lld +llvm-tools +llvm-dev +libclang +liblto +libremarks \
 +	+LLVM_ENABLE_SPIRV_TRANSLATOR:libllvmspirv +spirv-tools +glslang
-+endef
-+
+ endef
+ 
+-define Package/libclang/install
 +define Package/llvm-toolchain/config
 +	source "$(SOURCE)/Config.in"
 +endef
@@ -3224,6 +3335,7 @@ index ab21edb7e4abdbb99fa26bc9c08d3e0ebff437a4..a72e1f6e483a2fe808b961707241846e
  endef
  
  $(eval $(call Download,spirv-llvm-translator))
+-$(eval $(call Download,mesa-libclc))
 -$(eval $(call BuildPackage,llvm))
 +$(eval $(call BuildPackage,libllvm))
  $(eval $(call BuildPackage,libclang))
@@ -3310,27 +3422,36 @@ index 0000000000000000000000000000000000000000..c94772fd2befc27cbaf9c58393ec6f2a
 +     IsInDevelopmentTree = true;
 +     DevelopmentTreeLayout = CMakeBuildModeStyle;
 diff --git a/libs/mesa/Makefile b/libs/mesa/Makefile
-index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c8355703d8f27ec 100644
+index 8b86402221c85515c0a5029ccc0522b59d1c04ce..1a178b04599e727d66dcb06484adb423aaf547bb 100644
 --- a/libs/mesa/Makefile
 +++ b/libs/mesa/Makefile
-@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=mesa
+@@ -4,33 +4,53 @@ PKG_NAME:=mesa
  PKG_VERSION:=26.3.1
--PKG_RELEASE:=3
-+PKG_RELEASE:=2
+ PKG_RELEASE:=7
  
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://archive.mesa3d.org/
-@@ -13,17 +13,47 @@ PKG_LICENSE:=BSD-3-Clause
+-PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-vendor.tar.zst
+-PKG_SOURCE_URL:=@OPENWRT
+-PKG_SOURCE_PROTO:=meson-vendor-wraps
+-PKG_VENDOR_FILE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
+-PKG_VENDOR_URL:=https://archive.mesa3d.org/
+-PKG_VENDOR_HASH:=4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961
+-PKG_VENDOR_WRAPS:=*-rs
+-PKG_HASH:=b9dd1698609cea943554030b5111c3fa5c06d884092f134d6dca8f17863096e6
++PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
++PKG_SOURCE_URL:=https://archive.mesa3d.org/
++PKG_HASH:=4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961
+ 
+ PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
+ PKG_LICENSE:=BSD-3-Clause
  
  PKG_INSTALL:=1
  
 -MESA_PYTHON_BUILD_DEPENDS:=python3/host python-mako/host python-packaging/host \
 -			   python-pycparser/host python-yaml/host
 -
--PKG_BUILD_DEPENDS:=$(MESA_PYTHON_BUILD_DEPENDS) glslang/host libva vulkan-headers \
--		   MESA_TARGET_LLVM:llvm MESA_USE_LLVM:mesa/host
+-PKG_BUILD_DEPENDS:=$(MESA_PYTHON_BUILD_DEPENDS) glslang/host libglvnd libva vulkan-headers \
+-		   MESA_TARGET_LLVM:llvm MESA_USE_LLVM:mesa/host MESA_RUST:libstd-rust \
+-		   PACKAGE_libvulkan-virtio:venus-protocol
 +SCAN_DEPS = vulkan-packages.mk
 +PKG_PREPARE_CONTENT_HASH:=1
 +# The combined driver builds its own ICDs. Keep tracking the driver selection,
@@ -3340,9 +3461,6 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 +endif
  
 -HOST_BUILD_DEPENDS:=$(MESA_PYTHON_BUILD_DEPENDS) spirv-tools/host MESA_USE_LLVM:llvm
-+VENUS_PROTOCOL_VERSION:=1.1.3
-+VENUS_PROTOCOL_SOURCE:=venus-protocol-v$(VENUS_PROTOCOL_VERSION).tar.bz2
-+
 +NATIVE_DEV_DEPENDS:=zlib-dev libzstd-dev libexpat-dev libdrm-dev libsensors-dev \
 +	libwayland-dev wayland-protocols-dev libva-dev vulkan-headers \
 +	libdisplay-info-dev systemd-dev elfutils-dev
@@ -3354,8 +3472,8 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 +NATIVE_DEV_DEPENDS/amd:=$(MESA_LLVM_DEV)
 +NATIVE_DEV_DEPENDS/panfrost:=$(MESA_LLVM_DEV)
 +NATIVE_DEV_DEPENDS/llvmpipe:=$(MESA_LLVM_DEV)
-+NATIVE_DEV_DEPENDS/vulkan:=MESA_VULKAN_LLVM:llvm-dev MESA_VULKAN_LLVM:spirv-headers MESA_VULKAN_LLVM:spirv-tools-dev
-+NATIVE_DEV_DEPENDS/virtualization:=$(MESA_LLVM_DEV) libglvnd-dev xorgproto libX11-dev libXext-dev \
++NATIVE_DEV_DEPENDS/vulkan:=PACKAGE_libvulkan-virtio:venus-protocol MESA_VULKAN_LLVM:llvm-dev MESA_VULKAN_LLVM:spirv-headers MESA_VULKAN_LLVM:spirv-tools-dev
++NATIVE_DEV_DEPENDS/virtualization:=$(MESA_LLVM_DEV) venus-protocol libglvnd-dev xorgproto libX11-dev libXext-dev \
 +	libXfixes-dev libXrandr-dev libXxf86vm-dev libxcb-dev libxcb-keysyms-dev libxshmfence-dev
 +NATIVE_DEV_DEPENDS/broadcom:=libarchive-dev
 +NATIVE_TOOL_DEPENDS/intel:=$(MESA_LLVM_TOOLS)
@@ -3366,6 +3484,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 +NATIVE_TOOL_DEPENDS/teflon-etnaviv:=python3-pycparser
  
  PKG_CONFIG_DEPENDS:= \
+-	CONFIG_MESA_RUST \
 +	CONFIG_MESA_USE_LLVM CONFIG_MESA_TARGET_LLVM CONFIG_MESA_SHARED_LLVM \
 +	CONFIG_MESA_VIRT_LLVMPIPE CONFIG_MESA_VIRT_AMD CONFIG_MESA_INTEL_RT \
 +	CONFIG_MESA_GALLIUM_VA CONFIG_MESA_VULKAN_LLVM CONFIG_MESA_VULKAN_CLC \
@@ -3376,39 +3495,38 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
  	CONFIG_PACKAGE_libmesa-tegra \
  	CONFIG_PACKAGE_libmesa-etnaviv \
  	CONFIG_PACKAGE_libmesa-broadcom \
-@@ -46,25 +76,32 @@ PKG_CONFIG_DEPENDS:= \
+@@ -51,39 +71,16 @@ PKG_CONFIG_DEPENDS:= \
+ 	CONFIG_PACKAGE_libvulkan-radeon \
+ 	CONFIG_PACKAGE_libvulkan-virtio \
  	CONFIG_PACKAGE_libteflon-rocket \
- 	CONFIG_PACKAGE_libteflon-etnaviv
- 
+-	CONFIG_PACKAGE_libteflon-etnaviv \
+-	CONFIG_PACKAGE_librusticl-amd \
+-	CONFIG_PACKAGE_librusticl-intel \
+-	CONFIG_PACKAGE_librusticl-nouveau \
+-	CONFIG_PACKAGE_librusticl-tegra \
+-	CONFIG_PACKAGE_librusticl-panfrost \
+-	CONFIG_PACKAGE_librusticl-broadcom \
+-	CONFIG_PACKAGE_librusticl-llvmpipe \
+-	CONFIG_PACKAGE_librusticl-zink
+-
 -TARGET_CPPFLAGS+=-Wno-format -Wno-format-security
 -
 -MESON_USE_STAGING_PYTHON:=1
--
++	CONFIG_PACKAGE_libteflon-etnaviv
+ 
  include $(INCLUDE_DIR)/package.mk
 -include $(INCLUDE_DIR)/host-build.mk
 -include $(TOPDIR)/feeds/packages/lang/python/python3-host.mk
  include $(INCLUDE_DIR)/meson.mk
- 
+-# after meson.mk, so that only MESA_RUST adds the Rust build dependencies
+-include $(INCLUDE_DIR)/rust-values.mk
+-
+-PKG_CONFIG_DEPENDS += $(if $(CONFIG_MESA_RUST),$(RUST_PKG_CONFIG_DEPENDS))
+-
 -MESON_HOST_VARS += PYTHONPATH="$(HOST_PYTHON3PATH)"
 -MESON_VARS += PYTHONPATH="$(HOST_PYTHON3PATH)"
-+define Download/venus-protocol
-+  FILE:=$(VENUS_PROTOCOL_SOURCE)
-+  URL:=https://gitlab.freedesktop.org/virgl/venus-protocol/-/archive/v$(VENUS_PROTOCOL_VERSION)/
-+  HASH:=b042228bb24d86d1319e9c0976cd56e33ca0e779dfff073c737938dd67c6a79f
-+endef
-+
-+ifneq ($(filter virtualization,$(BUILD_VARIANT))$(CONFIG_PACKAGE_libvulkan-virtio),)
-+  $(eval $(call Download,venus-protocol))
-+endif
- 
+-
 -TARGET_LDFLAGS += -Wl,--gc-sections,--as-needed
-+define Build/Prepare
-+	$(call Build/Prepare/Default)
-+	$(if $(filter virtio,$(MESA_VULKAN_DRIVERS)), \
-+		$(INSTALL_DIR) "$(PKG_BUILD_DIR)/subprojects/venus-protocol-$(VENUS_PROTOCOL_VERSION)"; \
-+		tar --strip-components=1 -xf "$(DL_DIR)/$(VENUS_PROTOCOL_SOURCE)" \
-+			-C "$(PKG_BUILD_DIR)/subprojects/venus-protocol-$(VENUS_PROTOCOL_VERSION)")
-+endef
  
  define Package/mesa/Default
    SECTION:=libs
@@ -3419,7 +3537,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
    TITLE:=Mesa3D
    URL:=https://www.mesa3d.org
  endef
-@@ -80,29 +117,57 @@ config HAVE_MESA
+@@ -99,1019 +96,401 @@ config HAVE_MESA
  	default y
  
  config MESA_USE_LLVM
@@ -3432,9 +3550,10 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 -	  Build the host LLVM used by mesa_clc and the shader precompilers
 -	  that intel, panfrost and most libvulkan-* drivers need. LLVM is
 -	  cross-built and linked into a variant only where it is used at
--	  run time: intel (i915), llvmpipe, libvulkan-lvp and, on x86,
--	  amd (r300 on IGPs). When disabled, no LLVM is built at all and
--	  only the variants without any LLVM use are available.
+-	  run time: intel (i915), llvmpipe, libvulkan-lvp, the librusticl-*
+-	  OpenCL drivers and, on x86, amd (r300 on IGPs). When disabled, no
+-	  LLVM is built at all and only the variants without any LLVM use
+-	  are available.
 +	  Enable LLVM-dependent Gallium and Vulkan driver variants.
  
  config MESA_TARGET_LLVM
@@ -3442,53 +3561,119 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
  	depends on MESA_USE_LLVM
 -	default y if PACKAGE_libmesa-intel || PACKAGE_libmesa-llvmpipe || PACKAGE_libvulkan-lvp
 -	default y if PACKAGE_libmesa-amd && (i386 || i686 || x86_64)
+-	default y if PACKAGE_librusticl-amd || PACKAGE_librusticl-intel
+-	default y if PACKAGE_librusticl-nouveau || PACKAGE_librusticl-tegra
+-	default y if PACKAGE_librusticl-panfrost || PACKAGE_librusticl-broadcom
+-	default y if PACKAGE_librusticl-llvmpipe || PACKAGE_librusticl-zink
+-
+-config MESA_RUST
+-	bool "Build the Rust components of MESA"
+-	depends on USE_RUST_TOOLCHAIN && MESA_USE_LLVM && HAS_ATOMIC64
+-	select BUILD_BINDGEN
+-	select USE_CBINDGEN
+-	default y if BUILDBOT || USE_LLVM_HOST || USE_LLVM_PREBUILT
+-	help
+-	  Build NVK (libvulkan-nouveau), the rusticl OpenCL drivers
+-	  (librusticl-*) and the Kraid shader compiler of panfrost, which
+-	  PAN_USE_KRAID enables. They need bindgen, which needs libclang:
+-	  without a host or prebuilt LLVM toolchain, LLVM is built from
+-	  source for it.
+-endef
 +	default y if PACKAGE_libmesa-intel || PACKAGE_libmesa-virtualization || PACKAGE_libmesa-llvmpipe || PACKAGE_libvulkan-lvp
 +	default y if PACKAGE_libmesa-amd || MESA_VULKAN_LLVM
-+
+ 
+-# Every variant builds these files identically, so any of them packs them.
+-# The libmesa-* packages select them.
+-define Package/mesa/Common
+-$(call Package/mesa/Default)
+-  VARIANT:=*
+-endef
 +config MESA_VULKAN_CLC
 +	bool
 +	default y if PACKAGE_libvulkan-intel || PACKAGE_libvulkan-intel-hasvk || PACKAGE_libvulkan-panfrost
-+
+ 
+-define Package/libgbm
+-$(call Package/mesa/Common)
+-  DEPENDS+=+libdrm +libexpat
+-  TITLE+= Generic Buffer Management library
+-endef
 +config MESA_VULKAN_LLVM
 +	bool
 +	default y if MESA_VULKAN_CLC || PACKAGE_libvulkan-radeon
-+
+ 
+-define Package/libgbm/description
+-  libgbm allocates buffers for the DRM devices and loads the GBM backend
+-  of the driver from /usr/lib/gbm.
+-endef
 +config MESA_SHARED_LLVM
 +	bool "Link Mesa against shared LLVM"
 +	depends on MESA_USE_LLVM && LLVM_LINK_DYLIB
 +	default y
-+
+ 
+-define Package/libmesa-common
+-$(call Package/mesa/Common)
+-  TITLE+= common files
+-endef
 +config MESA_VIRT_LLVMPIPE
 +	bool "LLVMpipe and Lavapipe in the Intel/VirtIO Mesa package"
 +	depends on PACKAGE_libmesa-virtualization && LLVM_TARGET_X86
 +	default y
-+
+ 
+-define Package/libmesa-common/description
+-  The default application workarounds and options of the Mesa drivers.
+-endef
 +config MESA_VIRT_AMD
 +	bool "RadeonSI and RADV in the Intel/VirtIO Mesa package"
 +	depends on PACKAGE_libmesa-virtualization && LLVM_TARGET_AMDGPU
 +	default n
-+
+ 
+-define Package/libmesa
+-$(call Package/mesa/Common)
+-  DEPENDS+=+libglvnd +libgbm
+-  TITLE+= EGL, OpenGL ES and GBM libraries
+-endef
 +config MESA_INTEL_RT
 +	bool "Intel Vulkan ray tracing"
 +	depends on TARGET_x86_64 && MESA_USE_LLVM && LLVM_ENABLE_SPIRV_TRANSLATOR
 +	default y
-+
+ 
+-define Package/libmesa/description
+-  Selects libglvnd and libgbm, the libraries GL applications link. The
+-  drivers come in the libmesa-* packages.
 +config MESA_GALLIUM_VA
 +	bool "Gallium VA-API drivers"
 +	depends on PACKAGE_libmesa-virtualization || PACKAGE_libmesa-amd || PACKAGE_libmesa-nouveau || PACKAGE_libmesa-virgl
 +	default n
  endef
  
- LIBMESA_PROVIDERS:=
+-# libglvnd asks the EGL vendors in the order of their file names, 50 being
+-# the one mesa installs, and an alternative goes to the highest priority:
+-# hardware drivers first, then zink, then the software rasterisers.
+-MESA_EGL_ORDER_HW:=50
+-MESA_EGL_ORDER_ZINK:=60
+-MESA_EGL_ORDER_SW:=70
+-MESA_ALT_PRIO_HW:=300
+-MESA_ALT_PRIO_ZINK:=200
+-MESA_ALT_PRIO_SW:=100
+-
+-# libgbm falls back to dri_gbm.so for the DRM drivers without a backend of
+-# their own, display controllers rendered for by a GPU (kmsro) among them.
+-# GBM_BACKEND=dri_<vendor> picks any installed vendor.
+-# $(1): vendor, $(2): priority
+-define MesaAlternatives
+-$(2):/usr/lib/gbm/dri_gbm.so:/usr/lib/gbm/dri_$(1)_gbm.so
+-endef
++LIBMESA_PROVIDERS:=
  
  define Package/libmesa/Default
  $(call Package/mesa/Default)
 -  DEPENDS+=+libstdcpp +zlib +libdrm +libsensors +libwayland +libzstd \
+-           +wayland-protocols +libglvnd +libgbm +libmesa-common
 +  DEPENDS+=+libstdcpp +zlib +libdrm +libsensors +libwayland +libzstd +libexpat +libudev +libelf \
-            +wayland-protocols
-   PROVIDES:=libmesa
-   CONFLICTS:=$(LIBMESA_PROVIDERS)
-@@ -110,12 +175,11 @@ $(call Package/mesa/Default)
++           +wayland-protocols
++  PROVIDES:=libmesa
++  CONFLICTS:=$(LIBMESA_PROVIDERS)
++  LIBMESA_PROVIDERS+=$(1)
    TITLE+= OpenGL and friends
  endef
  
@@ -3496,14 +3681,40 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
  define Package/libmesa-amd
  $(call Package/libmesa/Default,$(1))
    TITLE+= (AMD)
--  DEPENDS+=accel-support +libdrm-amdgpu +libdrm-radeon +libelf \
+-  DEPENDS+=accel-support +libdrm-amdgpu +libelf \
 -	   @(MESA_USE_LLVM||!(i386||i686||x86_64))
-+  DEPENDS+=+accel-support +libdrm-amdgpu +libdrm-radeon +libelf \
++  DEPENDS+=+accel-support +libdrm-amdgpu +libelf \
 +	   @MESA_USE_LLVM @LLVM_TARGET_AMDGPU +MESA_SHARED_LLVM:libllvm
    VARIANT:=amd
+-  ALTERNATIVES:=$(call MesaAlternatives,amd,$(MESA_ALT_PRIO_HW))
  endef
  
-@@ -139,11 +203,28 @@ endef
+ define Package/libmesa-amd/description
+-  A collection of drivers for AMD Radeon dedicated GPUs.
++A collection of drivers for AMD Radeon dedicated GPUs.
+ 
+-  AMD R300
++AMD R300
+ 
+-  The R300 driver supports AMD's Radeon R300 GPU series.
++The R300 driver supports AMD's Radeon R300 GPU series.
+ 
+-  AMD R600
++AMD R600
+ 
+-  The R600 driver supports AMD's Radeon HD 2000 GPU series. It's
+-  officially supported by AMD.
++The R600 driver supports AMD's Radeon HD 2000 GPU series. It's
++officially supported by AMD.
+ 
+-  AMD RadeonSI
++AMD RadeonSI
+ 
+-  The RadeonSI OpenGL driver supports AMD's Southern Island GPUs and
+-  later. It's officially supported by AMD.
++The RadeonSI OpenGL driver supports AMD's Southern Island GPUs and
++later. It's officially supported by AMD.
+ endef
  
  define Package/libmesa-intel
  $(call Package/libmesa/Default,$(1))
@@ -3511,15 +3722,16 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 +  DEPENDS+=+accel-support +libdrm-intel @MESA_USE_LLVM @LLVM_TARGET_X86 @LLVM_ENABLE_SPIRV_TRANSLATOR +MESA_SHARED_LLVM:libllvm
    TITLE+= (Intel)
    VARIANT:=intel
- endef
- 
+-  ALTERNATIVES:=$(call MesaAlternatives,intel,$(MESA_ALT_PRIO_HW))
++endef
++
 +define Package/libmesa-virtualization
 +$(call Package/libmesa/Default,$(1))
 +  TITLE+= (Intel, VirtIO and software rendering)
 +  DEPENDS+=+accel-support +libdisplay-info +libdrm-intel +libexpat +libglvnd +libudev \
 +	+libX11 +libXext +libXfixes +libXrandr +libXxf86vm +libxcb +libxcb-keysyms +libxshmfence \
 +	@MESA_USE_LLVM @LLVM_TARGET_X86 @LLVM_ENABLE_SPIRV_TRANSLATOR @LIBGLVND_GLX \
-+	+MESA_SHARED_LLVM:libllvm +MESA_VIRT_AMD:libdrm-amdgpu +MESA_VIRT_AMD:libdrm-radeon
++	+MESA_SHARED_LLVM:libllvm +MESA_VIRT_AMD:libdrm-amdgpu
 +  VARIANT:=virtualization
 +endef
 +
@@ -3528,13 +3740,37 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 +  software softpipe drivers, plus Intel and VirtIO Vulkan ICDs. Shared
 +  EGL, GBM, Gallium and Vulkan libraries are installed once, so all
 +  render paths remain available in the same image.
-+endef
-+
- define Package/libmesa-intel/description
- A collection of drivers for GPUs embedded in Intel's CPUs.
+ endef
  
-@@ -164,10 +245,9 @@ Intel i915
- The i915 driver supports older Intel i915 and i945 chipsets.
+ define Package/libmesa-intel/description
+-  A collection of drivers for GPUs embedded in Intel's CPUs.
++A collection of drivers for GPUs embedded in Intel's CPUs.
+ 
+-  Intel Iris
++Intel Iris
+ 
+-  The Iris driver supports Intel's Gen 8 hardware and later. It's
+-  officially supported by Intel and is their next-generation Linux OpenGL
+-  driver.
++The Iris driver supports Intel's Gen 8 hardware and later. It's
++officially supported by Intel and is their next-generation Linux OpenGL
++driver.
+ 
+-  Intel Crocus
++Intel Crocus
+ 
+-  The Crocus driver supports Intel's Gen 7 hardware and earlier. It's
+-  based on Iris and the former i965 driver, but is not officially
+-  supported or endorsed by Intel.
++The Crocus driver supports Intel's Gen 7 hardware and earlier. It's
++based on Iris and the former i965 driver, but is not officially
++supported or endorsed by Intel.
+ 
+-  Intel i915
++Intel i915
+ 
+-  The i915 driver supports older Intel i915 and i945 chipsets.
++The i915 driver supports older Intel i915 and i945 chipsets.
  endef
  
 -
@@ -3544,21 +3780,35 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 +  DEPENDS+=+accel-support +libdrm-tegra @(aarch64||arm)
    TITLE+= (NVIDIA Tegra)
    VARIANT:=tegra
+-  ALTERNATIVES:=$(call MesaAlternatives,tegra,$(MESA_ALT_PRIO_HW))
  endef
-@@ -178,10 +258,9 @@ a reverse-engineered, community-developed driver, and is not endorsed by
- NVIDIA.
+ 
+ define Package/libmesa-tegra/description
+-  The Nouveau driver built for GPUs embedded in the Tegra SoC family. It's
+-  a reverse-engineered, community-developed driver, and is not endorsed by
+-  NVIDIA.
++The Nouveau driver built for GPUs embedded in the Tegra SoC family. It's
++a reverse-engineered, community-developed driver, and is not endorsed by
++NVIDIA.
  endef
  
 -
  define Package/libmesa-etnaviv
  $(call Package/libmesa/Default,$(1))
--  DEPENDS+=accel-support +libdrm-etnaviv @(aarch64||arm||mips||mips64||mipsel||mips64el||riscv64)
-+  DEPENDS+=+accel-support +libdrm-etnaviv @(aarch64||arm||mips||mips64||mipsel||mips64el||riscv64)
+-  DEPENDS+=accel-support @(aarch64||arm||mips||mips64||mipsel||mips64el||riscv64)
++  DEPENDS+=+accel-support @(aarch64||arm||mips||mips64||mipsel||mips64el||riscv64)
    TITLE+= (Vivante)
    VARIANT:=etnaviv
+-  ALTERNATIVES:=$(call MesaAlternatives,etnaviv,$(MESA_ALT_PRIO_HW))
  endef
-@@ -192,10 +271,9 @@ It's a reverse-engineered, community-developed driver, and is not
- endorsed by Vivante.
+ 
+ define Package/libmesa-etnaviv/description
+-  The Etnaviv driver supports the Vivante GCxxx series of embedded GPUs.
+-  It's a reverse-engineered, community-developed driver, and is not
+-  endorsed by Vivante.
++The Etnaviv driver supports the Vivante GCxxx series of embedded GPUs.
++It's a reverse-engineered, community-developed driver, and is not
++endorsed by Vivante.
  endef
  
 -
@@ -3568,9 +3818,18 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 +  DEPENDS+=+accel-support +libdrm-nouveau
    TITLE+= (NVIDIA)
    VARIANT:=nouveau
+-  ALTERNATIVES:=$(call MesaAlternatives,nouveau,$(MESA_ALT_PRIO_HW))
  endef
-@@ -207,12 +285,11 @@ It's a reverse-engineered, community-developed driver, and is not
- endorsed by NVIDIA.
+ 
+ define Package/libmesa-nouveau/description
+-  The Nouveau drivers supports a large set of NVIDIA chips, ranging from
+-  NV04 found in the Riva TNT card to NVF0 found in the GeForce GTX 780.
+-  It's a reverse-engineered, community-developed driver, and is not
+-  endorsed by NVIDIA.
++The Nouveau drivers supports a large set of NVIDIA chips, ranging from
++NV04 found in the Riva TNT card to NVF0 found in the GeForce GTX 780.
++It's a reverse-engineered, community-developed driver, and is not
++endorsed by NVIDIA.
  endef
  
 -
@@ -3579,12 +3838,31 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
    TITLE+= (Broadcom)
    VARIANT:=broadcom
 -  DEPENDS+=accel-support +libarchive @(aarch64||arm) @HAS_FPU
+-  ALTERNATIVES:=$(call MesaAlternatives,broadcom,$(MESA_ALT_PRIO_HW))
 +  DEPENDS+=+accel-support +libarchive @(aarch64||arm) @HAS_FPU
  endef
  
  define Package/libmesa-broadcom/description
-@@ -229,12 +306,11 @@ This package contains both, VC4 and V3D drivers and covers all
- RaspberryPi boards.
+-  Mesa’s VC4 graphics driver supports multiple implementations of
+-  Broadcom's VideoCore IV GPU. It is notably used in the Raspberry Pi 0
+-  through Raspberry Pi 3 hardware.
+-  Along with GLES 2.0, the Mesa driver also exposes OpenGL 2.1, which is
+-  mostly correct but with a few caveats.
++Mesa’s VC4 graphics driver supports multiple implementations of
++Broadcom's VideoCore IV GPU. It is notably used in the Raspberry Pi 0
++through Raspberry Pi 3 hardware.
++Along with GLES 2.0, the Mesa driver also exposes OpenGL 2.1, which is
++mostly correct but with a few caveats.
+ 
+-  Mesa’s V3D graphics driver stack includes a conformant GLES3.1 driver
+-  called V3D, notably used on the Raspberry Pi 4 and Raspberry Pi 5.
++Mesa’s V3D graphics driver stack includes a conformant GLES3.1 driver
++called V3D, notably used on the Raspberry Pi 4 and Raspberry Pi 5.
+ 
+-  This package contains both, VC4 and V3D drivers and covers all
+-  RaspberryPi boards.
++This package contains both, VC4 and V3D drivers and covers all
++RaspberryPi boards.
  endef
  
 -
@@ -3593,40 +3871,97 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
    TITLE+= (ARM Mali Utgard)
    VARIANT:=lima
 -  DEPENDS+=accel-support @(aarch64||arm)
+-  ALTERNATIVES:=$(call MesaAlternatives,lima,$(MESA_ALT_PRIO_HW))
 +  DEPENDS+=+accel-support @(aarch64||arm)
  endef
  
  define Package/libmesa-lima/description
-@@ -252,12 +328,11 @@ Newer Mali chips based on the Midgard/Bifrost architectures (Mali T or G
- series) are handled by the Panfrost driver, not Lima.
- endef
- 
+-  Lima is an open source graphics driver which supports Mali Utgard
+-  (Mali-4xx) embedded GPUs from ARM. It's a reverse-engineered,
+-  community-developed driver, and is not endorsed by ARM. Lima was
+-  upstreamed in Mesa 19.1 and Linux kernel 5.2.
 -
+-  Product         Architecture    Status
+-  Mali-400        Utgard          Supported
+-  Mali-450        Utgard          Supported
+-  Mali-470        Utgard          Unsupported
+-
+-  Newer Mali chips based on the Midgard/Bifrost architectures (Mali T or G
+-  series) are handled by the Panfrost driver, not Lima.
+-endef
++Lima is an open source graphics driver which supports Mali Utgard
++(Mali-4xx) embedded GPUs from ARM. It's a reverse-engineered,
++community-developed driver, and is not endorsed by ARM. Lima was
++upstreamed in Mesa 19.1 and Linux kernel 5.2.
+ 
++Product         Architecture    Status
++Mali-400        Utgard          Supported
++Mali-450        Utgard          Supported
++Mali-470        Utgard          Unsupported
++
++Newer Mali chips based on the Midgard/Bifrost architectures (Mali T or G
++series) are handled by the Panfrost driver, not Lima.
++endef
+ 
  define Package/libmesa-panfrost
  $(call Package/libmesa/Default,$(1))
    TITLE+= (ARM Mali Midgard and later)
    VARIANT:=panfrost
 -  DEPENDS+=accel-support @(aarch64||arm) @MESA_USE_LLVM
+-  ALTERNATIVES:=$(call MesaAlternatives,panfrost,$(MESA_ALT_PRIO_HW))
 +  DEPENDS+=+accel-support @(aarch64||arm) @MESA_USE_LLVM
  endef
  
  define Package/libmesa-panfrost/description
-@@ -277,12 +352,11 @@ G310, G610                      Valhall (v10)   3.1             3.1
- Other Midgard and Bifrost chips (e.g. G71) are not yet supported.
- endef
- 
+-  The Panfrost driver stack includes an OpenGL ES implementation for Arm
+-  Mali GPUs based on the Midgard, Bifrost and Valhall microarchitectures.
+-  It is conformant on Mali-G52, Mali-G57 and Mali-G610, but non-conformant
+-  on other GPUs. The following hardware is currently supported:
 -
+-  Models                          Architecture    OpenGL ES       OpenGL
+-  T600, T620, T720                Midgard (v4)    2.0             2.1
+-  T760, T820, T830 T860, T880     Midgard (v5)    3.1             3.1
+-  G72                             Bifrost (v6)    3.1             3.1
+-  G31, G51, G52, G76              Bifrost (v7)    3.1             3.1
+-  G57                             Valhall (v9)    3.1             3.1
+-  G310, G610                      Valhall (v10)   3.1             3.1
+-
+-  Other Midgard and Bifrost chips (e.g. G71) are not yet supported.
+-endef
++The Panfrost driver stack includes an OpenGL ES implementation for Arm
++Mali GPUs based on the Midgard, Bifrost and Valhall microarchitectures.
++It is conformant on Mali-G52, Mali-G57 and Mali-G610, but non-conformant
++on other GPUs. The following hardware is currently supported:
+ 
++Models                          Architecture    OpenGL ES       OpenGL
++T600, T620, T720                Midgard (v4)    2.0             2.1
++T760, T820, T830 T860, T880     Midgard (v5)    3.1             3.1
++G72                             Bifrost (v6)    3.1             3.1
++G31, G51, G52, G76              Bifrost (v7)    3.1             3.1
++G57                             Valhall (v9)    3.1             3.1
++G310, G610                      Valhall (v10)   3.1             3.1
++
++Other Midgard and Bifrost chips (e.g. G71) are not yet supported.
++endef
+ 
  define Package/libmesa-virgl
  $(call Package/libmesa/Default,$(1))
    TITLE+= (VirtIO GL)
    VARIANT:=virgl
 -  DEPENDS+=accel-support
+-  ALTERNATIVES:=$(call MesaAlternatives,virgl,$(MESA_ALT_PRIO_HW))
 +  DEPENDS+=+accel-support
  endef
  
  define Package/libmesa-virgl/description
-@@ -292,12 +366,11 @@ GPU to accelerate 3D rendering. The plan is to have a guest GPU that is
- fully independent of the host GPU.
+-  VirGL is a virtual 3D GPU for use inside QEMU virtual machines, that
+-  allows the guest operating system to use the capabilities of the host
+-  GPU to accelerate 3D rendering. The plan is to have a guest GPU that is
+-  fully independent of the host GPU.
++VirGL is a virtual 3D GPU for use inside QEMU virtual machines, that
++allows the guest operating system to use the capabilities of the host
++GPU to accelerate 3D rendering. The plan is to have a guest GPU that is
++fully independent of the host GPU.
  endef
  
 -
@@ -3635,169 +3970,381 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
    TITLE+= (Zink GL via Vulkan)
    VARIANT:=vulkan
 -  DEPENDS+=accel-support
+-  ALTERNATIVES:=$(call MesaAlternatives,zink,$(MESA_ALT_PRIO_ZINK))
 +  DEPENDS+=+accel-support +vulkan-loader
  endef
  
  define Package/libmesa-zink/description
-@@ -306,7 +379,6 @@ of targeting a specific GPU architecture. This can be used to get full
- desktop OpenGL support on devices that only support Vulkan.
+-  The Zink driver is a Gallium driver that emits Vulkan API calls instead
+-  of targeting a specific GPU architecture. This can be used to get full
+-  desktop OpenGL support on devices that only support Vulkan.
++The Zink driver is a Gallium driver that emits Vulkan API calls instead
++of targeting a specific GPU architecture. This can be used to get full
++desktop OpenGL support on devices that only support Vulkan.
  endef
  
 -
  define Package/libmesa-softpipe
  $(call Package/libmesa/Default,$(1))
    TITLE+= (Softpipe)
-@@ -323,7 +395,7 @@ endef
+   VARIANT:=softpipe
+   DEFAULT_VARIANT:=1
+-  ALTERNATIVES:=$(call MesaAlternatives,softpipe,$(MESA_ALT_PRIO_SW))
+ endef
+ 
+ define Package/libmesa-softpipe/description
+-  The Softpipe driver is a reference software rasterizer; it's slow but
+-  accurate. It's mostly useful for testing, and on systems that lack
+-  support for LLVM.
++The Softpipe driver is a reference software rasterizer; it's slow but
++accurate. It's mostly useful for testing, and on systems that lack
++support for LLVM.
+ endef
+ 
  define Package/libmesa-llvmpipe
  $(call Package/libmesa/Default,$(1))
    TITLE+= (LLVMpipe)
 -  DEPENDS+=@MESA_USE_LLVM
 +  DEPENDS+=@MESA_USE_LLVM @LLVM_TARGET_X86 +MESA_SHARED_LLVM:libllvm
    VARIANT:=llvmpipe
+-  ALTERNATIVES:=$(call MesaAlternatives,llvmpipe,$(MESA_ALT_PRIO_SW))
  endef
  
-@@ -336,136 +408,7 @@ advantage of multiple CPU cores (up to 32 at this time). It's the
- fastest software rasterizer for Mesa.
- endef
- 
+ define Package/libmesa-llvmpipe/description
+-  The Gallium LLVMpipe driver is a software rasterizer that uses LLVM to
+-  do runtime code generation. Shaders, point/line/triangle rasterization
+-  and vertex processing are implemented with LLVM IR which is translated
+-  to native CPU machine code. Also, the driver is multithreaded to take
+-  advantage of multiple CPU cores (up to 32 at this time). It's the
+-  fastest software rasterizer for Mesa.
+-endef
+-
 -
 -define Package/libvulkan-broadcom
 -$(call Package/mesa/Default)
--  DEPENDS+=accel-support +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
+-  DEPENDS+=accel-support +libdisplay-info +libdrm +libexpat +libmesa-common +libstdcpp +libudev +libwayland +libzstd +zlib \
 -	   @(arm||aarch64) @HAS_FPU
 -  TITLE+= Broadcom Vulkan driver
 -  VARIANT:=vulkan
 -endef
 -
 -define Package/libvulkan-broadcom/description
--V3DV Vulkan graphics driver, notably used on the Raspberry Pi 4 and
--Raspberry Pi 5.
+-  V3DV Vulkan graphics driver, notably used on the Raspberry Pi 4 and
+-  Raspberry Pi 5.
 -endef
 -
 -define Package/libvulkan-imagination
 -$(call Package/mesa/Default)
--  DEPENDS+=accel-support +libatomic +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd \
+-  DEPENDS+=accel-support +libatomic +libdisplay-info +libdrm +libexpat +libmesa-common +libstdcpp +libudev +libwayland +libzstd \
 -	   +zlib @(aarch64||arm||mips||mips64||mipsel||mips64el||riscv64)
 -  TITLE+= Imagination PowerVR driver (EXPERIMENTAL)
 -  VARIANT:=vulkan
 -endef
 -
 -define Package/libvulkan-imagination/description
--PowerVR is a Vulkan driver for Imagination Technologies PowerVR GPUs,
--starting with those based on the Rogue architecture.
+-  PowerVR is a Vulkan driver for Imagination Technologies PowerVR GPUs,
+-  starting with those based on the Rogue architecture.
 -
--The driver is not yet fully conformant so it requires exporting
--PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1 to the environment before running
--any Vulkan content.
+-  The driver is not yet fully conformant so it requires exporting
+-  PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1 to the environment before running
+-  any Vulkan content.
 -
--The following hardware is currently in active development:
+-  The following hardware is currently in active development:
 -
--Product         Series          B.V.N.C         Vulkan  Conformant
--GX6250          Series 6XT      4.40.2.51       1.0     No
--AXE-1-16M       A-Series        33.15.11.3      1.0     No
--BXS-4-64        B-Series        36.53.104.796   1.0     No
+-  Product         Series          B.V.N.C         Vulkan  Conformant
+-  GX6250          Series 6XT      4.40.2.51       1.0     No
+-  AXE-1-16M       A-Series        33.15.11.3      1.0     No
+-  BXS-4-64        B-Series        36.53.104.796   1.0     No
 -endef
 -
 -define Package/libvulkan-intel
 -$(call Package/mesa/Default)
--  DEPENDS+=accel-support +libdisplay-info +libdrm-intel +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
+-  DEPENDS+=accel-support +libdisplay-info +libdrm-intel +libexpat +libmesa-common +libstdcpp +libudev +libwayland +libzstd +zlib \
 -	   @(i386||i686||x86_64) @MESA_USE_LLVM
 -  TITLE+= Intel Gen9+ Vulkan driver
 -  VARIANT:=vulkan
 -endef
 -
 -define Package/libvulkan-intel/description
--Intel ANV for Skylake "Gen9" and newer graphics. It's officially
--supported by Intel and is their official Vulkan driver for Linux.
+-  Intel ANV for Skylake "Gen9" and newer graphics. It's officially
+-  supported by Intel and is their official Vulkan driver for Linux.
 -endef
 -
 -define Package/libvulkan-intel-hasvk
 -$(call Package/mesa/Default)
--  DEPENDS+=accel-support +libdisplay-info +libdrm-intel +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
+-  DEPENDS+=accel-support +libdisplay-info +libdrm-intel +libexpat +libmesa-common +libstdcpp +libudev +libwayland +libzstd +zlib \
 -	   @(i386||i686||x86_64) @MESA_USE_LLVM
 -  TITLE+= Intel Gen7/Gen8 Vulkan driver
 -  VARIANT:=vulkan
 -endef
 -
 -define Package/libvulkan-intel-hasvk/description
--The ANV vulkan driver supports Intel's Gen 7/8 hardware. It's officially
--supported by Intel and is their official Vulkan driver for Linux.
--endef
--
+-  The ANV vulkan driver supports Intel's Gen 7/8 hardware. It's officially
+-  supported by Intel and is their official Vulkan driver for Linux.
++The Gallium LLVMpipe driver is a software rasterizer that uses LLVM to
++do runtime code generation. Shaders, point/line/triangle rasterization
++and vertex processing are implemented with LLVM IR which is translated
++to native CPU machine code. Also, the driver is multithreaded to take
++advantage of multiple CPU cores (up to 32 at this time). It's the
++fastest software rasterizer for Mesa.
+ endef
+ 
 -define Package/libvulkan-lvp
 -$(call Package/mesa/Default)
--  DEPENDS+=+libatomic +libdisplay-info +libdrm +libstdcpp +libudev +libwayland +libzstd +zlib @MESA_USE_LLVM
+-  DEPENDS+=+libatomic +libdisplay-info +libdrm +libmesa-common +libstdcpp +libudev +libwayland +libzstd +zlib @MESA_USE_LLVM
 -  TITLE+= LLVM JIT CPU rendering Vulkan driver
 -  VARIANT:=llvmpipe
 -endef
 -
 -define Package/libvulkan-lvp/description
--The Vulkan LLVMpipe driver is a software rasterizer that uses LLVM to do
--runtime code generation.
+-  The Vulkan LLVMpipe driver is a software rasterizer that uses LLVM to do
+-  runtime code generation.
 -endef
 -
 -define Package/libvulkan-nouveau
 -$(call Package/mesa/Default)
 -  TITLE+= nouveau Vulkan driver for nVidia GPUs
--  DEPENDS+=accel-support @USE_RUST_TOOLCHAIN @MESA_USE_LLVM @BROKEN
+-  DEPENDS+=accel-support +libdisplay-info +libdrm +libelf +libexpat +libmesa-common +libstdcpp +libudev +libwayland +libzstd +zlib \
+-	   @MESA_RUST $(RUST_ARCH_DEPENDS)
 -  VARIANT:=vulkan
--# needs rust-bindgen which currently can't be built
 -endef
 -
 -define Package/libvulkan-nouveau/description
--NVK is a Vulkan driver for NVIDIA GPUs.
+-  NVK is a Vulkan driver for NVIDIA GPUs.
 -
--NVK currently supports Turing (RTX 20XX and GTX 16XX) and later GPUs.
--Eventually, we plan to support as far back as Kepler (GeForce 600 and
--700 series) GPUs but anything pre-Turing is currently disabled by
--default.
+-  NVK currently supports Turing (RTX 20XX and GTX 16XX) and later GPUs.
+-  Eventually, we plan to support as far back as Kepler (GeForce 600 and
+-  700 series) GPUs but anything pre-Turing is currently disabled by
+-  default.
 -endef
 -
 -define Package/libvulkan-panfrost
 -$(call Package/mesa/Default)
--  DEPENDS+=accel-support +libdisplay-info +libdrm +libexpat +libstdcpp +libudev +libwayland +libzstd +zlib \
+-  DEPENDS+=accel-support +libdisplay-info +libdrm +libexpat +libmesa-common +libstdcpp +libudev +libwayland +libzstd +zlib \
 -	   @(arm||aarch64) @MESA_USE_LLVM
 -  TITLE+= ARM Mali Midgard/Bifrost/Valhall Vulkan driver
 -  VARIANT:=vulkan
 -endef
 -
 -define Package/libvulkan-panfrost/description
--The PanVk driver is an Open Source Vulkan driver for ARM Mali Midgard
--and Bifrost GPUs.
+-  The PanVk driver is an Open Source Vulkan driver for ARM Mali Midgard
+-  and Bifrost GPUs.
 -endef
 -
 -define Package/libvulkan-radeon
 -$(call Package/mesa/Default)
 -  TITLE+= AMD Radeon Vulkan driver
--  DEPENDS+=accel-support +libdisplay-info +libdrm-amdgpu +libelf +libexpat +libstdcpp +libudev +libwayland \
+-  DEPENDS+=accel-support +libdisplay-info +libdrm-amdgpu +libelf +libexpat +libmesa-common +libstdcpp +libudev +libwayland \
 -	   +libzstd +zlib @MESA_USE_LLVM
 -  VARIANT:=vulkan
 -endef
 -
 -define Package/libvulkan-radeon/description
--RADV is a Vulkan driver for AMD GCN/RDNA GPUs.
+-  RADV is a Vulkan driver for AMD GCN/RDNA GPUs.
 -endef
 -
 -define Package/libvulkan-virtio
 -$(call Package/mesa/Default)
 -  TITLE+= virtio-gpu Vulkan driver (venus)
--  DEPENDS+=accel-support +libdisplay-info +libdrm +libstdcpp +libudev +libwayland +libzstd +zlib
+-  DEPENDS+=accel-support +libdisplay-info +libdrm +libmesa-common +libstdcpp +libudev +libwayland +libzstd +zlib \
+-	   @(aarch64||loongarch64||riscv64||x86_64)
 -  VARIANT:=vulkan
 -endef
 -
 -define Package/libvulkan-virtio/description
--Venus is a Vulkan driver for virtio-gpu, used inside virtual machines
--to forward Vulkan API calls to a Vulkan-capable GPU on the host via
--the virtio-gpu transport.
+-  Venus is a Vulkan driver for virtio-gpu, used inside virtual machines
+-  to forward Vulkan API calls to a Vulkan-capable GPU on the host via
+-  the virtio-gpu transport.
 -endef
 +include ./vulkan-packages.mk
  
  define Package/libteflon-rocket
  $(call Package/mesa/Default)
-@@ -494,266 +437,74 @@ backend for VeriSilicon VIP9000-class NPUs (e.g. NXP i.MX 8M Plus,
- i.MX 95).
+   TITLE+= TFLite delegate for Rockchip RKNPU (rocket)
+   DEPENDS+=+libdrm +libexpat @aarch64
+   VARIANT:=teflon-rocket
++  CONFLICTS:=libteflon-etnaviv
  endef
  
+ define Package/libteflon-rocket/description
+-  Mesa's "teflon" TensorFlow Lite delegate, built with the Rockchip
+-  RKNPU (rocket) backend. Provides hardware-accelerated TFLite
+-  inference on Rockchip RK3566 / RK3568 / RK3588(s) NPUs.
+-  The delegate is /usr/lib/libmesa-rocket/libteflon.so.
++Mesa's "teflon" TensorFlow Lite delegate, built with the Rockchip
++RKNPU (rocket) backend. Provides hardware-accelerated TFLite
++inference on Rockchip RK3566 / RK3568 / RK3588(s) NPUs.
+ endef
+ 
+ define Package/libteflon-etnaviv
+ $(call Package/mesa/Default)
+   TITLE+= TFLite delegate for VeriSilicon NPU (etnaviv)
+   DEPENDS+=+libdrm +libexpat +libzstd +zlib @aarch64
+-  VARIANT:=etnaviv
++  VARIANT:=teflon-etnaviv
+ endef
+ 
+ define Package/libteflon-etnaviv/description
+-  Mesa's "teflon" TensorFlow Lite delegate, built with the etnaviv
+-  backend for VeriSilicon VIP9000-class NPUs (e.g. NXP i.MX 8M Plus,
+-  i.MX 95). The delegate is /usr/lib/libmesa-etnaviv/libteflon.so.
+-endef
+-
+-define Package/mesa-va/Default
+-$(call Package/mesa/Default)
+-  TITLE+= VA-API driver
+-endef
+-
+-define Package/mesa-va-r600
+-$(call Package/mesa-va/Default)
+-  TITLE+= (AMD R600 to Northern Islands)
+-  DEPENDS+=+libmesa-amd
+-  VARIANT:=amd
+-endef
+-
+-define Package/mesa-va-radeonsi
+-$(call Package/mesa-va/Default)
+-  TITLE+= (AMD Southern Islands and later)
+-  DEPENDS+=+libmesa-amd
+-  VARIANT:=amd
+-endef
+-
+-define Package/mesa-va-nouveau
+-$(call Package/mesa-va/Default)
+-  TITLE+= (NVIDIA)
+-  DEPENDS+=+libmesa-nouveau
+-  VARIANT:=nouveau
+-endef
+-
+-define Package/mesa-va-virtio-gpu
+-$(call Package/mesa-va/Default)
+-  TITLE+= (VirtIO GPU)
+-  DEPENDS+=+libmesa-virgl
+-  VARIANT:=virgl
+-endef
+-
+-define Package/librusticl/Default
+-$(call Package/mesa/Default)
+-  DEPENDS+=+libstdcpp +libdrm +libexpat +libzstd +zlib +opencl-icd-loader \
+-	   +libmesa-common @MESA_RUST $(RUST_ARCH_DEPENDS)
+-  TITLE+= rusticl OpenCL
+-endef
+-
+-define Package/librusticl/Default/description
+-  Rusticl is an OpenCL implementation on top of the Gallium drivers of
+-  Mesa. It is registered with the OpenCL ICD loader.
+-endef
+-
+-define Package/librusticl-amd
+-$(call Package/librusticl/Default,$(1))
+-  TITLE+= (AMD)
+-  DEPENDS+=accel-support +libdrm-amdgpu +libelf
+-  VARIANT:=amd
+-endef
+-
+-define Package/librusticl-amd/description
+-  $(call Package/librusticl/Default/description)
+-
+-  This build contains the RadeonSI and R600 drivers. They are enabled with
+-  RUSTICL_ENABLE=radeonsi or RUSTICL_ENABLE=r600.
+-endef
+-
+-define Package/librusticl-intel
+-$(call Package/librusticl/Default,$(1))
+-  TITLE+= (Intel)
+-  DEPENDS+=accel-support @(i386||i686||x86_64)
+-  VARIANT:=intel
+-endef
+-
+-define Package/librusticl-intel/description
+-  $(call Package/librusticl/Default/description)
+-
+-  This build contains the Iris driver. It is enabled with
+-  RUSTICL_ENABLE=iris.
+-endef
+-
+-define Package/librusticl-nouveau
+-$(call Package/librusticl/Default,$(1))
+-  TITLE+= (NVIDIA)
+-  DEPENDS+=accel-support
+-  VARIANT:=nouveau
+-endef
+-
+-define Package/librusticl-nouveau/description
+-  $(call Package/librusticl/Default/description)
+-
+-  This build contains the Nouveau driver. It is enabled with
+-  RUSTICL_ENABLE=nouveau.
+-endef
+-
+-define Package/librusticl-tegra
+-$(call Package/librusticl/Default,$(1))
+-  TITLE+= (NVIDIA Tegra)
+-  DEPENDS+=accel-support @(aarch64||arm)
+-  VARIANT:=tegra
+-endef
+-
+-define Package/librusticl-tegra/description
+-  $(call Package/librusticl/Default/description)
+-
+-  This build contains the Nouveau driver for the GPUs of the Tegra SoC
+-  family. It is enabled with RUSTICL_ENABLE=nouveau.
+-endef
+-
+-define Package/librusticl-panfrost
+-$(call Package/librusticl/Default,$(1))
+-  TITLE+= (ARM Mali Midgard and later)
+-  DEPENDS+=accel-support @(aarch64||arm)
+-  VARIANT:=panfrost
+-endef
+-
+-define Package/librusticl-panfrost/description
+-  $(call Package/librusticl/Default/description)
+-
+-  This build contains the Panfrost driver, which is enabled by default.
+-endef
+-
+-define Package/librusticl-broadcom
+-$(call Package/librusticl/Default,$(1))
+-  TITLE+= (Broadcom)
+-  DEPENDS+=accel-support @(aarch64||arm) @HAS_FPU
+-  VARIANT:=broadcom
+-endef
+-
+-define Package/librusticl-broadcom/description
+-  $(call Package/librusticl/Default/description)
+-
+-  This build contains the V3D driver of the Raspberry Pi 4 and 5. It is
+-  enabled with RUSTICL_ENABLE=v3d.
+-endef
+-
+-define Package/librusticl-llvmpipe
+-$(call Package/librusticl/Default,$(1))
+-  TITLE+= (LLVMpipe)
+-  VARIANT:=llvmpipe
+-endef
+-
+-define Package/librusticl-llvmpipe/description
+-  $(call Package/librusticl/Default/description)
+-
+-  This build contains the LLVMpipe software rasterizer, which runs OpenCL
+-  kernels on the CPU. It is enabled with RUSTICL_ENABLE=llvmpipe.
+-endef
+-
+-define Package/librusticl-zink
+-$(call Package/librusticl/Default,$(1))
+-  TITLE+= (Zink via Vulkan)
+-  DEPENDS+=accel-support +vulkan-loader
+-  VARIANT:=vulkan
+-endef
+-
+-define Package/librusticl-zink/description
+-  $(call Package/librusticl/Default/description)
+-
+-  This build contains the Zink driver, which runs OpenCL on top of a
+-  Vulkan driver. It is enabled with RUSTICL_ENABLE=zink.
+-endef
+-
 -ifneq ($(CONFIG_PACKAGE_libvulkan-broadcom),)
 -  VULKAN_DRIVERS+=broadcom
 -endif
@@ -3867,6 +4414,39 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 -
 -MESA_LLVM_VARIANTS:=intel llvmpipe $(if $(filter i386 i686 x86_64,$(ARCH)),amd)
 -MESA_VARIANT_LLVM:=$(if $(CONFIG_MESA_USE_LLVM),$(filter $(MESA_LLVM_VARIANTS),$(BUILD_VARIANT)))
+-
+-MESA_RUSTICL_VARIANTS:= \
+-	$(if $(CONFIG_PACKAGE_librusticl-amd),amd) \
+-	$(if $(CONFIG_PACKAGE_librusticl-intel),intel) \
+-	$(if $(CONFIG_PACKAGE_librusticl-nouveau),nouveau) \
+-	$(if $(CONFIG_PACKAGE_librusticl-tegra),tegra) \
+-	$(if $(CONFIG_PACKAGE_librusticl-panfrost),panfrost) \
+-	$(if $(CONFIG_PACKAGE_librusticl-broadcom),broadcom) \
+-	$(if $(CONFIG_PACKAGE_librusticl-llvmpipe),llvmpipe) \
+-	$(if $(CONFIG_PACKAGE_librusticl-zink),vulkan)
+-MESA_VARIANT_RUSTICL:=$(filter $(MESA_RUSTICL_VARIANTS),$(BUILD_VARIANT))
+-MESA_VARIANT_TARGET_LLVM:=$(MESA_VARIANT_LLVM)$(MESA_VARIANT_RUSTICL)
+-
+-MESA_VENDOR:=$(patsubst teflon-%,%,$(subst vulkan,zink,$(BUILD_VARIANT)))
+-MESA_LIBDIR:=/usr/lib/libmesa-$(MESA_VENDOR)
+-MESA_VENDOR_CLASS:=$(if $(filter llvmpipe softpipe,$(MESA_VENDOR)),SW,$(if $(filter zink,$(MESA_VENDOR)),ZINK,HW))
+-
+-# The GBM backend of the vendor under the names of the DRM drivers that
+-# only this vendor renders for.
+-MESA_GBM_DRM_NAMES_amd:=amdgpu radeon
+-MESA_GBM_DRM_NAMES_intel:=i915 xe
+-MESA_GBM_DRM_NAMES_tegra:=tegra
+-MESA_GBM_DRM_NAMES_nouveau:=nouveau
+-MESA_GBM_DRM_NAMES_etnaviv:=etnaviv
+-MESA_GBM_DRM_NAMES_broadcom:=v3d vc4
+-MESA_GBM_DRM_NAMES_lima:=lima
+-MESA_GBM_DRM_NAMES_panfrost:=panfrost panthor
+-MESA_GBM_DRM_NAMES_virgl:=virtio_gpu
++Mesa's "teflon" TensorFlow Lite delegate, built with the etnaviv
++backend for VeriSilicon VIP9000-class NPUs (e.g. NXP i.MX 8M Plus,
++i.MX 95).
++endef
++
 +MESA_VULKAN_DRIVERS/vulkan = \
 +	$(if $(CONFIG_PACKAGE_libvulkan-broadcom),broadcom) \
 +	$(if $(CONFIG_PACKAGE_libvulkan-imagination),imagination) \
@@ -3911,14 +4491,18 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 -	-Dgbm=enabled \
 -	-Dgles1=enabled \
 -	-Dgles2=enabled \
--	-Dglvnd=disabled \
+-	-Dglvnd=enabled \
+-	-Dglvnd-vendor-name=mesa_$(MESA_VENDOR) \
 -	-Dopengl=true \
 -	-Dandroid-stub=false \
 -	-Dlibunwind=disabled \
 -	-Dvalgrind=disabled \
 -	-Dtools= \
--	-Dllvm=$(if $(MESA_VARIANT_LLVM),en,dis)abled \
+-	-Dllvm=$(if $(MESA_VARIANT_TARGET_LLVM),en,dis)abled \
+-	-Dshared-llvm=disabled \
 -	-Ddraw-use-llvm=$(if $(MESA_VARIANT_LLVM),true,false) \
+-	-Dgallium-rusticl=$(if $(MESA_VARIANT_RUSTICL),true,false) \
+-	-Dpanfrost-rust=$(if $(CONFIG_MESA_RUST),true,false) \
 -	-Dmesa-clc=$(if $(CONFIG_MESA_USE_LLVM),system,auto) \
 -	-Dprecomp-compiler=system \
 +	-Dplatforms=$(if $(MESA_DESKTOP),wayland$(comma)x11,wayland) \
@@ -3952,12 +4536,14 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 -
 -ifeq ($(BUILD_VARIANT),tegra)
 -MESON_ARGS += \
--	-Dgallium-drivers=tegra,nouveau
+-	-Dgallium-drivers=tegra,nouveau \
+-	-Dgallium-va=disabled
 -endif
 -
 -ifeq ($(BUILD_VARIANT),etnaviv)
 -MESON_ARGS += \
--	-Dgallium-drivers=etnaviv
+-	-Dgallium-drivers=etnaviv \
+-	-Dteflon=$(if $(CONFIG_PACKAGE_libteflon-etnaviv),true,false)
 -endif
 -
 -ifeq ($(BUILD_VARIANT),broadcom)
@@ -3995,16 +4581,17 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 -	-Dgallium-drivers=softpipe
 -endif
 -
+-# rocket drives only the NPU, so this variant builds nothing but teflon.
 -ifeq ($(BUILD_VARIANT),teflon-rocket)
 -MESON_ARGS += \
 -	-Dgallium-drivers=rocket \
--	-Dteflon=true
--endif
--
--ifeq ($(BUILD_VARIANT),teflon-etnaviv)
--MESON_ARGS += \
--	-Dgallium-drivers=etnaviv \
--	-Dteflon=true
+-	-Dteflon=true \
+-	-Dopengl=false \
+-	-Degl=disabled \
+-	-Dgles1=disabled \
+-	-Dgles2=disabled \
+-	-Dglvnd=disabled \
+-	-Dgallium-va=disabled
 -endif
 -
 -ifeq ($(BUILD_VARIANT),vulkan)
@@ -4017,6 +4604,10 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 -else
 -MESON_ARGS += \
 -	-Dvulkan-drivers=
+-endif
+-
+-ifneq ($(MESA_VARIANT_RUSTICL),)
+-MESON_ARGS += -Dstatic-libclc=all
 -endif
 -
 -ifneq ($(CONFIG_BUILD_PATENTED),)
@@ -4059,7 +4650,7 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 -endef
 -
 -
--ifneq ($(MESA_VARIANT_LLVM),)
+-ifneq ($(MESA_VARIANT_TARGET_LLVM),)
 -define Build/Configure/LLVMMesa
 -	$(INSTALL_DIR) $(PKG_BUILD_DIR)/subprojects/llvm
 -	$(LN) $(STAGING_DIR)/usr/bin $(PKG_BUILD_DIR)/subprojects/llvm
@@ -4076,6 +4667,10 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 -		echo -n "$$$${next_comma}'$$$${lib}'" ; \
 -		next_comma=', ' ; \
 -	done ) ; $(SED) "s%@LLVM_LIBS@%$$$${LLVM_LIBS}%" $(PKG_BUILD_DIR)/subprojects/llvm/meson.build
+-	$(INSTALL_DATA) \
+-		$(STAGING_DIR)/usr/lib/clang/*/include/opencl-c.h \
+-		$(STAGING_DIR)/usr/lib/clang/*/include/opencl-c-base.h \
+-		$(PKG_BUILD_DIR)/src/compiler/clc
 -endef
 -else
 -define Build/Configure/LLVMMesa
@@ -4088,34 +4683,79 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 -	$(call Build/Configure/Meson)
 -endef
 -
+-# The driver options of the Vulkan drivers, from src/util/meson.build.
+-MESA_DRIRC_libvulkan-radeon:=00-radv-defaults.conf 01-radv-performance.conf
+-MESA_DRIRC_libvulkan-broadcom:=00-v3dv-defaults.conf
+-MESA_DRIRC_libvulkan-imagination:=00-pvr-defaults.conf
+-MESA_DRIRC_libvulkan-intel:=00-anv-defaults.conf
+-MESA_DRIRC_libvulkan-intel-hasvk:=00-hasvk-defaults.conf
+-MESA_DRIRC_libvulkan-lvp:=00-lavapipe-defaults.conf
+-MESA_DRIRC_libvulkan-nouveau:=00-nvk-defaults.conf
+-MESA_DRIRC_libvulkan-panfrost:=00-panvk-defaults.conf
+-MESA_DRIRC_libvulkan-virtio:=00-venus-defaults.conf
+-MESA_DRIRC_COMMON:=00-mesa-defaults.conf
+-MESA_DRIRC_VULKAN:=$(MESA_DRIRC_libvulkan-radeon) $(MESA_DRIRC_libvulkan-broadcom) $(MESA_DRIRC_libvulkan-imagination) $(MESA_DRIRC_libvulkan-intel) $(MESA_DRIRC_libvulkan-intel-hasvk) $(MESA_DRIRC_libvulkan-lvp) $(MESA_DRIRC_libvulkan-nouveau) $(MESA_DRIRC_libvulkan-panfrost) $(MESA_DRIRC_libvulkan-virtio)
+-
+-define Mesa/InstallDrirc
+-	$(if $(strip $(2)), \
+-		$(INSTALL_DIR) $(1)/usr/share/drirc.d; \
+-		$(INSTALL_DATA) $(addprefix $(PKG_INSTALL_DIR)/usr/share/drirc.d/,$(2)) \
+-			$(1)/usr/share/drirc.d)
+-endef
+-
 -define Build/InstallDev
 -	$(INSTALL_DIR) $(1)/usr/include
 -	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include
 -	$(INSTALL_DIR) $(1)/usr/lib
--	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*.so* $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgbm.so* $(1)/usr/lib
 -	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
 -	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig
 -endef
 -
- define Package/libmesa/install
--	$(INSTALL_DIR) $(1)/usr/lib
--	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib*GL*.so* $(1)/usr/lib
--	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgbm.so* $(1)/usr/lib
--	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgallium*.so* $(1)/usr/lib
+-define Package/libgbm/install
 -	$(INSTALL_DIR) $(1)/usr/lib/gbm
--	$(CP) $(PKG_INSTALL_DIR)/usr/lib/gbm/*.so $(1)/usr/lib/gbm
--	if [ -e "$(PKG_INSTALL_DIR)/usr/lib/dri" ]; then \
--		$(INSTALL_DIR) $(1)/usr/lib/dri ; \
--		$(CP) $(PKG_INSTALL_DIR)/usr/lib/dri/*.so $(1)/usr/lib/dri ; \
--	fi
--	$(INSTALL_DIR) $(1)/usr/share/drirc.d
--	$(CP) $(PKG_INSTALL_DIR)/usr/share/drirc.d/* $(1)/usr/share/drirc.d
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgbm.so.* $(1)/usr/lib
+-endef
+-
+-define Package/libmesa-common/install
+-	$(call Mesa/InstallDrirc,$(1),$(MESA_DRIRC_COMMON))
+-endef
+-
+ define Package/libmesa/install
+-	true
+-endef
+-
+-define Package/libmesa/Default/install
+-	$(INSTALL_DIR) $(1)$(MESA_LIBDIR)/gbm $(1)/usr/lib/gbm $(1)/usr/share/glvnd/egl_vendor.d
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgallium-*_mesa_$(MESA_VENDOR).so $(1)/usr/lib
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libEGL_mesa_$(MESA_VENDOR).so.* $(1)$(MESA_LIBDIR)
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/gbm/dri_gbm.so $(1)$(MESA_LIBDIR)/gbm
+-	$(INSTALL_DATA) \
+-		$(PKG_INSTALL_DIR)/usr/share/glvnd/egl_vendor.d/50_mesa_$(MESA_VENDOR).json \
+-		$(1)/usr/share/glvnd/egl_vendor.d/$(MESA_EGL_ORDER_$(MESA_VENDOR_CLASS))_mesa_$(MESA_VENDOR).json
+-	$(SED) 's,"libEGL_,"$(MESA_LIBDIR)/libEGL_,' \
+-		$(1)/usr/share/glvnd/egl_vendor.d/$(MESA_EGL_ORDER_$(MESA_VENDOR_CLASS))_mesa_$(MESA_VENDOR).json
+-	for conf in $(PKG_INSTALL_DIR)/usr/share/drirc.d/*; do \
+-		case " $(MESA_DRIRC_COMMON) $(MESA_DRIRC_VULKAN) " in \
+-			*" $$$${conf##*/} "*) continue ;; \
+-		esac; \
+-		$(INSTALL_DIR) $(1)/usr/share/drirc.d; \
+-		$(INSTALL_DATA) "$$$$conf" $(1)/usr/share/drirc.d; \
 +	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/share/drirc.d
 +	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgbm.so.* $(1)/usr/lib/
 +	for lib in $(PKG_INSTALL_DIR)/usr/lib/lib*GL*.so.* $(PKG_INSTALL_DIR)/usr/lib/libglapi.so.* \
 +	           $(PKG_INSTALL_DIR)/usr/lib/libgallium*.so*; do \
 +		[ ! -e "$$$$lib" ] || $(CP) "$$$$lib" $(1)/usr/lib/ || exit 1; \
-+	done
+ 	done
+-	$(LN) ../libmesa-$(MESA_VENDOR)/gbm/dri_gbm.so $(1)/usr/lib/gbm/dri_$(MESA_VENDOR)_gbm.so
+-	$(foreach name,$(MESA_GBM_DRM_NAMES_$(MESA_VENDOR)), \
+-		$(LN) dri_$(MESA_VENDOR)_gbm.so $(1)/usr/lib/gbm/$(name)_gbm.so;)
+-endef
+-
+-# $(1): destination, $(2): VA driver name
+-define Mesa/InstallVa
+-	$(INSTALL_DIR) $(1)/usr/lib/dri
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/dri/$(2)_drv_video.so $(1)/usr/lib/dri
 +	for dir in dri gbm; do \
 +		[ ! -d "$(PKG_INSTALL_DIR)/usr/lib/$$$$dir" ] || \
 +			$(CP) "$(PKG_INSTALL_DIR)/usr/lib/$$$$dir" $(1)/usr/lib/ || exit 1; \
@@ -4123,11 +4763,121 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 +	$(CP) $(PKG_INSTALL_DIR)/usr/share/drirc.d/* $(1)/usr/share/drirc.d/
  endef
  
+-Package/mesa-va-r600/install = $(call Mesa/InstallVa,$(1),r600)
+-Package/mesa-va-radeonsi/install = $(call Mesa/InstallVa,$(1),radeonsi)
+-Package/mesa-va-nouveau/install = $(call Mesa/InstallVa,$(1),nouveau)
+-Package/mesa-va-virtio-gpu/install = $(call Mesa/InstallVa,$(1),virtio_gpu)
+-
  define Package/libvulkan-radeon/install
-@@ -827,6 +578,14 @@ endef
+ 	$(INSTALL_DIR) $(1)/usr/lib
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvulkan_radeon.so $(1)/usr/lib
+ 	$(INSTALL_DIR) $(1)/usr/share/vulkan/icd.d
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/share/vulkan/icd.d/radeon_icd.*.json $(1)/usr/share/vulkan/icd.d
+-	$(call Mesa/InstallDrirc,$(1),$(MESA_DRIRC_libvulkan-radeon))
+ endef
+ 
+ define Package/libvulkan-broadcom/install
+@@ -1119,7 +498,6 @@ define Package/libvulkan-broadcom/install
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvulkan_broadcom.so $(1)/usr/lib
+ 	$(INSTALL_DIR) $(1)/usr/share/vulkan/icd.d
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/share/vulkan/icd.d/broadcom_icd.*.json $(1)/usr/share/vulkan/icd.d
+-	$(call Mesa/InstallDrirc,$(1),$(MESA_DRIRC_libvulkan-broadcom))
+ endef
+ 
+ define Package/libvulkan-imagination/install
+@@ -1127,7 +505,6 @@ define Package/libvulkan-imagination/install
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvulkan_powervr_mesa.so $(1)/usr/lib
+ 	$(INSTALL_DIR) $(1)/usr/share/vulkan/icd.d
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/share/vulkan/icd.d/powervr_mesa_icd.*.json $(1)/usr/share/vulkan/icd.d
+-	$(call Mesa/InstallDrirc,$(1),$(MESA_DRIRC_libvulkan-imagination))
+ endef
+ 
+ define Package/libvulkan-intel/install
+@@ -1135,7 +512,6 @@ define Package/libvulkan-intel/install
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvulkan_intel.so $(1)/usr/lib
+ 	$(INSTALL_DIR) $(1)/usr/share/vulkan/icd.d
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/share/vulkan/icd.d/intel_icd.*.json $(1)/usr/share/vulkan/icd.d
+-	$(call Mesa/InstallDrirc,$(1),$(MESA_DRIRC_libvulkan-intel))
+ endef
+ 
+ define Package/libvulkan-intel-hasvk/install
+@@ -1143,7 +519,6 @@ define Package/libvulkan-intel-hasvk/install
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvulkan_intel_hasvk.so $(1)/usr/lib
+ 	$(INSTALL_DIR) $(1)/usr/share/vulkan/icd.d
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/share/vulkan/icd.d/intel_hasvk_icd.*.json $(1)/usr/share/vulkan/icd.d
+-	$(call Mesa/InstallDrirc,$(1),$(MESA_DRIRC_libvulkan-intel-hasvk))
+ endef
+ 
+ define Package/libvulkan-lvp/install
+@@ -1151,7 +526,6 @@ define Package/libvulkan-lvp/install
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvulkan_lvp.so $(1)/usr/lib
+ 	$(INSTALL_DIR) $(1)/usr/share/vulkan/icd.d
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/share/vulkan/icd.d/lvp_icd.*.json $(1)/usr/share/vulkan/icd.d
+-	$(call Mesa/InstallDrirc,$(1),$(MESA_DRIRC_libvulkan-lvp))
+ endef
+ 
+ define Package/libvulkan-nouveau/install
+@@ -1159,7 +533,6 @@ define Package/libvulkan-nouveau/install
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvulkan_nouveau.so $(1)/usr/lib
+ 	$(INSTALL_DIR) $(1)/usr/share/vulkan/icd.d
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/share/vulkan/icd.d/nouveau_icd.*.json $(1)/usr/share/vulkan/icd.d
+-	$(call Mesa/InstallDrirc,$(1),$(MESA_DRIRC_libvulkan-nouveau))
+ endef
+ 
+ define Package/libvulkan-panfrost/install
+@@ -1167,7 +540,6 @@ define Package/libvulkan-panfrost/install
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvulkan_panfrost.so $(1)/usr/lib
+ 	$(INSTALL_DIR) $(1)/usr/share/vulkan/icd.d
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/share/vulkan/icd.d/panfrost_icd.*.json $(1)/usr/share/vulkan/icd.d
+-	$(call Mesa/InstallDrirc,$(1),$(MESA_DRIRC_libvulkan-panfrost))
+ endef
+ 
+ define Package/libvulkan-virtio/install
+@@ -1175,56 +547,41 @@ define Package/libvulkan-virtio/install
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libvulkan_virtio.so $(1)/usr/lib
+ 	$(INSTALL_DIR) $(1)/usr/share/vulkan/icd.d
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/share/vulkan/icd.d/virtio_icd.*.json $(1)/usr/share/vulkan/icd.d
+-	$(call Mesa/InstallDrirc,$(1),$(MESA_DRIRC_libvulkan-virtio))
+ endef
+ 
+ define Package/libteflon/install
+-	$(INSTALL_DIR) $(1)$(MESA_LIBDIR)
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libteflon.so $(1)$(MESA_LIBDIR)
+-endef
+-
+-define Package/librusticl/install
+-	$(INSTALL_DIR) $(1)$(MESA_LIBDIR) $(1)/etc/OpenCL/vendors
+-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libRusticlOpenCL.so.* $(1)$(MESA_LIBDIR)
+-	sed 's,^,$(MESA_LIBDIR)/,' $(PKG_INSTALL_DIR)/etc/OpenCL/vendors/rusticl.icd \
+-		> $(1)/etc/OpenCL/vendors/rusticl_$(MESA_VENDOR).icd
++	$(INSTALL_DIR) $(1)/usr/lib
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libteflon.so $(1)/usr/lib
+ endef
+ 
+-Package/librusticl-amd/install = $(Package/librusticl/install)
+-Package/librusticl-intel/install = $(Package/librusticl/install)
+-Package/librusticl-nouveau/install = $(Package/librusticl/install)
+-Package/librusticl-tegra/install = $(Package/librusticl/install)
+-Package/librusticl-panfrost/install = $(Package/librusticl/install)
+-Package/librusticl-broadcom/install = $(Package/librusticl/install)
+-Package/librusticl-llvmpipe/install = $(Package/librusticl/install)
+-Package/librusticl-zink/install = $(Package/librusticl/install)
+-
  Package/libteflon-rocket/install = $(Package/libteflon/install)
  Package/libteflon-etnaviv/install = $(Package/libteflon/install)
  
+-Package/libmesa-intel/install = $(Package/libmesa/Default/install)
+-Package/libmesa-amd/install = $(Package/libmesa/Default/install)
+-Package/libmesa-tegra/install = $(Package/libmesa/Default/install)
+-Package/libmesa-etnaviv/install = $(Package/libmesa/Default/install)
+-Package/libmesa-broadcom/install = $(Package/libmesa/Default/install)
+-Package/libmesa-lima/install = $(Package/libmesa/Default/install)
+-Package/libmesa-panfrost/install = $(Package/libmesa/Default/install)
+-Package/libmesa-nouveau/install = $(Package/libmesa/Default/install)
+-Package/libmesa-virgl/install = $(Package/libmesa/Default/install)
+-Package/libmesa-zink/install = $(Package/libmesa/Default/install)
+-Package/libmesa-softpipe/install = $(Package/libmesa/Default/install)
+-Package/libmesa-llvmpipe/install = $(Package/libmesa/Default/install)
 +define Package/libmesa-virtualization/install
 +	$(call Package/libmesa/install,$(1))
 +	$(INSTALL_DIR) $(1)/usr/share/glvnd/egl_vendor.d
@@ -4136,21 +4886,45 @@ index 811bd83453b3cb1130ba043309d5006ca5139d05..854d09b8d21af2351ccf12c81c835570
 +	$(INSTALL_DIR) $(1)/usr/share/vulkan/icd.d
 +	$(CP) $(PKG_INSTALL_DIR)/usr/share/vulkan/icd.d/*_icd.*.json $(1)/usr/share/vulkan/icd.d/
 +endef
- Package/libmesa-intel/install = $(Package/libmesa/install)
- Package/libmesa-amd/install = $(Package/libmesa/install)
- Package/libmesa-tegra/install = $(Package/libmesa/install)
-@@ -843,6 +602,7 @@ Package/libmesa-llvmpipe/install = $(Package/libmesa/install)
++Package/libmesa-intel/install = $(Package/libmesa/install)
++Package/libmesa-amd/install = $(Package/libmesa/install)
++Package/libmesa-tegra/install = $(Package/libmesa/install)
++Package/libmesa-etnaviv/install = $(Package/libmesa/install)
++Package/libmesa-broadcom/install = $(Package/libmesa/install)
++Package/libmesa-lima/install = $(Package/libmesa/install)
++Package/libmesa-panfrost/install = $(Package/libmesa/install)
++Package/libmesa-nouveau/install = $(Package/libmesa/install)
++Package/libmesa-virgl/install = $(Package/libmesa/install)
++Package/libmesa-zink/install = $(Package/libmesa/install)
++Package/libmesa-softpipe/install = $(Package/libmesa/install)
++Package/libmesa-llvmpipe/install = $(Package/libmesa/install)
+ 
  $(eval $(call BuildPackage,mesa3d))
+-$(eval $(call BuildPackage,libgbm))
+-$(eval $(call BuildPackage,libmesa-common))
+-$(eval $(call BuildPackage,libmesa))
+-$(eval $(call BuildPackage,mesa-va-r600))
+-$(eval $(call BuildPackage,mesa-va-radeonsi))
+-$(eval $(call BuildPackage,mesa-va-nouveau))
+-$(eval $(call BuildPackage,mesa-va-virtio-gpu))
  $(eval $(call BuildPackage,libmesa-amd))
  $(eval $(call BuildPackage,libmesa-intel))
 +$(eval $(call BuildPackage,libmesa-virtualization))
  $(eval $(call BuildPackage,libmesa-tegra))
  $(eval $(call BuildPackage,libmesa-etnaviv))
  $(eval $(call BuildPackage,libmesa-broadcom))
-@@ -864,4 +624,43 @@ $(eval $(call BuildPackage,libvulkan-radeon))
+@@ -1246,12 +603,43 @@ $(eval $(call BuildPackage,libvulkan-radeon))
  $(eval $(call BuildPackage,libvulkan-virtio))
  $(eval $(call BuildPackage,libteflon-rocket))
  $(eval $(call BuildPackage,libteflon-etnaviv))
+-$(eval $(call BuildPackage,librusticl-amd))
+-$(eval $(call BuildPackage,librusticl-intel))
+-$(eval $(call BuildPackage,librusticl-nouveau))
+-$(eval $(call BuildPackage,librusticl-tegra))
+-$(eval $(call BuildPackage,librusticl-panfrost))
+-$(eval $(call BuildPackage,librusticl-broadcom))
+-$(eval $(call BuildPackage,librusticl-llvmpipe))
+-$(eval $(call BuildPackage,librusticl-zink))
 -$(eval $(call HostBuild))
 +
 +# Package metadata is scanned before Kconfig selects a runtime provider.
@@ -4515,6 +5289,75 @@ index 0000000000000000000000000000000000000000..abbbd7e262311f90f4519f467332bf25
 +to forward Vulkan API calls to a Vulkan-capable GPU on the host via
 +the virtio-gpu transport.
 +endef
+diff --git a/libs/opencl-headers/Makefile b/libs/opencl-headers/Makefile
+index 73afb7f48067b25ace640bffca94897865f96b9f..850debd5e74a1c263d6f760724f8a29952395450 100644
+--- a/libs/opencl-headers/Makefile
++++ b/libs/opencl-headers/Makefile
+@@ -12,15 +12,13 @@ PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
+ PKG_LICENSE:=Apache-2.0
+ PKG_LICENSE_FILES:=LICENSE
+ 
++PKG_BUILD_DIR:=$(BUILD_DIR)/OpenCL-Headers-$(PKG_VERSION)
+ CMAKE_BINARY_SUBDIR:=build
+ CMAKE_INSTALL:=1
+ 
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/cmake.mk
+ 
+-TAR_OPTIONS+= --strip-components 1
+-TAR_CMD=$(HOST_TAR) -C $(1) $(TAR_OPTIONS)
+-
+ CMAKE_OPTIONS += \
+ 	-DBUILD_TESTING=OFF
+ 
+@@ -29,7 +27,7 @@ define Package/opencl-headers
+   CATEGORY:=Development
+   TITLE:=OpenCL Headers
+   URL:=https://github.com/KhronosGroup/OpenCL-Headers
+-  BUILDONLY:=1
++  PKGARCH:=all
+ endef
+ 
+ define Package/opencl-headers/description
+@@ -37,7 +35,9 @@ define Package/opencl-headers/description
+ endef
+ 
+ define Package/opencl-headers/install
+-	true
++	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/share/cmake
++	$(CP) $(PKG_INSTALL_DIR)/usr/include/CL $(1)/usr/include/
++	$(CP) $(PKG_INSTALL_DIR)/usr/share/cmake/OpenCLHeaders $(1)/usr/share/cmake/
+ endef
+ 
+ $(eval $(call BuildPackage,opencl-headers))
+diff --git a/libs/opencl-icd-loader/Makefile b/libs/opencl-icd-loader/Makefile
+index 2932c687e389c8fb1ceb78ebe6264494d9792bc6..77c5f8ee699e4ff3a37a0e6abd741e58de0abf50 100644
+--- a/libs/opencl-icd-loader/Makefile
++++ b/libs/opencl-icd-loader/Makefile
+@@ -12,20 +12,18 @@ PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
+ PKG_LICENSE:=Apache-2.0
+ PKG_LICENSE_FILES:=LICENSE
+ 
+-PKG_BUILD_DEPENDS:=opencl-headers
++NATIVE_DEV_DEPENDS:=opencl-headers
++PKG_BUILD_DIR:=$(BUILD_DIR)/OpenCL-ICD-Loader-$(PKG_VERSION)
+ CMAKE_BINARY_SUBDIR:=build
+ CMAKE_INSTALL:=1
+ 
+ include $(INCLUDE_DIR)/package.mk
+ include $(INCLUDE_DIR)/cmake.mk
+ 
+-TAR_OPTIONS+= --strip-components 1
+-TAR_CMD=$(HOST_TAR) -C $(1) $(TAR_OPTIONS)
+-
+ CMAKE_OPTIONS += \
+ 	-DBUILD_TESTING=OFF \
+ 	-DENABLE_OPENCL_LAYERINFO=OFF \
+-	-DOPENCL_ICD_LOADER_HEADERS_DIR=$(STAGING_DIR)/usr/include
++	-DOPENCL_ICD_LOADER_HEADERS_DIR=/usr/include
+ 
+ define Package/opencl-icd-loader
+   SECTION:=libs
 diff --git a/libs/pango/Makefile b/libs/pango/Makefile
 index 264df16a593632b301bce1f342b05ac11264eb81..8a92e2efbad7e2b7fd2cbbd9cc0cba49045200ee 100644
 --- a/libs/pango/Makefile
@@ -4781,6 +5624,67 @@ index 8b243fc8bc754a9b43072fc5904b9e73a23888d6..eaef10e7c5bf3856edb4887a1d176dc9
  $(eval $(call BuildPackage,spirv-tools))
 -$(eval $(call HostBuild))
 +$(eval $(call BuildPackage,spirv-tools-dev))
+diff --git a/libs/venus-protocol/Makefile b/libs/venus-protocol/Makefile
+index 2acd9c50ff476cdf2c9ddff741d625790f472974..cd12ddcfc206ec3d4a6dea2913d32c46dd04e5fd 100644
+--- a/libs/venus-protocol/Makefile
++++ b/libs/venus-protocol/Makefile
+@@ -4,25 +4,21 @@ PKG_NAME:=venus-protocol
+ PKG_VERSION:=1.1.3
+ PKG_RELEASE:=1
+ 
+-PKG_SOURCE_PROTO:=git
+-PKG_SOURCE_URL:=https://gitlab.freedesktop.org/virgl/venus-protocol.git
+-PKG_SOURCE_VERSION:=ca19b6358d7cc491bc3e4de76f04c6700876a8fa
+-PKG_MIRROR_HASH:=e2f2dc747413103d97e8dbbaa5cb9530f88d5e1743ba4366d7141dc497b11d07
++PKG_SOURCE:=$(PKG_NAME)-v$(PKG_VERSION).tar.bz2
++PKG_SOURCE_URL:=https://gitlab.freedesktop.org/virgl/venus-protocol/-/archive/v$(PKG_VERSION)/
++PKG_HASH:=b042228bb24d86d1319e9c0976cd56e33ca0e779dfff073c737938dd67c6a79f
++PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-v$(PKG_VERSION)
+ 
+ PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
+ PKG_LICENSE:=MIT
+ PKG_LICENSE_FILES:=meson.build
+ 
+ PKG_INSTALL:=1
+-PKG_BUILD_DEPENDS:=python3/host python-mako/host
+-
+-MESON_USE_STAGING_PYTHON:=1
++NATIVE_TOOL_DEPENDS:=python3-mako
+ 
+ include $(INCLUDE_DIR)/package.mk
+-include $(TOPDIR)/feeds/packages/lang/python/python3-host.mk
+ include $(INCLUDE_DIR)/meson.mk
+ 
+-MESON_VARS += PYTHONPATH="$(HOST_PYTHON3PATH)"
+ MESON_ARGS += -Dwerror=false
+ 
+ define Package/venus-protocol
+@@ -30,7 +26,7 @@ define Package/venus-protocol
+   CATEGORY:=Development
+   TITLE:=Venus Vulkan protocol headers
+   URL:=https://gitlab.freedesktop.org/virgl/venus-protocol
+-  BUILDONLY:=1
++  PKGARCH:=all
+ endef
+ 
+ define Package/venus-protocol/description
+@@ -38,15 +34,11 @@ define Package/venus-protocol/description
+   virtio-gpu between a guest driver and the host renderer.
+ endef
+ 
+-define Build/InstallDev
++define Package/venus-protocol/install
+ 	$(INSTALL_DIR) $(1)/usr/include
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/include/venus-protocol $(1)/usr/include/
+ 	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+ 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/venus-protocol.pc $(1)/usr/lib/pkgconfig/
+ endef
+ 
+-define Package/venus-protocol/install
+-	true
+-endef
+-
+ $(eval $(call BuildPackage,venus-protocol))
 diff --git a/libs/vulkan-headers/Makefile b/libs/vulkan-headers/Makefile
 index bff5481cd24b9c16cda6329188d74a5037fcfd9e..2af7f14855cd024ed5345f23364c8539933a2a80 100644
 --- a/libs/vulkan-headers/Makefile

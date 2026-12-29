@@ -336,6 +336,24 @@ class RepositoryTests(unittest.TestCase):
 
 
 class ToolchainPackageTests(unittest.TestCase):
+    def test_repack_rules_track_provider_and_output_release_mappings(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(extra.hashing, 'sha256_file', return_value='fixed'):
+            repo = Path(tmp)
+            ledger = repo / 'configs/native-apk-releases.mk'
+            ledger.parent.mkdir()
+            ledger.touch()
+            baseline = {source: extra._rules(repo, source) for source in extra.OUTPUTS}
+            for source, names in ((extra.GCC, ('gcc', 'libgomp', 'libgomp1', 'gcc-go')),
+                                  (extra.GLIBC, ('libc', 'libc32', 'libc32-dev')),
+                                  (extra.ZLIB, ('zlib',)), (extra.ZSTD, ('libzstd',))):
+                for name in names:
+                    for rule, value in (('ELF_REBUILD', '1-r2'), ('ELF_DEP', f'{name}=1-r2')):
+                        with self.subTest(rule=rule, name=name):
+                            ledger.write_text(f'{rule}_{name}_1-r1:={value}\n')
+                            self.assertNotEqual(extra._rules(repo, source), baseline[source])
+            ledger.write_text('ELF_DEP_libcap_1-r1:=libcap=1-r2\nELF_REBUILD_gcc-full_1-r1:=1-r2\n')
+            self.assertEqual({source: extra._rules(repo, source) for source in extra.OUTPUTS}, baseline)
+
     def test_bootstrap_repo_requires_the_exact_frozen_core_and_support(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

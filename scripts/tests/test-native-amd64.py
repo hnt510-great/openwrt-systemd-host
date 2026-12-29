@@ -12,6 +12,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from native_profiles import PROFILES
+from native_test import WORK
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
@@ -46,8 +49,8 @@ class Tests(unittest.TestCase):
             self.assertEqual(config[key], key + '=y')
 
     def test_profiles_keep_firmware_and_drop_driver_packages(self):
-        for profile in ('router', 'router-dev', 'desktop'):
-            text = (ROOT / f'configs/x86-64-native-{profile}.config').read_text()
+        for profile, path in PROFILES.items():
+            text = path.read_text()
             group = dict(schema_version=3, sequence=100, kernel_release=R)
             output = P.project(text, group)
             self.assertEqual(output, P.project(output, group))
@@ -57,7 +60,8 @@ class Tests(unittest.TestCase):
             self.assertNotIn('CONFIG_PACKAGE_kmod-', output)
             self.assertNotIn('CONFIG_PACKAGE_kernel-dev-headers', output)
             self.assertIn('CONFIG_PACKAGE_kmod=y', output)
-            self.assertEqual('CONFIG_NATIVE_AMD64_HEADERS=y' in output, profile != 'router')
+            headers = 'CONFIG_PACKAGE_native-build-deps=y' in text.splitlines()
+            self.assertEqual('CONFIG_NATIVE_AMD64_HEADERS=y' in output, headers, profile)
             self.assertEqual([s for s in text.splitlines() if 'firmware' in s and 'kmod-' not in s],
                              [s for s in output.splitlines() if 'firmware' in s and 'kmod-' not in s])
 
@@ -86,7 +90,7 @@ class Tests(unittest.TestCase):
 
     def test_kconfig_headers_and_legacy_loader(self):
         conf = ROOT / 'scripts/config/conf'
-        tmp = Path(os.environ.get('OPENWRT_KCONFIG_TMP_DIR', ROOT / 'build_dir/native/tmp'))
+        tmp = Path(os.environ.get('OPENWRT_KCONFIG_TMP_DIR', WORK / 'tmp'))
         if not conf.exists() or not (tmp / '.config-package.in').exists():
             self.skipTest('Requires the native package scan and Kconfig parser')
         def normalize(text):
@@ -98,16 +102,20 @@ class Tests(unittest.TestCase):
                                                          OPENWRT_KCONFIG_TMP_DIR=str(tmp)))
             return P.project(output.read_text(), {}).splitlines()
 
-        for name in ('router', 'router-dev', 'desktop'):
-            profile = (ROOT / f'configs/x86-64-native-{name}.config').read_text()
+        for name, path in PROFILES.items():
+            profile = path.read_text()
             selected = normalize(profile)
             self.assertIn('CONFIG_NATIVE_AMD64_KERNEL=y', selected)
             self.assertIn('CONFIG_PACKAGE_kmodloader-compat=m', selected)
             for mode in ('AC', 'AX', 'BE'):
                 self.assertIn(f'CONFIG_DRIVER_11{mode}_SUPPORT=y', selected, name)
-            self.assertEqual('CONFIG_NATIVE_AMD64_HEADERS=y' in selected, name != 'router')
-            legacy = normalize(profile.replace('CONFIG_NATIVE_AMD64_KERNEL=y\n', ''))
-            self.assertIn('CONFIG_PACKAGE_kmodloader-compat=y', legacy)
+            headers = 'CONFIG_PACKAGE_native-build-deps=y' in selected
+            self.assertEqual('CONFIG_NATIVE_AMD64_HEADERS=y' in selected, headers, name)
+            # A normalized amd64 snapshot saves the feed-only choice. Let
+            # schema 2 select its own default in the synthetic legacy input.
+            legacy = profile.replace('CONFIG_NATIVE_AMD64_KERNEL=y\n', '')
+            legacy = legacy.replace('CONFIG_PACKAGE_kmodloader-compat=m\n', '')
+            self.assertIn('CONFIG_PACKAGE_kmodloader-compat=y', normalize(legacy), name)
 
     def test_config(self):
         entries = A.compose([A.CONFIG / 'amd64.config', *sorted((A.CONFIG / 'fragments').glob('*.config'))])

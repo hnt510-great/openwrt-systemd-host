@@ -2,6 +2,8 @@
 """Small end-to-end checks of selection, execution and Jenkins results."""
 import importlib.util
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -26,16 +28,30 @@ class HostRunner(unittest.TestCase):
                 self.assertTrue(set(names).isdisjoint(excluded))
 
     def test_profile_media(self):
-        for profile in ('desktop', 'router', 'router-dev'):
-            config = runner.ROOT / f'configs/x86-64-native-{profile}.config'
+        for profile, path in runner.PROFILES.items():
+            config = set(path.read_text().splitlines())
+            iso = 'CONFIG_INSTALLER_ISO_IMAGES=y' in config
+            keyring = bool({'CONFIG_PACKAGE_gnome-keyring=y', 'CONFIG_PACKAGE_gnome-keyring=m'} & config)
             for apk_only in (True, False):
-                tests = runner.selected_tests(runner.ACTIVE_SUITES, 'artifact',
-                                              set(config.read_text().splitlines()), apk_only)
-                names = {name for _, name in tests}
-                self.assertIn('test-native-repository.py', names)
-                self.assertEqual('test-installer-artifacts.py' in names, profile == 'desktop' and not apk_only)
-                self.assertEqual('test-native-media.py' in names, not apk_only)
-                self.assertEqual('test-gnome-keyring.py' in names, profile == 'desktop')
+                with self.subTest(profile=profile, apk_only=apk_only):
+                    tests = runner.selected_tests(runner.ACTIVE_SUITES, 'artifact', config, apk_only)
+                    names = {name for _, name in tests}
+                    self.assertIn('test-native-repository.py', names)
+                    self.assertEqual('test-installer-artifacts.py' in names, iso and not apk_only)
+                    self.assertEqual('test-native-media.py' in names, not apk_only)
+                    self.assertEqual('test-gnome-keyring.py' in names, keyring)
+
+    def test_full_profile_preview(self):
+        for gate, checks in [('artifact', ('test-installer-artifacts.py', 'test-gnome-keyring.py')),
+                             ('vm', ('[vm] plasma', '[vm] iso', '[vm] components',
+                                     '[guest] test-native-kernel-guest.sh'))]:
+            with self.subTest(gate=gate):
+                result = subprocess.run([sys.executable, '-B', runner.__file__, '--gate', gate,
+                                         '--profile', 'full', '--list'], text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                lines = {line.strip() for line in result.stdout.splitlines()}
+                for check in checks:
+                    self.assertIn(check, lines)
 
     def test_skips_and_xml(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(runner, 'TESTS_DIR', Path(tmp)):

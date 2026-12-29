@@ -61,7 +61,10 @@ an existing implementation and workarounds that leave the root cause intact.
 Findings with one root cause should be grouped together. It reviews
 changes of uncertain origin. A pure upstream sync still uses quota and can
 return `approve` with a summary explaining that upstream code was skipped.
-It has no shell tool or writable checkout. Symlinks and
+The worker escapes invalid UTF-8 bytes and NUL as `\xNN` in `changes.diff`,
+`commits.txt` and `history.txt` so the reader can open them as text.
+Files in `tree/` retain their original bytes.
+Gemini has no shell tool or writable checkout. Symlinks and
 Git metadata are excluded from the source snapshot. The Google account
 used by `owrt-review` consumes Antigravity quota and review materials can
 be sent to Google. Only submit code suitable for that service.
@@ -182,14 +185,23 @@ cases. Invalid plans block the job.
 The artifact gate remains available locally. Register artifact checks that can
 run on a frozen bundle in both `ARTIFACT` and `FROZEN`.
 
-The two router profiles check the disk image. Desktop also checks the installer
-ISO, its offline repository and preflight behavior. Media tests compare the
-effective config and output digests to the image manifest. Choosing a profile
-does not rebuild the workspace. The VM stage reads the installed packages in the image manifest and checks an
-explicit profile against them. APK_ONLY applies to artifact jobs.
+[Native profiles](native_profiles.py) come from `configs/x86-64-native-*.config`.
+`router` and `router-dev` check the disk image. Both `desktop` and `full` also
+check the installer ISO, its offline repository and preflight behavior.
+`--apk-only` skips the media checks in artifact jobs.
+
+Choosing a profile does not rebuild the workspace. The artifact media test compares
+the profile with the effective configuration and verifies digests against the image
+manifest. The VM gate checks the installed packages and ISO in that manifest.
+Both checks use ISO availability and the presence of `gcc`, `gcc-full`,
+`openwrt-desktop` and `openwrt-build-deps`. The self-hosting package
+`openwrt-build-deps` distinguishes `desktop` from `full`. Both include `gcc-full`.
+Local VM previews with `--profile` use the snapshot. With `--frozen` even a
+preview checks the supplied image manifest.
 
 ```sh
 python3 -B scripts/tests/run-host-tests.py --gate artifact --profile router --list
+python3 -B scripts/tests/run-host-tests.py --gate artifact --profile full --list
 python3 -B scripts/tests/run-host-tests.py --gate artifact --profile router-dev --apk-only -j4
 python3 -B scripts/tests/run-host-tests.py --gate commit --suite systemd,luci -j4
 python3 -B scripts/tests/run-host-tests.py --verify-inventory
@@ -274,7 +286,7 @@ With a staged Weston RDP backend and desktop IME packages, run `python3 scripts/
 
 Jenkins runs the VM gate before publication. Locally, use the same
 entry point from the repository root. The commit and APK-only gates never boot
-guests. No extra router image is needed for desktop or router-dev builds.
+guests. Each profile uses its own image for the router checks.
 
 ```sh
 python3 -B scripts/tests/run-host-tests.py --gate vm --list
@@ -282,6 +294,7 @@ python3 -B scripts/tests/run-host-tests.py --gate vm
 python3 -B scripts/tests/run-host-tests.py --gate vm --suite smoke
 python3 -B scripts/tests/run-host-tests.py --gate vm --suite virtualization,systemd
 python3 -B scripts/tests/run-host-tests.py --gate vm --suite all --profile router --list
+python3 -B scripts/tests/run-host-tests.py --gate vm --profile full --list
 ```
 
 Without a selection the VM gate runs all applicable suites. Use `--suite`

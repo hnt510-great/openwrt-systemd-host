@@ -18,7 +18,7 @@ utilities. No individual `kmod-*` driver packages are needed in a new image.
 
 ## Package layout
 
-All three x86_64 profiles use the release format R = V-N-amd64.
+All native x86_64 profiles use the release format R = V-N-amd64.
 The seven Linux packages below have version V-rN. Never reuse an allocated identity.
 
 | Package | Contents or exact dependency |
@@ -117,7 +117,7 @@ without the formal kernel input record and asset directory.
 
 ## Legacy module loader
 
-The three native profiles select schema 3. The existing `ubox` recipe builds
+All current native profiles select schema 3. The existing `ubox` recipe builds
 `kmodloader-compat` as a feed-only APK (`m`). New amd64 disk images, live
 installers and their offline repositories exclude it. The six module tool
 alternatives point to `/usr/sbin/kmod`. Early storage and EFI drivers are

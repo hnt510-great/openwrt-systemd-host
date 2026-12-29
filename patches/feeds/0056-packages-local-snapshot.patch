@@ -8848,7 +8848,7 @@ index 7cef09d71b71a07c67adfe0b0a66d70e0e1f110f..9bc6ac073527130ee18b99deb069c6f8
  $(eval $(call BuildPackage,libmpc))
 +$(eval $(call BuildPackage,libmpc-dev))
 diff --git a/libs/libnvme/Makefile b/libs/libnvme/Makefile
-index ce7c28f502bab02f84079a1c21a4468c668d0f07..23db74329cb3c91bd35916e3d4c276bf18f456da 100644
+index a2d37fc5c5b3304e9a0be222cb70589df7cee3a5..b324a762228dc5c0a658bafc55810af4a5f19f6b 100644
 --- a/libs/libnvme/Makefile
 +++ b/libs/libnvme/Makefile
 @@ -16,6 +16,8 @@ PKG_LICENSE:=GPL-2.0-or-later
@@ -9927,7 +9927,7 @@ index 7bbcba725bbf8d1a39c64c72405798a455da8e4d..fe952717dc46ada639ab9570ed60db34
  $(eval $(call BuildPackage,libvorbis))
 +$(eval $(call BuildPackage,libvorbis-dev))
 diff --git a/libs/libvorbisidec/Makefile b/libs/libvorbisidec/Makefile
-index 06629b34e596010f1feedc71b711cf5143e340c0..76b2bbbaa88caf90d2780ebff8fabad5c4a2a7d3 100644
+index 9bd0359775f78ca4306ac05597e429d55aa83595..9878deede4060d5a3f3681cfdaa1c61ad48e6522 100644
 --- a/libs/libvorbisidec/Makefile
 +++ b/libs/libvorbisidec/Makefile
 @@ -18,7 +18,8 @@ PKG_MAINTAINER:=Ted Hess <thess@kitschensync.net>
@@ -11947,9 +11947,18 @@ index 482b87e5ecc76cb62d8c25e10dd1c77db2b11705..1ae8b6667981d1b6537857fbdaf9c938
  comment "Transport layer security"
  
 diff --git a/multimedia/ffmpeg/Makefile b/multimedia/ffmpeg/Makefile
-index 09a749d9f1ff40c1bb37babfbfd8deafbd0d8ee7..65586a26c87bc80883745c40b296abfc1107ce7e 100644
+index 171c33c6b680bdda418b65857c639734a9bfae42..b62e8f6b4e07cb0bb8205d1d45acdee9975e191c 100644
 --- a/multimedia/ffmpeg/Makefile
 +++ b/multimedia/ffmpeg/Makefile
+@@ -25,7 +25,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ffmpeg
+ PKG_VERSION:=9.1
+-PKG_RELEASE:=6
++PKG_RELEASE:=7
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
+ PKG_SOURCE_URL:=https://ffmpeg.org/releases/
 @@ -38,6 +38,21 @@ PKG_LICENSE_FILES:=COPYING.GPLv2 COPYING.GPLv3 COPYING.LGPLv2.1 COPYING.LGPLv3
  PKG_CPE_ID:=cpe:/a:ffmpeg:ffmpeg
  
@@ -18854,10 +18863,19 @@ index f7dec67fd8902bf15901c62fff4d6883c401fd23..dff22c7a50b2792a540dc3e1a6f899f2
  
  define Package/psmisc
 diff --git a/utils/qemu/Makefile b/utils/qemu/Makefile
-index 81b761e5ce06f3c60d83675769326ddcbe74dcee..f72c9052a1259150fa57ab4ca4c14ee05e331517 100644
+index 28f9b61b534a2a7fcf35890d365cb71bcd1dfca5..0efb529e1fe1a5b493757aa7a363c152979e2915 100644
 --- a/utils/qemu/Makefile
 +++ b/utils/qemu/Makefile
-@@ -23,18 +23,21 @@ PKG_BUILD_PARALLEL:=1
+@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=qemu
+ PKG_VERSION:=11.1.3
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
+ PKG_SOURCE_URL:=https://download.qemu.org/
+@@ -24,18 +24,21 @@ PKG_BUILD_PARALLEL:=1
  PKG_INSTALL:=1
  PKG_BUILD_FLAGS:=no-mips16
  
@@ -18885,7 +18903,7 @@ index 81b761e5ce06f3c60d83675769326ddcbe74dcee..f72c9052a1259150fa57ab4ca4c14ee0
  
  define Package/virtio-console-helper
    SECTION:=utils
-@@ -46,7 +49,18 @@ endef
+@@ -47,7 +50,18 @@ endef
  
  define Package/virtio-console-helper/install
  	$(INSTALL_DIR) $(1)/etc/hotplug.d/virtio-ports
@@ -18904,7 +18922,7 @@ index 81b761e5ce06f3c60d83675769326ddcbe74dcee..f72c9052a1259150fa57ab4ca4c14ee0
  endef
  
  
-@@ -68,7 +82,7 @@ define Package/qemu-ga/install
+@@ -69,7 +83,7 @@ define Package/qemu-ga/install
  	$(INSTALL_BIN) ./files/10-qemu-ga.hotplug $(1)/etc/hotplug.d/virtio-ports/10-qemu-ga
  endef
  
@@ -18913,7 +18931,7 @@ index 81b761e5ce06f3c60d83675769326ddcbe74dcee..f72c9052a1259150fa57ab4ca4c14ee0
  
  
  define Package/qemu-bridge-helper
-@@ -81,8 +95,9 @@ define Package/qemu-bridge-helper
+@@ -82,8 +96,9 @@ define Package/qemu-bridge-helper
  endef
  
  define Package/qemu-bridge-helper/install
@@ -18925,7 +18943,7 @@ index 81b761e5ce06f3c60d83675769326ddcbe74dcee..f72c9052a1259150fa57ab4ca4c14ee0
  	$(INSTALL_DIR) $(1)/etc/qemu
  	$(INSTALL_DATA) ./files/bridge.conf $(1)/etc/qemu
  endef
-@@ -94,7 +109,7 @@ define Package/qemu-img
+@@ -95,7 +110,7 @@ define Package/qemu-img
   SUBMENU:=Virtualization
   TITLE:=QEMU Image utility
   URL:=https://www.qemu.org
@@ -18934,7 +18952,7 @@ index 81b761e5ce06f3c60d83675769326ddcbe74dcee..f72c9052a1259150fa57ab4ca4c14ee0
  endef
  
  define Package/qemu-img/install
-@@ -109,7 +124,7 @@ define Package/qemu-nbd
+@@ -110,7 +125,7 @@ define Package/qemu-nbd
   SUBMENU:=Virtualization
   TITLE:=QEMU Network Block Device Utility
   URL:=https://www.qemu.org
@@ -18943,7 +18961,7 @@ index 81b761e5ce06f3c60d83675769326ddcbe74dcee..f72c9052a1259150fa57ab4ca4c14ee0
  endef
  
  define Package/qemu-nbd/install
-@@ -199,10 +214,14 @@ define qemu-target
+@@ -200,10 +215,14 @@ define qemu-target
  	+QEMU_UI_VNC_JPEG:libjpeg \
  	+QEMU_UI_VNC_SASL:libsasl2 \
  	+QEMU_UI_SPICE:libspice-server \
@@ -18959,7 +18977,7 @@ index 81b761e5ce06f3c60d83675769326ddcbe74dcee..f72c9052a1259150fa57ab4ca4c14ee0
    endef
  
    define Package/qemu-$(1)/description
-@@ -273,7 +292,69 @@ config QEMU_ZSTD
+@@ -274,7 +293,69 @@ config QEMU_ZSTD
  	bool "QEMU ZSTD compression support"
  	default n
  
@@ -19029,7 +19047,7 @@ index 81b761e5ce06f3c60d83675769326ddcbe74dcee..f72c9052a1259150fa57ab4ca4c14ee0
  endef
  
  PKG_CONFIG_DEPENDS += \
-@@ -281,36 +362,23 @@ PKG_CONFIG_DEPENDS += \
+@@ -282,36 +363,23 @@ PKG_CONFIG_DEPENDS += \
  	CONFIG_QEMU_UI_VNC_JPEG \
  	CONFIG_QEMU_UI_VNC_SASL \
  	CONFIG_QEMU_UI_SPICE \
@@ -19071,108 +19089,118 @@ index 81b761e5ce06f3c60d83675769326ddcbe74dcee..f72c9052a1259150fa57ab4ca4c14ee0
 +	--host-cc=/usr/bin/gcc --disable-fortify-source --disable-stack-protector
  
  # VHost features
--CONFIGURE_ARGS +=			\
-+NATIVE_CONFIGURE_ARGS +=			\
- 	--enable-vhost-crypto		\
- 	--enable-vhost-kernel		\
- 	--enable-vhost-net		\
-@@ -319,7 +387,7 @@ CONFIGURE_ARGS +=			\
- 	--enable-vhost-vdpa		\
+-CONFIGURE_ARGS += \
++NATIVE_CONFIGURE_ARGS += \
+ 	--enable-vhost-crypto \
+ 	--enable-vhost-kernel \
+ 	--enable-vhost-net \
+@@ -320,7 +388,7 @@ CONFIGURE_ARGS += \
+ 	--enable-vhost-vdpa
  
  # Image formats support
--CONFIGURE_ARGS +=			\
-+NATIVE_CONFIGURE_ARGS +=			\
- 	--disable-bochs			\
- 	--disable-cloop			\
- 	--disable-dmg			\
-@@ -330,14 +398,14 @@ CONFIGURE_ARGS +=			\
- 	--disable-parallels		\
+-CONFIGURE_ARGS += \
++NATIVE_CONFIGURE_ARGS += \
+ 	--disable-bochs \
+ 	--disable-cloop \
+ 	--disable-dmg \
+@@ -334,14 +402,14 @@ CONFIGURE_ARGS += \
+ 	--disable-vvfat
  
  # system/user-mode emulation
--CONFIGURE_ARGS +=			\
-+NATIVE_CONFIGURE_ARGS +=			\
- 	--disable-user			\
- 	--disable-bsd-user		\
- 	--disable-linux-user		\
- 	--enable-system			\
+-CONFIGURE_ARGS += \
++NATIVE_CONFIGURE_ARGS += \
+ 	--enable-system \
+ 	--disable-bsd-user \
+ 	--disable-linux-user \
+ 	--disable-user
  
  # accel
--CONFIGURE_ARGS +=			\
-+NATIVE_CONFIGURE_ARGS +=			\
- 	--disable-hvf			\
- 	--disable-whpx			\
- 	--disable-xen			\
-@@ -345,13 +413,13 @@ CONFIGURE_ARGS +=			\
- 	--enable-tcg			\
+-CONFIGURE_ARGS += \
++NATIVE_CONFIGURE_ARGS += \
+ 	--enable-kvm \
+ 	--enable-tcg \
+ 	--disable-hvf \
+@@ -351,7 +419,7 @@ CONFIGURE_ARGS += \
+ 	--disable-xen
  
  # UI
--CONFIGURE_ARGS +=			\
-+NATIVE_CONFIGURE_ARGS +=			\
- 	--disable-cocoa			\
- 	--disable-gtk			\
- 	--disable-sdl			\
- 	--disable-sdl-image		\
- 	--$(if $(CONFIG_QEMU_UI_SPICE),enable,disable)-spice			\
--	--disable-virglrenderer		\
-+	--$(if $(CONFIG_QEMU_VIRGLRENDERER),enable,disable)-virglrenderer		\
- 	--$(if $(CONFIG_QEMU_UI_VNC),enable,disable)-vnc			\
- 	--$(if $(CONFIG_QEMU_UI_VNC_JPEG),enable,disable)-vnc-jpeg		\
- 	--$(if $(CONFIG_QEMU_UI_VNC_SASL),enable,disable)-vnc-sasl		\
-@@ -361,7 +429,7 @@ CONFIGURE_ARGS +=			\
- 	--enable-iconv			\
+-CONFIGURE_ARGS += \
++NATIVE_CONFIGURE_ARGS += \
+ 	--enable-curses \
+ 	--enable-iconv \
+ 	--disable-cocoa \
+@@ -359,7 +427,7 @@ CONFIGURE_ARGS += \
+ 	--disable-gtk \
+ 	--disable-sdl \
+ 	--disable-sdl-image \
+-	--disable-virglrenderer \
++	--$(if $(CONFIG_QEMU_VIRGLRENDERER),enable,disable)-virglrenderer \
+ 	--disable-vte \
+ 	--$(if $(CONFIG_QEMU_UI_SPICE),enable,disable)-spice \
+ 	--$(if $(CONFIG_QEMU_UI_VNC),enable,disable)-vnc \
+@@ -367,7 +435,7 @@ CONFIGURE_ARGS += \
+ 	--$(if $(CONFIG_QEMU_UI_VNC_SASL),enable,disable)-vnc-sasl
  
  # Features for performance & no external dependency
--CONFIGURE_ARGS +=			\
-+NATIVE_CONFIGURE_ARGS +=			\
- 	--enable-coroutine-pool		\
- 	--enable-crypto-afalg		\
- 	--enable-membarrier		\
-@@ -377,7 +445,7 @@ CONFIGURE_ARGS +=			\
+-CONFIGURE_ARGS += \
++NATIVE_CONFIGURE_ARGS += \
+ 	--enable-coroutine-pool \
+ 	--enable-crypto-afalg \
+ 	--enable-lto \
+@@ -383,7 +451,7 @@ CONFIGURE_ARGS += \
  #	  grep -qE "(--enable|--disable)${arg#--disable}" "$openwrt_makefile" || echo "$arg"
  #	done
  #
--CONFIGURE_ARGS +=			\
-+NATIVE_CONFIGURE_ARGS +=			\
- 	--audio-drv-list=''		\
- 	--disable-af-xdp                \
- 	--disable-attr			\
-@@ -403,8 +471,8 @@ CONFIGURE_ARGS +=			\
- 	--disable-libssh		\
- 	--$(if $(CONFIG_QEMU_DEV_USB),enable,disable)-libusb		\
- 	--disable-libkeyutils           \
--	--disable-linux-aio		\
--	--disable-linux-io-uring	\
-+	--$(if $(CONFIG_QEMU_LINUX_AIO),enable,disable)-linux-aio	\
-+	--$(if $(CONFIG_QEMU_IO_URING),enable,disable)-linux-io-uring	\
- 	--disable-lzfse			\
- 	--disable-lzo			\
- 	--disable-modules		\
-@@ -413,7 +481,7 @@ CONFIGURE_ARGS +=			\
- 	--disable-netmap		\
- 	--disable-nettle		\
- 	--disable-numa			\
--	--disable-opengl		\
-+	--$(if $(CONFIG_QEMU_OPENGL),enable,disable)-opengl		\
- 	--disable-plugins		\
- 	--disable-qom-cast-debug	\
- 	--disable-rbd			\
-@@ -431,7 +499,7 @@ CONFIGURE_ARGS +=			\
- 	--disable-sparse		\
- 	--disable-strip			\
- 	--disable-tcg-interpreter	\
--	--disable-tpm			\
-+	--$(if $(CONFIG_QEMU_TPM),enable,disable)-tpm		\
- 	--disable-usb-redir		\
- 	--disable-vde			\
- 	--disable-virtfs		\
-@@ -442,20 +510,21 @@ CONFIGURE_ARGS +=			\
- 	--disable-selinux		\
- 	--disable-oss			\
- 	--disable-alsa			\
-+	--$(if $(CONFIG_QEMU_AUDIO_PIPEWIRE),enable,disable)-pipewire	\
- 	--disable-pa			\
- 	--disable-vduse-blk-export	\
- 	--disable-libdw			\
+-CONFIGURE_ARGS += \
++NATIVE_CONFIGURE_ARGS += \
+ 	--audio-drv-list='' \
+ 	--disable-af-xdp \
+ 	--disable-alsa \
+@@ -400,7 +468,6 @@ CONFIGURE_ARGS += \
+ 	--disable-debug-mutex \
+ 	--disable-debug-tcg \
+ 	--disable-docs \
+-	--disable-download \
+ 	--disable-fuse \
+ 	--disable-gcrypt \
+ 	--disable-fuzzing \
+@@ -414,8 +481,8 @@ CONFIGURE_ARGS += \
+ 	--disable-libpmem \
+ 	--disable-libssh \
+ 	--disable-libkeyutils \
+-	--disable-linux-aio \
+-	--disable-linux-io-uring \
++	--$(if $(CONFIG_QEMU_LINUX_AIO),enable,disable)-linux-aio \
++	--$(if $(CONFIG_QEMU_IO_URING),enable,disable)-linux-io-uring \
+ 	--disable-lzfse \
+ 	--disable-lzo \
+ 	--disable-modules \
+@@ -424,11 +491,11 @@ CONFIGURE_ARGS += \
+ 	--disable-netmap \
+ 	--disable-nettle \
+ 	--disable-numa \
+-	--disable-opengl \
++	--$(if $(CONFIG_QEMU_OPENGL),enable,disable)-opengl \
+ 	--disable-oss \
+ 	--disable-pa \
+ 	--disable-passt \
+-	--disable-pipewire \
++	--$(if $(CONFIG_QEMU_AUDIO_PIPEWIRE),enable,disable)-pipewire \
+ 	--disable-plugins \
+ 	--disable-qom-cast-debug \
+ 	--disable-rbd \
+@@ -443,7 +510,7 @@ CONFIGURE_ARGS += \
+ 	--disable-sparse \
+ 	--disable-strip \
+ 	--disable-tcg-interpreter \
+-	--disable-tpm \
++	--$(if $(CONFIG_QEMU_TPM),enable,disable)-tpm \
+ 	--disable-ubsan \
+ 	--disable-usb-redir \
+ 	--disable-vde \
+@@ -456,16 +523,16 @@ CONFIGURE_ARGS += \
+ 	--$(if $(CONFIG_QEMU_SECCOMP),enable,disable)-seccomp \
+ 	--$(if $(CONFIG_QEMU_ZSTD),enable,disable)-zstd
  
 -CONFIGURE_ARGS += --target-list='$(foreach target,$(qemu-target-list),$(if $(CONFIG_PACKAGE_qemu-$(target)),$(target)))'
 -CONFIGURE_ARGS += $(if $(CONFIG_PACKAGE_qemu-ga),--enable-guest-agent)

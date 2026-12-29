@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import textwrap
 import time
 
@@ -90,11 +91,17 @@ def prepare(source, base, sha):
         ('commits.txt', ['log', '--format=%H%n%B', base + '..' + sha]),
         ('history.txt', ['log', '--format=%h %s', sha]),
     ):
-        with (work / name).open('wb') as stream:
+        # Git writes raw bytes to the descriptor. Decode in chunks so a single
+        # non-UTF-8 byte cannot make the reviewer reject the entire report.
+        with tempfile.TemporaryFile(mode='w+', dir=work, encoding='utf-8',
+                                    errors='backslashreplace', newline='') as raw, \
+                (work / name).open('w', encoding='utf-8', newline='') as stream:
+            subprocess.run(['git', *args], cwd=source, stdout=raw, check=True, timeout=30)
+            raw.seek(0)
             if name == 'changes.diff':
-                stream.write(f'main {base}\ncandidate {sha}\n'.encode())
-                stream.flush()  # Git writes directly to the shared file descriptor.
-            subprocess.run(['git', *args], cwd=source, stdout=stream, check=True, timeout=30)
+                stream.write(f'main {base}\ncandidate {sha}\n')
+            while chunk := raw.read(65536):
+                stream.write(chunk.replace('\0', r'\x00'))
     return work
 
 

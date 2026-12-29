@@ -284,7 +284,7 @@ def smoke_root(repo, selected_m2, candidate_root, manifest, config):
             repo, env=env)
 
 
-def activate(repo, repo_dir, root_dir, manifest, m2_dir, candidate, keys, published_m2):
+def activate(repo, repo_dir, root_dir, manifest, m2_dir, candidate, keys, published_m2, work):
     """Commit the changed batch under the caller's checkout lock, with scoped undo."""
     staging_repo = candidate / 'repo'
     m2_entries = package_entries(staging_repo, 'm2')
@@ -338,6 +338,10 @@ def activate(repo, repo_dir, root_dir, manifest, m2_dir, candidate, keys, publis
                     os.replace(live, old)
                 moved.append((live, old, had_old))
                 os.replace(new, live)
+            # Commit last, inside the rollback scope. The workspace can be
+            # on a different filesystem from the candidate.
+            receipts = toolchain_packages.RECEIPTS
+            write_text_atomic(work / receipts, (candidate / receipts).read_text())
         except BaseException:
             for live, old, had_old in reversed(moved):
                 if live.exists():
@@ -500,7 +504,12 @@ def ensure(args):
 
         import_m2_to_repo(repo, selected_m2, staging_repo, keys / 'private-key.pem',
                           keys / 'public-key.pem', bootstrap_uapi=True)
-        toolchain_packages.ensure_packages(repo, selected_m2, staging_repo, config, work,
+        # Seed the cache for a restore without exposing provisional receipts
+        # or dropping unrelated userspace records on successful activation.
+        receipts = toolchain_packages.RECEIPTS
+        if (work / receipts).is_file():
+            write_text_atomic(candidate / receipts, (work / receipts).read_text())
+        toolchain_packages.ensure_packages(repo, selected_m2, staging_repo, config, candidate,
                                            toolchain_packages.SUPPORT, reuse_from=repo_dir)
         try:
             previous_root = json.loads(manifest.read_text())
@@ -549,7 +558,7 @@ def ensure(args):
         if inputs != m2.effective_build_inputs(repo, config):
             raise RuntimeError('M2 build inputs changed while preparing the candidate')
         activate(repo, repo_dir, root_dir, manifest, m2_dir, candidate, keys,
-                 selected_m2 if rebuild else None)
+                 selected_m2 if rebuild else None, work)
         write_compiler_inputs(work, m2_dir)
 
 

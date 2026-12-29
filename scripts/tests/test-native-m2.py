@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from native_profiles import PROFILES
 from native_test import APK, HOST
 
 
@@ -1404,6 +1405,104 @@ class NativeM2VerifyAndCompareTests(unittest.TestCase):
 
 
 class NativeM2RecipeDumpTests(unittest.TestCase):
+    def test_offload_pins_only_invalidate_packaging(self):
+        version = recipes.gcc16.VERSION
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            tree = work / 'tree'
+            devel = tree / 'package/devel'
+            devel.mkdir(parents=True)
+            for path in ('rules.mk', 'include', 'scripts', 'configs', 'toolchain', 'feeds'):
+                (tree / path).symlink_to(REPO_ROOT / path)
+            for path in ('gcc-addon.mk', 'gcc-addon-pack.mk', 'gcc-offload.sh'):
+                (devel / path).write_bytes((REPO_ROOT / 'package/devel' / path).read_bytes())
+            config = work / 'config'
+            config.write_text('CONFIG_USE_APK=y\nCONFIG_TARGET_BOARD="x86"\nCONFIG_TARGET_SUBTARGET="64"\n')
+            repo = work / 'repo'
+            repo.mkdir()
+            (repo / f'gcc-{version}-r2.apk').touch()
+            for device in ('nvptx', 'amdgcn'):
+                with self.subTest(device=device):
+                    name = 'gcc-offload-' + device
+                    recipe = 'package/devel/' + name
+                    (tree / recipe).mkdir()
+                    (tree / recipe / 'Makefile').write_bytes((REPO_ROOT / recipe / 'Makefile').read_bytes())
+                    peer = 'gcc-plugin-' + device
+                    apk = repo / f'{peer}-{version}-r3.apk'
+                    apk.touch()
+                    key = work / f'build_dir/{name}-{version}/.pkgdir/{name}.pack-key'
+                    output = work / 'inputs'
+
+                    def stamps():
+                        subprocess.run([
+                            'make', '-rs', '-C', tree / recipe, f'TOPDIR={tree}', f'BUILD_SUBDIR={recipe}',
+                            'NATIVE_BUILD=1', f'NATIVE_HOST_ROOT={HOST}', f'NATIVE_WORK_DIR={work}',
+                            f'NATIVE_REPO_DIR={repo}',
+                            f'DOTCONFIG={config}', f'NATIVE_SELECT_PACKAGES={name}',
+                            'NATIVE_APK_REUSE_INPUTS=1', 'NATIVE_EXPLAIN_INPUTS=1',
+                            f'NATIVE_INPUT_OUTPUT={output}', 'native-build-inputs', key,
+                        ], check=True)
+                        fields = dict(line.split('=', 1) for line in output.read_text().splitlines() if '=' in line)
+                        return fields['REUSE_PREPARED_STAMP'], fields['CONFIGURED_STAMP']
+
+                    before = stamps()
+                    self.assertRegex(before[0], r'\.prepared_[0-9a-f]{64}_')
+                    self.assertRegex(before[1], r'\.configured_[0-9a-f]{32}')
+                    original = key.read_bytes(), key.stat().st_mtime_ns
+                    with (devel / 'gcc-addon-pack.mk').open('a') as f:
+                        f.write('\n# Packaging-only edit\n')
+                    self.assertEqual(stamps(), before)
+                    self.assertEqual((key.read_bytes(), key.stat().st_mtime_ns), original)
+
+                    apk.rename(repo / f'{peer}-{version}-r4.apk')
+                    self.assertEqual(stamps(), before)
+                    self.assertIn(f'Depends: gcc={version}-r2, {peer}={version}-r4', key.read_text())
+                    with (devel / 'gcc-offload.sh').open('a') as f:
+                        f.write('\nexport CFLAGS_FOR_TARGET=-O1\n')
+                    self.assertNotEqual(stamps()[0], before[0])
+
+    def test_addon_pack_keys_require_unique_compiler_and_peer_without_prepare(self):
+        version = recipes.gcc16.VERSION
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            config = work / 'config'
+            config.write_text('CONFIG_USE_APK=y\nCONFIG_TARGET_BOARD="x86"\nCONFIG_TARGET_SUBTARGET="64"\n')
+            repo = work / 'repo'
+            repo.mkdir()
+            gcc = repo / f'gcc-{version}-r2.apk'
+            gcc.touch()
+            for name, peer in (('gcc-offload-amdgcn', 'gcc-plugin-amdgcn'), ('gcc-offload-nvptx', 'gcc-plugin-nvptx'),
+                               ('gcc-gcobol', 'gcc-cobol-frontend'), ('gcc-plugin-amdgcn', 'libgomp1')):
+                with self.subTest(package=name):
+                    recipe = 'package/devel/' + name
+                    key = work / f'build_dir/{name}-{version}/.pkgdir/{name}.pack-key'
+                    cmd = ['make', '-rs', '-C', REPO_ROOT / recipe, f'TOPDIR={REPO_ROOT}', f'BUILD_SUBDIR={recipe}',
+                           'NATIVE_BUILD=1', f'NATIVE_WORK_DIR={work}', f'NATIVE_REPO_DIR={repo}',
+                           f'DOTCONFIG={config}', f'NATIVE_SELECT_PACKAGES={name}', key]
+                    apk = repo / f'{peer}-{version}-r3.apk'
+                    apk.touch()
+                    subprocess.run(cmd, check=True)
+                    before = key.read_text()
+                    self.assertIn(f'Depends: gcc={version}-r2, {peer}={version}-r3', before)
+                    if name == 'gcc-gcobol':
+                        self.assertIn(f', libgcobol2={version}-r', before)
+
+                    def rejected(count):
+                        result = subprocess.run(cmd, capture_output=True, text=True)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(f'{name} requires exactly one', result.stderr)
+                        self.assertIn(f'found {count}', result.stderr)
+                        self.assertEqual(key.read_text(), before)
+
+                    for required in (gcc, apk):
+                        duplicate = repo / (required.stem + '0.apk')
+                        duplicate.touch()
+                        rejected(2)
+                        duplicate.unlink()
+                        required.unlink()
+                        rejected(0)
+                        required.touch()
+
     def test_glibc32_configure_uses_matching_c_and_cxx(self):
         makefile = r'''
 qstrip = $(subst ",,$(1))
@@ -1447,8 +1546,7 @@ $(eval $(check))
         if not (REPO_ROOT / 'package/feeds/packages/gcc/Makefile').is_file():
             self.skipTest('requires installed feeds')
         hashes = set()
-        for profile in ('router', 'router-dev', 'desktop'):
-            config = REPO_ROOT / f'configs/x86-64-native-{profile}.config'
+        for config in PROFILES.values():
             result = recipes.effective_build_inputs(REPO_ROOT, config, (recipes.m2_1_spec(),))
             hashes.add(result['sha256'])
             gcc = result['packages'][recipes.m2_1_spec().target]

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 include $(TOPDIR)/rules.mk
 PKG_NAME:=gcc-offload-amdgcn
-SCAN_DEPS = ../gcc-addon.mk
+SCAN_DEPS = ../gcc-addon.mk ../gcc-addon-pack.mk
 GCC_ADDON:=amdgcn
 GCC_DEVICE:=amdgcn-amdhsa
 GCC_ADDON_TOOLS:=llvm-tools lld
