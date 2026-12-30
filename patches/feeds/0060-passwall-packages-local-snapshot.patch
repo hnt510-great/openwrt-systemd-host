@@ -3624,9 +3624,18 @@ index a59ca1cb3d3a6dcea9195a4f988f7203ff28288a..81a00d6fb220f62aa11efbfce396639b
  PKG_USE_MIPS16:=0
  PKG_BUILD_FLAGS:=no-mips16
 diff --git a/xray-core/Makefile b/xray-core/Makefile
-index f7aca8a8d07a5b03bee266a56dcf22d2821b73bd..d50a0acbcd051dfadc8c218af9492711a1c754c1 100644
+index f7aca8a8d07a5b03bee266a56dcf22d2821b73bd..252a496491332f13d53b93ccc226383e4aa21451 100644
 --- a/xray-core/Makefile
 +++ b/xray-core/Makefile
+@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=Xray-core
+ PKG_VERSION:=26.12.22
+-PKG_RELEASE:=1
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/XTLS/Xray-core/tar.gz/v$(PKG_VERSION)?
 @@ -12,7 +12,6 @@ PKG_MAINTAINER:=Tianling Shen <cnsztl@immortalwrt.org>
  PKG_LICENSE:=MPL-2.0
  PKG_LICENSE_FILES:=LICENSE
@@ -3660,7 +3669,7 @@ index f7aca8a8d07a5b03bee266a56dcf22d2821b73bd..d50a0acbcd051dfadc8c218af9492711
  define Package/xray/description
    Xray, Penetrates Everything. It helps you to build your own computer network.
    It secures your network connections and thus protects your privacy.
-@@ -47,8 +57,13 @@ define Package/xray-core/description
+@@ -47,6 +57,12 @@ define Package/xray-core/description
    $(call Package/xray/description)
  endef
  
@@ -3671,11 +3680,9 @@ index f7aca8a8d07a5b03bee266a56dcf22d2821b73bd..d50a0acbcd051dfadc8c218af9492711
 +endef
 +
  define Package/xray-core/conffiles
--/etc/xray/
+ /etc/xray/
  /etc/config/xray
- endef
- 
-@@ -56,6 +71,22 @@ define Package/xray-core/install
+@@ -56,6 +72,22 @@ define Package/xray-core/install
  	$(call GoPackage/Package/Install/Bin,$(PKG_INSTALL_DIR))
  	$(INSTALL_DIR) $(1)/usr/bin/
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/main $(1)/usr/bin/xray

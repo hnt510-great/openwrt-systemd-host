@@ -18700,10 +18700,10 @@ index 1081c0f2838523a6fdeea5776e35bc09228efaf3..4be2b4a68b33771c74d9543ae0957020
  $(eval $(call BuildPackage,python3-awscli))
 -$(eval $(call BuildPackage,python3-awscli-src))
 diff --git a/lang/python/python-babel/Makefile b/lang/python/python-babel/Makefile
-index 8bbeafd12080f121bc297d8fb1b1a61b21e59837..ec43648104b36691617ef47d4cc8b62ce7fee98e 100644
+index 8bbeafd12080f121bc297d8fb1b1a61b21e59837..e077bad5993b22917a59e6bcee014cfafede7810 100644
 --- a/lang/python/python-babel/Makefile
 +++ b/lang/python/python-babel/Makefile
-@@ -18,19 +18,11 @@ PKG_MAINTAINER:=Josef Schlehofer <pepe.schlehofer@gmail.com>
+@@ -18,19 +18,24 @@ PKG_MAINTAINER:=Josef Schlehofer <pepe.schlehofer@gmail.com>
  PKG_LICENSE:=BSD-3-Clause
  PKG_LICENSE_FILES:=LICENSE
  
@@ -18721,10 +18721,23 @@ index 8bbeafd12080f121bc297d8fb1b1a61b21e59837..ec43648104b36691617ef47d4cc8b62c
 -include $(INCLUDE_DIR)/host-build.mk
  include ../python3-package.mk
 -include ../python3-host-build.mk
++
++# Clean setuptools output on reconfigure. Upstream make clean deletes the
++# CLDR data shipped in the source distribution.
++NATIVE_BUILD_DIR:=$(PKG_BUILD_DIR)/build
++
++define Babel/CheckData
++	cd "$(PKG_BUILD_DIR)" && for data in babel/global.dat babel/locale-data/*.dat; do \
++		test -s "$(PKG_INSTALL_DIR)$(PYTHON3_PKG_DIR)/$$$$data" || { \
++			echo "Missing installed Babel data file $$$$data" >&2; exit 1; \
++		}; \
++	done
++endef
++Hooks/Install/Post += Babel/CheckData
  
  define Package/python3-babel
    SUBMENU:=Python
-@@ -38,12 +30,7 @@ define Package/python3-babel
+@@ -38,12 +43,7 @@ define Package/python3-babel
    CATEGORY:=Languages
    TITLE:=Internationalization utilities
    URL:=https://babel.pocoo.org/
@@ -18738,7 +18751,7 @@ index 8bbeafd12080f121bc297d8fb1b1a61b21e59837..ec43648104b36691617ef47d4cc8b62c
  endef
  
  define Package/python3-babel/description
-@@ -54,5 +41,3 @@ endef
+@@ -54,5 +54,3 @@ endef
  
  $(eval $(call Py3Package,python3-babel))
  $(eval $(call BuildPackage,python3-babel))
@@ -69864,7 +69877,7 @@ index 6579d1291663388ba62628988a87f8824635f8d6..d5131aaaa5864e7f617d217a1c4e519e
  endif
  
 diff --git a/sound/mpg123/Makefile b/sound/mpg123/Makefile
-index 2cbc8f90144a4d721cac2f373efbea0f618d9058..2bc37f08d8cbfe77b568a548ba499f4ccf17afd6 100644
+index 2cbc8f90144a4d721cac2f373efbea0f618d9058..43f8fec18f032a56937fd3646385eacd7f23df5c 100644
 --- a/sound/mpg123/Makefile
 +++ b/sound/mpg123/Makefile
 @@ -22,6 +22,8 @@ PKG_CPE_ID:=cpe:/a:mpg123:mpg123
@@ -69876,7 +69889,7 @@ index 2cbc8f90144a4d721cac2f373efbea0f618d9058..2bc37f08d8cbfe77b568a548ba499f4c
  include $(INCLUDE_DIR)/package.mk
  
  define Package/mpg123/Default
-@@ -64,59 +66,30 @@ define Package/mpg123
+@@ -64,59 +66,34 @@ define Package/mpg123
    DEPENDS+=+libmpg123 +alsa-lib +libout123 +libsyn123
  endef
  
@@ -69904,6 +69917,10 @@ index 2cbc8f90144a4d721cac2f373efbea0f618d9058..2bc37f08d8cbfe77b568a548ba499f4c
 -	CONFIGURE_ARGS += \
 +	NATIVE_CONFIGURE_ARGS += \
  		--with-cpu=aarch64
++else ifeq ($(ARCH),x86_64)
++	# Keep the x86-64 decoder set, including the dithered decoder.
++	NATIVE_CONFIGURE_ARGS += \
++		--with-cpu=x86-64
  else
 -	CONFIGURE_ARGS += \
 +	NATIVE_CONFIGURE_ARGS += \
@@ -69942,7 +69959,7 @@ index 2cbc8f90144a4d721cac2f373efbea0f618d9058..2bc37f08d8cbfe77b568a548ba499f4c
  define Package/libmpg123/install
  	$(INSTALL_DIR) $(1)/usr/lib
  	$(CP) \
-@@ -151,7 +124,23 @@ define Package/mpg123/install
+@@ -151,7 +128,23 @@ define Package/mpg123/install
  		$(1)/usr/lib/mpg123
  endef
  
@@ -80738,9 +80755,18 @@ index 9d6b4116a15974cfd32b54c877c1a7789c2fa636..79b114759727470c8485746b0794c544
  
  define Package/slide-switch
 diff --git a/utils/smartmontools/Makefile b/utils/smartmontools/Makefile
-index f987cf750c08ed93fbc584174b2a641706be07d4..299ae66b2fdfd2ca5f3aef700bad69debbcde18e 100644
+index f987cf750c08ed93fbc584174b2a641706be07d4..31e2b2a25b3a496ff8167031eb2852b64dbc605c 100644
 --- a/utils/smartmontools/Makefile
 +++ b/utils/smartmontools/Makefile
+@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=smartmontools
+ PKG_VERSION:=7.5
+-PKG_RELEASE:=1
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=@SF/smartmontools
 @@ -80,22 +80,18 @@ define Package/smartd-mail/description
    A script for mailing about SMART issues
  endef

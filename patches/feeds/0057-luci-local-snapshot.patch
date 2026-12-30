@@ -781,10 +781,19 @@ index 3230bb56fbd5a48dc01570a8127ad7bd5c739fdb..4741290f2af3749beac813c3d0437c91
  #~ "Configures the minimum delegated prefix length assigned to a requesting "
  #~ "downstream router, potentially overriding a requested prefix length. If "
 diff --git a/modules/luci-base/src/Makefile b/modules/luci-base/src/Makefile
-index 8ac82464458c8f268625455c32075902f774a09b..c574bef5a650cba8292b7b281305f310a281c472 100644
+index 8ac82464458c8f268625455c32075902f774a09b..8d95fc2a16b8f3e57deac3e4b2ce35e0224a3c3c 100644
 --- a/modules/luci-base/src/Makefile
 +++ b/modules/luci-base/src/Makefile
-@@ -32,3 +32,7 @@ install: compile
+@@ -12,6 +12,8 @@ lib/lmo.c: lib/plural_formula.c
+ core.so: lib/luci.o lib/lmo.o lib/plural_formula.o
+ 	$(CC) $(LDFLAGS) -shared -lcrypt -o $@ $^
+ 
++# Recompute the revision and branch supplied by the invoking make.
++.PHONY: version.uc
+ version.uc:
+ 	echo "export const revision = '$(LUCI_VERSION)', branch = '$(LUCI_GITBRANCH)';" > $@
+ 
+@@ -32,3 +34,7 @@ install: compile
  
  	mkdir -p $(DESTDIR)/usr/share/ucode/luci
  	cp version.uc $(DESTDIR)/usr/share/ucode/luci/version.uc
@@ -818,6 +827,25 @@ index c06190cb5459e5f2e37e35b16dd977fd6d357236..dbf44f2da42417385cce638579ff231f
  include ../../luci.mk
  
  # call BuildPackage - OpenWrt buildroot signature
+diff --git a/modules/luci-lua-runtime/src/Makefile b/modules/luci-lua-runtime/src/Makefile
+index 462270db8c71ebd4ff68b0ed5e1a314b517db130..dd497920a7dce3fcdec1218df9c61faf4448055d 100644
+--- a/modules/luci-lua-runtime/src/Makefile
++++ b/modules/luci-lua-runtime/src/Makefile
+@@ -10,11 +10,13 @@ plural_formula.c: plural_formula.y contrib/lemon
+ template_lmo.c: plural_formula.c
+ 
+ clean:
+-	rm -f contrib/lemon parser.so plural_formula.c plural_formula.h *.o
++	rm -f contrib/lemon parser.so plural_formula.c plural_formula.h *.o version.lua
+ 
+ parser.so: template_parser.o template_utils.o template_lmo.o template_lualib.o plural_formula.o
+ 	$(CC) $(LDFLAGS) $(FPIC) -shared -o $@ $^
+ 
++# Recompute the revision and branch supplied by the invoking make.
++.PHONY: version.lua
+ version.lua:
+ 	./mkversion.sh $@ $(LUCI_VERSION) "$(LUCI_GITBRANCH)"
+ 
 diff --git a/modules/luci-mod-dashboard/Makefile b/modules/luci-mod-dashboard/Makefile
 index fc3461d72edab091b0f519de67be73e4979687c2..e8b99f36707f45be409d60cb3ec9a7f2431c88b4 100644
 --- a/modules/luci-mod-dashboard/Makefile
