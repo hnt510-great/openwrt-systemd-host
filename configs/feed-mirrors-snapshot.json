@@ -2,49 +2,49 @@
   "packages": {
     "url": "https://github.com/openwrt/packages.git",
     "upstream": "upstream/master",
-    "base": "7e5bbc818d7d6e7a3f51c2a4e82b1477cd79f1de",
-    "commit": "76f420ea7f08022c983c0c01a3b59aaa21421011",
-    "tree": "dd5f90ae3c570f02b173724854343d7d59e76ccf",
+    "base": "52336aab4fe15139f90f136de9e1debe5df53ede",
+    "commit": "43db6267dfff31fa0481ae11cb8e13dab1aafc74",
+    "tree": "ac018c4d6fe1e871cc3d3dcd672cd4c201c6154d",
     "patch": "patches/feeds/0056-packages-local-snapshot.patch"
   },
   "luci": {
     "url": "https://github.com/openwrt/luci.git",
     "upstream": "upstream/master",
-    "base": "1db0ae9141363f166bcca188f8cbf3d4cce9a7d8",
-    "commit": "efbf236e5c9aa375bf5e725f817335aa297971a3",
-    "tree": "d36b3e53906bbcde9a50cd746811e7156d3d94ac",
+    "base": "ff50f328bfa7de48669c3605274138ad77923eb0",
+    "commit": "9cd7cd06ac05a09079beeb8ec4bdba01a346b274",
+    "tree": "0536eccb26c207e117087a7da44a11676e6bf2ab",
     "patch": "patches/feeds/0057-luci-local-snapshot.patch"
   },
   "video": {
     "url": "https://github.com/openwrt/video.git",
     "upstream": "upstream/master",
     "base": "c8482fac2429a5b62d396ca66b49cd43214a115e",
-    "commit": "8b0d6c5e4759f1bd9985c8f77cc27b62e297e368",
-    "tree": "75321cf57921985d84b59866b04fb401ebb12a2e",
+    "commit": "d8da2bb91ecffad9ff2476dfc8b026513bf11367",
+    "tree": "690b878e7e2ecd60ff8d860bb43868528d3734e2",
     "patch": "patches/feeds/0058-video-local-snapshot.patch"
   },
   "taskplan": {
     "url": "https://github.com/sirpdboy/luci-app-ddns-go.git",
     "upstream": "upstream/main",
     "base": "f3f42f9a91f5bf78accbeb2b98c0d8b41a94631e",
-    "commit": "d4d9289b83d4572a541686b71ee36e0ee3e92ca9",
-    "tree": "083df3b95dc7d30ed91d6f064854f482918e38f0",
+    "commit": "f9ca718aebe80768a679585e67a038432683cd62",
+    "tree": "1e6c6cb1068c5c6945e62d6d9ddc197b2d79670d",
     "patch": "patches/feeds/0059-taskplan-local-snapshot.patch"
   },
   "passwall_packages": {
     "url": "https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git",
     "upstream": "upstream/main",
     "base": "dbfcde844f84613eb6af24fbc4d59623bb5cbd6b",
-    "commit": "b15a1c957dbc4e06e9239ca70fc573aebdfb7841",
-    "tree": "bc38c3879455f74f9d71dafbb71347ec93813f6f",
+    "commit": "04fa4f06a1775995d3e3c8ac21c206d4a581b7e5",
+    "tree": "dc97e854e34b2a86164a0b8aba3307fac9214cf5",
     "patch": "patches/feeds/0060-passwall-packages-local-snapshot.patch"
   },
   "passwall_luci": {
     "url": "https://github.com/Openwrt-Passwall/openwrt-passwall.git",
     "upstream": "upstream/main",
-    "base": "1d248b9247e73462f8d692c3e2b812e9f0d9cf27",
-    "commit": "bacb391110155c12c2cc0287fd1caffca6537dd7",
-    "tree": "29f5190564292e6c58313afb6e43c5f883327e0a",
+    "base": "0a520028e8e6a7927bfb5414b47a71b17f5fdd53",
+    "commit": "c3277a93f2d741bbd8ad51a6127ff652c4ecbc91",
+    "tree": "8456f7ca7f87a7fc598b48f825464cc2d070660d",
     "patch": "patches/feeds/0061-passwall-luci-local-snapshot.patch"
   }
 }
