@@ -17,6 +17,10 @@ for routine builds. Both publishing wrappers can change the active feed.
 Start with `./scripts/publish-changed-feeds.sh --explain-publish` for existing outputs.
 Archived procedures and dated validation results describe earlier environments.
 
+For `build-and-publish`, [reuse the same workspace](docs/local-build.md#复用同一套构建目录)
+on every run and retry. Serialize builds, overwrite logs in `logs/ai-native-current/`
+and leave output paths unchanged unless the user requests isolation.
+
 [M11](docs/native-build-m11-validation.md) unified the build;
 [M12](docs/native-kernel-m12.md) covers the common amd64 kernel. Reproduce M4 only
 with the [historical checkout and configuration](docs/archive/native/native-userspace-m4-plan.md).
@@ -191,7 +195,7 @@ git diff --check
 ```
 
 - **VM / Target-only checks**: `scripts/tests/*-guest*.sh|py` (including `nas-systemd-guest.py`, `samba4-systemd-guest.py`, `systemd-service-bridge-guest.py`), `scripts/test-image-network.py`, `scripts/tests/test-daed-vm.py`, `scripts/tests/test-libvirt-secondary-drivers.py` (target-only with `sudo`), and hardware/display probes (`firefox-smoke.sh`, `desktop-kernel-smoke.py`, `sunshine-stream-*`). Always report source checks, disposable VM results, and physical router validation separately.
-- **Documentation Pairs**: Every feature pairs `docs/<topic>.md` with a hand-written `docs/<topic>-validation.md` recording the image path, SHA-256, `| Check | Result |` table, explicit scope statement, and external evidence directory (`/srv/openwrt-validation/<topic>-validation-YYYYMMDD/`). Match the language (English for new docs, Chinese for legacy Chinese docs) of neighboring files.
+- **Documentation pairs** record the image path, SHA-256, results table, scope and a pointer to retained evidence in `docs/<topic>-validation.md` alongside `docs/<topic>.md`. Keep the evidence compact and reuse the build workspace. Match the language of neighboring files.
 
 ---
 

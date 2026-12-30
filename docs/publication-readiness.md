@@ -52,7 +52,9 @@ own exact-image VM gate. See [scheduled maintenance](scheduled-maintenance.md).
 
 ## Build and validate
 
-For a rolling candidate that skips media generation:
+Keep the [same build workspace](local-build.md#复用同一套构建目录) through
+rolling builds, fixes and retries. Each new frozen candidate has a separate
+bundle path. To skip media generation, run the rolling build.
 
 ```sh
 python3 scripts/build-and-publish.py build-only --rolling -j16

@@ -88,7 +88,9 @@ readlink /srv/openwrt-feeds/public/active
 python3 -B scripts/tests/run-host-tests.py --gate vm --frozen "$candidate" --suite all --list
 ```
 
-将 JSON 保存到冻结目录之外，例如 `plan=$(mktemp)` 创建的文件。使用 UTF-8，最大 64 KiB。
+将 JSON 保存到冻结目录之外。AI 串行操作时复用 `plan=logs/ai-native-current/vm-test-plan.json`，
+写入前确认父目录存在。每次都核对当前冻结包摘要和发布基线，变化时重新生成计划。
+提交后保留 Jenkins 收到的批次记录。使用 UTF-8，最大 64 KiB。
 下面假设只改变了拨号配置，提交前应替换摘要、批次名和判断内容。
 
 ```json

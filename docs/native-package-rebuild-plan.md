@@ -81,19 +81,22 @@ M2 和原生构建根通过校验后，日常 UAPI 包的摘要变化只触发�
 
 ## 只读检查
 
-在有实际构建输出的源码树下，对目标配方使用 `native-build-inputs`。下面用
+在[原构建工作区](local-build.md#复用同一套构建目录)对目标配方使用 `native-build-inputs`。下面用
 `hardware-support` 演示，查询只向指定文件写结果，不执行构建配方。
 
 ```sh
+(
+set -eu
 work="$PWD/build_dir/native"
 output="$(mktemp)"
+trap 'unlink "$output"' EXIT
 recipe=package/system/hardware-support
 make -sr -C "$recipe" TOPDIR="$PWD" BUILD_SUBDIR="$recipe" NATIVE_BUILD=1 \
   NATIVE_WORK_DIR="$work" DOTCONFIG="$work/tmp/.effective.config" \
   NATIVE_APK_REUSE_INPUTS=1 NATIVE_EXPLAIN_INPUTS=1 \
   NATIVE_INPUT_OUTPUT="$output" native-build-inputs
 grep -E '^(COMPILER_|DEVELOPMENT_INPUTS|CHANGED_TOOLS|TOOL_REPACK|INPUT_STAMP|CONFIGURED_STAMP|REUSE_(APKS|PREPARED_STAMP|BUILT_STAMP))' "$output"
-rm -f "$output"
+)
 ```
 
 多变体或自动补选包要沿用顶层 Make 传入的 `BUILD_VARIANT`、`ALL_VARIANTS` 和

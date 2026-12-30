@@ -223,7 +223,7 @@ individual cases. JUnit records a separate skipped entry for partial scripts.
 
 ### Native fixtures
 
-- Use the [native workspace](../../docs/local-build.md) with native-host tools,
+- Reuse the [existing native workspace](../../docs/local-build.md#复用同一套构建目录) with native-host tools,
   signed M2 and unified repositories, a native root, package metadata and the
   relevant source archives. Sandbox tests use `scripts/native-run.py` and require
   bubblewrap and user namespaces. Test signatures use temporary keys.
@@ -383,6 +383,8 @@ Agents read `logs/vm-tests/summary.json` locally or `/var/lib/openwrt-ci/logs/<n
 source location, exit code and log path. Jenkins archives that file,
 `logs/vm-tests/junit.xml` and the filtered failure logs even on failure.
 Raw serial output, commands and disks stay in the disposable directory.
+After recording results and stopping the VM, remove your own disposable
+test disks. Preserve the frozen bundle and the incremental build workspace.
 A driver failure exits 1 and setup errors exit 2.
 
 ### KVM / VM Drivers (Host-driven QEMU, disposable disks only)
