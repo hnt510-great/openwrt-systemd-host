@@ -79,7 +79,8 @@ Supported LTO compression algorithms: zlib zstd
 ## 通用检查
 
 以下命令按分册选用。02 统一执行工具链检查，03 仅在确认复用后执行系统构建。
-保留每次退出码、起止时间、日志和对应输入。命令被终止、清单缺失或审计未完成均不能标为通过。
+记录退出码、起止时间、关键诊断和输入摘要。重试覆盖同名日志，保留需要比较的结果。
+命令被终止、清单缺失或审计未完成均不能标为通过。
 
 ### 主机测试
 
@@ -96,7 +97,9 @@ Supported LTO compression algorithms: zlib zstd
 
 ### 隔离预检
 
-以下命令用于实施后的验证。在仓库根目录的同一 Bash 会话中分段执行，每段先检查结果。
+**仅用于用户明确要求的隔离验收。** 日常构建和重试走[默认工作区](local-build.md#复用同一套构建目录)，
+不要套用本节的路径覆盖。专项验收按配置固定一套输出，已有候选优先沿用原路径。
+在仓库根目录的同一 Bash 会话中分段执行，每段先检查结果。
 按[本地构建指南](local-build.md)准备 feed 和已有 `native-host` 签名身份。示例复用宿主工具，
 仅为新的功能候选创建空的 M2 目录。清除其他批次的输出覆盖值。
 以下示例用于 02。03 按[全功能配置的构建顺序](native-gcc16/03-system.md#全功能配置的构建顺序)准备配置副本和 M2 路径。
@@ -105,8 +108,11 @@ Supported LTO compression algorithms: zlib zstd
 set -euo pipefail
 unset NATIVE_SEED_DIR
 profile=router-dev
-out=$(mktemp -d "$PWD/build_dir/gcc16-$profile.XXXXXXXX")
-cp "configs/x86-64-native-$profile.config" "$out/profile.config"
+out="$PWD/build_dir/checks/gcc16-$profile"
+mkdir -p "$out"
+if [[ ! -e "$out/profile.config" ]]; then
+    cp "configs/x86-64-native-$profile.config" "$out/profile.config"
+fi
 m2="$out/m2"
 args=(NATIVE_CONFIG="$out/profile.config" NATIVE_JOBS=16
       NATIVE_WORK_DIR="$out/work" NATIVE_M2_DIR="$m2"
@@ -128,8 +134,8 @@ python3 scripts/native-release.py build-only --explain-m2 "${args[@]}" | tee "$o
 `missing_inputs`。尚未生成的内核工具可在工具准备后复查，已有资产冲突或签名异常先解决。
 
 **续跑已有候选**时，从验收记录恢复 `out`、`m2` 和 `profile`，只重建上面的 `args` 数组。
-先核对目录、签名身份、源码修订和配置摘要。保留既有日志，预检结果另存。
-不要重新执行 `mktemp` 或覆盖 `profile.config`。若输入已变，按[重建规则](#何时重建-gcc)处理。
+先核对路径、签名身份、源码修订和配置摘要。预检结果覆盖同名文件，保留原 `profile.config`。
+若输入已变，按[重建规则](#何时重建-gcc)处理。
 
 ### 自举与审计
 
@@ -143,7 +149,7 @@ python3 scripts/build-and-publish.py build-only -j16 V=s native-bootstrap "${arg
     2>&1 | tee "$out/bootstrap.log"
 ```
 
-复核已有批次从以下审计命令开始，另存日志。先确认存在完整清单和同批 seed。
+复核已有批次从以下审计命令开始，复用审计日志路径。先确认存在完整清单和同批 seed。
 
 ```bash
 test -s "$m2/m2-manifest.json"
@@ -199,7 +205,7 @@ python3 scripts/build-and-publish.py build-only -j16 V=s kernel-tools "${args[@]
 确认无阻断且再次预检 M2 为 `reuse` 后执行 `python3 scripts/build-and-publish.py build-only -j16 V=s "${args[@]}"`。
 
 核对本轮有效配置、签名索引、镜像摘要和包集，再用同一组参数重复完整构建两次，
-分别保留三次日志和摘要。按[系统回归矩阵](native-gcc16/03-system.md#回归矩阵)验证本批产物。
+在同一工作区保留本组对比所需的三份摘要，重跑覆盖对应日志。按[系统回归矩阵](native-gcc16/03-system.md#回归矩阵)验证本批产物。
 
 ### 失败处理
 

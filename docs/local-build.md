@@ -13,6 +13,30 @@
 [M15 的内核预检](native-build-m15-validation.md)检查既有记录。旧资产可继续验签，
 首次使用新格式构建时要由协调器分配新代。
 
+## 复用同一套构建目录
+
+**日常构建、修复后重跑、失败重试和滚动构建都在原 checkout 中复用同一套输出。**
+使用当前 `.config` 时，从仓库根目录执行以下命令。重试时执行相同命令。
+
+```sh
+python3 scripts/build-and-publish.py build-only -j16 V=s
+```
+
+1. 先核对命令行和环境中已有的 `NATIVE_*` 设置。默认使用下方[组件路径](#构建组件与产物)，
+   不给每次调用另配工作目录、工具链、构建根、内核、签名仓或镜像目录。
+   用户指定过输出布局时，后续预检和重试沿用该布局。同一套输出串行使用。
+2. 让 Make 的阶段标记和原生输入校验决定重编范围。出现错误先检查首个失败步骤，
+   修复后原地重跑。不要复制构建树、清空 `build_dir`，也不要为重试改用空目录。
+3. AI 日志、前后快照和诊断报告固定写入 `logs/ai-native-current/`，按用途覆盖同名文件。
+   保留需要的摘要和交付物。核实临时目录属于本任务、没有挂载或进程占用且不再被引用后，
+   清掉试装根、展开的源码副本和已被成功重试取代的失败现场。保留增量缓存、密钥、
+   已验证的 seed、内核资产和签名仓。
+
+只有明确要求对照实验或不兼容配置隔离时才单独指定输出，同一实验重试沿用原路径。
+历史验收记录中的目录名只用于追溯。协调器会短暂创建事务目录，自举失败也可能保留候选。
+需要[冻结发布候选](lan-apk-feeds.md#jenkins)时，只有新批次的 `--vm-artifacts` 目标
+必须是新路径。继续验证或提交同一批次时使用原冻结包，禁止覆盖。
+
 ## 选择配置并构建
 
 | 配置 | 用途 |
@@ -27,8 +51,8 @@
 由它带入 `gio` 和 `desktop-file-utils`，提供打开链接和管理文件关联的工具。
 
 `full` 是独立快照，与工作区的 `.config` 分开维护。要使用该快照，从第一次构建起
-就指定 `NATIVE_CONFIG=configs/x86-64-native-full.config`。如果另行定制基础 GCC 配置，
-建议分目录构建，避免来回切换 libdrm 的 AMDGPU 支持导致图形栈重编。
+就指定 `NATIVE_CONFIG=configs/x86-64-native-full.config`。后续沿用同一配置和工作区，
+避免来回切换 libdrm 的 AMDGPU 支持导致图形栈重编。
 
 以上快照都已选用 [M12 通用 amd64 内核](native-kernel-m12.md)。使用其他输入文件时，
 确认其中有 `CONFIG_NATIVE_AMD64_KERNEL=y`。`.config` 中的 `CONFIG_PACKAGE_kmod-*` 仍可用于选择固件和工具。
@@ -58,9 +82,8 @@ make -j16 V=s NATIVE_CONFIG=configs/x86-64-native-desktop.config
 可运行 `./scripts/build-and-publish.sh --explain-kernel` 核对。
 
 构建时会归一化配置并保存实际使用的副本 `build_dir/native/tmp/.effective.config`。
-为避免多个配置互相覆盖，在隔离工作区或通过 `NATIVE_WORK_DIR`、`NATIVE_REPO_DIR`、
-`NATIVE_IMAGES_DIR` 指定独立输出。内核配置或代次不同时也指定独立的
-`NATIVE_KERNEL_DIR`。普通 combined 镜像会消费本地 `files/` 覆盖层，离线安装器只纳入
+选择配置时沿用[同一套构建目录](#复用同一套构建目录)。普通 combined 镜像会消费本地
+`files/` 覆盖层，离线安装器只纳入
 Git 跟踪的覆盖文件。 [安装器](installer-iso.md)
 
 ## 叠加功能片段
@@ -72,12 +95,13 @@ Git 跟踪的覆盖文件。 [安装器](installer-iso.md)
 ```sh
 base=configs/x86-64-native-desktop.config
 fragment=configs/qt6-dev.config
-work=$(mktemp -d) &&
-    profile="$work/profile.config" &&
+profile="$PWD/build_dir/qt6-dev.config"
+mkdir -p build_dir &&
     ./scripts/kconfig.pl + "$base" "$fragment" > "$profile" &&
     make defconfig NATIVE_CONFIG="$profile"
 ```
 
+示例会覆盖同名的配置副本。保留已有手工选择时，跳过合并步骤，直接复用该文件。
 核对 `"$profile"` 中的选包和内核选项。后续命令都传入 `NATIVE_CONFIG="$profile"`，
 例如 `python3 scripts/build-and-publish.py build-only -j16 V=s NATIVE_CONFIG="$profile"`。
 需要复现时保存这份输入。`make defconfig` 会写回所选文件，直接传入版本库快照会改动快照。

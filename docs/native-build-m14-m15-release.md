@@ -2,6 +2,7 @@
 
 > 本次验收早于 M16。记录中的路由器预检仅描述当次操作。
 > 当前[发布流程](lan-apk-feeds.md)在主机完成全部仓库检查。
+> 平时[复用同一套构建目录](local-build.md#复用同一套构建目录)，无需复刻下文的隔离试验。
 
 2026-12-15 在 `openwrt_native_build` 顶层使用现有 x86/64 desktop 配置运行
 `./scripts/build-and-publish.sh -j16 V=s`。第三轮发布 `native-m6keu7xp`，

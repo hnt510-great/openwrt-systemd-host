@@ -17,7 +17,10 @@ Only `openwrt-ci` advances the protected branch after checks pass. Plain
 `git push` returns before those checks finish. Source CI writes reports under
 `/var/lib/openwrt-ci/checks/<full-commit-sha>/` and never requests publication.
 
-Use a new directory name for each build. Freeze the APKs and media together.
+Reuse the [same build workspace](local-build.md#复用同一套构建目录) across runs
+and retries. Only a new frozen candidate requires a new `--vm-artifacts`
+path. Freeze the APKs and media together. To resume validation or submission
+of an existing candidate, verify its manifest and reuse that exact bundle.
 
 ```sh
 candidate=/srv/openwrt-ci/incoming/$(git rev-parse --short HEAD)-$(date +%s)
@@ -32,7 +35,7 @@ media. Save the plan outside the bundle, using the manifest digest and the
 active symlink target shown above. Preview the cases without starting a VM.
 
 ```sh
-plan=/path/to/vm-test-plan.json
+plan=logs/ai-native-current/vm-test-plan.json
 python3 -B scripts/tests/run-host-tests.py --gate vm --frozen "$candidate" --plan "$plan" --list
 ./scripts/submit-candidate.sh "$candidate" --plan "$plan"
 ```
@@ -199,8 +202,8 @@ For a combined build and publication, `./scripts/build-and-publish.sh -j16`
 also builds media. The [rolling option](incremental-build-acceleration-validation.md)
 skips media generation.
 
-For exact-image validation, freeze the APKs and media from the same build
-in a new directory and check the frozen candidate.
+For exact-image validation, use the existing workspace and give only the
+frozen bundle a new, unused path. Check that candidate before submission.
 
 ```sh
 python3 scripts/build-and-publish.py build-only --vm-artifacts /path/to/new-bundle -j16

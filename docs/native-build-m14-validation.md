@@ -3,7 +3,8 @@
 [实施计划](native-build-m14-plan.md) · [M13 原始构建记录](native-build-m13.md) · [M15 验收记录](native-build-m15-validation.md)
 
 **2026-12-14 已通过隔离冷启动和两轮增量。** [切换记录](#隔离验收)与[逐包摘要](native-build-m14-results.json)见下。
-2026-12-15 已完成[默认工作区切换](native-build-m14-m15-release.md)，下文保留隔离验收时的现场。
+2026-12-15 已完成[默认工作区切换](native-build-m14-m15-release.md)，下文保留当时的隔离验收记录。
+日常重试[沿用默认工作区](local-build.md#复用同一套构建目录)，无需重建历史目录。
 以下摘要只用于定位本次工作区，不得用作其他工作区的复用白名单。
 
 ## 切换前基线

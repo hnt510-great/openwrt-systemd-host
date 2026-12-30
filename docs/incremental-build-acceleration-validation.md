@@ -1,5 +1,6 @@
 # Rolling builds and VM artifacts
 
+Full builds, rolling builds and retries use the [same incremental workspace](local-build.md#复用同一套构建目录).
 For a package-only build, use the rolling target from the repository root.
 
 ```sh
@@ -34,7 +35,8 @@ inspection. Preview and allocation are separate operations.
 ## VM validation
 
 The [Jenkins release job](lan-apk-feeds.md#jenkins) always includes a VM gate.
-Freeze the candidate in a new directory, then have the local AI [select cases](vm-test-selection.md)
+Use a new bundle path only when freezing a new candidate. For the same
+candidate, reuse its verified bundle and have the local AI [select cases](vm-test-selection.md)
 before submission. Account for boot and upgrade risks, including changes to
 the kernel series or configuration. Keep all package, module and ABI checks.
 Use the combined EFI image for relevant boot and runtime behavior and the

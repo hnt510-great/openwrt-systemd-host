@@ -87,11 +87,15 @@ checks and promotion follow [the native feed workflow](lan-apk-feeds.md).
 
 ## Isolated development
 
+This section applies only to an explicitly requested M12 development group.
+For normal builds and retries, [reuse the active workspace](local-build.md#复用同一套构建目录).
+
 The separate M12 targets require exactly one prepared `linux-[0-9]*` tree
 under `build_dir/native/build_dir/linux-x86_64/kernel-phase/`. The build target
 also verifies GRUB assets from the manifest in `NATIVE_KERNEL_DIR`. A schema 3
 build prepares its tree under `amd64-phase/` and cannot supply that source
-directory on its own. Select an unused development sequence in a disposable workspace.
+directory on its own. Select an unused development sequence in the group's
+dedicated workspace. Reuse that workspace for retries of the same group.
 Replace `N` with that sequence. These targets do not allocate formal releases.
 
 ```sh
@@ -111,8 +115,9 @@ test also regenerates the index, compares modules with the baseline and
 checks headers and channel assembly.
 
 To import a development group read-only, point `NATIVE_KERNEL_MANIFEST`
-at its manifest and use fresh `NATIVE_WORK_DIR`, `NATIVE_REPO_DIR` and
-`NATIVE_IMAGES_DIR` values. The coordinator rejects development groups
+at its manifest. Start the isolated import with empty `NATIVE_WORK_DIR`,
+`NATIVE_REPO_DIR` and `NATIVE_IMAGES_DIR` directories, then reuse those same
+paths for that import. The coordinator rejects development groups
 without the formal kernel input record and asset directory.
 
 ## Legacy module loader
