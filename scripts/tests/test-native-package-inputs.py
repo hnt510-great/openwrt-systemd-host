@@ -121,6 +121,18 @@ $(foreach output,$(ORDER),$(eval $(call BuildPackage,$(output))))
         self.recipe('list-dev:\n\t@echo $(call native_dev_packages,' + ' '.join(outputs) + ')')
         self.assertEqual(self.run_make('list-dev').stdout.split(), expected)
 
+    def test_m3_graph_is_visible_before_recipe_options_are_evaluated(self):
+        self.recipe('early := $(CONFIG_PACKAGE_payload)\n'
+                    'selection:\n\t@echo "$(early)|$(NATIVE_PUBLISH_PKGS)"')
+        for stage in ('m3-wave1-bootstrap', 'm3-wave1'):
+            with self.subTest(stage=stage):
+                args = [f'NATIVE_BOOTSTRAP_STAGE={stage}', 'NATIVE_GRAPH_PACKAGES=payload']
+                batch = self.run_make(*args, 'NATIVE_SELECT_PACKAGES=', 'selection')
+                self.assertEqual(batch.stdout.strip(), 'm|payload')
+                # The temporary Perl invocation selects its own explicit outputs.
+                explicit = self.run_make(*args, 'selection')
+                self.assertEqual(explicit.stdout.strip(), '|payload')
+
     def test_temporary_bootstrap_tools_are_scoped_to_batch_targets(self):
         self.recipe('overlay-options:\n\t@$(info $(strip $(Native/OverlayInstallCommand)))true')
         options = ['NATIVE_BOOTSTRAP_STAGE=m3-wave1', 'NATIVE_BOOTSTRAP_TOOL_REPO=/temporary',

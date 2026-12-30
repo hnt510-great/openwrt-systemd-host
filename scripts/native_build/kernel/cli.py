@@ -230,8 +230,8 @@ def main(argv: list[str] | None = None) -> int:
 
     reuse_grub = action == 'support' and firmware_only_change(previous, batch_inputs)
     prepare_sources = modern and action != 'support' and batch_inputs['linux'].get('external_recipes')
-    workspace = tempfile.TemporaryDirectory(dir=topdir, prefix='external-') if prepare_sources else nullcontext()
-    with workspace as directory:
+    external_sources = tempfile.TemporaryDirectory(dir=topdir, prefix='external-') if prepare_sources else nullcontext()
+    with external_sources as directory:
         stage = Path(directory) if directory else None
         phase, linux = build_unified(repo, topdir, cfg_path, outer_packageinfo, tools, common_make_vars,
                                      args.jobs, batch_inputs, collect=collect, reuse_linux=action == 'support',

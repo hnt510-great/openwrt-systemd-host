@@ -876,10 +876,10 @@ index 13a5eb106d3384ba98a9ba2adecbd14ef0a95b64..d9b251d0d6db8ebfc9db8bc991f42823
  	$(INSTALL_DIR) \
  		$(1)/etc/{init.d,sudoers.d} \
 diff --git a/admin/syslog-ng/Makefile b/admin/syslog-ng/Makefile
-index b61cc85b1b9b4d7e724c577541f7397cd23ba8b9..40a2a99937067675256bc858f5111e669f6163c8 100644
+index b61cc85b1b9b4d7e724c577541f7397cd23ba8b9..39f65daab2bc37be41565388c38ec14ddd770af8 100644
 --- a/admin/syslog-ng/Makefile
 +++ b/admin/syslog-ng/Makefile
-@@ -13,11 +13,15 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+@@ -13,11 +13,16 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
  PKG_SOURCE_URL:=https://github.com/syslog-ng/syslog-ng/releases/download/$(PKG_NAME)-$(PKG_VERSION)/
  PKG_HASH:=aba5e2d59185974c6fcfa3ea0b9841d51e11d5ed5563809aa2049cb3993db13b
  
@@ -895,15 +895,16 @@ index b61cc85b1b9b4d7e724c577541f7397cd23ba8b9..40a2a99937067675256bc858f5111e66
 +
 +NATIVE_DEV_DEPENDS:=libpcre2-dev glib2-dev libopenssl-dev libjson-c-dev \
 +	LIBCURL_ZLIB:libcurl-dev util-linux-dev zlib-dev ivykis-dev
++NATIVE_TOOL_DEPENDS:=bison flex gperf python3
  
  include $(INCLUDE_DIR)/package.mk
  include $(INCLUDE_DIR)/cmake.mk
-@@ -28,7 +32,7 @@ define Package/syslog-ng
+@@ -28,7 +33,7 @@ define Package/syslog-ng
    CATEGORY:=Administration
    TITLE:=A powerful syslog daemon
    URL:=https://www.syslog-ng.com/products/open-source-log-management/
 -  DEPENDS:=+libpcre2 +glib2 +libopenssl +libjson-c +libcurl +libuuid +SYSLOGNG_LOGROTATE:logrotate +zlib +ivykis
-+  DEPENDS:=+libpcre2 +glib2 +libopenssl +libjson-c +LIBCURL_ZLIB:libcurl +libuuid +SYSLOGNG_LOGROTATE:logrotate +zlib +ivykis
++  DEPENDS:=+libpcre2 +glib2 +libopenssl +libjson-c LIBCURL_ZLIB:libcurl +libuuid +SYSLOGNG_LOGROTATE:logrotate +zlib +ivykis
    ALTERNATIVES:=300:/sbin/logread:/usr/libexec/logread.sh
  endef
  
@@ -4849,7 +4850,7 @@ index f1bb70f273b9411c185ef06a60bd19dd11e784cb..00000000000000000000000000000000
 -  Host/Install=$$(call GoHost/Host/Install/Src,$$(1))
 -endef
 diff --git a/lang/golang/golang-package.mk b/lang/golang/golang-package.mk
-index 512837a97c39384bb5720b5ea201bcbdcaa90bd4..47feb9b41e094bbad65d8e191d32ac76a8c913ea 100644
+index 512837a97c39384bb5720b5ea201bcbdcaa90bd4..edf71c70162642a850e5a97efb5e7edfc4c0620a 100644
 --- a/lang/golang/golang-package.mk
 +++ b/lang/golang/golang-package.mk
 @@ -51,7 +51,7 @@ include $(GO_INCLUDE_DIR)/golang-values.mk
@@ -4879,7 +4880,7 @@ index 512837a97c39384bb5720b5ea201bcbdcaa90bd4..47feb9b41e094bbad65d8e191d32ac76
  
  ifdef CONFIG_PKG_ASLR_PIE_ALL
    ifeq ($(strip $(PKG_ASLR_PIE)),1)
-@@ -161,151 +157,120 @@ ifdef CONFIG_GOLANG_SPECTRE
+@@ -161,151 +157,119 @@ ifdef CONFIG_GOLANG_SPECTRE
    endif
  endif
  
@@ -5070,8 +5071,7 @@ index 512837a97c39384bb5720b5ea201bcbdcaa90bd4..47feb9b41e094bbad65d8e191d32ac76
 +	--env GOTOOLCHAIN=local --env GOENV=off --env GOWORK=off \
 +	--env GOPROXY=off --env GOMODCACHE=/work/go-mod \
 +	--env GOCACHE=/work/build/.go-cache --env GOMAXPROCS=$(NATIVE_PKG_JOBS) \
-+	--env GOAMD64=v1 --env CGO_ENABLED=1 --env GOBIN=/work/src/.go-bin \
-+	--env PATH=/usr/lib/go-$(NATIVE_GO_VERSION)/bin:/usr/bin:/bin
++	--env GOAMD64=v1 --env CGO_ENABLED=1 --env GOBIN=/work/src/.go-bin
 +
 +GO_PKG_INSTALL_ARGS = -trimpath -buildvcs=false \
 +	$(if $(GO_PKG_ENABLE_PIE),-buildmode=pie) \
@@ -7057,7 +7057,7 @@ index 99098828f5490206f139607a4d8e3fea4af1a3c0..7a31914a945891a6e07308b964bc07d0
  
  define Package/luafilesystem/install
 diff --git a/lang/lua/luajit/Makefile b/lang/lua/luajit/Makefile
-index 1b2581cbcb68945372fe8f9f8694a148cd00020c..051ed3cbdb8e62fa178addff63a5793991394d64 100644
+index 1b2581cbcb68945372fe8f9f8694a148cd00020c..2bb94bd1e367d116e9a9322409cad65167b74f6c 100644
 --- a/lang/lua/luajit/Makefile
 +++ b/lang/lua/luajit/Makefile
 @@ -18,7 +18,6 @@ PKG_CPE_ID:=cpe:/a:luajit:luajit
@@ -7068,8 +7068,23 @@ index 1b2581cbcb68945372fe8f9f8694a148cd00020c..051ed3cbdb8e62fa178addff63a57939
  
  define Package/luajit
    SUBMENU:=Lua
-@@ -40,60 +39,31 @@ config HAS_LUAJIT_ARCH
+@@ -26,7 +25,8 @@ define Package/luajit
+   CATEGORY:=Languages
+   TITLE:=LuaJIT
+   URL:=https://www.luajit.org
+-  DEPENDS:=@HAS_LUAJIT_ARCH @!riscv64
++  DEPENDS:=@HAS_LUAJIT_CLASSIC_ARCH
++  DEFAULT_VARIANT:=1
+   CONFLICTS:=luajit2
+ endef
+ 
+@@ -38,62 +38,37 @@ define Package/luajit/config
+ config HAS_LUAJIT_ARCH
+ 	bool
  	default y if i386||x86_64||arm||aarch64||powerpc||mips||mipsel||mips64||riscv64
++
++config HAS_LUAJIT_CLASSIC_ARCH
++	def_bool HAS_LUAJIT_ARCH && !riscv64
  endef
  
 -ifeq ($(HOST_ARCH),$(filter $(HOST_ARCH), x86_64 mips64))
@@ -7101,8 +7116,9 @@ index 1b2581cbcb68945372fe8f9f8694a148cd00020c..051ed3cbdb8e62fa178addff63a57939
 +  SECTION:=devel
 +  CATEGORY:=Development
 +  TITLE:=LuaJIT headers and linker files
-+  DEPENDS:=+luajit
-+  CONFLICTS:=luajit2-dev
++  # OpenResty also provides luajit. Match the linker symlink to this build.
++  DEPENDS:=+luajit-any
++  CONFLICTS:=luajit2-dev luajit2
  endef
  
 -define Build/InstallDev
@@ -7145,7 +7161,7 @@ index 1b2581cbcb68945372fe8f9f8694a148cd00020c..051ed3cbdb8e62fa178addff63a57939
  $(eval $(call BuildPackage,luajit))
 +$(eval $(call BuildPackage,luajit-dev))
 diff --git a/lang/lua/luajit2/Makefile b/lang/lua/luajit2/Makefile
-index 4c37dc20629fe4623de7fcd2a41ddf600c27c7b2..cc7ae9346c23a12f4b96f6224a1a704fb1971d83 100644
+index 4c37dc20629fe4623de7fcd2a41ddf600c27c7b2..9133d6b0c9311483c33284c9d639381dd5490743 100644
 --- a/lang/lua/luajit2/Makefile
 +++ b/lang/lua/luajit2/Makefile
 @@ -17,7 +17,6 @@ PKG_LICENSE_FILES:=COPYRIGHT
@@ -7156,7 +7172,7 @@ index 4c37dc20629fe4623de7fcd2a41ddf600c27c7b2..cc7ae9346c23a12f4b96f6224a1a704f
  
  # HAS_LUAJIT_ARCH config is defined in luajit and is used to define
  # arch deoendency for luajit. Since luajit2 is an improved version of
-@@ -37,61 +36,31 @@ define Package/luajit2/description
+@@ -37,61 +36,30 @@ define Package/luajit2/description
   OpenResty's maintained branch of LuaJIT, a Just-In-Time (JIT) compiler for the Lua programming language
  endef
  
@@ -7190,7 +7206,6 @@ index 4c37dc20629fe4623de7fcd2a41ddf600c27c7b2..cc7ae9346c23a12f4b96f6224a1a704f
 +  CATEGORY:=Development
 +  TITLE:=LuaJIT headers and linker files
 +  DEPENDS:=+luajit2
-+  CONFLICTS:=luajit-dev
  endef
  
 -define Build/InstallDev
@@ -7668,30 +7683,64 @@ index f1ed10c3981f25a5cae16fc406678c1de2c89752..5d736d9ca5f795e0aa2b818a4935c965
 -
 -$(eval $(call HostBuild))
  $(eval $(call BuildPackage,luasrcdiet))
+diff --git a/lang/lua/luv/Config.in b/lang/lua/luv/Config.in
+index 076473f3643db7e16304ffc86392362f8e422b05..cd8d7dac769d285746a64da47eea8f85fffca542 100644
+--- a/lang/lua/luv/Config.in
++++ b/lang/lua/luv/Config.in
+@@ -2,10 +2,23 @@ menu "Configuration"
+ 	depends on PACKAGE_luv
+ 
+ config LUV_USE_LUAJIT_ENGINE
+-	bool "Use luajit engine"
+-	select PACKAGE_luajit
++	bool "Use LuaJIT"
++	depends on HAS_LUAJIT_ARCH
+ 	help
+-		If selected, luv will be compiled against luajit. If not selected, luv will use Lua as engine.
++		Build luv against LuaJIT instead of Lua.
+ 	default n
+ 
++choice
++	prompt "LuaJIT implementation"
++	depends on LUV_USE_LUAJIT_ENGINE
++
++config LUV_USE_LUAJIT_CLASSIC
++	bool "LuaJIT"
++	depends on HAS_LUAJIT_CLASSIC_ARCH
++
++config LUV_USE_LUAJIT_OPENRESTY
++	bool "OpenResty LuaJIT"
++
++endchoice
++
+ endmenu
 diff --git a/lang/lua/luv/Makefile b/lang/lua/luv/Makefile
-index cf9f1dd93645a34741049968c01cddbd4c4de014..54f7f17d515fccda2468dfe3b4d59d5d6f4255fb 100644
+index cf9f1dd93645a34741049968c01cddbd4c4de014..3238229056a3f1b9e5f59049684e47adf9ce79df 100644
 --- a/lang/lua/luv/Makefile
 +++ b/lang/lua/luv/Makefile
-@@ -15,6 +15,9 @@ PKG_MAINTAINER:=Morteza Milani <milani@pichak.co>
+@@ -15,6 +15,10 @@ PKG_MAINTAINER:=Morteza Milani <milani@pichak.co>
  PKG_LICENSE:=Apache-2.0
  PKG_LICENSE_FILES:=LICENSE
  
 +PKG_CONFIG_DEPENDS+=CONFIG_LUV_USE_LUAJIT_ENGINE
-+NATIVE_DEV_DEPENDS:=libuv-dev !LUV_USE_LUAJIT_ENGINE:liblua-dev LUV_USE_LUAJIT_ENGINE:luajit-dev
++NATIVE_DEV_DEPENDS:=libuv-dev !LUV_USE_LUAJIT_ENGINE:liblua-dev \
++	LUV_USE_LUAJIT_CLASSIC:luajit-dev LUV_USE_LUAJIT_OPENRESTY:luajit2-dev
 +
  include $(INCLUDE_DIR)/package.mk
  include $(INCLUDE_DIR)/cmake.mk
  
-@@ -24,7 +27,7 @@ define Package/luv
+@@ -24,7 +28,9 @@ define Package/luv
    CATEGORY:=Languages
    TITLE:=Luv
    URL:=https://github.com/luvit/luv
 -  DEPENDS:=+libuv +!LUV_USE_LUAJIT_ENGINE:lua
-+  DEPENDS:=+libuv +!LUV_USE_LUAJIT_ENGINE:lua +LUV_USE_LUAJIT_ENGINE:luajit
++  DEPENDS:=+libuv +!LUV_USE_LUAJIT_ENGINE:lua \
++    +(LUV_USE_LUAJIT_CLASSIC&&HAS_LUAJIT_CLASSIC_ARCH):luajit-any \
++    +(LUV_USE_LUAJIT_OPENRESTY&&HAS_LUAJIT_ARCH):luajit2
  endef
  
  define Package/luv/description
-@@ -40,23 +43,28 @@ CMAKE_OPTIONS += \
+@@ -40,23 +46,30 @@ CMAKE_OPTIONS += \
  	-DWITH_SHARED_LIBUV=ON \
  	-DBUILD_MODULE=OFF \
  	-DBUILD_SHARED_LIBS=ON \
@@ -7721,7 +7770,9 @@ index cf9f1dd93645a34741049968c01cddbd4c4de014..54f7f17d515fccda2468dfe3b4d59d5d
 +  SECTION:=devel
 +  CATEGORY:=Development
 +  TITLE:=luv development files
-+  DEPENDS:=+luv +libuv-dev +LUV_USE_LUAJIT_ENGINE:luajit-dev +!LUV_USE_LUAJIT_ENGINE:liblua-dev
++  DEPENDS:=+luv +libuv-dev +!LUV_USE_LUAJIT_ENGINE:liblua-dev \
++    +(LUV_USE_LUAJIT_CLASSIC&&HAS_LUAJIT_CLASSIC_ARCH):luajit-dev \
++    +(LUV_USE_LUAJIT_OPENRESTY&&HAS_LUAJIT_ARCH):luajit2-dev
  endef
  
 +define Package/luv-dev/install
@@ -14362,7 +14413,7 @@ index 4cc0f6089e00e84cf37c5f706585ed9286eb2dc3..6f1aa5ed26992b059207b03ea6d572a7
  $(eval $(call BuildPackage,perl-xml-parser))
 -$(eval $(call HostBuild))
 diff --git a/lang/perl/perl-xs-parse-keyword/Makefile b/lang/perl/perl-xs-parse-keyword/Makefile
-index 94b2d03d9a7979df2801b7972c3fe510f9fdefe2..f506345ca719ec804d1bb7f4e8ec21d2c36639c9 100644
+index 94b2d03d9a7979df2801b7972c3fe510f9fdefe2..a5a754ad1e3f539877629849d5197adde43c73dd 100644
 --- a/lang/perl/perl-xs-parse-keyword/Makefile
 +++ b/lang/perl/perl-xs-parse-keyword/Makefile
 @@ -15,15 +15,19 @@ PKG_LICENSE:=GPL-1.0-or-later Artistic-1.0-Perl
@@ -14398,7 +14449,7 @@ index 94b2d03d9a7979df2801b7972c3fe510f9fdefe2..f506345ca719ec804d1bb7f4e8ec21d2
 +  SECTION:=devel
 +  CATEGORY:=Development
 +  TITLE:=Development headers for perl-xs-parse-keyword
-+  DEPENDS:=+perl-xs-parse-keyword +perl-dev +perl-file-sharedir
++  DEPENDS:=+perl-xs-parse-keyword perl-dev +perl-file-sharedir
 +endef
 +
 +define Package/perl-xs-parse-keyword-dev/install
@@ -14443,7 +14494,7 @@ index 89a13505372eb45641914def3d6aa95964cb611d..00000000000000000000000000000000
 -;
 -
 diff --git a/lang/perl/perl-xs-parse-sublike/Makefile b/lang/perl/perl-xs-parse-sublike/Makefile
-index c474414a968e32840b325dca772c0acdf390fccb..9ac8af79f357ad50871acbaf26006fbd9e1f7e79 100644
+index c474414a968e32840b325dca772c0acdf390fccb..f4730f976dc251580e37fda428b41b3dbafedc7e 100644
 --- a/lang/perl/perl-xs-parse-sublike/Makefile
 +++ b/lang/perl/perl-xs-parse-sublike/Makefile
 @@ -15,15 +15,18 @@ PKG_LICENSE:=GPL-1.0-or-later Artistic-1.0-Perl
@@ -14477,7 +14528,7 @@ index c474414a968e32840b325dca772c0acdf390fccb..9ac8af79f357ad50871acbaf26006fbd
 +  SECTION:=devel
 +  CATEGORY:=Development
 +  TITLE:=Development headers for perl-xs-parse-sublike
-+  DEPENDS:=+perl-xs-parse-sublike +perl-dev +perl-file-sharedir
++  DEPENDS:=+perl-xs-parse-sublike perl-dev +perl-file-sharedir
 +endef
 +
 +define Package/perl-xs-parse-sublike-dev/install
@@ -28542,7 +28593,7 @@ index c16260a249dd72c9402ed3256f9cea1af933ef13..23a5b0f9f39952075b7829229dabcf65
 -$(eval $(call HostBuild))
 diff --git a/lang/rust/Makefile b/lang/rust/Makefile
 new file mode 100644
-index 0000000000000000000000000000000000000000..03fe0bd64d60121223cd7fa82c5fdb380f0d070d
+index 0000000000000000000000000000000000000000..ea9b73641ab5aec25754d01f6fa677a4d0f3ac41
 --- /dev/null
 +++ b/lang/rust/Makefile
 @@ -0,0 +1,251 @@
@@ -28599,7 +28650,7 @@ index 0000000000000000000000000000000000000000..03fe0bd64d60121223cd7fa82c5fdb38
 +	$(CP) $(foreach c,$(RUST_STAGE0_COMPONENTS),"$(DL_DIR)/$(call rust_stage0_file,$(c))") "$(RUST_STAGE0_CACHE)/"
 +endef
 +
-+RUST_COMPONENTS:=compiler/rustc library/std cargo src \
++RUST_COMPONENTS:=compiler/rustc library/std cargo rust-src \
 +	$(if $(CONFIG_RUST_BUILD_CLIPPY),clippy) $(if $(CONFIG_RUST_BUILD_RUSTFMT),rustfmt) \
 +	$(if $(and $(CONFIG_RUST_BUILD_LLVM_TOOLS),$(if $(CONFIG_RUST_USE_SYSTEM_LLVM),,y)),llvm-tools)
 +RUST_LIBDIR:=/usr/lib/rustlib/$(RUST_STAGE0_TARGET)/lib
@@ -30340,7 +30391,7 @@ index badf7e85652ba9fc7c4309a32459015a2e826c9e..23f15f13acc410d0f78989b661cd3c96
 +
 +$(eval $(call BuildPackage,libsasl2-dev))
 diff --git a/libs/czmq/Makefile b/libs/czmq/Makefile
-index a26006ace8262953548c25b87f576a9e880a666e..74b5ce38b45e0011cb313849ca6829cf1532105f 100644
+index a26006ace8262953548c25b87f576a9e880a666e..359566cfa2aa8a3cced9410dc1a63a12ac3a2056 100644
 --- a/libs/czmq/Makefile
 +++ b/libs/czmq/Makefile
 @@ -21,6 +21,10 @@ PKG_LICENSE_FILES:=LICENSE
@@ -30366,7 +30417,7 @@ index a26006ace8262953548c25b87f576a9e880a666e..74b5ce38b45e0011cb313849ca6829cf
  	-DCMAKECONFIG_INSTALL_DIR=lib/cmake/czmq \
  	-DENABLE_DRAFTS=OFF
  
-@@ -51,3 +60,24 @@ define Package/czmq/install
+@@ -51,3 +60,26 @@ define Package/czmq/install
  endef
  
  $(eval $(call BuildPackage,czmq))
@@ -30376,7 +30427,9 @@ index a26006ace8262953548c25b87f576a9e880a666e..74b5ce38b45e0011cb313849ca6829cf
 +  CATEGORY:=Development
 +  SUBMENU:=Libraries
 +  TITLE:=Development files for czmq
-+  DEPENDS:=+czmq +util-linux-dev +libcurl-dev +liblz4-dev +PACKAGE_libzmq-curve:libzmq-curve-dev +!PACKAGE_libzmq-curve:libzmq-nc-dev +PACKAGE_libmicrohttpd-ssl:libmicrohttpd-ssl-dev +!PACKAGE_libmicrohttpd-ssl:libmicrohttpd-no-ssl-dev
++  DEPENDS:=+czmq +util-linux-dev +libcurl-dev +liblz4-dev \
++    PACKAGE_libzmq-curve:libzmq-curve-dev !PACKAGE_libzmq-curve:libzmq-nc-dev \
++    PACKAGE_libmicrohttpd-ssl:libmicrohttpd-ssl-dev !PACKAGE_libmicrohttpd-ssl:libmicrohttpd-no-ssl-dev
 +endef
 +
 +define Package/czmq-dev/install
@@ -32028,7 +32081,7 @@ index 4edbc92076c698787e4c7addef123976739b7fdd..68afb1635d8af6cc775824272c8bc296
  include $(INCLUDE_DIR)/cmake.mk
  
 diff --git a/libs/gperftools/Makefile b/libs/gperftools/Makefile
-index c5328de4ca7bf005a70ad8534eedc2fc13553f34..d3738265f0e0ee710500dfd236dc40c10e2a487e 100644
+index c5328de4ca7bf005a70ad8534eedc2fc13553f34..86e18f33f9628b833629e9038848df5346fba476 100644
 --- a/libs/gperftools/Makefile
 +++ b/libs/gperftools/Makefile
 @@ -20,6 +20,8 @@ PKG_BUILD_PARALLEL:=1
@@ -32040,7 +32093,7 @@ index c5328de4ca7bf005a70ad8534eedc2fc13553f34..d3738265f0e0ee710500dfd236dc40c1
  include $(INCLUDE_DIR)/package.mk
  
  define Package/gperftools
-@@ -36,21 +38,33 @@ define Package/gperftools/description
+@@ -36,21 +38,35 @@ define Package/gperftools/description
    This package contains the shared libraries.
  endef
  
@@ -32062,12 +32115,14 @@ index c5328de4ca7bf005a70ad8534eedc2fc13553f34..d3738265f0e0ee710500dfd236dc40c1
 -define Package/gperftools/install
 +$(eval $(call BuildPackage,gperftools))
 +
++# libtcmalloc.pc requires libunwind only in builds using that unwinder.
++# Require its development files without selecting the unwinder through them.
 +define Package/gperftools-dev
 +  SECTION:=devel
 +  CATEGORY:=Development
 +  SUBMENU:=Libraries
 +  TITLE:=Development files for gperftools
-+  DEPENDS:=+gperftools +PACKAGE_libunwind:libunwind-dev
++  DEPENDS:=+gperftools PACKAGE_libunwind:libunwind-dev
 +endef
 +
 +define Package/gperftools-dev/install
@@ -33347,7 +33402,7 @@ index aa05264dda6f3ff9833a4f0f7424efe37bf7f8ca..d3dce364d4a80fb520979e6751c1b67c
 +
 +$(eval $(call BuildPackage,libao-dev))
 diff --git a/libs/libarchive/Makefile b/libs/libarchive/Makefile
-index 438f6b3ca3c9e4138b24fa035aa421fc8c302be8..37e36377e7f8f5e820a02071873dcfeed825cd5b 100644
+index 438f6b3ca3c9e4138b24fa035aa421fc8c302be8..32e54e3aff59f756c574bde09c0f57422999cf08 100644
 --- a/libs/libarchive/Makefile
 +++ b/libs/libarchive/Makefile
 @@ -20,6 +20,10 @@ PKG_LICENSE:=BSD-2-Clause
@@ -33402,7 +33457,7 @@ index 438f6b3ca3c9e4138b24fa035aa421fc8c302be8..37e36377e7f8f5e820a02071873dcfee
 +  TITLE+= (without OpenSSL)
 +  VARIANT:=noopenssl
 +  DEPENDS:=+libarchive-noopenssl +zlib-dev +liblzma-dev +libbz2-dev +libexpat-dev
-+  CONFLICTS:=libarchive-dev
++  CONFLICTS:=
  endef
  
 -define Build/InstallDev
@@ -35457,7 +35512,7 @@ index 3e8f7dc6375a8f4a971b910669798a5bc57e8378..d36bb9d0cc95e829af3344bc5c294cac
  $(eval $(call BuildPackage,libgcrypt))
 +$(eval $(call BuildPackage,libgcrypt-dev))
 diff --git a/libs/libgd/Makefile b/libs/libgd/Makefile
-index 971a9de6ba0c4b31df550dc1ae12e81c59216e74..fa892b1ec01b9694a0454fec4976ccffce58aa9a 100644
+index 971a9de6ba0c4b31df550dc1ae12e81c59216e74..16c79a1410dc9ffa513710174d40fd8d7c7cbd63 100644
 --- a/libs/libgd/Makefile
 +++ b/libs/libgd/Makefile
 @@ -22,13 +22,18 @@ PKG_CPE_ID:=cpe:/a:libgd:libgd
@@ -35489,7 +35544,7 @@ index 971a9de6ba0c4b31df550dc1ae12e81c59216e74..fa892b1ec01b9694a0454fec4976ccff
  
  CMAKE_OPTIONS += \
  	-DENABLE_FONTCONFIG=OFF \
-@@ -87,42 +92,50 @@ CMAKE_OPTIONS += \
+@@ -87,42 +92,49 @@ CMAKE_OPTIONS += \
  	-DENABLE_JPEG=ON \
  	-DENABLE_LIQ=OFF \
  	-DENABLE_PNG=ON \
@@ -35551,7 +35606,6 @@ index 971a9de6ba0c4b31df550dc1ae12e81c59216e74..fa892b1ec01b9694a0454fec4976ccff
 +  TITLE:=Development files for libgd (full)
 +  VARIANT:=full
 +  DEPENDS:=+libgd-full +libjpeg-turbo-dev +libpng-dev +libwebp-dev +zlib-dev +libtiff-dev +libfreetype-dev
-+  CONFLICTS:=libgd-dev
 +endef
 +
 +define Package/libgd/install-dev
@@ -37563,7 +37617,7 @@ index f3c95d280b9eee035c7f3e55292232cf847990c7..96872bbd821db36426aa52122031dbc9
 +
 +$(eval $(call BuildPackage,libmbim-dev))
 diff --git a/libs/libmicrohttpd/Makefile b/libs/libmicrohttpd/Makefile
-index af7c6555eda6a34249660e672e3a94ca2d12af92..c934160c58e6e44af1eee7d1e02076ca302c1477 100644
+index af7c6555eda6a34249660e672e3a94ca2d12af92..5f755fdad1b925c0697dd14c42394a367a9d0b8e 100644
 --- a/libs/libmicrohttpd/Makefile
 +++ b/libs/libmicrohttpd/Makefile
 @@ -23,6 +23,8 @@ PKG_CPE_ID:=cpe:/a:gnu:libmicrohttpd
@@ -37584,7 +37638,7 @@ index af7c6555eda6a34249660e672e3a94ca2d12af92..c934160c58e6e44af1eee7d1e02076ca
  	--disable-curl \
  	--disable-rpath \
  	--disable-doc \
-@@ -61,35 +63,60 @@ CONFIGURE_ARGS += \
+@@ -61,35 +63,59 @@ CONFIGURE_ARGS += \
  	--with-pic
  
  ifeq ($(BUILD_VARIANT),ssl)
@@ -37641,7 +37695,6 @@ index af7c6555eda6a34249660e672e3a94ca2d12af92..c934160c58e6e44af1eee7d1e02076ca
 +  TITLE:=Development files for libmicrohttpd (ssl)
 +  VARIANT:=ssl
 +  DEPENDS:=+libmicrohttpd-ssl +libgnutls-dev
-+  CONFLICTS:=libmicrohttpd-no-ssl-dev
 +endef
 +
 +define Package/libmicrohttpd/install-dev
@@ -40057,7 +40110,7 @@ index cc83c819b6f7c9e48ae8032d783b2a80375e6b89..f3ab0270b41d2c31c56649e9956c578e
  $(eval $(call BuildPackage,scmp_sys_resolver))
 +$(eval $(call BuildPackage,libseccomp-dev))
 diff --git a/libs/libshout/Makefile b/libs/libshout/Makefile
-index 5959e02c1285079862369a964c4c96660dc1918b..118358289687cee63f7faf39052aae101f6c2ca2 100644
+index 5959e02c1285079862369a964c4c96660dc1918b..4adcf59955bd74fecf27a1bf74433bab8df2345a 100644
 --- a/libs/libshout/Makefile
 +++ b/libs/libshout/Makefile
 @@ -22,6 +22,10 @@ PKG_FIXUP:=autoreconf
@@ -40122,7 +40175,7 @@ index 5959e02c1285079862369a964c4c96660dc1918b..118358289687cee63f7faf39052aae10
  
  define Package/libshout/install
  	$(INSTALL_DIR) $(1)/usr/lib
-@@ -122,3 +110,48 @@ Package/libshout-nossl/install=$(Package/libshout/install)
+@@ -122,3 +110,47 @@ Package/libshout-nossl/install=$(Package/libshout/install)
  $(eval $(call BuildPackage,libshout))
  $(eval $(call BuildPackage,libshout-nossl))
  $(eval $(call BuildPackage,libshout-full))
@@ -40143,7 +40196,6 @@ index 5959e02c1285079862369a964c4c96660dc1918b..118358289687cee63f7faf39052aae10
 +  TITLE:=Development files for libshout (nossl)
 +  VARIANT:=nossl
 +  DEPENDS:=+libshout-nossl +libogg-dev +libvorbis-dev
-+  CONFLICTS:=libshout-dev libshout-full-dev
 +endef
 +
 +define Package/libshout-full-dev
@@ -40152,7 +40204,7 @@ index 5959e02c1285079862369a964c4c96660dc1918b..118358289687cee63f7faf39052aae10
 +  TITLE:=Development files for libshout (full)
 +  VARIANT:=full
 +  DEPENDS:=+libshout-full +libogg-dev +libvorbis-dev +libopenssl-dev +libtheora-dev
-+  CONFLICTS:=libshout-dev libshout-nossl-dev
++  CONFLICTS:=libshout-nossl-dev
 +endef
 +
 +define Package/libshout/install-dev
@@ -41296,10 +41348,10 @@ index 40c3f543d577b1b36fc3e65b533c30554822eaae..13dd7242a8df2dd63cb925bfe78ee901
 +
 +$(eval $(call BuildPackage,libucontext-dev))
 diff --git a/libs/libudev-zero/Makefile b/libs/libudev-zero/Makefile
-index 3f1b3dd73cf277a178d58a8da1e9f1b812ee310c..f13627b1fb3e1d93c33805d33e4229c0066fbe00 100644
+index 3f1b3dd73cf277a178d58a8da1e9f1b812ee310c..7fa275ddf7456cd943d48d2a53ff5d78ff03ae72 100644
 --- a/libs/libudev-zero/Makefile
 +++ b/libs/libudev-zero/Makefile
-@@ -27,24 +27,38 @@ define Package/libudev-zero
+@@ -27,24 +27,40 @@ define Package/libudev-zero
    TITLE:=Drop-in replacement for libudev
    URL:=https://github.com/illiliti/libudev-zero
    PROVIDES:=libudev
@@ -41326,8 +41378,10 @@ index 3f1b3dd73cf277a178d58a8da1e9f1b812ee310c..f13627b1fb3e1d93c33805d33e4229c0
 +  CATEGORY:=Development
 +  SUBMENU:=Libraries
 +  TITLE:=Development files for libudev-zero
-+  DEPENDS:=+libudev-zero
-+  CONFLICTS:=systemd-dev
++  # systemd also provides the legacy libudev-zero name. Require this build.
++  DEPENDS:=+libudev-zero-any
++  EXTRA_DEPENDS:=$(if $(CONFIG_USE_APK),libudev-zero (=$(PKG_VERSION)-r$(PKG_RELEASE)))
++  CONFLICTS:=systemd-dev libudev-systemd eudev udev
 +endef
 +
 +define Package/libudev-zero-dev/install
@@ -41436,7 +41490,7 @@ index 53775d3ae7f6c5500df122ed4f4ad70f5697fac8..28d4afdf7855635aab8c6cbf178178b4
 +
 +$(eval $(call BuildPackage,libugpio-dev))
 diff --git a/libs/libuhttpd/Makefile b/libs/libuhttpd/Makefile
-index 7733c72b553293b1ef28a9c447c735d8580382f0..b778260053f2528fe9af6b9f1acbe8b174c92cd9 100644
+index 7733c72b553293b1ef28a9c447c735d8580382f0..4cb7ab1b519c2461eceff7c82fc896d5273d7978 100644
 --- a/libs/libuhttpd/Makefile
 +++ b/libs/libuhttpd/Makefile
 @@ -21,6 +21,11 @@ PKG_LICENSE_FILES:=LICENSE
@@ -41460,7 +41514,7 @@ index 7733c72b553293b1ef28a9c447c735d8580382f0..b778260053f2528fe9af6b9f1acbe8b1
  
  ifeq ($(BUILD_VARIANT),openssl)
    CMAKE_OPTIONS += -DUSE_OPENSSL=ON
-@@ -56,10 +61,63 @@ endif
+@@ -56,10 +61,62 @@ endif
  
  define Package/libuhttpd-$(BUILD_VARIANT)/install
  	$(INSTALL_DIR) $(1)/usr/lib
@@ -41488,7 +41542,7 @@ index 7733c72b553293b1ef28a9c447c735d8580382f0..b778260053f2528fe9af6b9f1acbe8b1
 +  TITLE:=Development files for libuhttpd (mbedtls)
 +  VARIANT:=mbedtls
 +  DEPENDS:=+libuhttpd-mbedtls +libev-dev +libmbedtls-dev +zlib-dev
-+  CONFLICTS:=libuhttpd-openssl-dev libuhttpd-wolfssl-dev libuhttpd-nossl-dev
++  CONFLICTS:=libuhttpd-wolfssl-dev libuhttpd-nossl-dev
 +endef
 +
 +define Package/libuhttpd-wolfssl-dev
@@ -41497,7 +41551,7 @@ index 7733c72b553293b1ef28a9c447c735d8580382f0..b778260053f2528fe9af6b9f1acbe8b1
 +  TITLE:=Development files for libuhttpd (wolfssl)
 +  VARIANT:=wolfssl
 +  DEPENDS:=+libuhttpd-wolfssl +libev-dev +libwolfssl-dev
-+  CONFLICTS:=libuhttpd-openssl-dev libuhttpd-mbedtls-dev libuhttpd-nossl-dev
++  CONFLICTS:=libuhttpd-nossl-dev
 +endef
 +
 +define Package/libuhttpd-nossl-dev
@@ -41506,7 +41560,6 @@ index 7733c72b553293b1ef28a9c447c735d8580382f0..b778260053f2528fe9af6b9f1acbe8b1
 +  TITLE:=Development files for libuhttpd (nossl)
 +  VARIANT:=nossl
 +  DEPENDS:=+libuhttpd-nossl +libev-dev
-+  CONFLICTS:=libuhttpd-openssl-dev libuhttpd-mbedtls-dev libuhttpd-wolfssl-dev
 +endef
 +
 +define Package/libuhttpd/install-dev
@@ -41526,7 +41579,7 @@ index 7733c72b553293b1ef28a9c447c735d8580382f0..b778260053f2528fe9af6b9f1acbe8b1
 +$(eval $(call BuildPackage,libuhttpd-wolfssl-dev))
 +$(eval $(call BuildPackage,libuhttpd-nossl-dev))
 diff --git a/libs/libulfius/Makefile b/libs/libulfius/Makefile
-index a481953bbe43a53ed001715cdb3ff0d4383548eb..7551aea740c0ca3f9e5fa8921d53b5d95a884ce4 100644
+index a481953bbe43a53ed001715cdb3ff0d4383548eb..e04206e3c2a73ec199596d3771d71ba2893ad7d3 100644
 --- a/libs/libulfius/Makefile
 +++ b/libs/libulfius/Makefile
 @@ -21,6 +21,10 @@ PKG_CPE_ID:=cpe:/a:ulfius_project:ulfius
@@ -41567,7 +41620,7 @@ index a481953bbe43a53ed001715cdb3ff0d4383548eb..7551aea740c0ca3f9e5fa8921d53b5d9
  endef
  
  Package/libulfius-nossl/install = $(Package/libulfius/install)
-@@ -72,3 +76,39 @@ Package/libulfius-gnutls/install = $(Package/libulfius/install)
+@@ -72,3 +76,38 @@ Package/libulfius-gnutls/install = $(Package/libulfius/install)
  
  $(eval $(call BuildPackage,libulfius-gnutls))
  $(eval $(call BuildPackage,libulfius-nossl))
@@ -41588,7 +41641,6 @@ index a481953bbe43a53ed001715cdb3ff0d4383548eb..7551aea740c0ca3f9e5fa8921d53b5d9
 +  TITLE:=Development files for libulfius (gnutls)
 +  VARIANT:=gnutls
 +  DEPENDS:=+libulfius-gnutls +libmicrohttpd-ssl-dev +liborcania-dev +libcurl-dev +libgnutls-dev +zlib-dev
-+  CONFLICTS:=libulfius-nossl-dev
 +endef
 +
 +define Package/libulfius/install-dev
@@ -42375,7 +42427,7 @@ index e5c3637e9771a78bba29680aec4fd8b6fafc2181..1fb7a078c9ebaeab8a7be45a5c23a534
  $(eval $(call BuildPackage,libwebp))
 +$(eval $(call BuildPackage,libwebp-dev))
 diff --git a/libs/libwebsockets/Makefile b/libs/libwebsockets/Makefile
-index e338de7d5faf898d1b1253aabef516025f420ae1..e57a8ac1406e1008ab33efae5e8896891c3f7b83 100644
+index e338de7d5faf898d1b1253aabef516025f420ae1..a1b9d0258ebd1da07c04ca3b75c86c26ac228d7b 100644
 --- a/libs/libwebsockets/Makefile
 +++ b/libs/libwebsockets/Makefile
 @@ -21,14 +21,18 @@ PKG_SOURCE_VERSION:=v$(PKG_VERSION)
@@ -42417,7 +42469,7 @@ index e338de7d5faf898d1b1253aabef516025f420ae1..e57a8ac1406e1008ab33efae5e889689
  endef
  
  Package/libwebsockets-mbedtls/install = $(Package/libwebsockets/install)
-@@ -114,9 +118,54 @@ Package/libwebsockets-openssl/install = $(Package/libwebsockets/install)
+@@ -114,9 +118,53 @@ Package/libwebsockets-openssl/install = $(Package/libwebsockets/install)
  
  define Package/libwebsockets-full/install
  	$(call Package/libwebsockets/install,$(1))
@@ -42431,7 +42483,6 @@ index e338de7d5faf898d1b1253aabef516025f420ae1..e57a8ac1406e1008ab33efae5e889689
 +  TITLE:=Libwebsockets development files
 +  DEPENDS:=+libwebsockets-full +libopenssl-dev +libuv-dev +libubox-dev +zlib-dev +libcap-dev
 +  VARIANT:=full
-+  CONFLICTS:=libwebsockets-openssl-dev libwebsockets-mbedtls-dev
  endef
  
 +define Package/libwebsockets-full-dev/install
@@ -42467,7 +42518,7 @@ index e338de7d5faf898d1b1253aabef516025f420ae1..e57a8ac1406e1008ab33efae5e889689
 +  TITLE:=Libwebsockets development files (openssl)
 +  DEPENDS:=+libwebsockets-openssl +libopenssl-dev +libubox-dev +zlib-dev +libcap-dev
 +  VARIANT:=openssl
-+  CONFLICTS:=libwebsockets-full-dev libwebsockets-mbedtls-dev
++  CONFLICTS:=libwebsockets-full-dev
 +endef
 +
 +Package/libwebsockets-openssl-dev/install = $(Package/libwebsockets-full-dev/install)
@@ -42893,7 +42944,7 @@ index 3f5332c61b41ca4370b8f793cb152cc50e4b6eda..287cec3f49b7f55f1656394d38ed7758
 +
 +$(eval $(call BuildPackage,libyaml-cpp-dev))
 diff --git a/libs/libyang-legacy/Makefile b/libs/libyang-legacy/Makefile
-index f32a8b77dea85fdec529745fc0eae683556fcab0..574e029ce2fd129185ee2265ab754c8801618133 100644
+index f32a8b77dea85fdec529745fc0eae683556fcab0..b0015d5b10adb7f7e86cd8cb4fbdbfe77dfd2ad6 100644
 --- a/libs/libyang-legacy/Makefile
 +++ b/libs/libyang-legacy/Makefile
 @@ -25,6 +25,8 @@ PKG_CPE_ID:=cpe:/a:cesnet:libyang
@@ -42933,7 +42984,7 @@ index f32a8b77dea85fdec529745fc0eae683556fcab0..574e029ce2fd129185ee2265ab754c88
  endef
  
  define Package/libyang-legacy/install
-@@ -69,3 +52,23 @@ define Package/libyang-legacy/install
+@@ -69,3 +52,22 @@ define Package/libyang-legacy/install
  endef
  
  $(eval $(call BuildPackage,libyang-legacy))
@@ -42944,7 +42995,6 @@ index f32a8b77dea85fdec529745fc0eae683556fcab0..574e029ce2fd129185ee2265ab754c88
 +  SUBMENU:=Libraries
 +  TITLE:=Development files for libyang-legacy
 +  DEPENDS:=+libyang-legacy +libpcre2-dev +libxxhash-dev
-+  CONFLICTS:=libyang-dev
 +endef
 +
 +define Package/libyang-legacy-dev/install
@@ -43047,7 +43097,7 @@ index 7f53c4f249cb554bbc5eefaa105850e17d6be410..9eef72a97351aeb72fc45b5a218f7ed5
 +
 +$(eval $(call BuildPackage,libyder-dev))
 diff --git a/libs/libzip/Makefile b/libs/libzip/Makefile
-index c8f77a71f78a820b7d25a5b6cba76f3110ed0e30..3bfe18333c3fed9ccd14f06d2fb5b236b91a22b9 100644
+index c8f77a71f78a820b7d25a5b6cba76f3110ed0e30..043964b791d328b874a9f18b698725a7b49d5476 100644
 --- a/libs/libzip/Makefile
 +++ b/libs/libzip/Makefile
 @@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
@@ -43071,7 +43121,7 @@ index c8f77a71f78a820b7d25a5b6cba76f3110ed0e30..3bfe18333c3fed9ccd14f06d2fb5b236
  include $(INCLUDE_DIR)/package.mk
  include $(INCLUDE_DIR)/cmake.mk
  
-@@ -136,3 +141,61 @@ $(eval $(call BuildPackage,libzip-nossl))
+@@ -136,3 +141,60 @@ $(eval $(call BuildPackage,libzip-nossl))
  $(eval $(call BuildPackage,zipcmp))
  $(eval $(call BuildPackage,zipmerge))
  $(eval $(call BuildPackage,ziptool))
@@ -43091,7 +43141,7 @@ index c8f77a71f78a820b7d25a5b6cba76f3110ed0e30..3bfe18333c3fed9ccd14f06d2fb5b236
 +  TITLE:=Development files for libzip (mbedtls)
 +  VARIANT:=mbedtls
 +  DEPENDS:=+libzip-mbedtls +zlib-dev +libmbedtls-dev
-+  CONFLICTS:=libzip-gnutls-dev libzip-openssl-dev libzip-nossl-dev
++  CONFLICTS:=libzip-openssl-dev libzip-nossl-dev
 +endef
 +
 +define Package/libzip-openssl-dev
@@ -43100,7 +43150,7 @@ index c8f77a71f78a820b7d25a5b6cba76f3110ed0e30..3bfe18333c3fed9ccd14f06d2fb5b236
 +  TITLE:=Development files for libzip (openssl)
 +  VARIANT:=openssl
 +  DEPENDS:=+libzip-openssl +zlib-dev +libopenssl-dev
-+  CONFLICTS:=libzip-gnutls-dev libzip-mbedtls-dev libzip-nossl-dev
++  CONFLICTS:=libzip-nossl-dev
 +endef
 +
 +define Package/libzip-nossl-dev
@@ -43109,7 +43159,6 @@ index c8f77a71f78a820b7d25a5b6cba76f3110ed0e30..3bfe18333c3fed9ccd14f06d2fb5b236
 +  TITLE:=Development files for libzip (nossl)
 +  VARIANT:=nossl
 +  DEPENDS:=+libzip-nossl +zlib-dev
-+  CONFLICTS:=libzip-gnutls-dev libzip-mbedtls-dev libzip-openssl-dev
 +endef
 +
 +define Package/libzip/install-dev
@@ -43370,19 +43419,20 @@ index a5c1f061bf686694d4311f0adead9fdf7cf9d2d4..916d43530686de2479a08abe9b4da4be
 +
 +$(eval $(call BuildPackage,log4cplus-dev))
 diff --git a/libs/loudmouth/Makefile b/libs/loudmouth/Makefile
-index 51239048962780ece0c7cdb665e76ee29a0d85fb..7c71a7c6ddc28cf69f078e3a3cc0929dbcf2ad8f 100644
+index 51239048962780ece0c7cdb665e76ee29a0d85fb..77763b28dde8c935565398bb329f53ad35038ae2 100644
 --- a/libs/loudmouth/Makefile
 +++ b/libs/loudmouth/Makefile
-@@ -23,6 +23,8 @@ PKG_FIXUP:=autoreconf
+@@ -23,6 +23,9 @@ PKG_FIXUP:=autoreconf
  PKG_BUILD_PARALLEL:=1
  PKG_INSTALL:=1
  
 +NATIVE_DEV_DEPENDS += glib2-dev libopenssl-dev PACKAGE_krb5-libs:krb5-dev
++NATIVE_TOOL_DEPENDS += python3
 +
  include $(INCLUDE_DIR)/package.mk
  include $(INCLUDE_DIR)/nls.mk
  
-@@ -38,36 +40,36 @@ define Package/loudmouth/description
+@@ -38,36 +41,36 @@ define Package/loudmouth/description
    Lightweight and easy-to-use C library for programming with the Jabber protocol
  endef
  
@@ -43427,7 +43477,7 @@ index 51239048962780ece0c7cdb665e76ee29a0d85fb..7c71a7c6ddc28cf69f078e3a3cc0929d
 +  CATEGORY:=Development
 +  SUBMENU:=Libraries
 +  TITLE:=Development files for loudmouth
-+  DEPENDS:=+loudmouth +glib2-dev +libopenssl-dev +PACKAGE_krb5-libs:krb5-dev
++  DEPENDS:=+loudmouth +glib2-dev
 +endef
 +
 +define Package/loudmouth-dev/install
@@ -44369,6 +44419,31 @@ index b2bbf5f24686156efb6f41d9b2d11a8c3776e6df..94e66e58d948697649902fcab7d50496
  
 -$(eval $(call BuildPackage,nlohmannjson))
 +$(eval $(call BuildPackage,nlohmannjson-dev))
+diff --git a/libs/nlohmannjson/patches/010-cmake-support-modern-policies.patch b/libs/nlohmannjson/patches/010-cmake-support-modern-policies.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..e1d426e692ef66cc1642a4c8275e59115fee028d
+--- /dev/null
++++ b/libs/nlohmannjson/patches/010-cmake-support-modern-policies.patch
+@@ -0,0 +1,19 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: hnt510 <hnt510@gmail.com>
++Date: Wed, 30 Dec 2026 11:53:20 +0800
++Subject: [PATCH] CMake: declare compatibility with the 3.13 policies
++
++Allow CMake 4 to configure the upstream header and package metadata install.
++The project already selects CMP0077 NEW and supports CMake 3.13. State
++that policy level while keeping the original minimum for older CMake.
++
++Upstream-Status: Inappropriate [compatibility patch for the packaged 3.11.2 release]
++
++--- a/CMakeLists.txt
+++++ b/CMakeLists.txt
++@@ -1,4 +1,4 @@
++-cmake_minimum_required(VERSION 3.1)
+++cmake_minimum_required(VERSION 3.1...3.13)
++
++ ##
++ ## PROJECT
 diff --git a/libs/npth/Makefile b/libs/npth/Makefile
 index 14618d4f35b8e76ceb6135b5a29af09af416b1d2..20378dd9fad51e4ceb695176cfdf05aa62246580 100644
 --- a/libs/npth/Makefile
@@ -44827,7 +44902,7 @@ index a886bb5fc3eabadf4b31e9a73a64453b5ebe0868..0570d5823a857f22ace881cbb7f5b9a4
 -		  Enable ICU (International Components for Unicode) support.
  endif
 diff --git a/libs/openldap/Makefile b/libs/openldap/Makefile
-index f8abaa6ac96e3bd85a3454a156a4a08e6b6f0dad..6c2bc16b94baa2d53d1cf445c6d5d33e7b5104ca 100644
+index f8abaa6ac96e3bd85a3454a156a4a08e6b6f0dad..0440930505098e2a4123d596378041f3b3b418ff 100644
 --- a/libs/openldap/Makefile
 +++ b/libs/openldap/Makefile
 @@ -29,11 +29,12 @@ PKG_FIXUP:=autoreconf
@@ -44843,7 +44918,7 @@ index f8abaa6ac96e3bd85a3454a156a4a08e6b6f0dad..6c2bc16b94baa2d53d1cf445c6d5d33e
 +	CONFIG_OPENLDAP_CRYPT \
 +	CONFIG_OPENLDAP_MONITOR
 +
-+NATIVE_DEV_DEPENDS += libopenssl-dev libsasl2-dev util-linux-dev OPENLDAP_CRYPT:libcrypt-compat-dev
++NATIVE_DEV_DEPENDS += libopenssl-dev libsasl2-dev util-linux-dev OPENLDAP_CRYPT&&USE_GLIBC:libcrypt-compat-dev
 +PKG_INSTALL:=1
  
  include $(INCLUDE_DIR)/package.mk
@@ -44853,7 +44928,7 @@ index f8abaa6ac96e3bd85a3454a156a4a08e6b6f0dad..6c2bc16b94baa2d53d1cf445c6d5d33e
    $(call Package/libopenldap/Default)
    MENU:=1
 -  DEPENDS:=+libopenssl +libsasl2 +libpthread +libuuid +OPENLDAP_DB47:libdb47 +OPENLDAP_ICU:icu
-+  DEPENDS:=+libopenssl +libsasl2 +libpthread +libuuid +OPENLDAP_CRYPT:libcrypt-compat
++  DEPENDS:=+libopenssl +libsasl2 +libpthread +libuuid +(OPENLDAP_CRYPT&&USE_GLIBC):libcrypt-compat
    TITLE+= (libraries)
  endef
  
@@ -45155,7 +45230,7 @@ index 331e112c90717cc5b0f6b0d315bfadacd6e405ca..16df57ba3c104b2a1d566dd9f2dffa7a
 -$(eval $(call BuildPackage,libopusfile))
 +$(eval $(call BuildPackage,libopusfile-dev))
 diff --git a/libs/oqs-provider/Makefile b/libs/oqs-provider/Makefile
-index 9649ca8cfcaf9e57e8740c43899c9f48bbb8a400..8d90758f0910aa73649708bbf409ed90b900c594 100644
+index 9649ca8cfcaf9e57e8740c43899c9f48bbb8a400..7912a5b21a8ee88b2f8ded4969bf6a200403a642 100644
 --- a/libs/oqs-provider/Makefile
 +++ b/libs/oqs-provider/Makefile
 @@ -19,6 +19,8 @@ PKG_MAINTAINER:=Christian Marangi <ansuelsmth@gmail.com>
@@ -45172,7 +45247,7 @@ index 9649ca8cfcaf9e57e8740c43899c9f48bbb8a400..8d90758f0910aa73649708bbf409ed90
    $(call Package/openssl/module/Default)
    TITLE:=Open Quantum Safe provider for OpenSSL (3.x)
 -  DEPENDS:=+libopenssl +liboqs
-+  DEPENDS+=+liboqs
++  DEPENDS+=liboqs
    URL:=https://openquantumsafe.org/
  endef
  
@@ -45344,7 +45419,7 @@ index 7fa13238f7a9fccc2be9f0a69fe044214c5630ec..73cca749a80f6b8763b66ea5c25e6e1f
  $(eval $(call BuildPackage,pixman))
 +$(eval $(call BuildPackage,pixman-dev))
 diff --git a/libs/poco/Makefile b/libs/poco/Makefile
-index c7cd47aab6bdfbd7176a73e5ec78a780cfa803de..409fc0101c6c72e68d88bd04664da3c4745d193c 100644
+index c7cd47aab6bdfbd7176a73e5ec78a780cfa803de..42561725c430ce6586c6d788f2d341690286bd7f 100644
 --- a/libs/poco/Makefile
 +++ b/libs/poco/Makefile
 @@ -29,9 +29,19 @@ PKG_LICENSE:=BSL-1.0
@@ -45367,7 +45442,7 @@ index c7cd47aab6bdfbd7176a73e5ec78a780cfa803de..409fc0101c6c72e68d88bd04664da3c4
  define Package/poco
    SECTION:=libs
    CATEGORY:=Libraries
-@@ -66,22 +76,56 @@ endef
+@@ -66,22 +76,55 @@ endef
  
  define Package/poco/install
  	$(INSTALL_DIR) $(1)/usr/lib
@@ -45392,7 +45467,6 @@ index c7cd47aab6bdfbd7176a73e5ec78a780cfa803de..409fc0101c6c72e68d88bd04664da3c4
 +  TITLE:=Development files for poco
 +  DEPENDS:=+poco
 +  VARIANT:=minimal
-+  CONFLICTS:=poco-all-dev
  endef
  
 -define Build/InstallDev
@@ -46310,7 +46384,7 @@ index 8a917711ac4130b087b7df584fc026119288eee7..295e5a7736192b0e99005197f0308d37
 +
 +$(eval $(call BuildPackage,serdisplib-dev))
 diff --git a/libs/slang2/Makefile b/libs/slang2/Makefile
-index ea55e297a8e28c5195534824f966f0e9881b031d..9286a34eb3b228b5575387dd603394b06e3a6219 100644
+index ea55e297a8e28c5195534824f966f0e9881b031d..b00bf9cecf37cef95a1adb98f09d2d30d9b43729 100644
 --- a/libs/slang2/Makefile
 +++ b/libs/slang2/Makefile
 @@ -11,7 +11,7 @@ include $(TOPDIR)/rules.mk
@@ -46332,6 +46406,15 @@ index ea55e297a8e28c5195534824f966f0e9881b031d..9286a34eb3b228b5575387dd603394b0
  include $(INCLUDE_DIR)/package.mk
  include $(INCLUDE_DIR)/nls.mk
  
+@@ -61,7 +64,7 @@ endef
+ define Package/libslang2-modules
+ $(call Package/libslang2/Default)
+   TITLE+= (all modules)
+-  DEPENDS:=@PACKAGE_libslang2 $(foreach mod,$(SLANG_MODULES),+libslang2-mod-$(mod))
++  DEPENDS:=+libslang2 $(foreach mod,$(SLANG_MODULES),+libslang2-mod-$(mod))
+ endef
+ 
+ define Package/libslang2-modules/description
 @@ -72,7 +75,7 @@ endef
  
  define Package/libslang2-mod/Default
@@ -48133,7 +48216,7 @@ index 603ac8229716945775c43c828247b1e6567128bc..9e11fa8bd0a8e0f293e6f95cc54b10e5
 +
 +$(eval $(call BuildPackage,zlog-dev))
 diff --git a/libs/zmq/Makefile b/libs/zmq/Makefile
-index 36393ed64f0f109ad18cda4c3a0812674d181a51..953d0ae56957bdd87291ad88720f9bb7e5fb74c4 100644
+index 36393ed64f0f109ad18cda4c3a0812674d181a51..e0069b366c1d29e92063181840f72c6db063bc9e 100644
 --- a/libs/zmq/Makefile
 +++ b/libs/zmq/Makefile
 @@ -24,6 +24,10 @@ PKG_CPE_ID:=cpe:/a:zeromq:libzmq
@@ -48194,7 +48277,7 @@ index 36393ed64f0f109ad18cda4c3a0812674d181a51..953d0ae56957bdd87291ad88720f9bb7
  define Package/libzmq-nc/install
  	$(INSTALL_DIR) $(1)/usr/lib
  	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libzmq.so.* $(1)/usr/lib/
-@@ -126,3 +104,39 @@ Package/libzmq-curve/install=$(Package/libzmq-nc/install)
+@@ -126,3 +104,38 @@ Package/libzmq-curve/install=$(Package/libzmq-nc/install)
  
  $(eval $(call BuildPackage,libzmq-nc))
  $(eval $(call BuildPackage,libzmq-curve))
@@ -48215,7 +48298,6 @@ index 36393ed64f0f109ad18cda4c3a0812674d181a51..953d0ae56957bdd87291ad88720f9bb7
 +  TITLE:=Development files for libzmq (curve)
 +  VARIANT:=curve
 +  DEPENDS:=+libzmq-curve
-+  CONFLICTS:=libzmq-nc-dev
 +endef
 +
 +define Package/libzmq/install-dev
@@ -55176,7 +55258,7 @@ index b9a0df84ed19315ea6fda5a1ef8ea58a5c7c6e1d..23a0e7c223521e803e1f5f7298346e16
  endchoice
  
 diff --git a/net/curl/Makefile b/net/curl/Makefile
-index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..b75f39f65d7f9b2be5b211d963c051bcd18058ba 100644
+index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..0f30befa85b5a4843860767bcc87df89d84925b4 100644
 --- a/net/curl/Makefile
 +++ b/net/curl/Makefile
 @@ -6,7 +6,6 @@
@@ -55217,7 +55299,7 @@ index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..b75f39f65d7f9b2be5b211d963c051bc
  define Package/curl/Default
    SECTION:=net
    CATEGORY:=Network
-@@ -108,118 +122,104 @@ define Package/libcurl/config
+@@ -108,118 +122,103 @@ define Package/libcurl/config
    source "$(SOURCE)/Config.in"
  endef
  
@@ -55252,7 +55334,6 @@ index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..b75f39f65d7f9b2be5b211d963c051bc
 +  SUBMENU:=Libraries
 +  TITLE+= development files (GnuTLS)
 +  DEPENDS:=+libcurl-gnutls $(addprefix +,$(NATIVE_DEV_DEPENDS/gnutls))
-+  CONFLICTS:=libcurl-dev
 +  VARIANT:=gnutls
 +endef
  
@@ -55398,7 +55479,7 @@ index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..b75f39f65d7f9b2be5b211d963c051bc
  	\
  	$(call autoconf_bool,CONFIG_LIBCURL_DICT,dict) \
  	$(call autoconf_bool,CONFIG_LIBCURL_FILE,file) \
-@@ -237,26 +237,16 @@ CONFIGURE_ARGS += \
+@@ -237,26 +236,16 @@ CONFIGURE_ARGS += \
  	$(call autoconf_bool,CONFIG_LIBCURL_WEBSOCKETS,websockets) \
  	\
  	$(call autoconf_bool,CONFIG_LIBCURL_COOKIES,cookies) \
@@ -55430,7 +55511,7 @@ index 7ca2d2a2a34a219063a1ded498dd0fedc0bfbe8b..b75f39f65d7f9b2be5b211d963c051bc
  
  define Package/curl/install
  	$(INSTALL_DIR) $(1)/usr/bin
-@@ -268,12 +258,18 @@ define Package/libcurl/install
+@@ -268,12 +257,18 @@ define Package/libcurl/install
  	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcurl.so.* $(1)/usr/lib/
  endef
  
@@ -57454,7 +57535,7 @@ index 218b30eb120408b6c0b0ea93d66644945893198b..ce82f4b000bf3d2ac8a178eac6080cc0
  define Package/iperf/install
  	$(INSTALL_DIR) $(1)/usr/bin
 diff --git a/net/iperf3/Makefile b/net/iperf3/Makefile
-index 9cd2c22e93670d0cebd1d3d2c9262c1a7ddb15fa..cf85c410715e8c81dba29cb0bde7b4bb10aeb27b 100644
+index 9cd2c22e93670d0cebd1d3d2c9262c1a7ddb15fa..2d5c98ce336e233fcfc93e0626d637e85727ba22 100644
 --- a/net/iperf3/Makefile
 +++ b/net/iperf3/Makefile
 @@ -25,9 +25,9 @@ PKG_INSTALL:=1
@@ -57540,7 +57621,7 @@ index 9cd2c22e93670d0cebd1d3d2c9262c1a7ddb15fa..cf85c410715e8c81dba29cb0bde7b4bb
 +  DEPENDS:=+libiperf3-ssl
 +  VARIANT:=ssl
 +  DEFAULT_VARIANT:=
-+  CONFLICTS:=libiperf3-dev
++  CONFLICTS:=
 +endef
 +
 +Package/libiperf3-ssl-dev/install = $(Package/libiperf3-dev/install)
@@ -59568,7 +59649,7 @@ index f2c8575a610ceddd009ae73c13619315b877f061..34822c1c119fc7bb883c3732f43ec522
  define Package/mosh-client/install
  	$(INSTALL_DIR) $(1)/usr/bin
 diff --git a/net/mosquitto/Makefile b/net/mosquitto/Makefile
-index 74f38481e321d6a46fa1e9f80bcf689d637e6618..e5a0fe8044473e5839aa612a817b94ceb4b5a260 100644
+index 74f38481e321d6a46fa1e9f80bcf689d637e6618..a770b97aa8a8192e03fb8e7b18b98c5fc22c1fed 100644
 --- a/net/mosquitto/Makefile
 +++ b/net/mosquitto/Makefile
 @@ -12,11 +12,10 @@ PKG_NAME:=mosquitto
@@ -59635,7 +59716,6 @@ index 74f38481e321d6a46fa1e9f80bcf689d637e6618..e5a0fe8044473e5839aa612a817b94ce
 +  TITLE:=Development files for libmosquitto (nossl)
 +  VARIANT:=nossl
 +  DEPENDS:=+libmosquitto-nossl
-+  CONFLICTS:=libmosquitto-ssl-dev
 +endef
 +
 +define Package/libmosquitto/install-dev
@@ -59658,7 +59738,8 @@ index 74f38481e321d6a46fa1e9f80bcf689d637e6618..e5a0fe8044473e5839aa612a817b94ce
 +  CATEGORY:=Development
 +  SUBMENU:=Libraries
 +  TITLE:=Development files for libmosquittopp
-+  DEPENDS:=+libmosquittopp +PACKAGE_libmosquitto-ssl:libmosquitto-ssl-dev +PACKAGE_libmosquitto-nossl:libmosquitto-nossl-dev
++  DEPENDS:=+libmosquittopp \
++    PACKAGE_libmosquitto-ssl:libmosquitto-ssl-dev PACKAGE_libmosquitto-nossl:libmosquitto-nossl-dev
 +endef
 +
 +define Package/libmosquittopp-dev/install
@@ -59850,7 +59931,7 @@ index 5844d9cc524bd8ea4514ea364463ac7d61376fff..08a4111831735546d42e921a2157e955
  PKG_BUILD_FLAGS:=no-mips16
  
 diff --git a/net/net-snmp/Makefile b/net/net-snmp/Makefile
-index 61a8875040636440d1c811904802c04a9e7a60a9..5c7570c16473ce96f5e87594631eb5fe06fca650 100644
+index 61a8875040636440d1c811904802c04a9e7a60a9..4c2818cf37035e54854538b84a58a042b854d572 100644
 --- a/net/net-snmp/Makefile
 +++ b/net/net-snmp/Makefile
 @@ -20,6 +20,9 @@ PKG_LICENSE_FILES:=COPYING
@@ -59889,7 +59970,7 @@ index 61a8875040636440d1c811904802c04a9e7a60a9..5c7570c16473ce96f5e87594631eb5fe
  	--with-logfile=/var/log/snmpd.log \
  	--with-persistent-directory=/usr/lib/snmp/ \
  	--with-default-snmp-version=1 \
-@@ -273,40 +275,49 @@ CONFIGURE_ARGS += \
+@@ -273,40 +275,48 @@ CONFIGURE_ARGS += \
  	--disable-embedded-perl \
  	--without-perl-modules
  
@@ -59943,7 +60024,6 @@ index 61a8875040636440d1c811904802c04a9e7a60a9..5c7570c16473ce96f5e87594631eb5fe
 +  TITLE:=Net-SNMP development files (with SSL)
 +  VARIANT:=ssl
 +  DEPENDS:=+libnetsnmp-ssl +libnl-dev +libpci-dev +libpcre2-dev +libopenssl-dev
-+  CONFLICTS:=libnetsnmp-nossl-dev
 +endef
  
 -	$(INSTALL_DIR) $(1)/usr/include
@@ -59960,7 +60040,7 @@ index 61a8875040636440d1c811904802c04a9e7a60a9..5c7570c16473ce96f5e87594631eb5fe
  
  define Package/snmpd-nossl/conffiles
  /etc/config/snmpd
-@@ -355,11 +366,13 @@ define Package/snmp-mibs/install
+@@ -355,11 +365,13 @@ define Package/snmp-mibs/install
  endef
  
  $(eval $(call BuildPackage,libnetsnmp-nossl))
@@ -60509,7 +60589,7 @@ index f4658230aa211df815a162a86bb14e7057fe4749..00000000000000000000000000000000
 -   AC_KERBEROS_V5
 - 
 diff --git a/net/nginx-util/Makefile b/net/nginx-util/Makefile
-index bcf91de1e96b950e8fd3d0ced23ef0a99b86d920..2e236df7a9cac477485a8d024eff0db5307cf153 100644
+index bcf91de1e96b950e8fd3d0ced23ef0a99b86d920..a90884d2bf581199427d5c9784013966566d553e 100644
 --- a/net/nginx-util/Makefile
 +++ b/net/nginx-util/Makefile
 @@ -2,9 +2,12 @@ include $(TOPDIR)/rules.mk
@@ -60526,16 +60606,15 @@ index bcf91de1e96b950e8fd3d0ced23ef0a99b86d920..2e236df7a9cac477485a8d024eff0db5
  include $(INCLUDE_DIR)/package.mk
  include $(INCLUDE_DIR)/cmake.mk
  
-@@ -24,7 +27,7 @@ define Package/nginx-ssl-util
+@@ -24,7 +27,6 @@ define Package/nginx-ssl-util
    $(Package/nginx-ssl-util/default)
    TITLE+= (using PCRE)
    DEPENDS+= +libpcre2
 -  CONFLICTS:=nginx-ssl-util-nopcre,
-+  CONFLICTS:=nginx-ssl-util-nopcre
  endef
  
  
-@@ -75,14 +78,14 @@ endef
+@@ -75,14 +77,14 @@ endef
  define Package/nginx-ssl-util/install
  	$(call Package/nginx-ssl-util/install/default, $(1))
  	$(INSTALL_DIR) $(1)/usr/bin
@@ -64393,11 +64472,15 @@ index 22b68b8838c7c985effe0e7bc2ac5e3a55f24cc5..75dd0a0dc7abed7d9b9ba017f4466372
  	$(INSTALL_DIR) $(1)/usr/bin
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/rtorrent $(1)/usr/bin/
 diff --git a/net/samba4/Config.in b/net/samba4/Config.in
-index 21cbb1dc2439369b420d874f3bec631d6e4f0290..ce272a01dc1b16d96391dc67fc927e072b9a4544 100644
+index 21cbb1dc2439369b420d874f3bec631d6e4f0290..a17b8fbbf87fe81682bfbdee4ebdb76603e97ff4 100644
 --- a/net/samba4/Config.in
 +++ b/net/samba4/Config.in
-@@ -66,7 +66,7 @@ config SAMBA4_SERVER_AD_DC
- 	depends on PACKAGE_samba4-server
+@@ -63,10 +63,10 @@ config SAMBA4_SERVER_VFSX
+ 
+ config SAMBA4_SERVER_AD_DC
+ 	bool "Active Directory Domain Controller support (EXPERIMENTAL)"
+-	depends on PACKAGE_samba4-server
++	depends on PACKAGE_samba4-server && TARGET_x86_64 && USE_GLIBC
  	select SAMBA4_SERVER_VFS
  	help
 -		installs: samba (meta-daemon) PyCryptodome ntlm_auth
@@ -64406,7 +64489,7 @@ index 21cbb1dc2439369b420d874f3bec631d6e4f0290..ce272a01dc1b16d96391dc67fc927e07
  
  		Run as a Active Directory Domain Controller
 diff --git a/net/samba4/Makefile b/net/samba4/Makefile
-index d58fa81a0a9deed5955c3bcf571a57e256f67361..c233f1366afa0036f87c777f437309f3aac0b541 100644
+index d58fa81a0a9deed5955c3bcf571a57e256f67361..f3513a0388098a564461ed4855fc3148ba4982b5 100644
 --- a/net/samba4/Makefile
 +++ b/net/samba4/Makefile
 @@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
@@ -64474,7 +64557,7 @@ index d58fa81a0a9deed5955c3bcf571a57e256f67361..c233f1366afa0036f87c777f437309f3
  	+SAMBA4_SERVER_AVAHI:libavahi-client \
  	+SAMBA4_SERVER_AD_DC:libopenldap \
 -	+SAMBA4_SERVER_AD_DC:python3-cryptodome \
-+	+SAMBA4_SERVER_AD_DC:python3-cryptography \
++	+(SAMBA4_SERVER_AD_DC&&TARGET_x86_64&&USE_GLIBC):python3-cryptography \
  	+SAMBA4_SERVER_AD_DC:python3-dns \
  	+SAMBA4_SERVER_AD_DC:python3-markdown \
  	+USE_GLIBC:libcrypt-compat
@@ -76084,7 +76167,7 @@ index 6062b32e4cf4bf56e99cd780e0458ea1377a064b..4f5895344dca271ec0065c349a974bf3
  define Package/lsof/install
  	$(INSTALL_DIR) $(1)/usr/bin
 diff --git a/utils/lvm2/Makefile b/utils/lvm2/Makefile
-index 8c185b4fb4cf75dc2be68edf6a3a22f842b4edc8..0d55dceb6f4803df512b484865d57a3b7230e219 100644
+index 8c185b4fb4cf75dc2be68edf6a3a22f842b4edc8..1d3ef695c84f65cee596945cf2c1fe3d9c99008b 100644
 --- a/utils/lvm2/Makefile
 +++ b/utils/lvm2/Makefile
 @@ -27,6 +27,10 @@ PKG_CPE_ID:=cpe:/a:heinz_mauelshagen:lvm2
@@ -76136,7 +76219,7 @@ index 8c185b4fb4cf75dc2be68edf6a3a22f842b4edc8..0d55dceb6f4803df512b484865d57a3b
  
  define Package/libdevmapper/install
  	$(INSTALL_DIR) $(1)/usr/lib
-@@ -173,3 +157,37 @@ $(eval $(call BuildPackage,libdevmapper))
+@@ -173,3 +157,36 @@ $(eval $(call BuildPackage,libdevmapper))
  $(eval $(call BuildPackage,libdevmapper-selinux))
  $(eval $(call BuildPackage,lvm2))
  $(eval $(call BuildPackage,lvm2-selinux))
@@ -76157,7 +76240,6 @@ index 8c185b4fb4cf75dc2be68edf6a3a22f842b4edc8..0d55dceb6f4803df512b484865d57a3b
 +  TITLE:=Development files for libdevmapper (selinux)
 +  VARIANT:=selinux
 +  DEPENDS:=+libdevmapper-selinux +util-linux-dev +libselinux-dev
-+  CONFLICTS:=libdevmapper-dev
 +endef
 +
 +define Package/libdevmapper/install-dev

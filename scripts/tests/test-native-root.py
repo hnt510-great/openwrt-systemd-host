@@ -232,6 +232,48 @@ class ActivationTests(unittest.TestCase):
             self.assertEqual(json.loads(manifest.read_text())['generation_id'], 'old')
             self.assertFalse(list(base.glob('.native-root-backup.*')))
 
+    def test_overlay_uses_only_declared_tool_commands_and_honors_root_priority(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, upper = (Path(tmp) / name for name in ('root', 'upper'))
+            meta = Path('usr/lib/apk/packages')
+            for layer in (root, upper):
+                (layer / meta).mkdir(parents=True)
+            (root / meta / 'base.alternatives').write_text('700:/usr/bin/fmt:/usr/bin/base-fmt')
+            (upper / meta / 'compiler1.27.alternatives').write_text(
+                '500:/usr/bin/go:/usr/lib/go-1.27/bin/go 500:/usr/bin/fmt:/usr/lib/go-1.27/bin/fmt')
+            (upper / meta / 'other.alternatives').write_text('900:/usr/bin/go:/usr/bin/other')
+            binary = upper / 'usr/lib/go-1.27/bin/go'
+            binary.parent.mkdir(parents=True)
+            binary.touch(mode=0o755)
+            db = upper / 'usr/lib/apk/db/installed'
+            db.parent.mkdir()
+            db.write_text('P:compiler1.27\nF:usr/lib/apk/packages\nR:compiler1.27.alternatives\n'
+                          'F:usr/lib/go-1.27/bin\nR:go\n')
+            overlay._install_tool_alternatives(root, upper, {'compiler1.27'})
+            self.assertEqual(os.readlink(upper / 'usr/bin/go'), '/usr/lib/go-1.27/bin/go')
+            self.assertFalse(os.path.lexists(upper / 'usr/bin/fmt'))
+            self.assertFalse(os.path.lexists(root / 'usr/bin/go'))
+
+    def test_overlay_rejects_unsafe_or_missing_tool_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, upper = (Path(tmp) / name for name in ('root', 'upper'))
+            meta = upper / 'usr/lib/apk/packages/tool.alternatives'
+            meta.parent.mkdir(parents=True)
+            db = upper / 'usr/lib/apk/db/installed'
+            db.parent.mkdir()
+            db.write_text('P:tool\nF:usr/lib/apk/packages\nR:tool.alternatives\nF:usr/bin\nR:missing\n'
+                          '\nP:unrelated\nF:usr/bin\nR:other\n')
+            for target in ('/usr/bin/missing', '/usr/../../bin/sh', '/tmp/go'):
+                with self.subTest(target=target), self.assertRaises(ValueError):
+                    meta.write_text(f'1:/usr/bin/tool:{target}')
+                    overlay._install_tool_alternatives(root, upper, {'tool'})
+            self.assertFalse(os.path.lexists(upper / 'usr/bin/tool'))
+            (upper / 'usr/bin').mkdir()
+            (upper / 'usr/bin/other').touch(mode=0o755)
+            meta.write_text('1:/usr/bin/tool:/usr/bin/other')
+            with self.assertRaisesRegex(ValueError, 'not owned by tool'):
+                overlay._install_tool_alternatives(root, upper, {'tool'})
+
     def test_overlay_receipt_failure_restores_previous_upper(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

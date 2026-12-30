@@ -15,6 +15,8 @@ import subprocess
 import sys
 import tempfile
 
+# Keep the merged-usr helper available to the M2 installer.
+from native_build.apk import _normalize_merged_usr_link, select_alternatives
 from native_build.bootstrap import gcc16
 from native_build.filesystem import make_tree_writable
 from native_build.hashing import compute_tree_sha256, sha256_file
@@ -208,39 +210,12 @@ def freeze_tree_readonly(root: Path) -> None:
             os.chmod(dpath, stat.S_IMODE(st.st_mode) & ~0o222)
 
 
-def _normalize_merged_usr_link(link_path: str) -> str:
-    if link_path.startswith('/bin/'):
-        return '/usr' + link_path
-    if link_path.startswith('/sbin/'):
-        return '/usr' + link_path
-    if link_path.startswith('/lib/'):
-        return '/usr' + link_path
-    return link_path
-
-
 def apply_openwrt_alternatives(staging: Path) -> list[tuple[str, str]]:
     """Apply OpenWrt /usr/lib/apk/packages/*.alternatives symlinks and /usr/bin/sh -> bash."""
-    alts_dir = staging / 'usr/lib/apk/packages'
-    best: dict[str, tuple[int, str]] = {}
-    if alts_dir.is_dir():
-        for alt_file in sorted(alts_dir.glob('*.alternatives')):
-            tokens = alt_file.read_text(errors='replace').split()
-            for tok in tokens:
-                parts = tok.split(':')
-                if len(parts) != 3:
-                    continue
-                try:
-                    prio = int(parts[0])
-                except ValueError:
-                    continue
-                link_path = _normalize_merged_usr_link(parts[1])
-                target = _normalize_merged_usr_link(parts[2])
-                prev = best.get(link_path)
-                if prev is None or prio > prev[0]:
-                    best[link_path] = (prio, target)
+    best = select_alternatives(staging)
 
     applied: list[tuple[str, str]] = []
-    for link_path, (_, target) in sorted(best.items()):
+    for link_path, (_, target, _) in sorted(best.items()):
         rel = link_path.lstrip('/')
         dest = staging / rel
         dest.parent.mkdir(parents=True, exist_ok=True)

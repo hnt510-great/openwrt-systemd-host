@@ -77,9 +77,9 @@ filter parent ffff: protocol all pref 10 u32 chain 0 fh 800::800 order 2048 key 
 
 Signed-off-by: Kevin Darbyshire-Bryant <ldir@darbyshire-bryant.me.uk>
 ---
- include/uapi/linux/netfilter/xt_connmark.h | 10 ++++
- net/netfilter/xt_connmark.c                | 55 ++++++++++++++++++----
- 2 files changed, 57 insertions(+), 8 deletions(-)
+ include/uapi/linux/netfilter/xt_connmark.h |   10 ++++
+ net/netfilter/xt_connmark.c                |   72 ++++++++++++++++++++++++----
+ 2 files changed, 71 insertions(+), 11 deletions(-)
 
 --- a/include/uapi/linux/netfilter/xt_connmark.h
 +++ b/include/uapi/linux/netfilter/xt_connmark.h
@@ -109,7 +109,17 @@ Signed-off-by: Kevin Darbyshire-Bryant <ldir@darbyshire-bryant.me.uk>
  	__u8 invert;
 --- a/net/netfilter/xt_connmark.c
 +++ b/net/netfilter/xt_connmark.c
-@@ -24,13 +24,13 @@
+@@ -10,6 +10,9 @@
+ 
+ #include <linux/module.h>
+ #include <linux/skbuff.h>
++#include <linux/ip.h>
++#include <linux/ipv6.h>
++#include <net/dsfield.h>
+ #include <net/netfilter/nf_conntrack.h>
+ #include <net/netfilter/nf_conntrack_ecache.h>
+ #include <linux/netfilter/x_tables.h>
+@@ -24,13 +27,13 @@
  MODULE_ALIAS("ip6t_connmark");
  
  static unsigned int
@@ -125,7 +135,7 @@ Signed-off-by: Kevin Darbyshire-Bryant <ldir@darbyshire-bryant.me.uk>
  
  	ct = nf_ct_get(skb, &ctinfo);
  	if (ct == NULL)
-@@ -38,13 +38,24 @@
+@@ -38,13 +41,24 @@
  
  	switch (info->mode) {
  	case XT_CONNMARK_SET:
@@ -157,7 +167,7 @@ Signed-off-by: Kevin Darbyshire-Bryant <ldir@darbyshire-bryant.me.uk>
  		if (READ_ONCE(ct->mark) != newmark) {
  			WRITE_ONCE(ct->mark, newmark);
  			nf_conntrack_event_cache(IPCT_MARK, ct);
-@@ -83,20 +94,36 @@
+@@ -83,20 +97,36 @@
  connmark_tg(struct sk_buff *skb, const struct xt_action_param *par)
  {
  	const struct xt_connmark_tginfo1 *info = par->targinfo;
@@ -196,7 +206,7 @@ Signed-off-by: Kevin Darbyshire-Bryant <ldir@darbyshire-bryant.me.uk>
  
  	return connmark_tg_shift(skb, info);
  }
-@@ -178,6 +205,16 @@
+@@ -178,6 +208,16 @@
  		.destroy        = connmark_tg_destroy,
  		.me             = THIS_MODULE,
  	},
@@ -213,7 +223,7 @@ Signed-off-by: Kevin Darbyshire-Bryant <ldir@darbyshire-bryant.me.uk>
  #if IS_ENABLED(CONFIG_IP6_NF_IPTABLES)
  	{
  		.name           = "CONNMARK",
-@@ -196,6 +233,16 @@
+@@ -196,6 +236,16 @@
  		.checkentry     = connmark_tg_check_v2,
  		.target         = connmark_tg_v2,
  		.targetsize     = sizeof(struct xt_connmark_tginfo2),

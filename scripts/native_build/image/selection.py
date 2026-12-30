@@ -82,6 +82,8 @@ def parse_packageinfo(packageinfo_path: Path) -> tuple[dict[str, list[dict]], li
                 if variant:
                     cur_pkg['variant'] = variant
                     cur_pkg['has_variant'] = True
+            elif line.startswith('ABI-Version:'):
+                cur_pkg['abi_version'] = line.split(':', 1)[1].strip()
             elif line.startswith('Build-Only:'):
                 val = line.split(':', 1)[1].strip()
                 cur_pkg['build_only'] = val not in ('', '0', 'n', 'no')

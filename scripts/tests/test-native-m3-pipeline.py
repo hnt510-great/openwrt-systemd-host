@@ -641,6 +641,45 @@ class TestNativeM3Helpers(unittest.TestCase):
         self.assertFalse(wave1 & wave2)
         self.assertFalse((REPO_ROOT / 'native.mk').exists())
 
+    def test_tool_batch_preserves_feature_dependencies(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            metadata = work / '.packageinfo'
+            metadata.write_text(
+                'Source-Makefile: package/tar/Makefile\nPackage: tar\n'
+                'Source-Native-Dev-Depends: PACKAGE_TAR_POSIX_ACL:libacl-dev '
+                'PACKAGE_TAR_XATTR:libattr-dev\n'
+                'Source-Makefile: package/acl/Makefile\nPackage: libacl-dev\n'
+                'Source-Makefile: package/attr/Makefile\nPackage: libattr-dev\n'
+                'Source-Makefile: package/tool/Makefile\nPackage: tool\n'
+                'Package: engine\nNative-Dev-Depends: engine-headers\n'
+                'Source-Makefile: package/other/Makefile\nPackage: other\n'
+                'Source-Makefile: package/headers/Makefile\nPackage: engine-headers\n')
+            sources = native_bootstrap.lookup_packageinfo_sources(metadata)
+            profile = work / 'profile'
+            projected = work / 'batch'
+            for option, producer, disabled in (('POSIX_ACL', 'acl', 'XATTR'),
+                                               ('XATTR', 'attr', 'POSIX_ACL')):
+                with self.subTest(option=option):
+                    profile.write_text(
+                        'CONFIG_NATIVE_AMD64_KERNEL=y\nCONFIG_PACKAGE_other=m\n'
+                        'CONFIG_PACKAGE_engine=y\n'
+                        '# CONFIG_PACKAGE_tar is not set\n'
+                        f'CONFIG_PACKAGE_TAR_{option}=y\n'
+                        f'# CONFIG_PACKAGE_TAR_{disabled} is not set\n')
+                    config = native_bootstrap.tool_batch_config(profile, sources)
+                    self.assertNotIn('CONFIG_PACKAGE_other', config)
+                    self.assertNotIn('# CONFIG_PACKAGE_tar ', config)
+                    self.assertNotIn('CONFIG_PACKAGE_engine', config)
+                    self.assertIn(f'# CONFIG_PACKAGE_TAR_{disabled} is not set', config)
+                    projected.write_text(config)
+                    graph = subprocess.check_output(
+                        ['perl', SCRIPTS_DIR / 'package-metadata.pl', '--selective',
+                         '--config', projected, '--extra-packages', 'tar tool', 'mk', metadata],
+                        text=True)
+                    self.assertIn(f'NATIVE_GRAPH_PACKAGES := lib{producer}-dev tar tool\n', graph)
+                    self.assertIn(f'$(curdir)/tar/compile += $(curdir)/{producer}/compile\n', graph)
+
     def test_partial_m3_restore_keeps_wave1_tools_out_of_m1_scaffold(self) -> None:
         m2 = native_bootstrap.m2
         support = native_bootstrap.toolchain_packages.SUPPORT

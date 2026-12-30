@@ -224,6 +224,8 @@ define Package/libwolfssl-dev
   TITLE:=libwolfssl development files
   DEPENDS:=+libwolfssl
   VARIANT:=regular
+  DEFAULT_VARIANT:=1
+  CONFLICTS:=libwolfsslcpu-crypto-dev
 endef
 
 define Package/libwolfssl-dev/install
@@ -245,7 +247,6 @@ define Package/libwolfsslcpu-crypto-dev
   DEPENDS:=+libwolfsslcpu-crypto
   VARIANT:=cpu-crypto
   PROVIDES:=libwolfssl-dev
-  CONFLICTS:=libwolfssl-dev
 endef
 
 Package/libwolfsslcpu-crypto-dev/install=$(Package/libwolfssl-dev/install)

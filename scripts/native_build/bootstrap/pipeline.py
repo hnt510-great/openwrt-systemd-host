@@ -145,6 +145,20 @@ def bootstrap_tool_repo(repo, scratch, seed_dir, m2_dir):
     return target
 
 
+def tool_batch_config(configuration, sources):
+    """Retain recipe features but leave package selection to the M3 tool graph."""
+    package_keys = {f'CONFIG_PACKAGE_{name}' for name in sources}
+    lines = []
+    for line in configuration.read_text().splitlines():
+        key = line.removeprefix('# ').removesuffix(' is not set').partition('=')[0]
+        # PACKAGE_* also names recipe options, e.g. PACKAGE_TAR_POSIX_ACL.
+        # Only binary packages in .packageinfo are roots of the selective graph.
+        if key in package_keys or key.startswith('CONFIG_NATIVE_AMD64_'):
+            continue
+        lines.append(line)
+    return '\n'.join(lines) + '\n'
+
+
 def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir, jobs):
     """Build both tool waves from their declared package dependencies."""
     tool_work = scratch / 'tools-work'
@@ -156,16 +170,23 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
     wave1 = set(WAVE1_ROOT_PACKAGES)
     wave2 = set(WAVE2_ROOT_PACKAGES)
     recipes = {}
+    outputs = set()
     for name in wave1 | wave2:
-        source = sources.get(name)
-        if source is None:
+        base = name
+        if name not in sources:
             # OpenWrt appends the ABI suffix to binary APK names.
             base = max((key for key in sources if name.startswith(key)
                         and re.fullmatch(r'-?\d+(?:\.\d+)*', name[len(key):])), key=len, default='')
-            source = sources.get(base)
-        if source is None:
+        if not base:
             raise RuntimeError(f'No source recipe for native build tool {name}')
-        recipes[name] = source.split(':')[0]
+        recipes[name] = sources[base].split(':', 1)[0]
+        outputs.add(base)
+
+    # Wave 1 producers must also emit the development APKs consumed in
+    # Wave 2. Resolve both sets of roots together and build just the targets
+    # for each batch. Unrelated siblings (e.g. hardware engines) stay out.
+    cfg = scratch / 'm3-tools.config'
+    cfg.write_text(tool_batch_config(configuration, sources))
 
     env = clean_make_env()
     env.update(OPENWRT_BUILD='1', NATIVE_M2_DIR=str(m2_dir), NATIVE_BUILD='1',
@@ -178,22 +199,14 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
 
     def make_batch(stage, recipe_names, repo_dir, label, flags=(), *, available=WAVE1_MANIFEST_NAME,
                    tool_repo=None):
-        cfg = scratch / f'{label}.config'
-        config_lines = configuration.read_text().splitlines()
         selected_recipes = set(recipe_names)
         if tool_repo is not None:
             # Recursive Make also visits dependencies outside this batch. Only
             # the explicit targets may install the temporary tool.
             flags = [*flags, f'NATIVE_BOOTSTRAP_TOOL_REPO={tool_repo}',
                      'NATIVE_BOOTSTRAP_TOOL_TARGETS=' + ' '.join(sorted(selected_recipes))]
-        # Bootstrap tools precede the signed amd64 kernel group. Only project
-        # the selective dependency graph, keeping the actual build config intact.
-        config_lines = [line for line in config_lines
-                        if not line.startswith(('CONFIG_PACKAGE_', '# CONFIG_PACKAGE_', 'CONFIG_NATIVE_AMD64_'))]
-        config_lines += [f'CONFIG_PACKAGE_{name}=y' for name, source in sorted(sources.items())
-                         if source.split(':')[0] in selected_recipes]
-        cfg.write_text('\n'.join(config_lines) + '\n')
         graph = ['perl', str(SCRIPTS / 'package-metadata.pl'), '--selective', '--config', str(cfg),
+                 '--extra-packages', ' '.join(sorted(outputs)),
                  '--m2-manifest', str(m2_dir / m2.M2_MANIFEST_NAME)]
         if stage == 'm3-wave1':
             graph += ['--root-manifest', str(scratch / available)]
@@ -202,10 +215,10 @@ def build_core_tools(repo, configuration, packageinfo, scratch, seed_dir, m2_dir
         aux = checked(['perl', str(SCRIPTS / 'package-metadata.pl'), 'pkgaux', str(packageinfo)],
                       repo, capture=True)
         (tmp / '.packageauxvars').write_text(aux)
-        cmd = ['make', '-r', f'-j{jobs}', f'NATIVE_CONFIG={configuration}', f'NATIVE_WORK_DIR={tool_work}',
+        cmd = ['make', '-r', f'-j{jobs}', f'NATIVE_CONFIG={cfg}', f'NATIVE_WORK_DIR={tool_work}',
                f'NATIVE_REPO_DIR={repo_dir}', f'NATIVE_BOOTSTRAP_STAGE={stage}',
                f'NATIVE_BOOTSTRAP_SEED={scratch}', f'NATIVE_M2_DIR={m2_dir}',
-               f'NATIVE_JOBS={jobs}', 'NATIVE_BUILD_ALL_SUBPKGS=1', *flags,
+               f'NATIVE_JOBS={jobs}', *flags,
                *(name + '/compile' for name in sorted(selected_recipes))]
         run_m2_logged(cmd, repo, scratch / 'logs' / f'{label}.log', repo=repo, env=env)
 

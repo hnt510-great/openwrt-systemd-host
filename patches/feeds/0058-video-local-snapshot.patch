@@ -360,10 +360,10 @@ index fb19c1e47017101e9b8397610060800c19b53f07..6d432d04b1b09e59d08b3b7ef12979cb
 +NATIVE_MAKE_FLAGS += -C $(MAKE_PATH)
 +NATIVE_MAKE_INSTALL_FLAGS += -C $(MAKE_PATH) INSTALL_ROOT=/work/destdir
 diff --git a/frameworks/qt5/qt5base/Config.in b/frameworks/qt5/qt5base/Config.in
-index aa89719b4322faf9e0f1ce00c72f31fe63baa6a7..2722299b3c89dd3f43ccae61f371d15e2c2a84b2 100644
+index aa89719b4322faf9e0f1ce00c72f31fe63baa6a7..207c8152b251b4650564f2b7245fdd8fae1acdea 100644
 --- a/frameworks/qt5/qt5base/Config.in
 +++ b/frameworks/qt5/qt5base/Config.in
-@@ -10,15 +10,22 @@ config BUILD_qt5base-network_SSL
+@@ -10,20 +10,30 @@ config BUILD_qt5base-network_SSL
      depends on PACKAGE_qt5base-network
      default y
  
@@ -373,7 +373,8 @@ index aa89719b4322faf9e0f1ce00c72f31fe63baa6a7..2722299b3c89dd3f43ccae61f371d15e
 +
  config BUILD_qt5base-gui_DRM
      bool "Include DRM support"
-     depends on PACKAGE_qt5base-gui
+-    depends on PACKAGE_qt5base-gui
++    depends on PACKAGE_qt5base-gui && TARGET_x86_64
      default y
  
 +# Keep this choice independent of PACKAGE_qt5base-gui: its conditional
@@ -387,14 +388,16 @@ index aa89719b4322faf9e0f1ce00c72f31fe63baa6a7..2722299b3c89dd3f43ccae61f371d15e
  
  config BUILD_qt5base-gui_OPENGL_OPENGLES2
      bool "es2"
-@@ -27,3 +34,5 @@ config BUILD_qt5base-gui_OPENGL_NONE
++    depends on TARGET_x86_64
+ 
+ config BUILD_qt5base-gui_OPENGL_NONE
      bool "no"
  
  endchoice
 +
 +endmenu
 diff --git a/frameworks/qt5/qt5base/Makefile b/frameworks/qt5/qt5base/Makefile
-index d78ce5cbbf5336e80c858d74a99e8209b739bf7c..cfb0cd805da922a68b04aa940bbb83cb6dde3b2e 100644
+index d78ce5cbbf5336e80c858d74a99e8209b739bf7c..f749d58c1f90bb02fbda34b54abbd05d13f52ce0 100644
 --- a/frameworks/qt5/qt5base/Makefile
 +++ b/frameworks/qt5/qt5base/Makefile
 @@ -6,8 +6,7 @@
@@ -479,7 +482,7 @@ index d78ce5cbbf5336e80c858d74a99e8209b739bf7c..cfb0cd805da922a68b04aa940bbb83cb
  
  define Package/qt5base/Default
    SECTION:=video-frameworks
-@@ -92,16 +70,11 @@ define Package/qt5base-concurrent
+@@ -92,16 +70,12 @@ define Package/qt5base-concurrent
    DEPENDS+=+qt5base-core
  endef
  
@@ -494,16 +497,17 @@ index d78ce5cbbf5336e80c858d74a99e8209b739bf7c..cfb0cd805da922a68b04aa940bbb83cb
    TITLE+=gui
 -  DEPENDS+=+qt5base-core +libpng +libfreetype +BUILD_qt5base-gui_OPENGL_OPENGLES2:libmesa # +BUILD_qt5base-gui_OPENGL_OPENGLES2:qt5base-widgets # qt5base-widgets appears to be needed when compiled with gl support, otherwise unneeded
 +  DEPENDS+=+qt5base-core +libpng +libfreetype \
-+	+(BUILD_qt5base-gui_DRM||BUILD_qt5base-gui_OPENGL_OPENGLES2):libmesa
++	+(BUILD_qt5base-gui_DRM&&TARGET_x86_64):libmesa \
++	+(BUILD_qt5base-gui_OPENGL_OPENGLES2&&TARGET_x86_64):libmesa
  endef
  
  define Package/qt5base-network
-@@ -167,31 +140,31 @@ endef
+@@ -167,31 +141,31 @@ endef
  define Package/qt5base-plugin-input-libinput
    $(call Package/qt5base/Default)
    TITLE+=libinput (plugin)
 -  DEPENDS+=+qt5base-core +qt5base-gui +libinput @PACKAGE_qt5base-input-autodiscovery
-+  DEPENDS+=+qt5base-core +qt5base-gui +libinput @BUILD_qt5base-gui_UDEV
++  DEPENDS+=+qt5base-core +qt5base-gui +libinput +@BUILD_qt5base-gui_UDEV
  endef
  
  define Package/qt5base-plugin-input-evdevkeyboard
@@ -535,7 +539,7 @@ index d78ce5cbbf5336e80c858d74a99e8209b739bf7c..cfb0cd805da922a68b04aa940bbb83cb
  endef
  
  ####### imageformats
-@@ -225,18 +198,20 @@ endef
+@@ -225,18 +199,20 @@ endef
  define Package/qt5base-plugin-platforms-linuxfb
    $(call Package/qt5base/Default)
    TITLE+=platform linuxfb (plugin)
@@ -557,7 +561,7 @@ index d78ce5cbbf5336e80c858d74a99e8209b739bf7c..cfb0cd805da922a68b04aa940bbb83cb
    DEPENDS+=+qt5base-core +qt5base-gui # +libfreetype +fontconfig
  endef
  
-@@ -255,7 +230,7 @@ endef
+@@ -255,7 +231,7 @@ endef
  define Package/qt5base-plugin-platforms-vnc
    $(call Package/qt5base/Default)
    TITLE+=platform vnc (plugin)
@@ -566,7 +570,7 @@ index d78ce5cbbf5336e80c858d74a99e8209b739bf7c..cfb0cd805da922a68b04aa940bbb83cb
  endef
  
  
-@@ -283,251 +258,114 @@ define Package/qt5base-examples
+@@ -283,251 +259,114 @@ define Package/qt5base-examples
  		+qt5base-test
  endef
  
@@ -923,7 +927,7 @@ index d78ce5cbbf5336e80c858d74a99e8209b739bf7c..cfb0cd805da922a68b04aa940bbb83cb
  endef
  
  define Package/qt5base-core/install
-@@ -538,13 +376,8 @@ define Package/qt5base-concurrent/install
+@@ -538,13 +377,8 @@ define Package/qt5base-concurrent/install
  	$(call Build/Install/Libs,$(1),libQt5Concurrent)
  endef
  
@@ -937,7 +941,7 @@ index d78ce5cbbf5336e80c858d74a99e8209b739bf7c..cfb0cd805da922a68b04aa940bbb83cb
  endef
  
  define Package/qt5base-network/install
-@@ -565,17 +398,13 @@ endef
+@@ -565,17 +399,13 @@ endef
  
  define Package/qt5base-widgets/install
  	$(call Build/Install/Libs,$(1),libQt5Widgets)
@@ -956,7 +960,7 @@ index d78ce5cbbf5336e80c858d74a99e8209b739bf7c..cfb0cd805da922a68b04aa940bbb83cb
  define Package/qt5base-plugin-bearer-generic/install
  	$(call Build/Install/Plugins,$(1),bearer,libqgenericbearer)
  endef
-@@ -625,35 +454,27 @@ define Package/qt5base-plugin-platforms-vnc/install
+@@ -625,35 +455,27 @@ define Package/qt5base-plugin-platforms-vnc/install
  endef
  
  define Package/qt5base-plugin-platforms-eglfs/install
@@ -1004,7 +1008,7 @@ index d78ce5cbbf5336e80c858d74a99e8209b739bf7c..cfb0cd805da922a68b04aa940bbb83cb
  endef
  
  #define Package/qt5base-plugin-sqldrivers-sqlite/install
-@@ -666,6 +487,7 @@ endef
+@@ -666,6 +488,7 @@ endef
  
  # $(eval $(call BuildPackage,qt5base))
  $(eval $(call BuildPackage,qt5base-core))
@@ -1012,7 +1016,7 @@ index d78ce5cbbf5336e80c858d74a99e8209b739bf7c..cfb0cd805da922a68b04aa940bbb83cb
  $(eval $(call BuildPackage,qt5base-concurrent))
  $(eval $(call BuildPackage,qt5base-gui))
  # $(eval $(call BuildPackage,qt5base-gl))
-@@ -694,4 +516,3 @@ $(eval $(call BuildPackage,qt5base-plugin-platforms-offscreen))
+@@ -694,4 +517,3 @@ $(eval $(call BuildPackage,qt5base-plugin-platforms-offscreen))
  $(eval $(call BuildPackage,qt5base-plugin-platforms-vnc))
  #$(eval $(call BuildPackage,qt5base-plugin-sqldrivers-sqlite))
  $(eval $(call BuildPackage,qt5base-examples))
@@ -3577,7 +3581,7 @@ index d031cd62053a3270c5f427cf459d619e9e04f410..0becb10c696598599612ed1e646f436f
 +	mkdir -m 0700 -p "$XDG_RUNTIME_DIR"
 +fi
 diff --git a/frameworks/weston/Makefile b/frameworks/weston/Makefile
-index 096134d74fc495c7bfe4bb1831609ddce66a5e0b..e18d238a789ee31dd5ea7aacd3df39b0564d4ef8 100644
+index 096134d74fc495c7bfe4bb1831609ddce66a5e0b..e4094eb3da6e7407f37e61bfbfd3bb480bc62323 100644
 --- a/frameworks/weston/Makefile
 +++ b/frameworks/weston/Makefile
 @@ -14,7 +14,12 @@ PKG_LICENSE:=MIT
@@ -3604,13 +3608,13 @@ index 096134d74fc495c7bfe4bb1831609ddce66a5e0b..e18d238a789ee31dd5ea7aacd3df39b0
  	+libmesa +libpango +libseat +libwayland +libwebp +libxkbcommon +pixman \
 -	+seatd +vulkan-loader +wayland-protocols +xkeyboard-config
 +	+seatd +vulkan-loader +wayland-protocols +xkeyboard-config \
-+		+WESTON_XWAYLAND:xwayland +WESTON_XWAYLAND:libxcb +WESTON_XWAYLAND:libXcursor
++	+(WESTON_XWAYLAND&&LIBGLVND_GLX):xwayland +WESTON_XWAYLAND:libxcb +WESTON_XWAYLAND:libXcursor
 +endef
 +
 +define Package/weston/config
 +	config WESTON_XWAYLAND
 +	  bool "Xwayland support"
-+	  depends on PACKAGE_weston
++	  depends on PACKAGE_weston && LIBGLVND_GLX
 +	  default n
  endef
  
@@ -4076,21 +4080,20 @@ index eba5e159789b944424d2ef5bff8b031c0e218c78..6beb2c26ae5be2fd8ee358007f469db0
  $(eval $(call BuildPackage,fribidi))
 +$(eval $(call BuildPackage,fribidi-dev))
 diff --git a/libs/gdk-pixbuf/Makefile b/libs/gdk-pixbuf/Makefile
-index 3f8fbf3019c1792f0c89ffd38c6e2277f20170f3..224fbd025fee9c5da40baf7890d4b861766e8b88 100644
+index 3f8fbf3019c1792f0c89ffd38c6e2277f20170f3..c049309f3822f8e56fb9b28437a87e63e7051724 100644
 --- a/libs/gdk-pixbuf/Makefile
 +++ b/libs/gdk-pixbuf/Makefile
-@@ -13,7 +13,9 @@ PKG_LICENSE:=LGPL-2.1-or-later
+@@ -13,7 +13,8 @@ PKG_LICENSE:=LGPL-2.1-or-later
  PKG_LICENSE_FILES:=COPYING
  PKG_CPE_ID:=cpe:/a:gnome:gdk-pixbuf
  
 -PKG_BUILD_DEPENDS:=glib2/host
 +
-+NATIVE_DEV_DEPENDS:=glib2-dev giflib-dev libpng-dev libtiff-dev libjpeg-turbo-dev
-+NATIVE_TOOL_DEPENDS:=shared-mime-info
++NATIVE_DEV_DEPENDS:=glib2-dev giflib-dev libpng-dev libtiff-dev libjpeg-turbo-dev shared-mime-info-dev
  
  include $(INCLUDE_DIR)/package.mk
  include $(INCLUDE_DIR)/meson.mk
-@@ -29,7 +31,7 @@ define Package/libgdk-pixbuf
+@@ -29,7 +30,7 @@ define Package/libgdk-pixbuf
    SECTION:=video-frameworks
    CATEGORY:=Video
    SUBMENU:=Frameworks and Toolkits
@@ -4099,7 +4102,7 @@ index 3f8fbf3019c1792f0c89ffd38c6e2277f20170f3..224fbd025fee9c5da40baf7890d4b861
    TITLE:=GdkPixbuf: Image loading library
    URL:=http://www.gtk.org/
  endef
-@@ -38,29 +40,35 @@ define Package/libgdk-pixbuf/description
+@@ -38,29 +39,35 @@ define Package/libgdk-pixbuf/description
    GdkPixbuf is a library that loads image data in various formats and stores it as linear buffers in memory.
  endef
  
@@ -4120,7 +4123,7 @@ index 3f8fbf3019c1792f0c89ffd38c6e2277f20170f3..224fbd025fee9c5da40baf7890d4b861
 +  CATEGORY:=Development
 +  SUBMENU:=Libraries
 +  TITLE:=Development files for libgdk-pixbuf
-+  DEPENDS:=+libgdk-pixbuf +glib2-dev +libpng-dev +libjpeg-turbo-dev +libtiff-dev
++  DEPENDS:=+libgdk-pixbuf +glib2-dev +libpng-dev +libjpeg-turbo-dev +libtiff-dev +shared-mime-info-dev
 +endef
  
 -	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig

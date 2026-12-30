@@ -63,6 +63,9 @@ sub load_m2_selection($) {
 		for my $source (keys %$packages) {
 			my $names = $packages->{$source}{selection};
 			die "Invalid M2 selection for '$source' in '$path'\n" unless ref($names) eq 'ARRAY' && @$names;
+			# Tools used to build GCC affect its fingerprint but their M1
+			# binaries are never shipped in the signed M2 root.
+			next if ($packages->{$source}{stage} // '') eq 'm1-host-tools';
 			$selection{$source} = { map { $_ => 1 } @$names };
 		}
 		push @selections, \%selection;
@@ -380,6 +383,7 @@ sub mconf_depends {
 	my $dep = shift;
 	my $seen = shift;
 	my $parent_condition = shift;
+	my $guarded = shift || {};
 	$dep or $dep = {};
 	$seen or $seen = {};
 	my @t_depends;
@@ -435,6 +439,11 @@ sub mconf_depends {
 				}
 			}
 
+			# "select X if X" cannot raise X, even when X=m. Its own
+			# constraints still apply at X. A ranked provider can select
+			# another package and must retain its fallback constraints.
+			next if !defined($rank) && $flags !~ /@/ && $condition eq "PACKAGE_$depend";
+
 			# Menuconfig will not treat 'select FOO' as a real dependency
 			# thus if FOO depends on other config options, these dependencies
 			# will not be checked. To fix this, we simply emit all of FOO's
@@ -472,20 +481,30 @@ sub mconf_depends {
 				# These target feature gates are bools, so !(feature && gate) ||
 				# gate is always true. Keeping it creates spurious Kconfig
 				# edges. Do not generalize to tristates: !m || m is m.
-				next if $depend =~ /^!?(?:LINUX_\d+_\d+|IPV6|USE_GLIBC)$/ &&
+				next if $depend =~ /^!?(?:LINUX_\d+_\d+|IPV6|USE_GLIBC|NATIVE_AMD64_KERNEL|
+					TARGET_x86_64|LIBGLVND_GLX|HAS_LUAJIT_ARCH|HAS_LUAJIT_CLASSIC_ARCH)$/x &&
 					condition_has_term($condition, $depend);
-				$depend = "!($condition) || $depend" unless $dep->{$condition} eq 'select';
+				unless ($dep->{$condition} eq 'select') {
+					my $gate = $depend;
+					$depend = "!($condition) || $gate";
+					$guarded->{$depend} = $gate;
+				}
 			}
 		}
 		$dep->{$depend} =~ /select/ or $dep->{$depend} = $m;
 	}
 
 	foreach my $tdep (@t_depends) {
-		mconf_depends($pkgname, $tdep->[0], 1, $dep, $seen, $tdep->[1]);
+		mconf_depends($pkgname, $tdep->[0], 1, $dep, $seen, $tdep->[1], $guarded);
 	}
+	return if $only_dep;
 
 	foreach my $depend (sort keys %$dep) {
 		my $m = $dep->{$depend};
+		# Once all paths are known, G && (!C || G) reduces to G even
+		# for tristates. A select is not an unconditional constraint.
+		next if $m eq 'depends on' && exists $guarded->{$depend} &&
+			($dep->{$guarded->{$depend}} // '') eq 'depends on';
 		$res .= "\t\t$m $depend\n";
 	}
 	return $res;

@@ -3,8 +3,8 @@
     "url": "https://github.com/openwrt/packages.git",
     "upstream": "upstream/master",
     "base": "52336aab4fe15139f90f136de9e1debe5df53ede",
-    "commit": "43db6267dfff31fa0481ae11cb8e13dab1aafc74",
-    "tree": "ac018c4d6fe1e871cc3d3dcd672cd4c201c6154d",
+    "commit": "7fe6aff42daf2b08713e31f762ca0b7ae5717956",
+    "tree": "dc85c28d9706f387d7886034db4b46a084b33490",
     "patch": "patches/feeds/0056-packages-local-snapshot.patch"
   },
   "luci": {
@@ -19,8 +19,8 @@
     "url": "https://github.com/openwrt/video.git",
     "upstream": "upstream/master",
     "base": "c8482fac2429a5b62d396ca66b49cd43214a115e",
-    "commit": "d8da2bb91ecffad9ff2476dfc8b026513bf11367",
-    "tree": "690b878e7e2ecd60ff8d860bb43868528d3734e2",
+    "commit": "470dc7548dc97174d0bd83d9df081a658ab4ba1b",
+    "tree": "095da841ee1814faaf0c64deef83983960286992",
     "patch": "patches/feeds/0058-video-local-snapshot.patch"
   },
   "taskplan": {

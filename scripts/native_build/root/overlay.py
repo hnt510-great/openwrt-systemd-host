@@ -13,7 +13,7 @@ import tempfile
 from native_build import hashing
 from native_build.apk import (
     adbdump_json, apk_db_identity, installed_apk_identities, parse_apk_installed_db,
-    verify_signed_apk_files,
+    select_alternatives, verify_signed_apk_files,
 )
 from native_build.compat import checkout_lock
 from native_build.filesystem import rm_tree, write_text_atomic
@@ -73,6 +73,61 @@ def overlay_install_unified(*args, **kwargs):
         generation = native_overlay.read(kwargs['root_manifest'])['generation_id']
         native_overlay.begin(state, kwargs['repo_dir'].resolve(), generation)
         return _overlay_install_unified(*args, **kwargs)
+
+
+def _tool_files(upper: Path, tools: set[str]) -> dict[str, set[str]]:
+    """Bind commands and alternative declarations to their installed tool APK."""
+    db = upper / 'usr/lib/apk/db/installed'
+    if not db.is_file():
+        db = upper / 'lib/apk/db/installed'
+    files = {name: set() for name in tools}
+    owner = None
+    directory = ''
+    for line in db.read_text().splitlines():
+        if not line:
+            owner = None
+            directory = ''
+        elif line.startswith('P:'):
+            owner = line[2:]
+        elif owner in files:
+            if line.startswith('F:'):
+                directory = line[2:]
+            elif line.startswith('R:'):
+                files[owner].add(os.path.join(directory, line[2:]))
+    return files
+
+
+def _install_tool_alternatives(root: Path, upper: Path, tools: set[str]) -> None:
+    """Apply signed tool command alternatives without running APK post-install scripts."""
+    if not tools:
+        return
+    additions = select_alternatives(upper, tools)
+    if not additions:
+        return
+    installed = select_alternatives(root)
+    files = _tool_files(upper, tools)
+    for link, (priority, target, owner) in additions.items():
+        # Only commands in the standard sandbox PATH are relevant to build tools.
+        if Path(link).parent not in (Path('/usr/bin'), Path('/usr/sbin')):
+            continue
+        if link in installed and installed[link][0] >= priority:
+            continue
+        if not target.startswith('/usr/') or '..' in Path(target).parts:
+            raise ValueError(f'Invalid tool alternative: {link} -> {target}')
+        source = upper / target.lstrip('/')
+        dest = upper / link.lstrip('/')
+        resolved = source.resolve()
+        if (f'usr/lib/apk/packages/{owner}.alternatives' not in files[owner]
+                or target.lstrip('/') not in files[owner] or not resolved.is_relative_to(upper)
+                or str(resolved.relative_to(upper)) not in files[owner]):
+            raise ValueError(f'Tool alternative not owned by {owner}: {link} -> {target}')
+        if not source.is_file() or not os.access(source, os.X_OK):
+            raise ValueError(f'Missing executable in tool overlay: {link} -> {target}')
+        if (dest.parent.resolve() != dest.parent
+                or (link not in installed and os.path.lexists(root / link.lstrip('/')))):
+            raise ValueError(f'Unsafe or conflicting tool alternative: {link}')
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.symlink_to(target)
 
 
 def _activate_overlay(tmp_upper: Path, upper_dir: Path, sources_file: Path,
@@ -320,6 +375,10 @@ def _overlay_install_unified(
                 tmp_upper, repo_dir, selected_tools, base_installed, base_identities,
                 replacements, indexed, producers,
             )
+            # Daily userspace runs tools by their public command names. Persistent
+            # Kbuild layers are checked byte-for-byte against the original APKs.
+            if build_only:
+                _install_tool_alternatives(root_dir, tmp_upper, set(overlay_tool_pkgs) & overlay_added.keys())
             for pkg in overlay_added:
                 root_tools.pop(pkg, None)
             dev_closure = development_closure(pkg_info_dir, dev_pkgs, overlay_added)

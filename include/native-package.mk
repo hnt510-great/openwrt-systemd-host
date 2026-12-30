@@ -11,8 +11,9 @@ __native_package_pre:=1
 # rules.mk has already loaded the profile. Recipes can test CONFIG_PACKAGE_*
 # immediately after that include, before their first BuildPackage. The graph
 # adds build-only outputs as m, never overriding profile selections or the
-# explicit package lists used to split a bootstrap installation.
-ifeq ($(strip $(DUMP)$(NATIVE_SELECT_PACKAGES)$(NATIVE_BOOTSTRAP_STAGE)$(filter 1,$(NATIVE_BUILD_ALL_SUBPKGS))),)
+# explicit package lists used to split a bootstrap installation. Both M3
+# batches use a selective graph, just like the daily userspace build.
+ifeq ($(strip $(DUMP)$(NATIVE_SELECT_PACKAGES)$(filter-out m3-wave1-bootstrap m3-wave1,$(NATIVE_BOOTSTRAP_STAGE))$(filter 1,$(NATIVE_BUILD_ALL_SUBPKGS))),)
   ifneq ($(CURDIR),$(TOPDIR))
     $(foreach p,$(if $(filter undefined,$(origin NATIVE_GRAPH_PACKAGES)),$(NATIVE_EXTRA_PACKAGES),$(NATIVE_GRAPH_PACKAGES)),\
       $(if $(filter y m,$(CONFIG_PACKAGE_$(p))),,$(eval CONFIG_PACKAGE_$(p):=m)))

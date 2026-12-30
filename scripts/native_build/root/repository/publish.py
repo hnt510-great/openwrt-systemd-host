@@ -19,7 +19,8 @@ from native_build.root.metadata import (
 )
 from native_build.root.repository.index import read_repo_index_manifest, retained_entries, stage_index
 from native_build.root.repository.producers import (
-    VALID_TRACKS, read_producers_ledger, validate_producer_ownership,
+    VALID_TRACKS, ProducerSourceConflict, read_producers_ledger, selected_variant_outputs,
+    validate_producer_ownership,
 )
 from native_build.root.repository.transaction import commit_apk_repo
 
@@ -114,6 +115,27 @@ def find_stale_apks(
             needed.update(required(info))
         stale.difference_update(kept)
     return stale
+
+
+def _variant_output_matches(repo: Path, work: Path, source: str, base: str, info: dict,
+                            staged: Path, payload: Path, outputs: dict[str, str]) -> bool:
+    """Bind the graph's variant to the signed APK and its actual Make staging paths."""
+    recipe, _, variant = source.partition(':')
+    abi = outputs.get(base)
+    if abi is None or info['name'] != base + abi or package_abi(info) != abi:
+        return False
+    # SOURCE names the real directory behind package/feeds/<feed>/<recipe>.
+    origin = Path(info.get('origin') or '')
+    if (origin.is_absolute() or '..' in origin.parts or not (repo / recipe / 'Makefile').is_file()
+            or (repo / origin).resolve() != (repo / recipe).resolve()):
+        return False
+    # Match STAGE_PACK_<base> and IDIR_<base> in include/package-pack.mk.
+    payload = payload.resolve()
+    build = payload.parent.parent
+    arch = 'all' if info['arch'] == 'noarch' else info['arch']
+    return (build.parent == work / 'build_dir' / f'{Path(recipe).name}-{variant}'
+            and staged == build / f'apk-{arch}' / base / f"{info['name']}-{info['version']}.apk"
+            and payload.is_dir() and payload == build / f'ipkg-{arch}' / base)
 
 
 def publish_apks(
@@ -232,9 +254,35 @@ def publish_apks(
         with lock_file.open('a') as lf:
             fcntl.flock(lf, fcntl.LOCK_EX)
             producers = read_producers_ledger(package_dir)
-            for _, _, dest_res in norm_specs:
-                pkg_name = staged_info[dest_res.name]['name']
-                validate_producer_ownership(producers, pkg_name, track, source)
+            outputs = None
+            for base, staged, dest_res in norm_specs:
+                info = staged_info[dest_res.name]
+                pkg_name = info['name']
+                try:
+                    validate_producer_ownership(producers, pkg_name, track, source)
+                except ProducerSourceConflict:
+                    # A recipe can acquire a new variant when its outputs split.
+                    # Keep the old APK and owner until the complete batch commits.
+                    old = producers[pkg_name]
+                    if (track != 'userspace' or old.get('track') != track or not verify_signatures
+                            or not auto_index or abi_pkg_info_dir is None or not abi_payloads
+                            or not isinstance(old.get('source'), str)
+                            or old['source'].partition(':')[0] != source.partition(':')[0]):
+                        raise
+                    pkginfo = abi_pkg_info_dir.resolve()
+                    if pkginfo.parts[-2:] != ('staging_dir', 'pkginfo'):
+                        raise
+                    work = pkginfo.parent.parent
+                    if outputs is None:
+                        outputs = selected_variant_outputs(work, source)
+                    if not _variant_output_matches(repo, work, source, base, info, staged,
+                                                   abi_payloads[base], outputs):
+                        raise
+                    previous = package_dir / old['filename']
+                    if (previous.parent != package_dir or previous.name != f"{pkg_name}-{old['version']}.apk"
+                            or previous.is_symlink() or not previous.is_file()
+                            or hashing.sha256_file(previous) != old['sha256']):
+                        raise
 
             adb = package_dir / 'packages.adb'
             manifest_file = package_dir / '.repo-index.manifest'
