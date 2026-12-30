@@ -17,7 +17,6 @@ GNOME_MESON_ARGS:=-Dzshcompletiondir=no -Dfishcompletiondir=no
 
 include $(INCLUDE_DIR)/gnome-package.mk
 
-PKG_BUILD_DEPENDS:=
 MESON_VARS:=
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

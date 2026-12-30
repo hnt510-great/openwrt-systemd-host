@@ -4,6 +4,8 @@ define Package/mt7601u-firmware/install
 	$(INSTALL_DATA) \
 		$(PKG_BUILD_DIR)/mediatek/mt7601u.bin \
 		$(1)/lib/firmware/mediatek
+	# WHENCE also lists this name, used by the Linux firmware cache.
+	ln -s mediatek/mt7601u.bin $(1)/lib/firmware/mt7601u.bin
 endef
 $(eval $(call BuildPackage,mt7601u-firmware))
 
@@ -132,3 +134,43 @@ define Package/mt7988-wo-firmware/install
 		$(1)/lib/firmware/mediatek/mt7988
 endef
 $(eval $(call BuildPackage,mt7988-wo-firmware))
+
+# The amd64 kernel uses the in-tree mt76 drivers, whose firmware normally
+# comes from the backport driver packages on other targets.
+Package/mt76-test-firmware = $(call Package/firmware-default,MediaTek MT7615/7663/7915/792x wireless firmware,@NATIVE_AMD64_KERNEL)
+define Package/mt76-test-firmware/install
+	$(INSTALL_DIR) $(1)/lib/firmware/mediatek/{mt7925,mt7927}
+	$(INSTALL_DATA) \
+		$(PKG_BUILD_DIR)/mediatek/mt{7615,7663,7915,7916}*.bin \
+		$(PKG_BUILD_DIR)/mediatek/WIFI_*MT{7902,7922,7961}_*.bin \
+		$(1)/lib/firmware/mediatek/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/mediatek/mt7925/WIFI_*MT7925_*.bin \
+		$(1)/lib/firmware/mediatek/mt7925/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/mediatek/mt7927/WIFI_*MT6639_*.bin \
+		$(1)/lib/firmware/mediatek/mt7927/
+endef
+$(eval $(call BuildPackage,mt76-test-firmware))
+
+Package/mt76x0-firmware = $(call Package/firmware-default,MediaTek MT76x0 wireless firmware,@NATIVE_AMD64_KERNEL)
+define Package/mt76x0-firmware/install
+	$(INSTALL_DIR) $(1)/lib/firmware/mediatek
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/mediatek/mt{7610e,7610u,7650e}.bin $(1)/lib/firmware/mediatek/
+endef
+$(eval $(call BuildPackage,mt76x0-firmware))
+
+Package/mt76x2-firmware = $(call Package/firmware-default,MediaTek MT76x2 wireless firmware,@NATIVE_AMD64_KERNEL)
+define Package/mt76x2-firmware/install
+	# PCI and USB request these two WHENCE links at the firmware root.
+	$(INSTALL_DIR) $(1)/lib/firmware/mediatek
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/mediatek/mt7662{,_rom_patch}.bin $(1)/lib/firmware/mediatek/
+	ln -s mediatek/mt7662.bin $(1)/lib/firmware/mt7662.bin
+	ln -s mediatek/mt7662_rom_patch.bin $(1)/lib/firmware/mt7662_rom_patch.bin
+endef
+$(eval $(call BuildPackage,mt76x2-firmware))
+
+Package/mt7996e-firmware = $(call Package/firmware-default,MediaTek MT7990/7992/7996 wireless firmware,@NATIVE_AMD64_KERNEL)
+define Package/mt7996e-firmware/install
+	$(INSTALL_DIR) $(1)/lib/firmware/mediatek/mt7996
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/mediatek/mt7996/mt799{0,2,6}_*.bin $(1)/lib/firmware/mediatek/mt7996/
+endef
+$(eval $(call BuildPackage,mt7996e-firmware))

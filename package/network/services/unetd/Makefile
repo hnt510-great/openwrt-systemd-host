@@ -18,8 +18,6 @@ PKG_MIRROR_HASH:=a341095f33bda073b9f453cad543ec16666425a9ae3063548c699ee908a6cee
 PKG_LICENSE:=GPL-2.0
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 
-PKG_BUILD_DEPENDS:=HAS_LEGACY_BPF_TOOLCHAIN:bpf-headers
-
 PKG_BUILD_PARALLEL:=1
 
 PKG_CONFIG_DEPENDS += CONFIG_UNETD_VXLAN_SUPPORT
@@ -40,8 +38,7 @@ define Package/unetd/config
 	config UNETD_VXLAN_SUPPORT
 		bool "VXLAN support"
 		depends on PACKAGE_unetd
-		depends on HAS_LEGACY_BPF_TOOLCHAIN
-		select NEED_BPF_TOOLCHAIN
+		depends on HAS_BPF_TOOLCHAIN
 		default y
 
 endef
@@ -60,9 +57,10 @@ define Package/unet-cli
   TITLE:=unetd administration command line utility
 endef
 
-TARGET_CFLAGS += \
-	-I$(STAGING_DIR)/usr/include/libnl-tiny \
-	-I$(STAGING_DIR)/usr/include
+NATIVE_DEV_DEPENDS:=libnl-tiny-dev libubox-dev libubus-dev libudebug-dev
+NATIVE_DEV_DEPENDS+=$(addprefix UNETD_VXLAN_SUPPORT:,$(BPF_DEV_DEPENDS))
+NATIVE_TOOL_DEPENDS:=$(addprefix UNETD_VXLAN_SUPPORT:,$(BPF_TOOL_DEPENDS))
+NATIVE_EXTRA_CFLAGS+=-I/usr/include/libnl-tiny
 
 CMAKE_OPTIONS += \
 	-DLIBNL_LIBS=-lnl-tiny \
@@ -70,7 +68,7 @@ CMAKE_OPTIONS += \
 
 ifdef CONFIG_UNETD_VXLAN_SUPPORT
   define Build/Compile
-	$(call CompileBPF,$(PKG_BUILD_DIR)/mss-bpf.c)
+	$(call CompileBPF,mss-bpf.c)
 	$(call Build/Compile/Default,)
   endef
 endif
@@ -103,7 +101,7 @@ define Package/unet-dht/install
 	$(INSTALL_DIR) \
 		$(1)/etc/init.d \
 		$(1)/usr/sbin
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/unet-dht $(1)/usr/sbin
+	$(INSTALL_BIN) $(CMAKE_BINARY_DIR)/unet-dht $(1)/usr/sbin
 	$(INSTALL_BIN) ./files/unet-dht.init $(1)/etc/init.d/unet-dht
 endef
 

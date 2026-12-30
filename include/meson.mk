@@ -145,7 +145,7 @@ define Host/Uninstall/Meson
 	+$(NINJA_HOST) -C $(MESON_HOST_BUILD_DIR) uninstall || true
 endef
 
-ifeq ($(NATIVE_BUILD),1)
+ifeq ($(NATIVE_USERSPACE_BUILD),1)
 PKG_CONFIG_DEPENDS += CONFIG_DEBUG
 MESON_BUILD_SUBDIR ?= openwrt-build
 MESON_BUILD_DIR := $(PKG_BUILD_DIR)/$(MESON_BUILD_SUBDIR)
@@ -169,8 +169,9 @@ define Build/Compile/Meson
 endef
 
 define Build/Install/Meson
-	+$(NATIVE_PKG_RUN) $(if $(__inc_rust_values),$(RUST_NATIVE_ENV)) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") --env DESTDIR=/work/destdir -- \
-		/usr/bin/ninja -C /work/src/$(MESON_BUILD_SUBDIR) $(NATIVE_NINJA_JOB_ARG) install
+	+$(NATIVE_PKG_RUN) $(if $(__inc_rust_values),$(RUST_NATIVE_ENV)) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") \
+		$(if $(MESON_VARS),--env-list '$(subst ','\'',$(MESON_VARS))') --env DESTDIR=/work/destdir -- \
+		/usr/bin/ninja -C /work/src/$(MESON_BUILD_SUBDIR) $(NATIVE_NINJA_JOB_ARG) $(if $(1),$(1),install)
 endef
 else
 define Build/Configure/Meson

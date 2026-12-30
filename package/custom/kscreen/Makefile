@@ -21,6 +21,7 @@ NATIVE_DEV_DEPENDS:=kf6-kcmutils-dev kf6-kcrash-dev kf6-kdbusaddons-dev kf6-ki18
 	kf6-kwidgetsaddons-dev kf6-kirigami-dev kf6-kpackage-dev kf6-kservice-dev kf6-kwindowsystem-dev qt6svg-dev
 NATIVE_TOOL_DEPENDS:=kf6-kconfig-dev
 
+KF6_RUNTIME_ONLY:=1
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

@@ -184,24 +184,6 @@ $(call Package/e2fsprogs)
   DEPENDS:= +e2fsprogs
 endef
 
-TARGET_CFLAGS += $(FPIC)
-
-CONFIGURE_ARGS += \
-	--disable-testio-debug \
-	--enable-elf-shlibs	\
-	--disable-libuuid	\
-	--disable-libblkid	\
-	--disable-uuidd		\
-	--disable-tls		\
-	--disable-nls		\
-	--disable-rpath		\
-	--disable-fuse2fs	\
-	--without-libmagic
-
-ifneq ($(CONFIG_USE_MUSL),)
-  CONFIGURE_VARS += ac_cv_func_lseek64=yes
-endif
-
 define Build/Prepare
 	$(call Build/Prepare/Default)
 	$(CP) $(SCRIPT_DIR)/config.{guess,sub} $(PKG_BUILD_DIR)/config/

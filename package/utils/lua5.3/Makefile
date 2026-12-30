@@ -21,10 +21,7 @@ PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=COPYRIGHT
 PKG_CPE_ID:=cpe:/a:lua:lua
 
-HOST_PATCH_DIR := ./patches-host
-
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
 
 define Package/lua5.3/Default
   SUBMENU:=Lua
@@ -77,64 +74,39 @@ $(call Package/lua5.3/Default/description)
   This package contains the Lua language compiler.
 endef
 
-TARGET_CFLAGS += -DLUA_USE_LINUX $(FPIC) -std=gnu99
+NATIVE_EXTRA_CFLAGS += -DLUA_USE_LINUX -fPIC -std=gnu99
+NATIVE_MAKE_FLAGS += INSTALL_ROOT=/usr PKG_VERSION=$(PKG_VERSION)
 
 define Build/Compile
-	$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) \
-		CC="$(TARGET_CROSS)gcc" \
-		AR="$(TARGET_CROSS)ar rcu" \
-		RANLIB="$(TARGET_CROSS)ranlib" \
-		INSTALL_ROOT=/usr \
-		CFLAGS="$(TARGET_CPPFLAGS) $(TARGET_CFLAGS)" \
-		MYLDFLAGS="$(TARGET_LDFLAGS)" \
-		PKG_VERSION=$(PKG_VERSION) \
-		linux
-	rm -rf $(PKG_INSTALL_DIR)
-	mkdir -p $(PKG_INSTALL_DIR)
-	$(MAKE) -C $(PKG_BUILD_DIR) \
-		INSTALL_TOP="$(PKG_INSTALL_DIR)/usr" \
-		install
+	+$(NATIVE_PKG_RUN) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") --script \
+		'make $(NATIVE_MAKE_JOB_ARG) $(NATIVE_MAKE_FLAGS) CFLAGS="$$$${CPPFLAGS-} $$$${CFLAGS-}" MYLDFLAGS="$$$${LDFLAGS-}" linux'
 endef
 
-define Host/Configure
-	$(SED) 's,"/usr/local/","$(STAGING_DIR_HOSTPKG)/",' $(HOST_BUILD_DIR)/src/luaconf.h
+define Build/Install
+	$(NATIVE_PKG_RUN) -- make INSTALL_TOP=/work/destdir/usr install
 endef
 
-ifeq ($(HOST_OS),Darwin)
-	LUA_OS:=macosx
-else
-	ifeq ($(HOST_OS),FreeBSD)
-		LUA_OS:=freebsd
-	else
-		LUA_OS:=linux
-	endif
-endif
-
-define Host/Compile
-	$(MAKE) -C $(HOST_BUILD_DIR) \
-		CC="$(HOSTCC) $(HOST_FPIC) -std=gnu99" \
-		$(LUA_OS)
+define Package/liblua5.3-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=liblua5.3 development files
+  DEPENDS:=+liblua5.3
 endef
 
-define Host/Install
-	$(MAKE) -C $(HOST_BUILD_DIR) \
-		INSTALL_TOP="$(STAGING_DIR_HOSTPKG)" \
-		install
-endef
-
-define Build/InstallDev
+define Package/liblua5.3-dev/install
 	$(INSTALL_DIR) $(1)/usr/include/lua5.3 $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/lua5.3/lua{,lib,conf}.h $(1)/usr/include/lua5.3/
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/lua5.3/lua.hpp $(1)/usr/include/lua5.3/
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/lua5.3/lauxlib.h $(1)/usr/include/lua5.3/
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/liblua5.3.{a,so*} $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/liblua5.3.{a,so} $(1)/usr/lib/
 	$(LN) liblua5.3.so.0.0.0 $(1)/usr/lib/liblualib5.3.so
 endef
 
 define Package/liblua5.3/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/liblua5.3.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/liblua5.3.so.* $(1)/usr/lib/
 endef
 
 define Package/lua5.3/install
@@ -148,6 +120,6 @@ define Package/luac5.3/install
 endef
 
 $(eval $(call BuildPackage,liblua5.3))
+$(eval $(call BuildPackage,liblua5.3-dev))
 $(eval $(call BuildPackage,lua5.3))
 $(eval $(call BuildPackage,luac5.3))
-$(eval $(call HostBuild))

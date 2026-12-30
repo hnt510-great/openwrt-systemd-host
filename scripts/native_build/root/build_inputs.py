@@ -14,6 +14,13 @@ def changed_tools(overlay: Path, manifest: Path, repo: Path, tools: list[str]) -
     if (owner['status'] not in ('complete', 'kept')
             or owner['generation'] != previous['root_generation_id']):
         return tools
+    # A transitive APK in the previous overlay did not acquire the command
+    # alternatives of a direct tool. Reinstall when the selected names change.
+    requested = set(tools)
+    recorded = [line.removeprefix('TOOLS:').split() for line in (overlay / '.digest').read_text().splitlines()
+                if line.startswith('TOOLS:')]
+    if len(recorded) != 1 or set(recorded[0]) != requested:
+        return sorted(requested)
     root = json.loads(manifest.read_text())
     installed = root['installed_apks']
     added = previous.get('overlay_packages', {})
@@ -22,7 +29,6 @@ def changed_tools(overlay: Path, manifest: Path, repo: Path, tools: list[str]) -
     # can satisfy the dependency without installing the repository package.
     tool_base = root.get('tool_generation_id', root.get('generation_id'))
     previous_base = previous.get('tool_generation_id', previous['root_generation_id'])
-    requested = set(tools)
     replaced = requested & installed.keys() & added.keys()
     from_repo = (requested - installed.keys()) | replaced
     producers = read_producers_ledger(repo) if from_repo else {}

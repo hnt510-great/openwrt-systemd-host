@@ -24,6 +24,8 @@ WAVE2_ROOT_PACKAGES = (
     'automake',
     'libtool',
     'flex',
+    # GNU bc configures its lexer/parser against Wave 2 flex and bison.
+    'bc',
     'libpython3-3.14',
     'python3',
     'ninja',
@@ -121,7 +123,6 @@ WAVE1_ROOT_PACKAGES = (
     'coreutils',
     'bash',
     'gawk',
-    'bc',
     'less',
     'tar',
     'gzip',

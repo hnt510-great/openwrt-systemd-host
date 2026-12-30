@@ -20,7 +20,6 @@ GNOME_MESON_ARGS:=-Dx11-backend=true -Dwayland-backend=true -Dbroadway-backend=f
 
 include $(INCLUDE_DIR)/gnome-package.mk
 
-PKG_BUILD_DEPENDS:=
 MESON_VARS:=
 
 define Package/$(PKG_NAME)/install/remove-linker-files

@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from native_build.compat import load_script
+from native_build.kernel import external as drivers
 from native_build.kernel.decision import release_series
 from native_build.kernel.kbuild import EXTERNAL_GOALS, RELEASE
 from native_build.paths import SCRIPTS_DIR
@@ -30,7 +31,16 @@ def check_modules(tree, release, external):
             raise ValueError(f'Empty {name}')
     if not expected or any(not p.startswith('kernel/') for p in expected):
         raise ValueError('Invalid modules.order')
-    expected.update(f'extra/{name}.ko' for name in external)
+    # Kbuild preserves subdirectories of an external module. Check all
+    # declared names against the tree and reject duplicate module identities.
+    originals = expected | set((tree / 'modules.builtin').read_text().splitlines())
+    names = {Path(filename).stem.replace('-', '_') for filename in originals}
+    for name in external:
+        identity = Path(name).name.replace('-', '_')
+        if identity in names:
+            raise ValueError(f'Duplicate kernel module: {name}')
+        names.add(identity)
+        expected.add(f'extra/{name}.ko')
     actual = {p.relative_to(tree).as_posix() for p in tree.rglob('*.ko')}
     if actual != expected:
         raise ValueError(f'Module inventory mismatch: {sorted(expected ^ actual)}')
@@ -120,6 +130,7 @@ def pack(args, staging, output, release, version, external, grub_assets):
                     packages_dir='.', bzimage_path='bzImage', linux_config_path='linux.config',
                     kernel_version=version, index_sha256=bundle.digest(output / 'packages.adb'),
                     schema_version=3, kernel_release=release, sequence=args.sequence,
+                    external_modules=sorted(external),
                     packages=packages, modules=inventory, bzimage_sha256=info['kernel_sha256'],
                     config_sha256=info['config_sha256'])
     (output / 'kernel-manifest.json').write_text(json.dumps(manifest, sort_keys=True, indent=2) + '\n')
@@ -132,12 +143,69 @@ def install(args, folder, release, version, external, grub_assets, kbuild):
         stage = Path(tmp)
         install = [f'INSTALL_MOD_PATH={stage}/installed', 'INSTALL_MOD_STRIP=1', 'DEPMOD=true']
         kbuild(*install, 'modules_install')
-        for name, path in external.items():
+        outputs = []
+        enabled = {line.partition('=')[0] for line in (linux / '.config').read_text().splitlines()
+                   if line.endswith(('=y', '=m'))}
+        providers = {dep for spec in external.values() if isinstance(spec, dict)
+                     for dep in spec.get('symbol_dependencies', ())}
+        symbols = {}
+        for name, spec in external.items():
+            if isinstance(spec, str):
+                source, parts = ROOT / spec, [(None, [name], [], [])]
+                if not source.resolve(strict=True).is_relative_to(ROOT.resolve()):
+                    raise ValueError(f'External source escapes checkout: {name}')
+            else:
+                missing = set(spec.get('requires', ())) - enabled
+                if missing:
+                    raise ValueError(f'{name} requires {sorted(missing)}')
+                source, parts = drivers.source(args.external_stage, name, spec, enabled)
             with tempfile.TemporaryDirectory(dir=folder) as src:
                 module = Path(src) / name
-                shutil.copytree(ROOT / path, module)
-                kbuild(*EXTERNAL_GOALS, module=module)
-                kbuild(*install, 'INSTALL_MOD_DIR=extra', 'modules_install', module=module)
+                shutil.copytree(source, module, symlinks=True)
+                if isinstance(spec, dict) and 'prepare_target' in spec:
+                    kbuild('run-command', f"KBUILD_RUN_COMMAND=make -C /work/module {spec['prepare_target']}",
+                           module=module)
+                needed = spec.get('symbol_dependencies', ()) if isinstance(spec, dict) else ()
+                for subdir, expected, flags, tests in parts:
+                    if needed:
+                        paths = (path for dep in needed for path in symbols[dep])
+                        flags = [*flags, 'KBUILD_EXTRA_SYMBOLS=' + ' '.join(map(str, paths))]
+                    # Ordered Kbuild invocations share one source root. For
+                    # example Jool's second and third builds read the first
+                    # one's Module.symvers via KBUILD_EXTRA_SYMBOLS.
+                    kbuild(*flags, *EXTERNAL_GOALS, module=module, subdir=subdir)
+                    built = module / (subdir or '.')
+                    if name in providers:
+                        exported = built / 'Module.symvers'
+                        if exported.is_symlink() or not exported.stat().st_size:
+                            raise ValueError(f'Missing module exports for {name}')
+                        saved = stage / 'symbols' / name / (subdir or '.') / 'Module.symvers'
+                        saved.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(exported, saved)
+                        symbols.setdefault(name, []).append(saved)
+                    order = (built / 'modules.order').read_text().splitlines()
+                    declared = expected + tests
+                    if sorted(order) != sorted(f'{filename}.o' for filename in declared):
+                        raise ValueError(f'Unexpected Kbuild outputs for {name}: {order}')
+                    if set(outputs).intersection(expected):
+                        raise ValueError(f'Duplicate external output from {name}')
+                    outputs.extend(expected)
+                    # Some upstream builds include self-test modules that the
+                    # package does not ship. Validate all built files, then copy
+                    # only the enumerated production outputs into the group.
+                    destination = stage / 'external' / name if tests else stage / 'installed'
+                    kbuild(*flags, f'INSTALL_MOD_PATH={destination}', *install[1:],
+                           'INSTALL_MOD_DIR=extra', 'modules_install', module=module, subdir=subdir)
+                    if tests:
+                        relative = Path('lib/modules') / release / 'extra'
+                        tree = destination / relative
+                        if {p.relative_to(tree).as_posix() for p in tree.rglob('*.ko')} != {
+                                filename + '.ko' for filename in declared}:
+                            raise ValueError(f'Unexpected installed outputs for {name}')
+                        for filename in expected:
+                            target = stage / 'installed' / relative / (filename + '.ko')
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            shutil.copy2(tree / (filename + '.ko'), target, follow_symlinks=False)
         kbuild('run-command', f'KBUILD_RUN_COMMAND=ln -s /usr/sbin/kmod {stage}/depmod && {stage}/depmod -ae -F System.map -b {stage}/installed {release}')
         indexes = stage / 'installed/lib/modules' / release
         if not (indexes / 'modules.dep.bin').is_file():
@@ -149,5 +217,5 @@ def install(args, folder, release, version, external, grub_assets, kbuild):
         kbuild('run-command', f'KBUILD_RUN_COMMAND=sh scripts/package/install-extmod-build {stage}/headers')
         with tempfile.TemporaryDirectory(dir=folder) as temp:
             output = Path(temp) / 'group'
-            pack(args, stage, output, release, version, external, grub_assets)
+            pack(args, stage, output, release, version, outputs, grub_assets)
             output.rename(folder / release)

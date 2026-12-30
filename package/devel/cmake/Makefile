@@ -14,7 +14,6 @@ PKG_LICENSE:=BSD-3-Clause
 PKG_LICENSE_FILES:=LICENSE.rst
 PKG_CPE_ID:=cpe:/a:kitware:cmake
 
-PKG_BUILD_DEPENDS:=ninja
 PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk

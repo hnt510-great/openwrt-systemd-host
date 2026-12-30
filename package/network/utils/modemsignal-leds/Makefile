@@ -7,9 +7,9 @@ PKG_MAINTAINER:=Carlo Szelinsky <github@szelinsky.de>
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_LICENSE_FILES:=
 
-include $(INCLUDE_DIR)/package.mk
+NATIVE_DEV_DEPENDS:=libubox-dev
 
-TARGET_LDFLAGS += -lubox
+include $(INCLUDE_DIR)/package.mk
 
 define Package/modemsignal-leds
   SECTION:=net
@@ -29,9 +29,7 @@ define Package/modemsignal-leds/conffiles
 endef
 
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_CPPFLAGS) -Wall \
-		-o $(PKG_BUILD_DIR)/modemsignal-leds \
-		$(PKG_BUILD_DIR)/modemsignal-leds.c $(TARGET_LDFLAGS)
+	$(NATIVE_PKG_RUN) --script 'gcc $$$${CPPFLAGS-} $$$${CFLAGS-} -Wall -o modemsignal-leds modemsignal-leds.c $$$${LDFLAGS-} -lubox'
 endef
 
 # Board profiles are dropped into /usr/share/modemsignal-leds/profiles;

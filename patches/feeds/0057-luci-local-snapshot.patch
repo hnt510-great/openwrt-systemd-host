@@ -32,18 +32,16 @@ index c0db51c7cb3014d8c906e4734fa396fb595cdcd6..a2851d8948569f61ffad9b2c4efd31da
  
  		if (L.hasSystemFeature('offloading')) {
 diff --git a/applications/luci-app-firewall/po/templates/firewall.pot b/applications/luci-app-firewall/po/templates/firewall.pot
-index 90be877727e22b746c5f2b4a89bb8f234c853df4..a02b59ef74fd285ad9efeb434d987379966ae7a5 100644
+index 2d58cc9b68458e37ae7da655482acc7bb4a77131..6ee7e6ba4bfefc6c3067674d3741cb4215f159e1 100644
 --- a/applications/luci-app-firewall/po/templates/firewall.pot
 +++ b/applications/luci-app-firewall/po/templates/firewall.pot
-@@ -274,6 +274,18 @@ msgstr ""
+@@ -210,6 +210,16 @@ msgstr ""
  msgid "Drop invalid packets"
  msgstr ""
  
-+#: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js:73
 +msgid "Enable full cone NAT"
 +msgstr ""
 +
-+#: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js:74
 +msgid ""
 +"Endpoint-independent mapping and filtering (NAT1) for IPv4 UDP in zones with "
 +"masquerading. Once a LAN host has sent from a UDP port, any remote host can "
@@ -51,22 +49,20 @@ index 90be877727e22b746c5f2b4a89bb8f234c853df4..a02b59ef74fd285ad9efeb434d987379
 +"otherwise ordinary masquerading is used."
 +msgstr ""
 +
- #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/forwards.js:234
- #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/rules.js:229
- #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/snats.js:213
+ msgid "Enable"
+ msgstr ""
+ 
 diff --git a/applications/luci-app-firewall/po/zh_Hans/firewall.po b/applications/luci-app-firewall/po/zh_Hans/firewall.po
-index ec827b02c3abd0bf51b0df65bf8d0bd4f6aa0e11..42d85ae6ca7850153c377593c0ce94059b9b4bb9 100644
+index 4ae4f7186cbf4d28b0f7bd02f59245cb9708bea8..e975690656023b1ca58981735464a0780dd3d2ba 100644
 --- a/applications/luci-app-firewall/po/zh_Hans/firewall.po
 +++ b/applications/luci-app-firewall/po/zh_Hans/firewall.po
-@@ -317,6 +317,18 @@ msgstr ""
+@@ -253,6 +253,16 @@ msgstr ""
  msgid "Drop invalid packets"
  msgstr "丢弃无效数据包"
  
-+#: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js:73
 +msgid "Enable full cone NAT"
 +msgstr "启用全锥形 NAT"
 +
-+#: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js:74
 +msgid ""
 +"Endpoint-independent mapping and filtering (NAT1) for IPv4 UDP in zones with "
 +"masquerading. Once a LAN host has sent from a UDP port, any remote host can "
@@ -74,22 +70,20 @@ index ec827b02c3abd0bf51b0df65bf8d0bd4f6aa0e11..42d85ae6ca7850153c377593c0ce9405
 +"otherwise ordinary masquerading is used."
 +msgstr "为启用了 IP 动态伪装的区域中的 IPv4 UDP 提供端点无关的映射和过滤（NAT1）。局域网主机从某个 UDP 端口发出数据后，任何远程主机都可以通过该端口访问它。需要支持全锥形 NAT 的内核，否则使用普通 IP 动态伪装。"
 +
- #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/forwards.js:234
- #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/rules.js:229
- #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/snats.js:213
+ msgid "Enable"
+ msgstr "启用"
+ 
 diff --git a/applications/luci-app-firewall/po/zh_Hant/firewall.po b/applications/luci-app-firewall/po/zh_Hant/firewall.po
-index 81a188c1cfd59009c62cb26e6e57ba4f2edc1ebd..2b0a51045fd50ade745f5834b311f6ef9a07d36e 100644
+index 6b75601efe64983de05a250522b7193a8bb7af0c..e4d7b0783745ef142476bd93ce04ccf9ac2683fb 100644
 --- a/applications/luci-app-firewall/po/zh_Hant/firewall.po
 +++ b/applications/luci-app-firewall/po/zh_Hant/firewall.po
-@@ -314,6 +314,18 @@ msgstr "允許轉送連線追蹤狀態無效的流量。對於複雜的不對稱
+@@ -250,6 +250,16 @@ msgstr "允許轉送連線追蹤狀態無效的流量。對於複雜的不對稱
  msgid "Drop invalid packets"
  msgstr "丟棄無效封包"
  
-+#: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js:73
 +msgid "Enable full cone NAT"
 +msgstr "啟用全錐形 NAT"
 +
-+#: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/zones.js:74
 +msgid ""
 +"Endpoint-independent mapping and filtering (NAT1) for IPv4 UDP in zones with "
 +"masquerading. Once a LAN host has sent from a UDP port, any remote host can "
@@ -97,9 +91,9 @@ index 81a188c1cfd59009c62cb26e6e57ba4f2edc1ebd..2b0a51045fd50ade745f5834b311f6ef
 +"otherwise ordinary masquerading is used."
 +msgstr "為啟用了 IP 動態偽裝的區域中的 IPv4 UDP 提供端點無關的映射和過濾（NAT1）。區域網路主機從某個 UDP 連接埠發出資料後，任何遠端主機都可以透過該連接埠存取它。需要支援全錐形 NAT 的核心，否則使用一般 IP 動態偽裝。"
 +
- #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/forwards.js:234
- #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/rules.js:229
- #: applications/luci-app-firewall/htdocs/luci-static/resources/view/firewall/snats.js:213
+ msgid "Enable"
+ msgstr "啟用"
+ 
 diff --git a/applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/term.js b/applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/term.js
 index fac6da51a2373c3523f9db7ea72727b4311fe481..0e8d26d4c39f651c28f8295917b1acad90e23b13 100644
 --- a/applications/luci-app-ttyd/htdocs/luci-static/resources/view/ttyd/term.js
@@ -274,6 +268,16 @@ index 15cb537cff40d5c1cec54117eaff592562ca7d47..b3e0cf576a7b5a46a90204c731ff293b
  include ../../luci.mk
  
  # call BuildPackage - OpenWrt buildroot signature
+diff --git a/libs/luci-lib-ip/src/Makefile b/libs/luci-lib-ip/src/Makefile
+index ffed8a687020ac9af7c12d66c1c0ee44c1f4020d..7a448da205766cfb80c33851c9e236b4fb7945b6 100644
+--- a/libs/luci-lib-ip/src/Makefile
++++ b/libs/luci-lib-ip/src/Makefile
+@@ -1,4 +1,4 @@
+-IP_CFLAGS = -std=gnu99 -I$(STAGING_DIR)/usr/include/libnl-tiny/
++IP_CFLAGS = -std=gnu99 -I/usr/include/libnl-tiny/
+ IP_LDFLAGS = -llua -lm -lnl-tiny
+ IP_OBJ = ip.o
+ IP_LIB = ip.so
 diff --git a/libs/luci-lib-jsonc/Makefile b/libs/luci-lib-jsonc/Makefile
 index 1714c2bee37355a5ee4b24ba46c36546228a5fe1..1ec660fa5cd7e22b1f945aa987c01a5367d8275d 100644
 --- a/libs/luci-lib-jsonc/Makefile
@@ -287,6 +291,16 @@ index 1714c2bee37355a5ee4b24ba46c36546228a5fe1..1ec660fa5cd7e22b1f945aa987c01a53
  include ../../luci.mk
  
  # call BuildPackage - OpenWrt buildroot signature
+diff --git a/libs/luci-lib-jsonc/src/Makefile b/libs/luci-lib-jsonc/src/Makefile
+index f79423d1ff660299ff7f60bba88fa2d65db58e35..8dfce7bb14519f843abf3e7604de83ecddb2a0ab 100644
+--- a/libs/luci-lib-jsonc/src/Makefile
++++ b/libs/luci-lib-jsonc/src/Makefile
+@@ -1,4 +1,4 @@
+-JSONC_CFLAGS = -std=gnu99 -I$(STAGING_DIR)/usr/include/json-c/
++JSONC_CFLAGS = -std=gnu99 -I/usr/include/json-c/
+ JSONC_LDFLAGS = -llua -lm -ljson-c
+ JSONC_OBJ = jsonc.o
+ JSONC_LIB = jsonc.so
 diff --git a/libs/luci-lib-nixio/Makefile b/libs/luci-lib-nixio/Makefile
 index 0b73ede43f6611ad67309b6d3c7b68d8dde3a07f..76689c03cd80b67068d2a251a3ebde6d2c0b770a 100644
 --- a/libs/luci-lib-nixio/Makefile
@@ -352,6 +366,28 @@ index dfd7a02cda4376159579bb66e8e38ed2bdd06fff..99a33dc8fd094181e8cdf732565e690b
  endef
  
  define Package/rpcd-mod-luci/postinst
+diff --git a/libs/rpcd-mod-rad3-enc/Makefile b/libs/rpcd-mod-rad3-enc/Makefile
+index 85a94d4e467eb6774410e6c6149945cb31761c7c..4b57ebe4b4974f2b00fac241bd709a42c8932c95 100644
+--- a/libs/rpcd-mod-rad3-enc/Makefile
++++ b/libs/rpcd-mod-rad3-enc/Makefile
+@@ -3,7 +3,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=rpcd-mod-rad3-enc
+-PKG_VERSION:=20260109
++PKG_VERSION:=20261230
+ 
+ PKG_LICENSE:=Apache-2.0
+ 
+@@ -27,7 +27,7 @@ define Package/rpcd-mod-rad3-enc
+   PROVIDES:=rpcd-mod-rad2-enc
+ endef
+ 
+-define Package/rpcd-mod-rad32-enc/description
++define Package/rpcd-mod-rad3-enc/description
+   Python3 password hashing module for use with Radicale v3 LuCI app
+ endef
+ 
 diff --git a/libs/rpcd-mod-rrdns/Makefile b/libs/rpcd-mod-rrdns/Makefile
 index 9d8dd785c42b9a7f7d4d7f895dfe3d01226a9fab..0b85721c8da22c1f33fa40876b1461e0b1997bf7 100644
 --- a/libs/rpcd-mod-rrdns/Makefile
@@ -375,10 +411,10 @@ index 9d8dd785c42b9a7f7d4d7f895dfe3d01226a9fab..0b85721c8da22c1f33fa40876b1461e0
  
  define Package/rpcd-mod-rrdns/postinst
 diff --git a/luci.mk b/luci.mk
-index cd3d7f7a54631c6663c4bce7f31bc82548714a8d..30ee7f119c0f6b6675be4eef3e2bd51a7e477386 100644
+index 9cf5618a007c6d4ccc82753aefa8b4e90943faea..ab767d248a77fdb9f59859c3891f6a2aa7e1fe05 100644
 --- a/luci.mk
 +++ b/luci.mk
-@@ -127,9 +127,32 @@ endef
+@@ -127,9 +127,40 @@ endef
  PKG_NAME?=$(LUCI_NAME)
  PKG_RELEASE?=1
  PKG_INSTALL:=$(if $(realpath src/Makefile),1)
@@ -386,6 +422,12 @@ index cd3d7f7a54631c6663c4bce7f31bc82548714a8d..30ee7f119c0f6b6675be4eef3e2bd51a
 +PKG_BUILD_DEPENDS += $(LUCI_BUILD_DEPENDS)
  PKG_CONFIG_DEPENDS += CONFIG_LUCI_SRCDIET CONFIG_LUCI_JSMIN CONFIG_LUCI_CSSTIDY CONFIG_LUCI_UTMIN
  
++ifneq ($(wildcard $(CURDIR)/luasrc),)
++  ifeq ($(LUCI_MINIFY_LUA),1)
++    NATIVE_TOOL_DEPENDS += LUCI_SRCDIET:luasrcdiet
++  endif
++endif
++
 +ifneq ($(wildcard ${CURDIR}/htdocs),)
 +  ifeq ($(LUCI_MINIFY_JS),1)
 +    ifneq ($(PKG_NAME),luci-base)
@@ -405,14 +447,16 @@ index cd3d7f7a54631c6663c4bce7f31bc82548714a8d..30ee7f119c0f6b6675be4eef3e2bd51a
 +
 +ifneq ($(LUCI_LANGUAGES),)
 +  ifneq ($(PKG_NAME),luci-base)
-+    NATIVE_TOOL_DEPENDS += $(foreach lang,$(LUCI_LANGUAGES),$(if $(LUCI_LANG.$(lang)),LUCI_LANG_$(lang):luci-build-tools))
++    # Explicit translation selections and ALL also invoke po2lmo.
++    NATIVE_TOOL_DEPENDS += $(foreach lang,$(LUCI_LANGUAGES),$(if $(LUCI_LANG.$(lang)),\
++      PACKAGE_luci-i18n-$(LUCI_BASENAME)-$(firstword $(LUCI_LC_ALIAS.$(lang)) $(lang)):luci-build-tools))
 +  endif
 +endif
 +
  ifeq ($(CONFIG_LUCI_UTMIN)$(LUCI_MINIFY_UT),y1)
    ifneq ($(wildcard ${CURDIR}/ucode/template),)
      # EXTRA_DEPENDS is comma separated and FormatDepends keeps only the first two words of an item
-@@ -137,7 +160,7 @@ ifeq ($(CONFIG_LUCI_UTMIN)$(LUCI_MINIFY_UT),y1)
+@@ -137,7 +168,7 @@ ifeq ($(CONFIG_LUCI_UTMIN)$(LUCI_MINIFY_UT),y1)
    endif
  endif
  
@@ -421,7 +465,7 @@ index cd3d7f7a54631c6663c4bce7f31bc82548714a8d..30ee7f119c0f6b6675be4eef3e2bd51a
  
  ifeq ($(origin PKG_PO_VERSION),undefined)
  PKG_PO_VERSION:=$(if $(DUMP),x,$(strip $(call findrev)))
-@@ -204,7 +227,7 @@ ifneq ($(LUCI_DESCRIPTION),)
+@@ -204,7 +235,7 @@ ifneq ($(LUCI_DESCRIPTION),)
  endif
  
  define Build/Prepare
@@ -430,7 +474,7 @@ index cd3d7f7a54631c6663c4bce7f31bc82548714a8d..30ee7f119c0f6b6675be4eef3e2bd51a
  	  if [ -d ./$$$$d ]; then \
  	    mkdir -p $(PKG_BUILD_DIR)/$$$$d; \
  		$(CP) ./$$$$d/* $(PKG_BUILD_DIR)/$$$$d/; \
-@@ -217,12 +240,17 @@ endef
+@@ -217,12 +248,17 @@ endef
  define Build/Configure
  endef
  
@@ -451,7 +495,7 @@ index cd3d7f7a54631c6663c4bce7f31bc82548714a8d..30ee7f119c0f6b6675be4eef3e2bd51a
   endef
  else
   define Build/Compile
-@@ -239,10 +267,10 @@ define Package/$(PKG_NAME)/install
+@@ -239,10 +275,10 @@ define Package/$(PKG_NAME)/install
  	$(call SubstituteVersion,$(1)$(LUCI_LIBRARYDIR)/)
   endif
   ifneq ($(wildcard ${CURDIR}/ucode),)
@@ -466,7 +510,7 @@ index cd3d7f7a54631c6663c4bce7f31bc82548714a8d..30ee7f119c0f6b6675be4eef3e2bd51a
   endif
   ifneq ($(wildcard ${CURDIR}/htdocs),)
  	$(INSTALL_DIR) $(1)$(HTDOCS)
-@@ -255,10 +283,9 @@ define Package/$(PKG_NAME)/install
+@@ -255,10 +291,9 @@ define Package/$(PKG_NAME)/install
  	cp -pR $(PKG_BUILD_DIR)/root/* $(1)/
   endif
   ifneq ($(wildcard ${CURDIR}/src),)
@@ -478,7 +522,7 @@ index cd3d7f7a54631c6663c4bce7f31bc82548714a8d..30ee7f119c0f6b6675be4eef3e2bd51a
  endef
  
  ifndef Package/$(PKG_NAME)/postinst
-@@ -275,10 +302,7 @@ endif
+@@ -275,10 +310,14 @@ endif
  # some generic macros that can be used by all packages
  ifeq ($(LUCI_MINIFY_LUA),1)
    define SrcDiet
@@ -486,11 +530,18 @@ index cd3d7f7a54631c6663c4bce7f31bc82548714a8d..30ee7f119c0f6b6675be4eef3e2bd51a
 -		if LUA_PATH="$(STAGING_DIR_HOSTPKG)/lib/lua/5.1/?.lua" luasrcdiet --noopt-binequiv -o "$$$$src.o" "$$$$src"; \
 -		then mv "$$$$src.o" "$$$$src"; fi; \
 -	done
-+	@echo "ERROR: LUCI_SRCDIET is not supported in native builds; keep CONFIG_LUCI_SRCDIET disabled" >&2; exit 1
++	$(NATIVE_PKG_RUN) --script ' \
++		find "$$(call LUCI_SANDBOX_PATH,$(1))" -type f -name "*.lua" | while IFS= read -r src; do \
++			if /usr/bin/lua /usr/bin/luasrcdiet --noopt-binequiv -o "$$$$src.o" "$$$$src"; then \
++				cat "$$$$src.o" > "$$$$src" && rm -f "$$$$src.o" || exit 1; \
++			else \
++				rm -f "$$$$src.o"; exit 1; \
++			fi; \
++		done'
    endef
  else
    define SrcDiet
-@@ -288,10 +312,16 @@ endif
+@@ -288,10 +327,16 @@ endif
  
  ifeq ($(LUCI_MINIFY_JS),1)
    define JsMin
@@ -511,7 +562,7 @@ index cd3d7f7a54631c6663c4bce7f31bc82548714a8d..30ee7f119c0f6b6675be4eef3e2bd51a
    endef
  else
    define JsMin
-@@ -301,10 +331,16 @@ endif
+@@ -301,10 +346,16 @@ endif
  
  ifeq ($(LUCI_MINIFY_CSS),1)
    define CssTidy
@@ -532,7 +583,7 @@ index cd3d7f7a54631c6663c4bce7f31bc82548714a8d..30ee7f119c0f6b6675be4eef3e2bd51a
    endef
  else
    define CssTidy
-@@ -314,10 +350,13 @@ endif
+@@ -314,10 +365,13 @@ endif
  
  ifeq ($(LUCI_MINIFY_UT),1)
    define UtMin
@@ -550,7 +601,7 @@ index cd3d7f7a54631c6663c4bce7f31bc82548714a8d..30ee7f119c0f6b6675be4eef3e2bd51a
    endef
  else
    define UtMin
-@@ -369,6 +408,18 @@ endif
+@@ -369,6 +423,18 @@ endif
  
  LUCI_BUILD_PACKAGES := $(PKG_NAME)
  
@@ -569,7 +620,7 @@ index cd3d7f7a54631c6663c4bce7f31bc82548714a8d..30ee7f119c0f6b6675be4eef3e2bd51a
  # 1: LuCI language code
  # 2: BCP 47 language tag
  define LuciTranslation
-@@ -392,9 +443,8 @@ define LuciTranslation
+@@ -392,9 +458,8 @@ define LuciTranslation
  	echo "uci set luci.languages.$(subst -,_,$(1))='$(LUCI_LANG.$(2))'; uci commit luci" \
  		> $$(1)/etc/uci-defaults/luci-i18n-$(LUCI_BASENAME)-$(1)
  	$$(INSTALL_DIR) $$(1)$(LUCI_LIBRARYDIR)/i18n
@@ -659,92 +710,90 @@ index 952c993be589128f2908e522ee7384525f948d68..bf8c69bf1488df58ea98fe989fc479df
  
  # call BuildPackage - OpenWrt buildroot signature
 diff --git a/modules/luci-base/po/templates/base.pot b/modules/luci-base/po/templates/base.pot
-index 82dd1c641c1b33ee35f388bd78eac6a54a1da99f..7403cd8ec4a8ca2bbb7f3052dc54d969aac3b225 100644
+index 94cac64f978be36c880765d5d80e7511653dd822..b2c15b6cd604b6f357b2a2f229d8742b89078619 100644
 --- a/modules/luci-base/po/templates/base.pot
 +++ b/modules/luci-base/po/templates/base.pot
-@@ -2161,6 +2161,14 @@ msgstr ""
+@@ -1565,6 +1565,12 @@ msgstr ""
  msgid "CNAME or fqdn"
  msgstr ""
  
-+#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js:259
 +msgid "CPU Frequency"
 +msgstr ""
 +
-+#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js:256
 +msgid "CPU Temperature"
 +msgstr ""
 +
- #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/processes.js:68
  msgid "CPU usage (%)"
  msgstr ""
+ 
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index 2cf570551a6bd52055e1973ab27f0785b13e791e..f18c38b0cdb28a0281057432d37753890ff91424 100644
+index 3230bb56fbd5a48dc01570a8127ad7bd5c739fdb..4741290f2af3749beac813c3d0437c9166d4c4c0 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
-@@ -2240,6 +2240,14 @@ msgstr "CNAME"
+@@ -1642,6 +1642,12 @@ msgstr "CNAME"
  msgid "CNAME or fqdn"
  msgstr "CNAME 或 fqdn"
  
-+#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js:259
 +msgid "CPU Frequency"
 +msgstr "CPU 频率"
 +
-+#: modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js:256
 +msgid "CPU Temperature"
 +msgstr "CPU 温度"
 +
- #: modules/luci-mod-status/htdocs/luci-static/resources/view/status/processes.js:68
  msgid "CPU usage (%)"
  msgstr "CPU 使用率（%）"
-@@ -16576,3 +16584,43 @@ msgstr "…"
- #: modules/luci-mod-network/htdocs/luci-static/resources/view/network/switch-vlan.js:926
+ 
+@@ -11919,6 +11925,36 @@ msgstr "« 后退"
  msgid "… and %d more."
  msgstr "… 及另外 %d 个。"
-+
-+#: modules/luci-mod-system/htdocs/luci-static/resources/view/system/openssh.js
+ 
 +msgid "OpenSSH offers SSH access and SFTP file transfers."
 +msgstr "OpenSSH 提供 SSH 远程访问和 SFTP 文件传输服务。"
 +
-+#: modules/luci-mod-system/htdocs/luci-static/resources/view/system/openssh.js
 +msgid "OpenSSH Server"
 +msgstr "OpenSSH 服务器"
 +
-+#: modules/luci-mod-system/htdocs/luci-static/resources/view/system/openssh.js
 +msgid "Public key authentication"
 +msgstr "公钥认证"
 +
-+#: modules/luci-mod-system/htdocs/luci-static/resources/view/system/openssh.js
 +msgid "Root login"
 +msgstr "root 登录方式"
 +
-+#: modules/luci-mod-system/htdocs/luci-static/resources/view/system/openssh.js
 +msgid "Password or public key"
 +msgstr "密码或公钥"
 +
-+#: modules/luci-mod-system/htdocs/luci-static/resources/view/system/openssh.js
 +msgid "Public key only"
 +msgstr "仅公钥"
 +
-+#: modules/luci-mod-system/htdocs/luci-static/resources/view/system/openssh.js
 +msgid "Specified by the SSH client"
 +msgstr "由 SSH 客户端指定"
 +
-+#: modules/luci-mod-system/htdocs/luci-static/resources/view/system/openssh.js
 +msgid "Unable to read SSH configuration."
 +msgstr "无法读取 SSH 配置。"
 +
-+#: modules/luci-mod-system/htdocs/luci-static/resources/view/system/openssh.js
 +msgid "Unable to save SSH configuration."
 +msgstr "无法保存 SSH 配置。"
 +
-+#: modules/luci-mod-system/htdocs/luci-static/resources/view/system/openssh.js
 +msgid "SSH settings have been saved and applied."
 +msgstr "SSH 设置已保存并应用。"
++
+ #~ msgid ""
+ #~ "Configures the minimum delegated prefix length assigned to a requesting "
+ #~ "downstream router, potentially overriding a requested prefix length. If "
 diff --git a/modules/luci-base/src/Makefile b/modules/luci-base/src/Makefile
-index 8ac82464458c8f268625455c32075902f774a09b..c574bef5a650cba8292b7b281305f310a281c472 100644
+index 8ac82464458c8f268625455c32075902f774a09b..8d95fc2a16b8f3e57deac3e4b2ce35e0224a3c3c 100644
 --- a/modules/luci-base/src/Makefile
 +++ b/modules/luci-base/src/Makefile
-@@ -32,3 +32,7 @@ install: compile
+@@ -12,6 +12,8 @@ lib/lmo.c: lib/plural_formula.c
+ core.so: lib/luci.o lib/lmo.o lib/plural_formula.o
+ 	$(CC) $(LDFLAGS) -shared -lcrypt -o $@ $^
+ 
++# Recompute the revision and branch supplied by the invoking make.
++.PHONY: version.uc
+ version.uc:
+ 	echo "export const revision = '$(LUCI_VERSION)', branch = '$(LUCI_GITBRANCH)';" > $@
+ 
+@@ -32,3 +34,7 @@ install: compile
  
  	mkdir -p $(DESTDIR)/usr/share/ucode/luci
  	cp version.uc $(DESTDIR)/usr/share/ucode/luci/version.uc
@@ -778,6 +827,37 @@ index c06190cb5459e5f2e37e35b16dd977fd6d357236..dbf44f2da42417385cce638579ff231f
  include ../../luci.mk
  
  # call BuildPackage - OpenWrt buildroot signature
+diff --git a/modules/luci-lua-runtime/src/Makefile b/modules/luci-lua-runtime/src/Makefile
+index 462270db8c71ebd4ff68b0ed5e1a314b517db130..dd497920a7dce3fcdec1218df9c61faf4448055d 100644
+--- a/modules/luci-lua-runtime/src/Makefile
++++ b/modules/luci-lua-runtime/src/Makefile
+@@ -10,11 +10,13 @@ plural_formula.c: plural_formula.y contrib/lemon
+ template_lmo.c: plural_formula.c
+ 
+ clean:
+-	rm -f contrib/lemon parser.so plural_formula.c plural_formula.h *.o
++	rm -f contrib/lemon parser.so plural_formula.c plural_formula.h *.o version.lua
+ 
+ parser.so: template_parser.o template_utils.o template_lmo.o template_lualib.o plural_formula.o
+ 	$(CC) $(LDFLAGS) $(FPIC) -shared -o $@ $^
+ 
++# Recompute the revision and branch supplied by the invoking make.
++.PHONY: version.lua
+ version.lua:
+ 	./mkversion.sh $@ $(LUCI_VERSION) "$(LUCI_GITBRANCH)"
+ 
+diff --git a/modules/luci-mod-dashboard/Makefile b/modules/luci-mod-dashboard/Makefile
+index fc3461d72edab091b0f519de67be73e4979687c2..e8b99f36707f45be409d60cb3ec9a7f2431c88b4 100644
+--- a/modules/luci-mod-dashboard/Makefile
++++ b/modules/luci-mod-dashboard/Makefile
+@@ -9,7 +9,6 @@ include $(TOPDIR)/rules.mk
+ LUCI_TITLE:=LuCI Dashboard Pages
+ LUCI_DEPENDS:=+luci-base +libiwinfo +ucode-mod-uloop
+ 
+-PKG_BUILD_DEPENDS:=iwinfo
+ PKG_LICENSE:=Apache-2.0
+ PKG_MAINTAINER:=Eamon Xiong <eamonxiong@gmail.com>
+ 
 diff --git a/modules/luci-mod-status/Makefile b/modules/luci-mod-status/Makefile
 index 0269fc72e1a7511823d1bc33d6ec381c5d200e28..aadc2afe67d15e3f6f3ccf6dd6f8e982ee668a9b 100644
 --- a/modules/luci-mod-status/Makefile
@@ -795,7 +875,7 @@ index 0269fc72e1a7511823d1bc33d6ec381c5d200e28..aadc2afe67d15e3f6f3ccf6dd6f8e982
  
  include ../../luci.mk
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
-index 3a2d2f1f2f1060606905daafb2b7e9d2ab213fd0..c778ba3a2a8bdf8fed49f36547ae22b9bc14a636 100644
+index e9d3c955eae724f8ce547957876f77bceed493ce..a3e330766334093a8cafc3cf85f5e14cff22efdc 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js
 @@ -25,6 +25,176 @@ var callSystemInfo = rpc.declare({
@@ -997,7 +1077,7 @@ index 3a2d2f1f2f1060606905daafb2b7e9d2ab213fd0..c778ba3a2a8bdf8fed49f36547ae22b9
  
  		luciversion = luciversion.branch + ' ' + luciversion.revision;
  
-@@ -78,6 +252,12 @@ return baseclass.extend({
+@@ -81,6 +255,12 @@ return baseclass.extend({
  			) : null
  		];
  
@@ -1011,7 +1091,7 @@ index 3a2d2f1f2f1060606905daafb2b7e9d2ab213fd0..c778ba3a2a8bdf8fed49f36547ae22b9
  
  		for (var i = 0; i < fields.length; i += 2) {
 diff --git a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
-index e9379ef650161d72063005bd953422f445f1d9f4..3ce8afa343aba80c3dd12f8d287d80e02e060fac 100644
+index 5deb773f0e3d878a3bfde3c0f92a52a4a1e9b8a0..dd0374ec45a09787a4e8c50621911f1eabd83046 100644
 --- a/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
 +++ b/modules/luci-mod-status/htdocs/luci-static/resources/view/status/index.js
 @@ -56,10 +56,48 @@ return view.extend({
@@ -1064,7 +1144,7 @@ index e9379ef650161d72063005bd953422f445f1d9f4..3ce8afa343aba80c3dd12f8d287d80e0
  			for (var i = 0; i < includes.length; i++) {
  				var content = null;
  
-@@ -84,7 +122,7 @@ return view.extend({
+@@ -90,7 +128,7 @@ return view.extend({
  					containers[i].parentNode.classList.add('fade-in');
  
  					if (!includes[i].hide)
@@ -1073,7 +1153,7 @@ index e9379ef650161d72063005bd953422f445f1d9f4..3ce8afa343aba80c3dd12f8d287d80e0
  				}
  			}
  
-@@ -93,7 +131,7 @@ return view.extend({
+@@ -99,7 +137,7 @@ return view.extend({
  				ssi.style.display = '';
  				ssi.classList.add('fade-in');
  			}
@@ -1665,10 +1745,10 @@ index 0000000000000000000000000000000000000000..cafbe9e84fd9457772c3225d9d2bf2a6
 +replaced=0
 +exit 0
 diff --git a/modules/luci-mod-system/root/usr/share/luci/menu.d/luci-mod-system.json b/modules/luci-mod-system/root/usr/share/luci/menu.d/luci-mod-system.json
-index 99bfd0fbaf83d09c406db62acb2238f4236d7f13..60d80801085e475053a1fa5490c54752d9dcee1b 100644
+index f10e97448fae4cf49bb8e8437be2b543aed5ae8c..ff0b8ed903ec51c6f52986925bb9b60941a99f6d 100644
 --- a/modules/luci-mod-system/root/usr/share/luci/menu.d/luci-mod-system.json
 +++ b/modules/luci-mod-system/root/usr/share/luci/menu.d/luci-mod-system.json
-@@ -44,6 +44,19 @@
+@@ -56,6 +56,19 @@
  		}
  	},
  
@@ -1688,7 +1768,7 @@ index 99bfd0fbaf83d09c406db62acb2238f4236d7f13..60d80801085e475053a1fa5490c54752
  	"admin/system/admin/sshkeys": {
  		"title": "SSH-Keys",
  		"order": 3,
-@@ -53,7 +66,10 @@
+@@ -65,7 +78,10 @@
  		},
  		"depends": {
  			"acl": [ "luci-mod-system-ssh" ],
@@ -1700,7 +1780,7 @@ index 99bfd0fbaf83d09c406db62acb2238f4236d7f13..60d80801085e475053a1fa5490c54752
  		}
  	},
  
-@@ -145,7 +161,7 @@
+@@ -157,7 +173,7 @@
  	},
  
  	"admin/system/flash": {
@@ -1737,10 +1817,10 @@ index 0000000000000000000000000000000000000000..3c7a8b33ae9d17ab80ec760ff4600cdb
 +	}
 +}
 diff --git a/modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json b/modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json
-index 99150ac1d332a7466106ca602c11c7fa1ea7aef2..7ec38f4bf4fdaebfd5dd7bfe8944ed255cfc6bdc 100644
+index d05bbee1f7405e8d743714278d08469023a6ce02..4540a0c4452c3394166b2d96b13add68858ff8e0 100644
 --- a/modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json
 +++ b/modules/luci-mod-system/root/usr/share/rpcd/acl.d/luci-mod-system.json
-@@ -90,10 +90,11 @@
+@@ -100,10 +100,11 @@
  		"description": "Grant access to startup configuration",
  		"read": {
  			"file": {
@@ -1754,7 +1834,7 @@ index 99150ac1d332a7466106ca602c11c7fa1ea7aef2..7ec38f4bf4fdaebfd5dd7bfe8944ed25
  				"rc": [ "list" ]
  			}
  		},
-@@ -162,17 +163,15 @@
+@@ -172,17 +173,15 @@
  	},
  
  	"luci-mod-system-flash": {
@@ -1773,7 +1853,7 @@ index 99150ac1d332a7466106ca602c11c7fa1ea7aef2..7ec38f4bf4fdaebfd5dd7bfe8944ed25
  				"/proc/sys/kernel/hostname": [ "read" ],
  				"/sbin/sysupgrade --list-backup": [ "exec" ]
  			},
-@@ -187,24 +186,11 @@
+@@ -197,24 +196,11 @@
  				"/etc/sysupgrade.conf": [ "write" ],
  				"/sbin/firstboot -r -y": [ "exec" ],
  				"/sbin/reboot": [ "exec" ],

@@ -31,13 +31,9 @@ define Package/kscreenlocker/conffiles
 endef
 
 define Package/kscreenlocker/install
-	[ ! -d $(PKG_INSTALL_DIR)/usr ] || $(CP) $(PKG_INSTALL_DIR)/usr $(1)/
-	[ ! -d $(PKG_INSTALL_DIR)/etc ] || $(CP) $(PKG_INSTALL_DIR)/etc $(1)/
+	$(call KF6/Install,$(1))
 	$(INSTALL_DIR) $(1)/etc/pam.d
 	$(INSTALL_DATA) ./files/kde.pam $(1)/etc/pam.d/kde
-	$(RM) -r $(1)/usr/include $(1)/usr/lib/cmake $(1)/usr/lib/pkgconfig \
-		$(1)/usr/share/doc $(1)/usr/share/man
-	find $(1) -type f \( -name '*.a' -o -name '*.la' \) -delete
 endef
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

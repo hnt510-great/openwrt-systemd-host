@@ -22,7 +22,7 @@ define Package/intel-gpu-tools
   CATEGORY:=Utilities
   TITLE:=Intel GPU usage monitor (intel_gpu_top)
   URL:=https://gitlab.freedesktop.org/drm/igt-gpu-tools
-  DEPENDS:=@TARGET_x86_64 @USE_GLIBC @KERNEL_PERF_EVENTS +libdrm +libpciaccess +libpci +libudev +glib2
+  DEPENDS:=@TARGET_x86_64 @USE_GLIBC @KERNEL_PERF_EVENTS +libdrm +libpciaccess +libpci +libudev-systemd +glib2
 endef
 
 define Package/intel-gpu-tools/description

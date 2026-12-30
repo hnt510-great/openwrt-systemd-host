@@ -26,12 +26,18 @@ PKG_CONFIG_DEPENDS += \
 	CONFIG_SIGNATURE_CHECK \
 	CONFIG_TARGET_INIT_PATH
 
+ifneq ($(NATIVE_BUILD),1)
 HOST_BUILD_DEPENDS:=libubox/host
+endif
 
 PKG_BUILD_FLAGS:=gc-sections
 
+NATIVE_DEV_DEPENDS:=libubox-dev
+
 include $(INCLUDE_DIR)/package.mk
+ifneq ($(NATIVE_BUILD),1)
 include $(INCLUDE_DIR)/host-build.mk
+endif
 include $(INCLUDE_DIR)/cmake.mk
 
 define Package/opkg
@@ -59,8 +65,6 @@ define Package/opkg/conffiles
 /etc/opkg/keys/
 /etc/opkg/customfeeds.conf
 endef
-
-EXTRA_CFLAGS += $(TARGET_CPPFLAGS)
 
 CMAKE_OPTIONS += \
 	-DBUILD_TESTS=OFF \
@@ -96,4 +100,6 @@ define Host/Install
 endef
 
 $(eval $(call BuildPackage,opkg))
+ifneq ($(NATIVE_BUILD),1)
 $(eval $(call HostBuild))
+endif

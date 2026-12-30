@@ -18,7 +18,7 @@ PKG_MAINTAINER:=
 PKG_LICENSE:=GPL-2.0
 
 PKG_BUILD_FLAGS:=no-lto
-PKG_CONFIG_DEPENDS:=CONFIG_WIFI_SCRIPTS_UCODE
+PKG_CONFIG_DEPENDS:=CONFIG_WIFI_SCRIPTS_UCODE CONFIG_PACKAGE_iwinfo CONFIG_PACKAGE_libiwinfo-lua
 
 IWINFO_ABI_VERSION:=20230701
 
@@ -79,7 +79,7 @@ define Package/libiwinfo-dev
   DEPENDS:=+libiwinfo +libnl-tiny-dev +libubox-dev +libuci-dev +libubus-dev
 endef
 
-NATIVE_DEV_DEPENDS := libnl-tiny-dev libubox-dev libuci-dev libubus-dev
+NATIVE_DEV_DEPENDS := libnl-tiny-dev libubox-dev libuci-dev libubus-dev PACKAGE_libiwinfo-lua:liblua-dev
 NATIVE_EXTRA_CFLAGS := -I/usr/include/libnl-tiny -D_GNU_SOURCE
 NATIVE_MAKE_FLAGS := \
 	FPIC="-fPIC" \
@@ -91,6 +91,8 @@ endef
 
 define Build/Compile
 	$(call Build/Compile/Default,libiwinfo.so)
+	$(if $(CONFIG_PACKAGE_libiwinfo-lua),$(call Build/Compile/Default,iwinfo.so))
+	$(if $(and $(CONFIG_PACKAGE_iwinfo),$(if $(CONFIG_WIFI_SCRIPTS_UCODE),,1)),$(call Build/Compile/Default,iwinfo))
 endef
 
 define Package/libiwinfo-dev/install

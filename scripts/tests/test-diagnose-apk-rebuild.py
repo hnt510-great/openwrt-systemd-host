@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Classify same-version APK rebuild differences."""
-from functools import partial
+from contextlib import chdir
 import gzip
 import importlib.util
 import io
@@ -22,9 +22,6 @@ spec = importlib.util.spec_from_file_location('diagnose_apk_rebuild',
                                               TREE / 'scripts/diagnose-apk-rebuild.py')
 diagnose = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(diagnose)
-# This legacy CLI checks the module global and also binds it as a default argument.
-diagnose.APK = APK
-diagnose.diagnose = partial(diagnose.diagnose, apk=APK)
 
 
 def make_elf(sections):
@@ -314,7 +311,8 @@ class PackageTests(unittest.TestCase):
         keys_dir.mkdir()
         shutil.copyfile(pub_key, keys_dir / 'public-key.pem')
 
-        report = diagnose.diagnose(old, new, apk=APK, keys_dir=keys_dir)
+        with chdir(self.root):
+            report = diagnose.diagnose(old, new, apk=APK, keys_dir=Path('keys'))
         self.assertTrue(report.adb_stream_identical)
         self.assertTrue(report.trust['verified'])
         self.assertEqual(report.effective_decision()['action'], diagnose.ACTION_REUSE_PUBLISHED)

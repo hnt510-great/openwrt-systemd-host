@@ -1,7 +1,6 @@
 CC       = gcc
 CPPFLAGS = -I. -Itinysrp
-CFLAGS   = -Os -Wall
-LDFLAGS	 =
+CFLAGS  += -Wall
 LIBS_EADCLIENT = tinysrp/libtinysrp.a
 LIBS_EAD = tinysrp/libtinysrp.a -lpcap
 CONFIGURE_ARGS =
@@ -14,7 +13,7 @@ tinysrp/Makefile:
 	cd tinysrp; ./configure $(CONFIGURE_ARGS)
 
 tinysrp/libtinysrp.a: tinysrp/Makefile
-	-$(MAKE) -C tinysrp CFLAGS="$(CFLAGS)"
+	$(MAKE) -C tinysrp CFLAGS="$(CFLAGS)"
 
 %.o: %.c $(wildcard *.h) tinysrp/libtinysrp.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@

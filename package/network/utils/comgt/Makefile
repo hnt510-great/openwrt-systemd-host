@@ -56,13 +56,7 @@ define Package/comgt/description
  and 3G datacards.
 endef
 
-define Build/Compile
-	$(MAKE) -C $(PKG_BUILD_DIR) \
-		$(TARGET_CONFIGURE_OPTS) \
-		CFLAGS="$(TARGET_CFLAGS)" \
-		LDFLAGS="$(TARGET_LDFLAGS)" \
-		comgt
-endef
+NATIVE_MAKE_FLAGS += comgt
 
 define Package/comgt/install
 	$(INSTALL_DIR) $(1)/usr/bin

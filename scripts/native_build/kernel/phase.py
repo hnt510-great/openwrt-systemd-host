@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from native_build.filesystem import write_text_atomic
-from native_build.kernel import profile
+from native_build.kernel import amd64, external, profile
 from native_build.kernel.cache import (
     check_ownership, prepared_timestamp, rotate_batch, rotate_support, stage_verified_grub,
 )
@@ -35,6 +35,11 @@ def normalize_phase(repo, effective, packageinfo, output):
                         repo / 'Config.in'], cwd=repo, env=env, check=True)
         if amd64_enabled(effective):
             normalized.write_text(profile.project(normalized.read_text(), {}))
+            mapping = repo / 'configs/kernel/external-modules.json'
+            if (external.select(mapping, effective) != external.select(mapping, normalized)
+                    or amd64.config_paths(mapping.parent, profile=effective)
+                    != amd64.config_paths(mapping.parent, profile=normalized)):
+                raise RuntimeError('Kernel phase external driver selection changed')
         wanted = select_packages(repo, effective, packageinfo)
         selected = select_packages(repo, normalized, packageinfo)
         if selected != wanted:
@@ -46,7 +51,7 @@ def normalize_phase(repo, effective, packageinfo, output):
 
 
 def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, inputs, *,
-                  collect, reuse_linux=False, previous_manifest=None, verified_grub=None):
+                  collect, reuse_linux=False, previous_manifest=None, verified_grub=None, external_stage=None):
     work = packageinfo.parent.parent
     modern = amd64_enabled(effective)
     phase = directory / 'cache'
@@ -113,6 +118,7 @@ def build_unified(repo, directory, effective, packageinfo, tools, common, jobs, 
             raise RuntimeError(f'Unexpected amd64 support recipes: {recipes}')
         if not reuse_linux:
             run('04-target-linux.log', 'target/linux/prepare')
+            external.prepare(repo, external_stage, inputs['linux'].get('external_recipes', {}), run, options)
         options.append(f'KERNEL_BUILD_DIR={phase}/boot')
         if len(recipes) > 1:
             run('05-firmware.log', *(f'package/{r}/compile' for r in recipes if r != 'boot/grub2'))

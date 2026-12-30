@@ -1,4 +1,8 @@
+[engines_sect]
+devcrypto = devcrypto_sect
+
 [devcrypto_sect]
+soft_load = 1
 # Leave this alone and configure algorithms with CIPERS/DIGESTS below
 default_algorithms = ALL
 

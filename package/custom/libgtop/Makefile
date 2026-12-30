@@ -11,7 +11,7 @@ PKG_LICENSE:=GPL-2.0-or-later
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
 
-NATIVE_DEV_DEPENDS:=glib2-dev
+NATIVE_DEV_DEPENDS:=glib2-dev libXau-dev
 
 include $(INCLUDE_DIR)/package.mk
 

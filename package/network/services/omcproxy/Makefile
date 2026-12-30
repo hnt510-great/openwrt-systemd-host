@@ -18,6 +18,8 @@ PKG_SOURCE_VERSION:=5f4dbd73cd45caf828b492b7fcaa3fce11f84323
 PKG_MAINTAINER:=Steven Barth <cyrus@openwrt.org>
 PKG_LICENSE:=Apache-2.0
 
+NATIVE_DEV_DEPENDS:=libubox-dev libubus-dev
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
@@ -40,7 +42,7 @@ define Package/omcproxy/install
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/omcproxy.init $(1)/etc/init.d/omcproxy
 	$(INSTALL_DIR) $(1)/usr/sbin
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/omcproxy $(1)/usr/sbin/
+	$(INSTALL_BIN) $(CMAKE_BINARY_DIR)/omcproxy $(1)/usr/sbin/
 endef
 
 $(eval $(call BuildPackage,omcproxy))

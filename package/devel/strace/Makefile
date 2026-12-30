@@ -29,22 +29,15 @@ PKG_CONFIG_DEPENDS := \
 
 include $(INCLUDE_DIR)/package.mk
 
-CONFIGURE_VARS+= \
-	LDFLAGS_FOR_BUILD="$(HOST_LDFLAGS)" \
-	CPPFLAGS_FOR_BUILD="$(HOST_CPPFLAGS)" \
-	CFLAGS_FOR_BUILD="$(HOST_CFLAGS)" \
-	CC_FOR_BUILD="$(HOSTCC)"
-
-# Do not link ncurses only to query terminal color support.
-# Without it, strace checks the TERM name instead.
-NATIVE_EXTRA_ENV += ac_cv_header_termcap_h=no
+NATIVE_TOOL_DEPENDS:=autoconf automake libtool
+NATIVE_DEV_DEPENDS:=libncurses-dev STRACE_LIBDW:elfutils-dev STRACE_LIBUNWIND:libunwind-dev
 
 define Package/strace
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=System call tracer
   URL:=https://strace.io/
-  DEPENDS:=+STRACE_LIBDW:libdw +STRACE_LIBUNWIND:libunwind
+  DEPENDS:=+libncurses +STRACE_LIBDW:libdw +STRACE_LIBUNWIND:libunwind
 endef
 
 define Package/strace/description
@@ -74,9 +67,6 @@ NATIVE_CONFIGURE_ARGS += \
 	--enable-mpers=no \
 	--enable-bundled=yes \
 	--without-libselinux
-
-# Keep the architecture and compiler selected by configure.
-MAKE_FLAGS:=
 
 define Package/strace/install
 	$(INSTALL_DIR) $(1)/usr/bin

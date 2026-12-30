@@ -22,13 +22,13 @@ NATIVE_DEV_DEPENDS:=breeze-dev kf6-kcolorscheme-dev kf6-kcompletion-dev kf6-kcon
 	kf6-knotifications-dev kf6-kservice-dev kf6-kstatusnotifieritem-dev kf6-kwidgetsaddons-dev \
 	kf6-kwindowsystem-dev kf6-kxmlgui-dev libX11-dev libXcursor-dev libwayland-dev libxcb-dev \
 	plasma-wayland-protocols-dev qqc2-breeze-style-dev qt6quick-dev qt6waylandclient-dev wayland-protocols-dev \
-	xdg-desktop-portal-kde-dev \
 	kf6-kcodecs-dev \
 	kf6-karchive-dev \
 	kf6-kbookmarks-dev kf6-kcrash-dev kf6-kdbusaddons-dev kf6-kglobalaccel-dev kf6-kitemviews-dev \
 	kf6-solid-dev
 NATIVE_TOOL_DEPENDS:=kf6-kconfig-dev wayland-scanner
 
+KF6_RUNTIME_ONLY:=1
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

@@ -15,7 +15,6 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=@KERNEL/linux/utils/net/iproute2
 PKG_HASH:=5c1789d290bba048a6135ed1ab81b0402dd0fb528d1f1421765c42b1fc3d6289
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=PACKAGE_tc-full:iptables
 PKG_LICENSE:=GPL-2.0
 PKG_CPE_ID:=cpe:/a:iproute2_project:iproute2
 
@@ -30,7 +29,7 @@ NATIVE_DEV_DEPENDS:= \
 	PACKAGE_dcb:libmnl-dev
 NATIVE_DEV_DEPENDS/ipfull:=libbpf-dev elfutils-dev
 NATIVE_DEV_DEPENDS/tcbpf:=libbpf-dev elfutils-dev
-NATIVE_DEV_DEPENDS/tcfull:=libbpf-dev elfutils-dev
+NATIVE_DEV_DEPENDS/tcfull:=libbpf-dev elfutils-dev iptables-dev linux-uapi-headers
 
 define Package/iproute2/Default
   SECTION:=net

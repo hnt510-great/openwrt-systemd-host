@@ -20,18 +20,6 @@ CMAKE_OPTIONS += \
 	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6SerialPort=ON \
 	-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Test=ON
 
-ifneq ($(CONFIG_USE_SSTRIP),)
-  STRIP:=$(TARGET_CROSS)strip $(call qstrip,$(CONFIG_STRIP_ARGS))
-  RSTRIP:= \
-    export CROSS="$(TARGET_CROSS)" \
-		$(if $(CONFIG_KERNEL_KALLSYMS),NO_RENAME=1) \
-		$(if $(CONFIG_KERNEL_PROFILING),KEEP_SYMBOLS=1); \
-    NM="$(TARGET_CROSS)nm" \
-    STRIP="$(STRIP)" \
-    STRIP_KMOD="$(SCRIPT_DIR)/strip-kmod.sh" \
-    $(SCRIPT_DIR)/rstrip.sh
-endif
-
 define Package/qt6positioning
   SECTION:=video-frameworks
   CATEGORY:=Video

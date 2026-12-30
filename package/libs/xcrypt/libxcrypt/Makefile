@@ -10,7 +10,9 @@ include $(INCLUDE_DIR)/package.mk
 
 define Package/libxcrypt
 $(Package/libxcrypt/Default)
-  BUILDONLY:=1
+  SECTION:=devel
+  CATEGORY:=Development
+  TITLE+= (static archives)
 endef
 
 define Package/libxcrypt/description
@@ -23,7 +25,12 @@ define Package/libxcrypt/description
   crypt_gensalt_rn, and crypt_gensalt_ra.
 endef
 
-CONFIGURE_ARGS += \
+NATIVE_TOOL_DEPENDS:=perl
+
+NATIVE_CONFIGURE_ARGS += \
+	--libdir=/usr/lib/libxcrypt \
+	--includedir=/usr/include/libxcrypt \
+	--enable-static \
 	--with-pic \
 	--enable-year2038 \
 	--disable-xcrypt-compat-files \
@@ -33,16 +40,23 @@ CONFIGURE_ARGS += \
 	--enable-hashes=solaris
 
 define Package/libxcrypt/install
-	true
+	$(INSTALL_DIR) $(1)/usr/lib/libxcrypt
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libxcrypt/libcrypt.a $(1)/usr/lib/libxcrypt/
 endef
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/*.h $(1)/usr/include/
-	$(INSTALL_DIR) $(1)/usr/lib/libxcrypt
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcrypt.{a,la} $(1)/usr/lib/libxcrypt
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libxcrypt.pc $(1)/usr/lib/pkgconfig/
+define Package/libxcrypt-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=Static libxcrypt with Solaris hash support
+  DEPENDS:=+libxcrypt
+endef
+
+define Package/libxcrypt-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/libxcrypt $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libxcrypt/pkgconfig/libxcrypt.pc $(1)/usr/lib/pkgconfig/
 endef
 
 $(eval $(call BuildPackage,libxcrypt))
+$(eval $(call BuildPackage,libxcrypt-dev))

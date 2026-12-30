@@ -16,11 +16,6 @@ PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
 
-TARGET_CFLAGS += $(FPIC)
-
-CONFIGURE_ARGS += \
-	--enable-static
-
 define Package/libmd
   SECTION:=libs
   CATEGORY:=Libraries

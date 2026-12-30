@@ -18,7 +18,7 @@ PKG_HASH:=7256bfc89b183a75183806c7debfa203443873b0b4a562e1b80d68e01b45ac57
 
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(BUILD_VARIANT)/$(PKG_NAME)-$(PKG_REAL_VERSION)
 
-PKG_FIXUP:=libtool libtool-abiver
+PKG_FIXUP:=libtool-abiver
 PKG_INSTALL:=1
 PKG_BUILD_FLAGS:=no-mips16 lto
 PKG_BUILD_PARALLEL:=1
@@ -52,7 +52,16 @@ PKG_CONFIG_DEPENDS+=\
 	CONFIG_WOLFSSL_HAS_DEVCRYPTO_CBC \
 	CONFIG_WOLFSSL_HAS_DEVCRYPTO_FULL
 
+NATIVE_TOOL_DEPENDS:=autoconf automake libtool m4
+NATIVE_DEV_DEPENDS/regular:=WOLFSSL_HAS_DEVCRYPTO:cryptodev-headers
+
 include $(INCLUDE_DIR)/package.mk
+
+# This upstream Git archive contains configure.ac, not a release configure.
+define Build/Configure
+	$(NATIVE_PKG_RUN) -- /bin/sh ./autogen.sh
+	$(call Build/Configure/Default)
+endef
 
 DISABLE_NLS:=
 
@@ -68,7 +77,8 @@ $(call Package/libwolfssl/Default)
   TITLE:=wolfSSL library
   MENU:=1
   PROVIDES:=libcyassl
-  DEPENDS:=+WOLFSSL_HAS_DEVCRYPTO:kmod-cryptodev +WOLFSSL_HAS_AFALG:kmod-crypto-user
+  DEPENDS:=+WOLFSSL_HAS_DEVCRYPTO:kmod-cryptodev +WOLFSSL_HAS_AFALG:kmod-crypto-user \
+	+(NATIVE_AMD64_KERNEL&&WOLFSSL_HAS_DEVCRYPTO):cryptodev-config
   ABI_VERSION:=$(PKG_ABI_VERSION)
   VARIANT:=regular
   DEFAULT_VARIANT:=1
@@ -96,6 +106,7 @@ endef
 define Package/libwolfssl-benchmark
 $(call Package/libwolfssl/Default)
   TITLE:=wolfSSL Benchmark Utility
+  VARIANT:=regular
   DEPENDS:=libwolfssl
 endef
 
@@ -120,14 +131,14 @@ define Package/libwolfssl-benchmark/description
 This is the wolfssl benchmark utility.
 endef
 
-TARGET_CFLAGS += \
+NATIVE_EXTRA_CFLAGS += \
 	$(FPIC) \
 	-fomit-frame-pointer \
 	-DFP_MAX_BITS=8192 \
 	$(if $(CONFIG_WOLFSSL_ALT_NAMES),-DWOLFSSL_ALT_NAMES)
 
 # --enable-stunnel needed for OpenSSL API compatibility bits
-CONFIGURE_ARGS += \
+NATIVE_CONFIGURE_ARGS += \
 	--enable-reproducible-build \
 	--enable-lighty \
 	--enable-opensslall \
@@ -181,42 +192,64 @@ exit 0
 endef
 
 ifeq ($(BUILD_VARIANT),regular)
-CONFIGURE_ARGS += \
+NATIVE_CONFIGURE_ARGS += \
 	--$(if $(CONFIG_WOLFSSL_HAS_AFALG),enable,disable)-afalg \
 	--enable-devcrypto=$(if $(CONFIG_WOLFSSL_HAS_DEVCRYPTO_CBC),cbc\
 			  ,$(if $(CONFIG_WOLFSSL_HAS_DEVCRYPTO_AES),aes\
 			  ,$(if $(CONFIG_WOLFSSL_HAS_DEVCRYPTO_FULL),yes,no)))
 else ifdef CONFIG_aarch64
-    CONFIGURE_ARGS += --enable-armasm
+    NATIVE_CONFIGURE_ARGS += --enable-armasm
     TARGET_CFLAGS:=$(TARGET_CFLAGS:-mcpu%=-mcpu%+crypto)
     Package/libwolfsslcpu-crypto/preinst=$(Package/libwolfsslcpu-crypto/preinst-aarch64)
 else ifdef CONFIG_TARGET_x86_64
-	CONFIGURE_ARGS += --enable-intelasm
+	NATIVE_CONFIGURE_ARGS += --enable-intelasm
 else ifdef CONFIG_riscv64
-	CONFIGURE_ARGS += --enable-riscv-asm
+	NATIVE_CONFIGURE_ARGS += --enable-riscv-asm
 endif
 
 ifeq ($(CONFIG_WOLFSSL_HAS_OCSP),y)
-CONFIGURE_ARGS += \
+NATIVE_CONFIGURE_ARGS += \
 	--enable-ocsp --enable-ocspstapling --enable-ocspstapling2
 endif
 
 ifeq ($(CONFIG_WOLFSSL_HAS_WPAS),y)
-CONFIGURE_ARGS += \
+NATIVE_CONFIGURE_ARGS += \
 	--enable-wpas --enable-fortress --enable-fastmath
 endif
 
-define Build/InstallDev
+define Package/libwolfssl-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libwolfssl development files
+  DEPENDS:=+libwolfssl
+  VARIANT:=regular
+  DEFAULT_VARIANT:=1
+  CONFLICTS:=libwolfsslcpu-crypto-dev
+endef
+
+define Package/libwolfssl-dev/install
 	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
 
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libwolfssl.{so*,la} $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libwolfssl.so $(1)/usr/lib/
 	ln -s libwolfssl.so $(1)/usr/lib/libcyassl.so
-	ln -s libwolfssl.la $(1)/usr/lib/libcyassl.la
 
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig
 endef
+
+define Package/libwolfsslcpu-crypto-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libwolfsslcpu-crypto development files
+  DEPENDS:=+libwolfsslcpu-crypto
+  VARIANT:=cpu-crypto
+  PROVIDES:=libwolfssl-dev
+endef
+
+Package/libwolfsslcpu-crypto-dev/install=$(Package/libwolfssl-dev/install)
 
 define Package/libwolfssl/install
 	$(INSTALL_DIR) $(1)/usr/lib
@@ -231,5 +264,7 @@ define Package/libwolfssl-benchmark/install
 endef
 
 $(eval $(call BuildPackage,libwolfssl))
+$(eval $(call BuildPackage,libwolfssl-dev))
 $(eval $(call BuildPackage,libwolfsslcpu-crypto))
+$(eval $(call BuildPackage,libwolfsslcpu-crypto-dev))
 $(eval $(call BuildPackage,libwolfssl-benchmark))

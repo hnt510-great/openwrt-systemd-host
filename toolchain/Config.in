@@ -515,7 +515,7 @@ config USE_CORROSION
 	  Provides Rust_CARGO_TARGET and Corrosion_DIR to cmake.mk automatically.
 
 config HAS_BPF_TOOLCHAIN
-	def_bool LLVM_TARGET_BPF || HAS_LEGACY_BPF_TOOLCHAIN
+	def_bool LLVM_TARGET_BPF || (!TARGET_x86_64 && HAS_LEGACY_BPF_TOOLCHAIN)
 
 # The cross-build helpers still require the independently configured toolchain.
 config HAS_LEGACY_BPF_TOOLCHAIN

@@ -21,8 +21,10 @@ NATIVE_SCAN_STAMP := $(NATIVE_TMP_DIR)/info/.scan-packageinfo.stamp
 NATIVE_TARGET_SCAN_STAMP := $(NATIVE_TMP_DIR)/info/.scan-targetinfo.stamp
 NATIVE_SCAN_CONFIG_KEY := $(NATIVE_TMP_DIR)/info/.scan-config.key
 NATIVE_PACKAGEDEPS_KEY := $(NATIVE_TMP_DIR)/.packagedeps.key
-NATIVE_SCAN_DEPS := include rules.mk configs/apk-migrations.json scripts/apk-migrations.py \
-	target/linux/*/modules.mk target/linux/*/modules/*.mk feeds/*/*.mk
+NATIVE_REQUESTED_PACKAGES := $(sort $(NATIVE_EXTRA_PACKAGES) $(NATIVE_REBUILD_PACKAGES))
+NATIVE_SCAN_DEPS := include rules.mk configs/apk-migrations.json configs/native-apk-releases.mk scripts/apk-migrations.py \
+	target/linux/generic/kernel-* target/linux/*/modules.mk target/linux/*/modules/*.mk feeds/*/*.mk
+NATIVE_GIT_FEEDS := $(patsubst %/.git,%,$(wildcard feeds/*/.git))
 
 KCONF_FLAGS := --fatalrecursive
 confdefault-y := allyes
@@ -56,10 +58,19 @@ define native_sync_scan_config_key
 	fi
 endef
 
+# A recursive scan reuses its inventory across Make restarts. Drop only
+# that inventory when the outer freshness check asks for a new scan.
+# The per-recipe fragments remain reusable, including after a feed removal.
+native_refresh_scan_list = rm -f "$(NATIVE_TMP_DIR)/info/.files-$(1)-native" \
+	"$(NATIVE_TMP_DIR)/info/.overrides-$(1)-native"
+
 define native_scan_packageinfo
 	@if [ ! -f "$(NATIVE_SCAN_STAMP)" ] || [ ! -f "$(NATIVE_TMP_DIR)/.packageinfo" ] || \
 	    [ -n "$$(find -L package -maxdepth 5 \( -type d -o -name Makefile -o -name '*.mk' \) -newer "$(NATIVE_SCAN_STAMP)" -print -quit 2>/dev/null)" ] || \
-	    [ -n "$$(find $(NATIVE_SCAN_DEPS) -maxdepth 1 \( -name '*.mk' -o -name '*.json' -o -name '*.py' \) -newer "$(NATIVE_SCAN_STAMP)" -print -quit 2>/dev/null)" ]; then \
+	    [ -n "$$(find package/feeds -type l -newer "$(NATIVE_SCAN_STAMP)" -print -quit 2>/dev/null)" ] || \
+	    $(if $(NATIVE_GIT_FEEDS),[ -n "$$(find $(NATIVE_GIT_FEEDS) -name .git -prune -o \( -type d -o -name '*.mk' \) -newer "$(NATIVE_SCAN_STAMP)" -print -quit)" ] ||) \
+	    [ -n "$$(find $(NATIVE_SCAN_DEPS) -maxdepth 1 \( -name '*.mk' -o -name '*.json' -o -name '*.py' -o -name 'kernel-*' \) -newer "$(NATIVE_SCAN_STAMP)" -print -quit 2>/dev/null)" ]; then \
+		$(call native_refresh_scan_list,packageinfo) && \
 		$(MAKE) -j1 -r -s -f "$(TOPDIR)/include/scan.mk" \
 			TOPDIR="$(TOPDIR)" \
 			NATIVE_BUILD=1 \
@@ -69,6 +80,7 @@ define native_scan_packageinfo
 			SCAN_TARGET="packageinfo" \
 			SCAN_DIR="package" \
 			SCAN_NAME="package" \
+			SCAN_COOKIE=native \
 			SCAN_DEPTH=5 \
 			SCAN_EXTRA="" \
 			SCAN_MAKEOPTS="NATIVE_BUILD=1 NATIVE_WORK_DIR=$(NATIVE_WORK_DIR) NATIVE_CONFIG=$(NATIVE_CONFIG_FILE)" && \
@@ -80,6 +92,7 @@ define native_scan_targetinfo
 	@if [ ! -f "$(NATIVE_TARGET_SCAN_STAMP)" ] || [ ! -f "$(NATIVE_TMP_DIR)/.targetinfo" ] || \
 	    [ -n "$$(find -L target/linux -maxdepth 3 \( -type d -o -name Makefile -o -name '*.mk' -o -name 'config-*' -o -name 'kernel-*' \) -newer "$(NATIVE_TARGET_SCAN_STAMP)" -print -quit 2>/dev/null)" ] || \
 	    [ -n "$$(find include rules.mk -maxdepth 1 -name '*.mk' -newer "$(NATIVE_TARGET_SCAN_STAMP)" -print -quit 2>/dev/null)" ]; then \
+		$(call native_refresh_scan_list,targetinfo) && \
 		$(MAKE) -j1 -r -s -f "$(TOPDIR)/include/scan.mk" \
 			TOPDIR="$(TOPDIR)" \
 			NATIVE_BUILD=1 \
@@ -89,6 +102,7 @@ define native_scan_targetinfo
 			SCAN_TARGET="targetinfo" \
 			SCAN_DIR="target/linux" \
 			SCAN_NAME="target" \
+			SCAN_COOKIE=native \
 			SCAN_DEPTH=3 \
 			SCAN_EXTRA="" \
 			SCAN_MAKEOPTS="TARGET_BUILD=1 NATIVE_BUILD=1 NATIVE_WORK_DIR=$(NATIVE_WORK_DIR) NATIVE_CONFIG=$(NATIVE_CONFIG_FILE)" && \
@@ -125,6 +139,7 @@ define native_gen_packagedeps
 	{ \
 		printf 'config=%s\n' "$(NATIVE_CONFIG_FILE)"; \
 		if [ -f "$(NATIVE_CONFIG_FILE)" ]; then sha256sum "$(NATIVE_CONFIG_FILE)"; fi; \
+		printf 'requested=%s\n' "$(NATIVE_REQUESTED_PACKAGES)"; \
 		printf 'kernel_manifest=%s\n' "$(NATIVE_KERNEL_MANIFEST)"; \
 		if [ -f "$(NATIVE_M2_MANIFEST)" ]; then sha256sum "$(NATIVE_M2_MANIFEST)"; fi; \
 		if [ -f "$(NATIVE_KERNEL_MANIFEST)" ]; then sha256sum "$(NATIVE_KERNEL_MANIFEST)"; fi; \
@@ -145,6 +160,9 @@ define native_gen_packagedeps
 		tmp=$$(mktemp "$$out.XXXXXX"); \
 		trap 'rm -f "$$tmp" "$$tmp.log"' EXIT; \
 		set -- --selective --config "$(NATIVE_CONFIG_FILE)"; \
+		if [ -n "$(NATIVE_REQUESTED_PACKAGES)" ]; then \
+			set -- "$$@" --extra-packages "$(NATIVE_REQUESTED_PACKAGES)"; \
+		fi; \
 		if [ -f "$(NATIVE_M2_MANIFEST)" ]; then \
 			set -- "$$@" --m2-manifest "$(NATIVE_M2_MANIFEST)"; \
 		fi; \

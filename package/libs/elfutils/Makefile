@@ -22,7 +22,6 @@ PKG_CPE_ID:=cpe:/a:elfutils_project:elfutils
 
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=bzip2 xz
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -111,32 +110,6 @@ define Package/elfutils-dev/install
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib{asm,dw,elf}.so $(1)/usr/lib/
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/lib{elf,dw}.pc $(1)/usr/lib/pkgconfig/
 endef
-
-ifeq ($(CONFIG_BUILD_NLS),y)
-TARGET_LDFLAGS += -lintl
-else
-CONFIGURE_ARGS += --disable-nls
-endif
-
-CONFIGURE_ARGS += \
-	--program-prefix=eu- \
-	--disable-debuginfod \
-	--disable-libdebuginfod \
-	--without-bzlib \
-	--without-lzma \
-	--without-zstd
-
-CONFIGURE_VARS += \
-	ac_cv_search__obstack_free=yes
-
-TARGET_CFLAGS += \
-	-D_GNU_SOURCE \
-	-Wno-unused-result \
-	-Wno-format-nonliteral \
-	-Wno-error=use-after-free \
-	-Wno-error=discarded-qualifiers
-
-TARGET_LDFLAGS += $(FPIC)
 
 define Package/libasm/install
 	$(INSTALL_DIR) $(1)/usr/lib

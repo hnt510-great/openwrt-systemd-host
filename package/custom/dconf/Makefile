@@ -29,7 +29,7 @@ define Package/dconf-dev
   CATEGORY:=Development
   SUBMENU:=Libraries
   TITLE:=Development files for dconf
-  DEPENDS:=+dconf
+  DEPENDS:=+dconf +glib2-dev
 endef
 
 define Package/dconf-dev/install

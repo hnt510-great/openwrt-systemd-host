@@ -89,7 +89,7 @@ endef
 
 Hooks/HostInstall/Post += libtool_remove_files_host
 
-ifeq ($(NATIVE_BUILD),1)
+ifeq ($(NATIVE_USERSPACE_BUILD),1)
 define autoreconf_target
 	$(NATIVE_PKG_RUN) --script ' \
 		cd /work/src && \

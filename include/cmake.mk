@@ -15,7 +15,7 @@ ifneq ($(findstring c,$(OPENWRT_VERBOSE)),)
   HOST_MAKE_FLAGS+=VERBOSE=1
 endif
 
-ifeq ($(NATIVE_BUILD),1)
+ifeq ($(NATIVE_USERSPACE_BUILD),1)
 PKG_CONFIG_DEPENDS += CONFIG_DEBUG
 CMAKE_BINARY_SUBDIR ?= openwrt-native-build
 CMAKE_BINARY_DIR = $(PKG_BUILD_DIR)/$(CMAKE_BINARY_SUBDIR)
@@ -51,7 +51,7 @@ ifeq ($(PKG_USE_NINJA),1)
 
   define Build/Install/Default
 	+$(NATIVE_PKG_RUN) $(if $(__inc_rust_values),$(RUST_NATIVE_ENV)) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") --env DESTDIR=/work/destdir -- \
-		/usr/bin/ninja -C /work/src/$(CMAKE_BINARY_SUBDIR) $(NATIVE_NINJA_JOB_ARG) install
+		/usr/bin/ninja -C /work/src/$(CMAKE_BINARY_SUBDIR) $(NATIVE_NINJA_JOB_ARG) $(if $(1),$(1),install)
   endef
 else
   define Build/Compile/Default
@@ -61,7 +61,7 @@ else
 
   define Build/Install/Default
 	+$(NATIVE_PKG_RUN) $(if $(__inc_rust_values),$(RUST_NATIVE_ENV)) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") -- \
-		/usr/bin/make -C /work/src/$(CMAKE_BINARY_SUBDIR) $(NATIVE_MAKE_JOB_ARG) DESTDIR=/work/destdir install
+		/usr/bin/make -C /work/src/$(CMAKE_BINARY_SUBDIR) $(NATIVE_MAKE_JOB_ARG) DESTDIR=/work/destdir $(NATIVE_MAKE_INSTALL_FLAGS) $(if $(1),$(1),install)
   endef
 endif
 

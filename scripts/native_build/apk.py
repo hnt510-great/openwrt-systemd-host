@@ -12,6 +12,43 @@ import subprocess
 import tempfile
 
 
+def _normalize_merged_usr_link(link_path: str) -> str:
+    if link_path.startswith('/bin/'):
+        return '/usr' + link_path
+    if link_path.startswith('/sbin/'):
+        return '/usr' + link_path
+    if link_path.startswith('/lib/'):
+        return '/usr' + link_path
+    return link_path
+
+
+def select_alternatives(staging: Path, packages: set[str] | None = None) -> dict[str, tuple[int, str, str]]:
+    """Select the highest-priority merged-usr alternatives declared by installed APKs."""
+    alts_dir = staging / 'usr/lib/apk/packages'
+    best: dict[str, tuple[int, str, str]] = {}
+    if alts_dir.is_dir():
+        for alt_file in sorted(alts_dir.glob('*.alternatives')):
+            if packages is not None and alt_file.stem not in packages:
+                continue
+            if alt_file.resolve() != alt_file.absolute() or not alt_file.is_file():
+                raise ValueError(f'Invalid APK alternatives file: {alt_file}')
+            tokens = alt_file.read_text(errors='replace').split()
+            for tok in tokens:
+                parts = tok.split(':')
+                if len(parts) != 3:
+                    continue
+                try:
+                    prio = int(parts[0])
+                except ValueError:
+                    continue
+                link_path = _normalize_merged_usr_link(parts[1])
+                target = _normalize_merged_usr_link(parts[2])
+                prev = best.get(link_path)
+                if prev is None or prio > prev[0]:
+                    best[link_path] = (prio, target, alt_file.stem)
+    return best
+
+
 def parse_apk_installed_db(installed_path: Path) -> dict[str, str]:
     """Parse /usr/lib/apk/db/installed -> {pkg_name: version}."""
     pkgs: dict[str, str] = {}

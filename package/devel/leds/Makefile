@@ -1,13 +1,15 @@
 include $(TOPDIR)/rules.mk
-include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=leds
-PKG_VERSION:=$(LINUX_VERSION)
 PKG_RELEASE:=1
 
 PKG_BUILD_PARALLEL:=1
 PKG_MAINTAINER:=Florian Eckert <fe@dev.tdt.de>
 PKG_LICENSE:=GPL-2.0-only
+
+NATIVE_DEV_DEPENDS:=linux-uapi-headers libc-static
+LINUX_TOOLS_FILES:=tools/leds
+include $(TOPDIR)/package/devel/linux-tools.mk
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -40,32 +42,21 @@ define Package/ledhwbmon/description
   brightness value is printed each time the brightness changes.
 endef
 
-MAKE_FLAGS = \
-	ARCH="$(LINUX_KARCH)" \
-	CROSS_COMPILE="$(TARGET_CROSS)" \
-	CC="$(TARGET_CC)" \
-	LD="$(TARGET_CROSS)ld" \
-	EXTRA_CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" \
-	LDFLAGS="$(TARGET_LDFLAGS) -static" \
-	$(if $(findstring c,$(OPENWRT_VERBOSE)),V=1,V='') \
-	prefix=/usr
+NATIVE_EXTRA_LDFLAGS += -static
 
 define Build/Compile
-	-$(MAKE) clean \
-		-C $(LINUX_DIR)/tools/leds
-	+$(MAKE_FLAGS) $(MAKE) \
-		-C $(LINUX_DIR)/tools/leds
+	$(NATIVE_PKG_RUN) --script 'make -C tools/leds CFLAGS="$$$${CPPFLAGS-} $$$${CFLAGS-} $$$${LDFLAGS-} -Wall -Wextra"'
 endef
 
 define Package/ledumon/install
 	$(INSTALL_DIR) $(1)/usr/bin
-	$(INSTALL_BIN) $(LINUX_DIR)/tools/leds/uledmon \
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/tools/leds/uledmon \
 		$(1)/usr/bin/ledumon
 endef
 
 define Package/ledhwbmon/install
 	$(INSTALL_DIR) $(1)/usr/bin
-	$(INSTALL_BIN) $(LINUX_DIR)/tools/leds/led_hw_brightness_mon \
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/tools/leds/led_hw_brightness_mon \
 		$(1)/usr/bin/ledhwbmon
 endef
 

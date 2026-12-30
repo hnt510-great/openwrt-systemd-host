@@ -24,6 +24,7 @@ define Package/cmake-bin
   URL:=https://cmake.org/
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC +libpthread +librt
   PKGARCH:=x86_64
+  CONFLICTS:=cmake
 endef
 
 define Package/cmake-bin/description

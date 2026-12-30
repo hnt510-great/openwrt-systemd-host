@@ -1,0 +1,22 @@
+Subject: [PATCH] daed: keep module requirements consistent with dae core
+
+The local dae core requires Go 1.27. The enhanced subscription parser
+imports yaml.v3 directly. Its checksums are already present in go.sum.
+
+--- a/go.mod
++++ b/go.mod
+@@ -1,5 +1,5 @@
+ module github.com/daeuniverse/dae-wing
+
+-go 1.26.0
++go 1.27.0
+
+ require (
+@@ -24,6 +24,7 @@ require (
+ 	golang.org/x/sys v0.43.0
+ 	golang.org/x/tools v0.42.0
+ 	gopkg.in/natefinch/lumberjack.v2 v2.2.1
++	gopkg.in/yaml.v3 v3.0.1
+ 	gorm.io/driver/sqlite v1.5.2
+ 	gorm.io/gorm v1.25.2
+ )

@@ -17,10 +17,16 @@ PKG_LICENSE_FILES:=COPYING
 
 PKG_MAINTAINER:=Daniel Golle <daniel@makrotopia.org>
 
+NATIVE_DEV_DEPENDS:=libubox-dev
+NATIVE_DEV_DEPENDS/full:=libjson-c-dev
+
 include $(INCLUDE_DIR)/package.mk
+ifneq ($(NATIVE_BUILD),1)
 include $(INCLUDE_DIR)/host-build.mk
+endif
 include $(INCLUDE_DIR)/cmake.mk
 
+ifneq ($(NATIVE_BUILD),1)
 CMAKE_HOST_OPTIONS += \
 	-DUCERT_FULL=1 \
 	-DUCERT_HOST_BUILD=1 \
@@ -30,6 +36,7 @@ CMAKE_HOST_OPTIONS += \
 HOST_BUILD_DEPENDS:=libubox/host libjson-c/host usign/host
 HOST_BUILD_PREFIX:=$(STAGING_DIR_HOST)
 PKG_BUILD_DEPENDS:=ucert/host
+endif
 
 define Package/ucert/Default
   SECTION:=base
@@ -70,4 +77,6 @@ Package/ucert-full/install = $(Package/ucert/install)
 
 $(eval $(call BuildPackage,ucert))
 $(eval $(call BuildPackage,ucert-full))
+ifneq ($(NATIVE_BUILD),1)
 $(eval $(call HostBuild))
+endif

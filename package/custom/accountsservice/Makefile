@@ -14,7 +14,6 @@ GNOME_MESON_ARGS:=-Dsystemdsystemunitdir=/usr/lib/systemd/system -Dintrospection
 
 include $(INCLUDE_DIR)/gnome-package.mk
 
-PKG_BUILD_DEPENDS:=
 MESON_VARS:=
 
 define Build/Prepare

@@ -32,10 +32,6 @@ PKG_CONFIG_DEPENDS:= \
 	CONFIG_WPA_ENABLE_WEP
 
 PKG_BUILD_FLAGS:=gc-sections lto
-ifneq ($(NATIVE_BUILD),1)
-PKG_BUILD_DEPENDS:=mac80211
-NL80211_UAPI:=/usr/include/mac80211/uapi/linux/nl80211.h
-endif
 
 EAPOL_TEST_PROVIDERS:=eapol-test eapol-test-openssl eapol-test-wolfssl
 
@@ -82,15 +78,12 @@ endif
 include $(INCLUDE_DIR)/package.mk
 
 NATIVE_DEV_DEPENDS:=libnl-tiny-dev libubox-dev libubus-dev libucode-dev libudebug-dev linux-uapi-headers
-NATIVE_DEV_DEPENDS += $(if $(filter openssl,$(SSL_VARIANT)),libopenssl-dev)
+# The scanner reads the variant-specific declarations before BUILD_VARIANT is set.
+$(foreach v,full basic wpad-full wpad-basic wpad-mesh supplicant-full supplicant-mesh,\
+	$(foreach tls,openssl mbedtls wolfssl,\
+		$(eval NATIVE_DEV_DEPENDS/$(v)-$(tls):=lib$(tls)-dev)))
 
 STAMP_CONFIGURED:=$(STAMP_CONFIGURED)_$(CONFIG_WPA_MSG_MIN_PRIORITY)
-
-# The build tracks no header dependencies, so a changed nl80211.h must
-# rebuild every object through a new configure stamp.
-ifneq ($(if $(NL80211_UAPI),$(wildcard $(STAGING_DIR)$(NL80211_UAPI))),)
-  STAMP_CONFIGURED:=$(STAMP_CONFIGURED)_$(shell $(MKHASH) md5 $(STAGING_DIR)$(NL80211_UAPI))
-endif
 
 ifneq ($(CONFIG_DRIVER_11AC_SUPPORT),)
   HOSTAPD_IEEE80211AC:=y
@@ -603,9 +596,7 @@ endif
 define Build/Configure
 	$(Build/Configure/rebuild)
 	$(CP) ./files/multicall.c $(PKG_BUILD_DIR)/
-	# Native builds use the patched private header with OpenWrt extensions.
-	$(if $(NL80211_UAPI),\
-		$(CP) $(STAGING_DIR)$(NL80211_UAPI) $(PKG_BUILD_DIR)/src/drivers/nl80211_copy.h)
+	# Use the patched private nl80211_copy.h with OpenWrt extensions.
 	$(if $(wildcard ./files/hostapd-$(CONFIG_VARIANT).config), \
 		$(CP) ./files/hostapd-$(CONFIG_VARIANT).config $(PKG_BUILD_DIR)/hostapd/.config \
 	)

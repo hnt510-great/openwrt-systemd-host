@@ -654,7 +654,7 @@ class ParallelBuildStagingTests(unittest.TestCase):
 
         (self.tmp / 'Makefile').write_text(
             f'TOPDIR := {ROOT}\nPKG_BUILD_DIR := {build}\n'
-            'NATIVE_BUILD := 1\nPKG_PREPARE_CONTENT_HASH := 1\n'
+            'NATIVE_USERSPACE_BUILD := 1\nPKG_PREPARE_CONTENT_HASH := 1\n'
             'CMAKE_BINARY_SUBDIR := native-cmake\nSTAMP_BUILT := $(PKG_BUILD_DIR)/.built\n'
             'include $(TOPDIR)/include/depends.mk $(TOPDIR)/include/cmake.mk\n'
             + autoclean + '$(eval $(Build/Autoclean))\n'

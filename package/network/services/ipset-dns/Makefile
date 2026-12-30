@@ -20,6 +20,8 @@ PKG_MAINTAINER:=
 PKG_LICENSE:=GPL-2.0
 PKG_LICENSE_FILES:=COPYING
 
+NATIVE_DEV_DEPENDS:=libmnl-dev
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/ipset-dns/Default

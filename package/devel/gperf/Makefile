@@ -14,7 +14,7 @@ PKG_LICENSE_FILES:=COPYING
 
 include $(INCLUDE_DIR)/package.mk
 
-TARGET_CPPFLAGS:=-I$(PKG_BUILD_DIR)/lib -I$(PKG_BUILD_DIR)/src $(TARGET_CPPFLAGS)
+NATIVE_EXTRA_CPPFLAGS += -I/work/src/lib -I/work/src/src
 
 define Package/gperf
   SECTION:=devel

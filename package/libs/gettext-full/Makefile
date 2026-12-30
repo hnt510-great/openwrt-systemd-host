@@ -10,7 +10,6 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=gettext-full
 PKG_VERSION:=1.0
 PKG_RELEASE:=1
-PKG_BUILD_DEPENDS:=libunistring libxml2 attr acl ncurses
 PATCH_DIR:=$(CURDIR)/patches-native
 
 PKG_SOURCE:=gettext-$(PKG_VERSION).tar.xz

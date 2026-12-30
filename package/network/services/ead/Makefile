@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=ead
 PKG_RELEASE:=3
 
-PKG_BUILD_DEPENDS:=libpcap
+NATIVE_DEV_DEPENDS:=libpcap-dev
 PKG_BUILD_DIR:=$(BUILD_DIR)/ead
 
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
@@ -18,11 +18,11 @@ PKG_LICENSE:=GPL-2.0
 PKG_FIXUP:=autoreconf
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/kernel.mk
 
 define Package/ead
   SECTION:=net
   CATEGORY:=Base system
+  DEPENDS:=+libpcap
   TITLE:=Emergency Access Daemon
   URL:=https://bridge.sourceforge.net/
 endef
@@ -34,18 +34,11 @@ endef
 
 CONFIGURE_PATH = tinysrp
 
-TARGET_CFLAGS += \
-	-I$(PKG_BUILD_DIR) \
-	-I$(PKG_BUILD_DIR)/tinysrp \
-	$(TARGET_CPPFLAGS) \
-	-Wno-error=implicit-function-declaration
+NATIVE_EXTRA_CFLAGS += -Wno-error=implicit-function-declaration
 
-MAKE_FLAGS += \
-	CONFIGURE_ARGS="$(CONFIGURE_ARGS)" \
-	LIBS_EADCLIENT="$(PKG_BUILD_DIR)/tinysrp/libtinysrp.a" \
-	LIBS_EAD="$(PKG_BUILD_DIR)/tinysrp/libtinysrp.a $(STAGING_DIR)/usr/lib/libpcap.a" \
-	CFLAGS="$(TARGET_CFLAGS)" \
-	LDFLAGS="$(TARGET_LDFLAGS)"
+define Build/Configure
+	$(NATIVE_PKG_RUN) --script 'cd tinysrp && ./configure $(NATIVE_CONFIGURE_ARGS)'
+endef
 
 define Package/ead/install
 	$(INSTALL_DIR) $(1)/sbin

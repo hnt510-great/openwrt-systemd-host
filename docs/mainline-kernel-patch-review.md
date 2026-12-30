@@ -585,3 +585,35 @@ The updater reported `current`. Separate `validate_patches()` runs
 applied the generic and x86 overlays and all 333 Linux 7.4 and 629
 Linux 6.18.68 patches with zero fuzz to SHA-256-verified archives.
 These were static checks. No generation was allocated.
+
+## OpenWrt upstream sync through `218fac3ebf`, 2026-12-30
+
+The [OpenWrt range](https://github.com/openwrt/openwrt/compare/1a0bec5ae6...218fac3ebf)
+advances the LTS pin from 6.18.68 to 6.18.71. The x86 tree, generic
+configs and overlays, and 7.4 patch stack are unchanged. The updater
+reported `current`. [Kernel.org](https://www.kernel.org/releases.json)
+lists 7.4 and 6.18.71, with stable branch tips matching the tags at
+`87b69755cfd3` and `68322516d397`.
+
+The December 20, 21 and 24 reviews cover the three LTS updates.
+Rechecking the changelogs and 7.4 sources confirmed the xHCI disconnect
+guards and separate endpoint-zero cleanup, the TUN per-queue filter
+flag, and the KVM timer cancellation order. The eight retired backports
+cover xHCI, Book E and Orion watchdogs and MediaTek RX DMA. The other
+33 refreshed patches retain their added and removed lines. Linux 7.4
+already handles MediaTek Gen3 reset and link timing and DesignWare
+Root Port MSI removal with all six i.MX exceptions.
+
+Linux 7.4 lacks the mv88e6xxx default CPU port fix and the mwifiex
+SD8887 firmware delay. Revisit them before enabling those devices.
+The amd64 defconfig, fragments, local input and four profiles do not
+select them. The saved `7.4.0-2-amd64` config disables `NET_DSA` and
+`WLAN_VENDOR_MARVELL` and its 390 modules include neither driver.
+XOR is built in. The module recipe retains the 7.3 path split and
+recognizes both ARM NEON filenames. The VRX320 and IPQ changes target
+other platforms. No additional amd64 backport was needed.
+
+After SHA-256 verification, `validate_patches()` applied the generic
+and x86 overlays and all 627 Linux 6.18.71 patches with zero fuzz.
+All 459 mac80211 patches applied with zero fuzz to backports 7.2 in
+recipe order. Static checks only. No kernel generation was allocated.

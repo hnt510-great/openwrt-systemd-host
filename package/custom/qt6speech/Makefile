@@ -47,11 +47,6 @@ define Package/qt6speech-dev
   DEPENDS:=@TARGET_x86_64 @USE_GLIBC +qt6base-dev +qt6multimedia-dev +qt6speech
 endef
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/
-	$(CP) $(PKG_INSTALL_DIR)/usr $(1)/
-endef
-
 define Package/qt6speech/install
 	$(INSTALL_DIR) $(1)/usr/lib $(1)/usr/lib/qt6/plugins/texttospeech
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libQt6TextToSpeech.so.* $(1)/usr/lib/

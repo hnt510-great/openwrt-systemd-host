@@ -15,7 +15,6 @@ GNOME_MESON_ARGS:=-Dssh-agent=false -Dsystemd=enabled -Dpam=true -Dselinux=disab
 
 include $(INCLUDE_DIR)/gnome-package.mk
 
-PKG_BUILD_DEPENDS:=
 MESON_VARS:=
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

@@ -21,8 +21,10 @@ PKG_BUILD_FLAGS:=no-lto
 
 PKG_BUILD_PARALLEL:=1
 
+NATIVE_TOOL_DEPENDS:=flex bison
+PKG_INSTALL:=1
+
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
 
 define Package/libsepol
   SECTION:=libs
@@ -48,31 +50,22 @@ define Package/chkcon/description
 	chkcon - determine if a security context is valid for a given binary policy
 endef
 
-HOST_MAKE_FLAGS += \
-	PREFIX=$(STAGING_DIR_HOSTPKG) \
-	SHLIBDIR=$(STAGING_DIR_HOSTPKG)/lib
+NATIVE_MAKE_FLAGS:=PREFIX=/usr SHLIBDIR=/usr/lib OS=Linux
+NATIVE_MAKE_INSTALL_FLAGS:=$(NATIVE_MAKE_FLAGS)
 
-MAKE_FLAGS += \
-	SHLIBDIR=/usr/lib \
-	OS=Linux
-
-define Build/Compile
-	$(call Build/Compile/Default,all)
+define Package/libsepol-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libsepol development files
+  DEPENDS:=+libsepol
 endef
 
-define Build/Install
-	$(call Build/Install/Default,install)
-endef
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/* $(1)/usr/lib/
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+define Package/libsepol-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libsepol.{a,so} $(1)/usr/lib/
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libsepol.pc $(1)/usr/lib/pkgconfig/
-	$(SED) 's,/usr/include,$$$${prefix}/include,g' $(1)/usr/lib/pkgconfig/libsepol.pc
-	$(SED) 's,/usr/lib,$$$${exec_prefix}/lib,g' $(1)/usr/lib/pkgconfig/libsepol.pc
 endef
 
 define Package/libsepol/install
@@ -85,6 +78,6 @@ define Package/chkcon/install
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/chkcon $(1)/usr/bin/
 endef
 
-$(eval $(call HostBuild))
 $(eval $(call BuildPackage,libsepol))
+$(eval $(call BuildPackage,libsepol-dev))
 $(eval $(call BuildPackage,chkcon))

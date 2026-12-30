@@ -61,10 +61,11 @@ define Package/libubox-lua
   TITLE:=Lua binding for the OpenWrt Basic utility library
 endef
 
-NATIVE_DEV_DEPENDS:=libjson-c-dev
+NATIVE_DEV_DEPENDS:=libjson-c-dev PACKAGE_libubox-lua:liblua-dev
 
 CMAKE_OPTIONS := \
-	-DBUILD_LUA=OFF \
+	-DBUILD_LUA=$(if $(CONFIG_PACKAGE_libubox-lua),ON,OFF) \
+	-DLUAPATH=/usr/lib/lua -DLUA_CFLAGS=-I/usr/include \
 	-DBUILD_EXAMPLES=OFF \
 	-DABIVERSION="$(PKG_ABI_VERSION)"
 
@@ -108,7 +109,7 @@ endef
 
 define Package/libubox-lua/install
 	$(INSTALL_DIR) $(1)/usr/lib/lua
-	$(CP) $(PKG_BUILD_DIR)/lua/uloop.so $(1)/usr/lib/lua/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lua/uloop.so $(1)/usr/lib/lua/
 endef
 
 $(eval $(call BuildPackage,libubox))

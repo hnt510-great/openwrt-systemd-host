@@ -13,12 +13,12 @@ import tempfile
 from native_build import hashing
 from native_build.apk import (
     adbdump_json, apk_db_identity, installed_apk_identities, parse_apk_installed_db,
-    verify_signed_apk_files,
+    select_alternatives, verify_signed_apk_files,
 )
 from native_build.compat import checkout_lock
 from native_build.filesystem import rm_tree, write_text_atomic
 from native_build.paths import SCRIPTS_DIR, find_host_apk
-from native_build.root.metadata import development_closure
+from native_build.root.metadata import development_closure, package_abi, strip_abi_suffix
 from native_build.root.repository.producers import read_producers_ledger
 from native_build.root.verification import verify_native_root
 
@@ -73,6 +73,61 @@ def overlay_install_unified(*args, **kwargs):
         generation = native_overlay.read(kwargs['root_manifest'])['generation_id']
         native_overlay.begin(state, kwargs['repo_dir'].resolve(), generation)
         return _overlay_install_unified(*args, **kwargs)
+
+
+def _tool_files(upper: Path, tools: set[str]) -> dict[str, set[str]]:
+    """Bind commands and alternative declarations to their installed tool APK."""
+    db = upper / 'usr/lib/apk/db/installed'
+    if not db.is_file():
+        db = upper / 'lib/apk/db/installed'
+    files = {name: set() for name in tools}
+    owner = None
+    directory = ''
+    for line in db.read_text().splitlines():
+        if not line:
+            owner = None
+            directory = ''
+        elif line.startswith('P:'):
+            owner = line[2:]
+        elif owner in files:
+            if line.startswith('F:'):
+                directory = line[2:]
+            elif line.startswith('R:'):
+                files[owner].add(os.path.join(directory, line[2:]))
+    return files
+
+
+def _install_tool_alternatives(root: Path, upper: Path, tools: set[str]) -> None:
+    """Apply signed tool command alternatives without running APK post-install scripts."""
+    if not tools:
+        return
+    additions = select_alternatives(upper, tools)
+    if not additions:
+        return
+    installed = select_alternatives(root)
+    files = _tool_files(upper, tools)
+    for link, (priority, target, owner) in additions.items():
+        # Only commands in the standard sandbox PATH are relevant to build tools.
+        if Path(link).parent not in (Path('/usr/bin'), Path('/usr/sbin')):
+            continue
+        if link in installed and installed[link][0] >= priority:
+            continue
+        if not target.startswith('/usr/') or '..' in Path(target).parts:
+            raise ValueError(f'Invalid tool alternative: {link} -> {target}')
+        source = upper / target.lstrip('/')
+        dest = upper / link.lstrip('/')
+        resolved = source.resolve()
+        if (f'usr/lib/apk/packages/{owner}.alternatives' not in files[owner]
+                or target.lstrip('/') not in files[owner] or not resolved.is_relative_to(upper)
+                or str(resolved.relative_to(upper)) not in files[owner]):
+            raise ValueError(f'Tool alternative not owned by {owner}: {link} -> {target}')
+        if not source.is_file() or not os.access(source, os.X_OK):
+            raise ValueError(f'Missing executable in tool overlay: {link} -> {target}')
+        if (dest.parent.resolve() != dest.parent
+                or (link not in installed and os.path.lexists(root / link.lstrip('/')))):
+            raise ValueError(f'Unsafe or conflicting tool alternative: {link}')
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.symlink_to(target)
 
 
 def _activate_overlay(tmp_upper: Path, upper_dir: Path, sources_file: Path,
@@ -133,7 +188,7 @@ def _development_digest(pkg_info_dir, tool_pkgs, dev_pkgs, dev_closure, after_in
 
 
 def verify_overlay_packages(tmp_upper, repo_dir, selected_tools, base_installed, base_identities,
-                    replacements, indexed, producers):
+                            replacements, indexed, producers, *, requested=()):
     """Bind installed versions and identities to the signed repository snapshot."""
     upper_db = tmp_upper / 'usr/lib/apk/db/installed'
     if not upper_db.is_file():
@@ -141,6 +196,9 @@ def verify_overlay_packages(tmp_upper, repo_dir, selected_tools, base_installed,
     if not upper_db.is_file():
         raise RuntimeError(f'Overlay install did not write installed APK DB under {tmp_upper}')
     after_installed = parse_apk_installed_db(upper_db)
+    missing = set(requested) - after_installed.keys()
+    if missing:
+        raise RuntimeError(f'APK did not install the selected build providers: {sorted(missing)}')
 
     after_identities = installed_apk_identities(upper_db)
     for name, selected in selected_tools.items():
@@ -237,9 +295,7 @@ def _overlay_install_unified(
         else:
             overlay_tool_pkgs.append(t)
 
-    overlay_req_pkgs = sorted(set(dev_pkgs) | set(overlay_tool_pkgs))
-
-    if not overlay_req_pkgs:
+    if not dev_pkgs and not overlay_tool_pkgs:
         if upper_dir.exists():
             rm_tree(upper_dir)
         if work_dir.exists():
@@ -282,8 +338,15 @@ def _overlay_install_unified(
         indexed = {(info['name'], info['version']): info
                    for info in adbdump_json(host_apk, index)['packages']}
         producers = read_producers_ledger(repo_dir)
+        # Development stamps use base names. Install the corresponding APK
+        # under the same repository lock as its ABI and signature checks.
+        from native_build.image.selection import resolve_apk_name
+        dev_apks = {resolve_apk_name(name, pkg_info_dir) for name in dev_pkgs}
+        if len(dev_apks) != len(dev_pkgs):
+            raise RuntimeError(f'Conflicting development APK names for {dev_pkgs}')
+        overlay_req_pkgs = sorted(dev_apks | set(overlay_tool_pkgs))
         replacements = {}
-        for pkg in dev_pkgs:
+        for pkg in dev_apks:
             ver = base_installed.get(pkg)
             info = indexed.get((pkg, ver))
             if info is not None and apk_db_identity(info) != base_identities.get(pkg):
@@ -318,11 +381,18 @@ def _overlay_install_unified(
 
             overlay_added, after_installed = verify_overlay_packages(
                 tmp_upper, repo_dir, selected_tools, base_installed, base_identities,
-                replacements, indexed, producers,
+                replacements, indexed, producers, requested=dev_apks | set(tool_pkgs) if build_only else (),
             )
+            # Daily userspace runs tools by their public command names. Persistent
+            # Kbuild layers are checked byte-for-byte against the original APKs.
+            if build_only:
+                _install_tool_alternatives(root_dir, tmp_upper, set(overlay_tool_pkgs))
             for pkg in overlay_added:
                 root_tools.pop(pkg, None)
-            dev_closure = development_closure(pkg_info_dir, dev_pkgs, overlay_added)
+            # The signed index also identifies transitive ABI packages.
+            added_bases = (strip_abi_suffix(name, package_abi(indexed[name, after_installed[name]]))
+                           for name in overlay_added)
+            dev_closure = development_closure(pkg_info_dir, dev_pkgs, added_bases)
             new_digest, dep_targets = _development_digest(
                 pkg_info_dir, tool_pkgs, dev_pkgs, dev_closure, after_installed,
             )

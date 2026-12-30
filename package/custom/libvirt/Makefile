@@ -40,7 +40,7 @@ define Package/libvirt
   SUBMENU:=
   TITLE:=Libvirt client and common libraries
   DEPENDS+=+glib2 +libgnutls +libxml2 +libtirpc +libjson-c +libnl-core +libnl-route +libcap-ng +libacl +libbsd
-  DEPENDS+=+libudev +libpciaccess +libpcap
+  DEPENDS+=+libudev-systemd +libpciaccess +libpcap
 endef
 
 define Package/virsh

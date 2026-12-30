@@ -26,8 +26,7 @@ define Package/cpio/description
   copies directory trees in pass-through mode (cpio -p).
 endef
 
-CONFIGURE_ARGS += \
-	--disable-nls \
+NATIVE_CONFIGURE_ARGS += \
 	--disable-rpath \
 	--disable-mt \
 	--with-rmt=/usr/libexec/rmt

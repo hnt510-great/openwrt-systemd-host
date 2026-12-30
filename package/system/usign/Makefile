@@ -20,7 +20,9 @@ PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 NATIVE_DEV_DEPENDS += libubox-dev
 
 include $(INCLUDE_DIR)/package.mk
+ifneq ($(NATIVE_BUILD),1)
 include $(INCLUDE_DIR)/host-build.mk
+endif
 include $(INCLUDE_DIR)/cmake.mk
 
 HOST_BUILD_PREFIX:=$(STAGING_DIR_HOST)
@@ -43,4 +45,6 @@ define Package/usign/install
 endef
 
 $(eval $(call BuildPackage,usign))
+ifneq ($(NATIVE_BUILD),1)
 $(eval $(call HostBuild))
+endif

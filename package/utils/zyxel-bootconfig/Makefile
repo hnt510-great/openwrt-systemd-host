@@ -23,12 +23,7 @@ define Package/zyxel-bootconfig/description
  This package contains an utility that allows handling Zyxel Bootconfig settings.
 endef
 
-define Build/Compile
-	$(MAKE) -C $(PKG_BUILD_DIR) \
-		CC="$(TARGET_CC)" \
-		CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS) -Wall" \
-		LDFLAGS="$(TARGET_LDFLAGS)"
-endef
+NATIVE_EXTRA_CFLAGS += -Wall
 
 define Package/zyxel-bootconfig/install
 	$(INSTALL_DIR) $(1)/usr/bin $(1)/lib/preinit

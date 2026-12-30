@@ -406,7 +406,9 @@ int main(void) {
         src = self.unpack(spec)
         build = self.output / 'python-build'
         build.mkdir()
-        env = self.target_env() | {'py_cv_module__bz2': 'n/a'}
+        # scaffold() has already installed the signed libbz2-dev files.
+        # Let CPython probe those inputs with the target compiler and pkgconf.
+        env = self.target_env()
         self.run(build, [self.path(src / 'configure'), '--prefix=/usr',
                          '--without-ensurepip', '--disable-test-modules', '--disable-shared',
                          '--with-system-expat=no', '--with-tzpath=/usr/share/zoneinfo'], env,
@@ -433,6 +435,9 @@ int main(void) {
         shutil.copy2(executable, bindir / executable.name)
         shutil.copy2(launcher, bindir / launcher.name, follow_symlinks=False)
         runtime = source / 'lib' / executable.name
+        if (not (root / 'usr/lib/libbz2.so.1.0').is_file()
+                or not any((runtime / 'lib-dynload').glob('_bz2.*.so'))):
+            raise RuntimeError('Missing M1 Python bzip2 extension or its runtime library')
         shutil.copytree(runtime, root / 'usr/lib' / runtime.name, symlinks=True,
                         ignore=shutil.ignore_patterns('config-*'))
 

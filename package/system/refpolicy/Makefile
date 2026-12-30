@@ -13,7 +13,7 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
 PKG_SOURCE_URL:=https://github.com/SELinuxProject/refpolicy/releases/download/RELEASE_2_20260312
 PKG_HASH:=f4366cde9bf3d3498e7621be88a2ae9932a0b336696bab66ad2e8548124f50c7
 PKG_INSTALL:=1
-PKG_BUILD_DEPENDS:=checkpolicy/host policycoreutils/host
+NATIVE_TOOL_DEPENDS:=checkpolicy policycoreutils-setfiles m4 python3
 
 PKG_MAINTAINER:=Thomas Petazzoni <thomas.petazzoni@bootlin.com>
 PKG_CPE_ID:=cpe:/a:tresys:refpolicy
@@ -52,14 +52,8 @@ define Package/refpolicy/description
 	be tweaked to get everything functioning properly.
 endef
 
-# Yes, we want CC=$(HOSTCC) because the only code that checkpolicy
-# builds is a small host tool that gets run as part of the build
-# process.
-MAKE_FLAGS += \
-	SETFILES="$(STAGING_DIR_HOST)/bin/setfiles" \
-	CHECKPOLICY="$(STAGING_DIR_HOSTPKG)/bin/checkpolicy" \
-	CC="$(HOSTCC)" \
-	CFLAGS="$(HOST_CFLAGS)"
+NATIVE_MAKE_FLAGS:=SETFILES=/sbin/policycoreutils-setfiles CHECKPOLICY=/usr/bin/checkpolicy CC=gcc
+NATIVE_MAKE_INSTALL_FLAGS:=$(NATIVE_MAKE_FLAGS)
 
 define Build/Configure
 	$(SED) "/MONOLITHIC/c\MONOLITHIC = y" $(PKG_BUILD_DIR)/build.conf

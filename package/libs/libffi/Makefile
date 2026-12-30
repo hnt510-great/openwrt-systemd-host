@@ -62,12 +62,6 @@ A layer must exist above libffi that handles type conversions for values passed
 between the two languages.
 endef
 
-CONFIGURE_ARGS += \
-	--disable-docs \
-	--disable-multi-os-directory \
-	--disable-raw-api \
-	--disable-structs
-
 define Package/libffi/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) \

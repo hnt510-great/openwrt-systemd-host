@@ -120,7 +120,11 @@ def seed_kernel_baseline(repo: Path, kernel_manifest_path: Path, stage_dir: Path
 
     write_text_atomic(stage_dir / '.kernel-packages-dir', f'{pkg_dir}\n')
 
-    if stamp_path.is_file() and stamp_path.read_text() == stamp_val and pkg_info_dir.is_dir():
+    # Older baselines did not store development digests for generation-specific
+    # headers. Refresh that metadata even if the signed manifest is unchanged.
+    if (stamp_path.is_file() and stamp_path.read_text() == stamp_val and pkg_info_dir.is_dir()
+            and all((pkg_info_dir / f'{name}.dev-hash').is_file()
+                    for name in pkgs if is_dev_package(name))):
         return
 
     seed_apk_repo_metadata(host_apk, pkg_dir, apk_names, pkg_info_dir, staging_root)
@@ -173,17 +177,31 @@ def declared_dev_packages(packageinfo: Path) -> frozenset[str]:
     """Collect potential providers. Make decides which requests are active."""
     if not packageinfo.is_file():
         return frozenset()
+    from native_build.image.selection import format_abi_suffix, parse_packageinfo
+
     names = set()
     with packageinfo.open(encoding='utf-8', errors='replace') as stream:
         for line in stream:
             if line.startswith(('Source-Native-Dev-Depends:', 'Native-Dev-Depends:')):
                 for token in line.partition(':')[2].split():
                     names.add(token.rsplit(':', 1)[-1])
-    return frozenset(names)
+    # A request can name a virtual package or an ABI-qualified APK. Publish
+    # and restore the digest under the actual producer's base name, even for
+    # outputs without a conventional development suffix.
+    providers = set()
+    packages, _ = parse_packageinfo(packageinfo)
+    for base, records in packages.items():
+        for record in records:
+            apk = base + format_abi_suffix(base, record.get('abi_version', ''))
+            if apk in names or any(p.removeprefix('@').partition('=')[0] in names
+                                   for p in record['provides']):
+                providers.add(base)
+    return frozenset(names | providers)
 
 
 def is_dev_package(name: str, declared: frozenset[str] = frozenset()) -> bool:
-    return name.endswith(('-dev', '-static', '-headers')) or name in declared
+    return (name.startswith('linux-headers-') or name.endswith(('-dev', '-static', '-headers'))
+            or name in declared)
 
 
 def write_dev_selection(packageinfo: Path, pkg_info_dir: Path) -> frozenset[str]:

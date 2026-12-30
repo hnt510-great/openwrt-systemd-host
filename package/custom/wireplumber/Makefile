@@ -29,10 +29,18 @@ MESON_ARGS += --prefix=/usr --libdir=lib --sysconfdir=/etc --wrap-mode=nodownloa
 	-Dsystemd=enabled -Dsystemd-system-service=false -Dsystemd-user-service=true \
 	-Dsystemd-user-unit-dir=/usr/lib/systemd/user
 
-define Build/InstallDev
+define Package/wireplumber-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=wireplumber development files
+  DEPENDS:=+wireplumber +glib2-dev +libpipewire-dev
+endef
+
+define Package/wireplumber-dev/install
 	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/wireplumber-0.5 $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libwireplumber-0.5.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libwireplumber-0.5.so $(1)/usr/lib/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
 endef
 
@@ -46,3 +54,4 @@ define Package/wireplumber/install
 endef
 
 $(eval $(call BuildPackage,wireplumber))
+$(eval $(call BuildPackage,wireplumber-dev))

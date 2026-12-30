@@ -7,7 +7,7 @@ import re
 
 from native_build.compat import load_script
 from native_build.inputs import digest
-from native_build.kernel import amd64, kbuild, packaging, target as target_rules
+from native_build.kernel import amd64, external as drivers, kbuild, packaging, target as target_rules
 from native_build.kernel.legacy import TRACK1_BUILD_INPUTS, extract_kernel_config_signature
 
 kernel_inputs = load_script('kernel-build-inputs')
@@ -17,7 +17,7 @@ LEGACY_VERSION = 1
 # that cannot be expressed in the resolved commands and recipe records.
 PHASE_VERSION = 1
 SUPPORT_VERSION = 1
-COMPOSE_VERSION = 1
+COMPOSE_VERSION = 2
 SUPPORT_ONLY = frozenset({
     'grub-mkimage', 'iucode_tool', 'gcc', 'g++', 'ld', 'objcopy', 'strip', 'as', 'ar',
     'bison', 'flex', 'm4', 'pkg-config', 'pkg-config.real',
@@ -113,14 +113,15 @@ def kernel_build_inputs(repo: Path, config_path: Path, selection=None, tools=Non
     target = repo / 'target/linux' / board
     if config.get('CONFIG_NATIVE_AMD64_KERNEL') == 'y':
         directory = repo / 'configs/kernel'
-        configs = amd64.config_paths(directory)
         mapping = directory / 'external-modules.json'
-        external = json.loads(mapping.read_text())
+        external = drivers.select(mapping, config_path)
+        configs = amd64.config_paths(directory, external, config_path)
         roots = kernel_inputs.kernel_patch_roots(repo, board, subtarget, patchver)
         roots += [generic / f'kernel-{patchver}', target / 'Makefile', target / subtarget / 'target.mk',
                   *configs, mapping]
+        roots += drivers.source_inputs(repo, external)
         roots += [repo / path for path in (
-            *external.values(), 'scripts/patch-kernel.sh', 'include/quilt.mk', 'include/kernel-version.mk',
+            'scripts/patch-kernel.sh', 'include/quilt.mk', 'include/kernel-version.mk',
             'include/kernel-build.mk', 'include/kernel-defaults.mk', 'include/kernel.mk', target_rules.TARGET_MK,
         )]
         compiler, package_tools, _ = tool_groups(tools)
@@ -129,6 +130,9 @@ def kernel_build_inputs(repo: Path, config_path: Path, selection=None, tools=Non
                      config_order=[p.relative_to(repo).as_posix() for p in configs],
                      tools=compiler, execution=kbuild.execution_inputs(config_path, True),
                      files=files(repo, roots))
+        recipes = {key: item for key, item in external.items() if isinstance(item, dict)}
+        if recipes:
+            linux['external_recipes'] = recipes
         rules = [repo / name for name in ('scripts/native_build/kernel/packaging.py',
                                           'scripts/kernel-bundle.py', 'scripts/kbuild_helpers.py',
                                           'scripts/apk-index.py')]

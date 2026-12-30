@@ -17,12 +17,14 @@ PKG_HASH:=dec79694da1319acd2238ce95df57f3680fea2482096e483323fddf3d818d8be
 PKG_MAINTAINER:=Ted Hess <thess@kitschensync.net>
 
 PKG_LICENSE:=LGPL-2.1
-PKG_LICENSE:=Makefile.am
+PKG_LICENSE_FILES:=Makefile.am
 
 PKG_BUILD_FLAGS:=no-lto
 
 include $(INCLUDE_DIR)/package.mk
+ifneq ($(NATIVE_BUILD),1)
 include $(INCLUDE_DIR)/host-build.mk
+endif
 
 define Package/argp-standalone
   SECTION:=libs
@@ -35,20 +37,17 @@ define Package/argp-standalone/description
   GNU libc hierarchial argument parsing library broken out from glibc.
 endef
 
-MAKE_FLAGS += \
-	CFLAGS="$(TARGET_CFLAGS) $(FPIC) -std=gnu89"
+NATIVE_EXTRA_CFLAGS += -fPIC -std=gnu89
 
-HOST_MAKE_FLAGS += \
-	CFLAGS="$(HOST_CFLAGS) $(FPIC) -std=gnu89"
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP)   $(PKG_BUILD_DIR)/argp.h \
-		$(1)/usr/include/
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP)   $(PKG_BUILD_DIR)/libargp.a \
-		$(1)/usr/lib/
+# glibc owns the system argp.h. Keep the standalone API opt-in.
+define Package/argp-standalone/install
+	$(INSTALL_DIR) $(1)/usr/include/argp-standalone $(1)/usr/lib
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/argp.h $(1)/usr/include/argp-standalone/
+	$(CP) $(PKG_BUILD_DIR)/libargp.a $(1)/usr/lib/
 endef
+
+ifneq ($(NATIVE_BUILD),1)
+HOST_MAKE_FLAGS += CFLAGS="$(HOST_CFLAGS) $(FPIC) -std=gnu89"
 
 define Host/Install
 	$(INSTALL_DIR) $(1)/include
@@ -59,5 +58,7 @@ define Host/Install
 		$(1)/lib/
 endef
 
-$(eval $(call BuildPackage,argp-standalone))
 $(eval $(call HostBuild))
+endif
+
+$(eval $(call BuildPackage,argp-standalone))

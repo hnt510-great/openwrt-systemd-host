@@ -20,12 +20,12 @@ PKG_CPE_ID:=cpe:/a:selinuxproject:libselinux
 
 PKG_BUILD_FLAGS:=no-lto
 
-HOST_BUILD_DEPENDS:=libsepol/host musl-fts/host pcre2/host
-
 PKG_BUILD_PARALLEL:=1
 
+NATIVE_DEV_DEPENDS:=libsepol-dev libpcre2-dev
+PKG_INSTALL:=1
+
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
 
 LIBSELINUX_UTILS := \
 	avcstat \
@@ -109,46 +109,22 @@ endef
 
 $(foreach a,$(LIBSELINUX_UTILS),$(eval $(call GenUtilPkg,libselinux-$(a),$(a))))
 
-# Needed to link libselinux utilities, which link against
-# libselinux.so, which indirectly depends on libpcre2.so, installed in
-# $(STAGING_DIR_HOSTPKG).
-HOST_LDFLAGS += -Wl,-rpath="$(STAGING_DIR_HOSTPKG)/lib"
+NATIVE_MAKE_FLAGS:=PREFIX=/usr SHLIBDIR=/usr/lib OS=Linux
+NATIVE_MAKE_INSTALL_FLAGS:=$(NATIVE_MAKE_FLAGS)
 
-HOST_MAKE_FLAGS += \
-	PREFIX=$(STAGING_DIR_HOSTPKG) \
-	SHLIBDIR=$(STAGING_DIR_HOSTPKG)/lib \
-	FTS_LDLIBS=-lfts
-
-ifeq ($(CONFIG_USE_MUSL),y)
-MAKE_FLAGS += FTS_LDLIBS=-lfts
-TARGET_CFLAGS += -D_LARGEFILE64_SOURCE
-endif
-
-ifneq ($(CONFIG_HAS_ATOMIC64),y)
-TARGET_LDFLAGS += -latomic
-endif
-
-MAKE_FLAGS += \
-	SHLIBDIR=/usr/lib \
-	OS=Linux
-
-define Build/Compile
-	$(call Build/Compile/Default,all)
+define Package/libselinux-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libselinux development files
+  DEPENDS:=+libselinux +libsepol-dev +libpcre2-dev
 endef
 
-define Build/Install
-	$(call Build/Install/Default,install)
-endef
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/* $(1)/usr/include/
-	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/* $(1)/usr/lib/
-	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
+define Package/libselinux-dev/install
+	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/. $(1)/usr/include/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libselinux.{a,so} $(1)/usr/lib/
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/libselinux.pc $(1)/usr/lib/pkgconfig/
-	$(SED) 's,/usr/include,$$$${prefix}/include,g' $(1)/usr/lib/pkgconfig/libselinux.pc
-	$(SED) 's,/usr/lib,$$$${exec_prefix}/lib,g' $(1)/usr/lib/pkgconfig/libselinux.pc
 endef
 
 define Package/libselinux/install
@@ -165,6 +141,6 @@ define BuildUtil
   $$(eval $$(call BuildPackage,$(1)))
 endef
 
-$(eval $(call HostBuild))
 $(eval $(call BuildPackage,libselinux))
+$(eval $(call BuildPackage,libselinux-dev))
 $(foreach a,$(LIBSELINUX_UTILS),$(eval $(call BuildUtil,libselinux-$(a),$(a))))

@@ -12,7 +12,6 @@ PKG_MAINTAINER:=Andre Heider <a.heider@gmail.com>
 PKG_LICENSE:=Apache-2.0
 PKG_LICENSE_FILES:=COPYING
 
-PKG_BUILD_DEPENDS:=python3 python-build python-installer python-setuptools python-wheel
 
 include $(INCLUDE_DIR)/package.mk
 

@@ -102,7 +102,6 @@ define Build/Configure
 	rm -rf $(NATIVE_BUILD_DIR)
 	mkdir -p $(NATIVE_BUILD_DIR)
 	$(NATIVE_PKG_RUN) --script ' \
-		libc_cv_with_fp=yes \
 		libc_cv_slibdir=/usr/lib \
 		libc_cv_rtlddir=/lib64 \
 		use_ldconfig=no \
@@ -192,9 +191,8 @@ define Package/libc-dev/install
 			$(CP) "$(PKG_INSTALL_DIR)/usr/lib/$$$$f" $(1)/usr/lib/; \
 		fi; \
 	done
-	for stub in libpthread.a libdl.a librt.a libutil.a libanl.a; do \
-		printf '!<arch>\n' > "$(1)/usr/lib/$$$$stub"; \
-	done
+	# glibc installs these compatibility archives for existing -l options.
+	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,libpthread.a libdl.a librt.a libutil.a libanl.a) $(1)/usr/lib/
 	for link in libanl.so libdl.so libmvec.so libnsl.so libnss_dns.so libnss_files.so libpthread.so libresolv.so librt.so libthread_db.so libutil.so; do \
 		if [ -L "$(PKG_INSTALL_DIR)/usr/lib/$$$$link" ]; then \
 			$(CP) "$(PKG_INSTALL_DIR)/usr/lib/$$$$link" $(1)/usr/lib/; \

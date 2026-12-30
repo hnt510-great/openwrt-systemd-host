@@ -16,8 +16,8 @@ include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
 CMAKE_BINARY_SUBDIR:=openwrt-build
-TARGET_CFLAGS := $(filter-out -O%,$(TARGET_CFLAGS)) -O3
-TARGET_CXXFLAGS := $(filter-out -O%,$(TARGET_CXXFLAGS)) -O3
+NATIVE_EXTRA_CFLAGS += -O3
+NATIVE_EXTRA_CXXFLAGS += -O3
 
 define Package/libwinpr3
   SECTION:=libs

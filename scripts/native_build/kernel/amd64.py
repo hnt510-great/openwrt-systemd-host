@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import subprocess
 import sys
@@ -11,9 +10,10 @@ import tempfile
 from pathlib import Path
 
 from native_build.compat import checkout_lock
-from native_build.kernel import kbuild as commands, packaging
+from native_build.kernel import external as drivers, kbuild as commands, packaging
 from native_build.kernel.decision import manifest_series, release_series
 from native_build.kernel.packaging import ROOT, bundle
+from native_build.kernel.profile import WIRELESS_DRIVERS
 from native_build.root.overlay import overlay_install_unified, write_overlay_tool_inputs
 
 
@@ -23,8 +23,34 @@ BUILTINS = ('MODULES X86_64 VIRTIO_BLK VIRTIO_NET VIRTIO_PCI SATA_AHCI BLK_DEV_N
             'SECCOMP_FILTER BPF_SYSCALL KVM_INTEL KVM_AMD KVM_HYPERV BLK_DEV_INITRD').split()
 
 
-def config_paths(directory):
-    return [directory / 'amd64.config', *sorted((directory / 'fragments').glob('*.config'))]
+def config_paths(directory, external=None, profile=None):
+    optional = [directory / item['fragment'] for item in (external or {}).values()
+                if isinstance(item, dict) and 'fragment' in item]
+    local = set(external or {})
+    if local.intersection({'gpio-button-hotplug', 'gpio-nct5104d'}):
+        optional.append(directory / 'optional/gpio.config')
+    for driver in sorted(local.intersection({'gpio-button-hotplug', 'gpio-nct5104d', 'ubootenv-nvram'})):
+        optional.append(directory / f'optional/{driver}.config')
+    if profile is not None:
+        enabled = {line.split('=', 1)[0] for line in profile.read_text().splitlines()
+                   if line.startswith('CONFIG_') and line.endswith(('=y', '=m'))}
+        if 'CONFIG_PACKAGE_beep' in enabled:
+            optional.append(directory / 'optional/pcspkr.config')
+        if enabled.intersection({'CONFIG_OPENSSL_ENGINE_BUILTIN_AFALG', 'CONFIG_PACKAGE_libopenssl-afalg',
+                                 'CONFIG_WOLFSSL_HAS_AFALG', 'CONFIG_PACKAGE_cryptsetup',
+                                 'CONFIG_PACKAGE_kafs-client'}):
+            optional.append(directory / 'optional/af-alg.config')
+        if 'CONFIG_NATIVE_AMD64_NTFS' in enabled:
+            optional.append(directory / 'optional/ntfs.config')
+        wireless = {name for name in WIRELESS_DRIVERS if f'CONFIG_NATIVE_AMD64_{name}' in enabled}
+        if 'CONFIG_PACKAGE_mt76-test' in enabled:
+            optional.append(directory / 'optional/mt76-test.config')
+            wireless.update(('MT7615E', 'MT7663U', 'MT7663S', 'MT7915E', 'MT7921E',
+                             'MT7921U', 'MT7921S', 'MT7925E', 'MT7925U'))
+        optional.extend(directory / f'optional/{name.lower()}.config' for name in sorted(wireless))
+        if 'CONFIG_SELINUX' in enabled or 'CONFIG_KERNEL_SECURITY_SELINUX' in enabled:
+            optional.append(directory / 'optional/selinux.config')
+    return [directory / 'amd64.config', *sorted((directory / 'fragments').glob('*.config')), *optional]
 
 
 def symbol(line):
@@ -69,16 +95,18 @@ def build(args, folder, state, grub_assets):
     if args.action == 'build' and release_series(release) != args.series:
         raise ValueError('Prepared Linux series differs from the kernel plan')
 
-    def kbuild(*goals, module=None):
+    def kbuild(*goals, module=None, subdir=None):
         cmd = [sys.executable, ROOT / 'scripts/native-kbuild.py', '--repo', ROOT, '--linux', linux,
                '--root', args.root, '--manifest', args.manifest, '--jobs', str(args.jobs),
                '--overlay', state / 'overlay/upper', '--config', args.config]
         if module:
             cmd += ['--module', module]
-        cmd += ['--', *commands.amd64_args(args.config, release, linux, module)]
+        source = module / subdir if subdir else module
+        cmd += ['--', *commands.amd64_args(args.config, release, linux, source)]
         fd = checkout_lock.inherited_lock_matches(checkout_lock.checkout_lock_path(ROOT))
         subprocess.run([*cmd, *goals], check=True, pass_fds=(fd,) if fd is not None else ())
-    base, *fragments = config_paths(CONFIG)
+    external = drivers.select(CONFIG / 'external-modules.json', args.config)
+    base, *fragments = config_paths(CONFIG, external, args.config)
     fixed = compose(fragments)
     config = linux / '.config'
     if args.action == 'savedefconfig':
@@ -98,7 +126,8 @@ def build(args, folder, state, grub_assets):
         return
     if (folder / release).exists():
         raise ValueError(f'Development group {release} exists. Select a new NATIVE_AMD64_SEQUENCE.')
-    external = json.loads((CONFIG / 'external-modules.json').read_text())
+    if not getattr(args, 'external_stage', None) and any(isinstance(value, dict) for value in external.values()):
+        raise ValueError('Use native-kernel for a signed group with external package sources')
     kbuild(*commands.BUILD_GOALS)
     if (linux / 'include/config/kernel.release').read_text().strip() != release:
         raise ValueError('Unexpected kernel release')

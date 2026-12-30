@@ -19,6 +19,8 @@ PKG_MIRROR_HASH:=9aa3fd8178a922557fcd3fd34f3c9d4c3d4a31ecb3c94ad9fffcb29c4bb8b50
 PKG_MAINTAINER:=John Crispin <john@phrozen.org>
 PKG_LICENSE:=GPL-2.0+
 
+NATIVE_DEV_DEPENDS:=libubox-dev libubus-dev
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
@@ -29,15 +31,13 @@ define Package/ugps
   DEPENDS:=+libubox +libubus
 endef
 
-TARGET_CFLAGS += -I$(STAGING_DIR)/usr/include
-
 define Package/ugps/conffiles
 /etc/config/gps
 endef
 
 define Package/ugps/install
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/ugps $(1)/usr/sbin/
+	$(INSTALL_BIN) $(CMAKE_BINARY_DIR)/ugps $(1)/usr/sbin/
 	$(INSTALL_BIN) ./files/ugps.init $(1)/etc/init.d/ugps
 	$(INSTALL_CONF) ./files/gps.config $(1)/etc/config/gps
 endef

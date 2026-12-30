@@ -16,7 +16,6 @@ PKG_RELEASE:=6
 PKG_SOURCE:=wireless_tools.$(PKG_VERSION)$(PKG_MINOR).tar.gz
 PKG_SOURCE_URL:=https://hewlettpackard.github.io/wireless-tools
 PKG_HASH:=6fb80935fe208538131ce2c4178221bab1078a1656306bce8909c19887e2e5a1
-TAR_OPTIONS += || true
 
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 PKG_LICENSE:=GPL-2.0
@@ -54,28 +53,30 @@ define Package/libiw/description
  "Linux Wireless Extensions".
 endef
 
+NATIVE_MAKE_FLAGS += BUILD_WE_ESSENTIAL=y LIBS="-lm -Wl,--gc-sections"
+
 define Build/Compile
-	rm -rf $(PKG_INSTALL_DIR)
-	mkdir -p $(PKG_INSTALL_DIR)
-	$(MAKE) -C $(PKG_BUILD_DIR) \
-		$(TARGET_CONFIGURE_OPTS) \
-		CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS) -I." \
-		LDFLAGS="$(TARGET_LDFLAGS)" \
-		BUILD_WE_ESSENTIAL=y \
-		LIBS="-lm -Wl,--gc-sections" \
-		libiw.so.$(PKG_VERSION) iwmulticall
-	$(MAKE) -C $(PKG_BUILD_DIR) \
-		PREFIX="$(PKG_INSTALL_DIR)" \
-		INSTALL_DIR="$(PKG_INSTALL_DIR)/usr/sbin" \
-		INSTALL_LIB="$(PKG_INSTALL_DIR)/usr/lib" \
-		install-iwmulticall
+	+$(NATIVE_PKG_RUN) $(if $(MAKE_JOBSERVER),--jobserver-auth="$(MAKE_JOBSERVER)") --script \
+		'make $(NATIVE_MAKE_JOB_ARG) $(NATIVE_MAKE_FLAGS) CFLAGS="$$$${CFLAGS-} $$$${CPPFLAGS-} -I." libiw.so.$(PKG_VERSION) iwmulticall'
 endef
 
-define Build/InstallDev
+define Build/Install
+	$(NATIVE_PKG_RUN) -- make $(NATIVE_MAKE_FLAGS) PREFIX=/work/destdir INSTALL_DIR=/work/destdir/usr/sbin \
+		INSTALL_LIB=/work/destdir/usr/lib install-iwmulticall
+endef
+
+define Package/libiw-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libiw development files
+  DEPENDS:=+libiw
+endef
+
+define Package/libiw-dev/install
 	mkdir -p $(1)/usr/include
 	$(CP) $(PKG_BUILD_DIR)/{iwlib,wireless}.h $(1)/usr/include/
 	mkdir -p $(1)/usr/lib
-	$(CP) $(PKG_BUILD_DIR)/libiw.so* $(1)/usr/lib/
 	$(LN) libiw.so.$(PKG_VERSION) $(1)/usr/lib/libiw.so
 endef
 
@@ -92,4 +93,5 @@ define Package/libiw/install
 endef
 
 $(eval $(call BuildPackage,libiw))
+$(eval $(call BuildPackage,libiw-dev))
 $(eval $(call BuildPackage,wireless-tools))

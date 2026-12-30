@@ -11,6 +11,8 @@ PKG_NAME:=rssileds
 PKG_RELEASE:=4
 PKG_LICNESE:=GPL-2.0+
 
+NATIVE_DEV_DEPENDS:=libiwinfo-dev libuci-dev libubox-dev libnl-tiny-dev
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/rssileds
@@ -28,11 +30,8 @@ endef
 define Build/Configure
 endef
 
-TARGET_LDFLAGS += -liwinfo -luci -lubox -lnl-tiny
-
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_CPPFLAGS) -Wall \
-		-o $(PKG_BUILD_DIR)/rssileds $(PKG_BUILD_DIR)/rssileds.c $(TARGET_LDFLAGS)
+	$(NATIVE_PKG_RUN) --script 'gcc $$$${CPPFLAGS-} $$$${CFLAGS-} -Wall -o rssileds rssileds.c $$$${LDFLAGS-} -liwinfo -luci -lubox -lnl-tiny'
 endef
 
 define Package/rssileds/install

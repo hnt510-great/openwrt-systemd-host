@@ -1,3 +1,7 @@
+[engines_sect]
+afalg = afalg_sect
+
 [afalg_sect]
+soft_load = 1
 default_algorithms = ALL
 

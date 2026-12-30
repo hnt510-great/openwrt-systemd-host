@@ -3,7 +3,7 @@
 #
 # Updates the Rust version and the hashes of its prebuilt components in
 # include/rust-values.mk, from the release manifest on static.rust-lang.org,
-# and the build hosts that config/check-rust-prebuilt.sh offers them on.
+# the compiler's own stage0 inputs, and the supported build hosts.
 #
 # Usage: scripts/update-rust.py <version>
 #
@@ -92,6 +92,30 @@ def set_var(text, name, value):
     return text
 
 
+def update_stage0(values, manifest):
+    # The compiler pins its own bootstrap compiler, which can differ from
+    # both the latest patch release and the compiler in the current feed.
+    revision = manifest["pkg"]["rustc"]["git_commit_hash"]
+    if not re.fullmatch("[0-9a-f]{40}", revision):
+        sys.exit("invalid rustc source revision")
+    source = fetch(f"https://raw.githubusercontent.com/rust-lang/rust/{revision}/src/stage0")
+    pins = dict(line.split("=", 1) for line in source.decode().splitlines()
+                if "=" in line and not line.startswith("#"))
+    date, version = pins["compiler_date"], pins["compiler_version"]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        sys.exit("invalid Rust stage0 date or version")
+    values = set_var(values, "RUST_STAGE0_DATE", date)
+    values = set_var(values, "RUST_STAGE0_VERSION", version)
+    target = "x86_64-unknown-linux-gnu"
+    for component in ("rustc", "rust-std", "cargo"):
+        archive = f"dist/{date}/{component}-{version}-{target}.tar.xz"
+        digest = pins[archive]
+        if not re.fullmatch("[0-9a-f]{64}", digest):
+            sys.exit(f"invalid checksum for {archive}")
+        values = set_var(values, f"RUST_STAGE0_HASH_{component}", digest)
+    return values
+
+
 def main():
     if len(sys.argv) != 2 or not re.fullmatch(r"\d+\.\d+\.\d+", sys.argv[1]):
         sys.exit(f"usage: {sys.argv[0]} <version>, e.g. 1.99.1")
@@ -101,7 +125,7 @@ def main():
         fetch(f"{DIST}channel-rust-{version}.toml").decode())
     date = manifest["date"]
 
-    # The source tarball of tools/rust is not in the manifest
+    # The compiler source tarball is not in the manifest.
     src_name = f"rustc-{version}-src.tar.xz"
     src_sum = fetch(f"{DIST}{date}/{src_name}.sha256").decode().split()
     if len(src_sum) != 2 or src_sum[1] != src_name:
@@ -123,6 +147,7 @@ def main():
     # The native download helper uses the x86_64 GNU cargo independently.
     values = set_var(values, "RUST_CARGO_HASH",
                      xz_hash(manifest, "cargo", "x86_64-unknown-linux-gnu"))
+    values = update_stage0(values, manifest)
     values = replace_generated(values, "".join(lines), VALUES)
     VALUES.write_text(values)
 

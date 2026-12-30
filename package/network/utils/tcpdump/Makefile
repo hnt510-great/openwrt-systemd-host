@@ -19,12 +19,17 @@ PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 PKG_LICENSE:=BSD-3-Clause
 PKG_CPE_ID:=cpe:/a:tcpdump:tcpdump
 
+PKG_FIXUP:=autoreconf
+# The upstream aclocal.m4 contains hand-written AC_LBL_* macros.
+PKG_REMOVE_FILES:=
+PKG_CONFIG_DEPENDS:=CONFIG_PACKAGE_rpcapd
 PKG_INSTALL:=1
 PKG_BUILD_FLAGS:=gc-sections
 PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
 
+NATIVE_TOOL_DEPENDS:=autoconf automake
 NATIVE_DEV_DEPENDS:=libpcap-dev
 NATIVE_DEV_DEPENDS/full:=libopenssl-dev
 
@@ -52,13 +57,9 @@ endef
 
 NATIVE_CONFIGURE_ARGS += \
 	--without-cap-ng \
+	$(call autoconf_bool,CONFIG_PACKAGE_rpcapd,remote) \
 	$(if $(filter full,$(BUILD_VARIANT)),--with-crypto,--without-crypto) \
 	$(call autoconf_bool,CONFIG_IPV6,ipv6)
-
-# libpcap 1.11 exports unsupported stubs when built without ENABLE_REMOTE.
-ifndef CONFIG_PACKAGE_rpcapd
-  NATIVE_CONFIGURE_ARGS += ac_cv_func_pcap_open=no ac_cv_func_pcap_findalldevs_ex=no
-endif
 
 ifeq ($(BUILD_VARIANT),mini)
   NATIVE_EXTRA_CFLAGS += -DTCPDUMP_MINI

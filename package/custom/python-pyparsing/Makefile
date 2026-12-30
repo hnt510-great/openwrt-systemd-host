@@ -9,7 +9,6 @@ PKG_HASH:=dc235457bb2f8ec8dd7c902195634c4287a65c7a8cd616570a530538299fc260
 PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=LICENSE
 
-
 include $(TOPDIR)/feeds/packages/lang/python/pypi.mk
 NATIVE_TOOL_DEPENDS:=python3 python3-build python3-installer python3-flit-core
 
@@ -22,10 +21,7 @@ define Package/python3-pyparsing
   SUBMENU:=Python
   TITLE:=Python parsing library for build tools
   URL:=https://github.com/pyparsing/pyparsing
-
 endef
-
-Host/Compile=$(Py3Host/Compile/Bootstrap)
 
 $(eval $(call Py3Package,python3-pyparsing))
 $(eval $(call BuildPackage,python3-pyparsing))

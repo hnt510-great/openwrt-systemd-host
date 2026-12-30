@@ -5,6 +5,8 @@ PKG_VERSION:=1
 PKG_RELEASE:=1
 PKG_LICENSE:=MIT
 
+NATIVE_DEV_DEPENDS:=libgtk3-dev glib2-dev
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/openwrt-desktop-launcher
@@ -15,9 +17,9 @@ define Package/openwrt-desktop-launcher
 endef
 
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_CPPFLAGS) -Wall -Wextra \
-		-o $(PKG_BUILD_DIR)/desktop-applications ./src/desktop-applications.c \
-		$(TARGET_LDFLAGS) $$$$($(PKG_CONFIG) --cflags --libs gtk+-3.0 gio-unix-2.0)
+	$(NATIVE_PKG_RUN) --script 'flags=$$$$(pkg-config --cflags --libs gtk+-3.0 gio-unix-2.0) && \
+		gcc $$$${CPPFLAGS-} $$$${CFLAGS-} -Wall -Wextra \
+		-o desktop-applications desktop-applications.c $$$${LDFLAGS-} $$$$flags'
 endef
 
 define Package/openwrt-desktop-launcher/install

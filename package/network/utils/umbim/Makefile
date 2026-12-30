@@ -16,6 +16,8 @@ PKG_LICENSE_FILES:=
 PKG_FLAGS:=nonshared
 PKG_BUILD_FLAGS:=gc-sections
 
+NATIVE_DEV_DEPENDS:=libubox-dev
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 
@@ -32,12 +34,9 @@ define Package/umbim/description
   the MBIM-protocol.
 endef
 
-TARGET_CFLAGS += \
-	-I$(STAGING_DIR)/usr/include
-
 define Package/umbim/install
 	$(INSTALL_DIR) $(1)/sbin
-	$(INSTALL_BIN) $(PKG_BUILD_DIR)/umbim $(1)/sbin/
+	$(INSTALL_BIN) $(CMAKE_BINARY_DIR)/umbim $(1)/sbin/
 	$(CP) ./files/* $(1)/
 endef
 

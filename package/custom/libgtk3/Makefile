@@ -37,8 +37,8 @@ endef
 
 define Package/libgtk3-dev/install
 	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib/pkgconfig
-	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,gtk-3.0) $(1)/usr/include/
-	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,libgtk-3.so libgdk-3.so) $(1)/usr/lib/
+	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/include/,gtk-3.0 gail-3.0) $(1)/usr/include/
+	$(CP) $(addprefix $(PKG_INSTALL_DIR)/usr/lib/,libgtk-3.so libgdk-3.so libgailutil-3.so) $(1)/usr/lib/
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/*.pc $(1)/usr/lib/pkgconfig/
 	$(INSTALL_DIR) $(1)/usr/share/gir-1.0
 	$(INSTALL_DATA) $(PKG_INSTALL_DIR)/usr/share/gir-1.0/*.gir $(1)/usr/share/gir-1.0/

@@ -43,20 +43,16 @@ define Package/mdadm/conffiles
 /etc/config/mdadm
 endef
 
-TARGET_CFLAGS += \
+NATIVE_EXTRA_CFLAGS += \
 	-DHAVE_STDINT_H -DNO_COROSYNC -DNO_DLM -DUSE_PTHREADS \
-	-DCONFFILE='\"/var/etc/mdadm.conf\"' \
-	-DMAP_DIR='\"/var/run/mdadm\"' \
-	-DMDMON_DIR='\"/var/run/mdadm\"' \
-	-DFAILED_SLOTS_DIR='\"/var/run/mdadm/failed-slots\"' \
+	-DCONFFILE=\\\"/var/etc/mdadm.conf\\\" \
+	-DMAP_DIR=\\\"/var/run/mdadm\\\" \
+	-DMDMON_DIR=\\\"/var/run/mdadm\\\" \
+	-DFAILED_SLOTS_DIR=\\\"/var/run/mdadm/failed-slots\\\" \
 	-DNO_LIBUDEV \
 	-D_LARGEFILE64_SOURCE
 
-TARGET_CXFLAGS = -DNO_LIBUDEV
-
-MAKE_FLAGS += \
-		CHECK_RUN_DIR=0 \
-		CXFLAGS="$(TARGET_CXFLAGS)"
+NATIVE_MAKE_FLAGS += CHECK_RUN_DIR=0 CXFLAGS="-DNO_LIBUDEV"
 
 define Build/Compile
 	$(call Build/Compile/Default,mdadm)

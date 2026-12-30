@@ -26,7 +26,7 @@ HANDOFF_CRT = (*STARTUP, 'gcrt1.o')
 def glibc_command(host_triple, tools):
     env = {'CC': f'{CC} --sysroot={SYSROOT} -B{tools}', 'BUILD_CC': CC,
            'CFLAGS': '-O2', 'libc_cv_slibdir': '/usr/lib', 'libc_cv_rtlddir': '/lib64',
-           'use_ldconfig': 'no', 'libc_cv_ssp': 'no', 'libc_cv_ssp_strong': 'no'}
+           'use_ldconfig': 'no'}
     return [
         f'--build={host_triple}', f'--host={TARGET}',
         '--prefix=/usr', '--libdir=/usr/lib', '--sysconfdir=/etc',
@@ -128,7 +128,7 @@ def wrapper_command(name):
     return [driver, *extra, *common]
 
 
-SYSROOT_VERSION = 1
+SYSROOT_VERSION = 2
 SANDBOX_VERSION = 1
 
 

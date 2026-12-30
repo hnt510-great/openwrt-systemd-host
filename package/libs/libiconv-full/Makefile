@@ -25,7 +25,6 @@ PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
 
 define Package/libiconv-full/Default
   URL:=https://www.gnu.org/software/libiconv/
@@ -56,14 +55,7 @@ define Package/iconv
   TITLE+= utility
 endef
 
-CONFIGURE_ARGS += \
-	--enable-shared \
-	--enable-static \
-	--disable-rpath \
-	--enable-relocatable
-
-ifeq ($(NATIVE_BUILD),1)
-NATIVE_CONFIGURE_ARGS += --disable-rpath --disable-relocatable
+NATIVE_CONFIGURE_ARGS += --disable-rpath --disable-relocatable --enable-shared --enable-static
 
 define Build/Configure
 	$(call Build/Configure/Default)
@@ -72,19 +64,18 @@ define Build/Configure
 	$(SED) 's/^hardcode_libdir_flag_spec=.*/hardcode_libdir_flag_spec=/; s/^runpath_var=.*/runpath_var=/' \
 		$(PKG_BUILD_DIR)/libtool
 endef
-endif
+define Package/libiconv-full-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libiconv-full development files
+  DEPENDS:=+libiconv-full +libcharset
+endef
 
-HOST_CONFIGURE_ARGS += \
-	--disable-shared \
-	--with-pic
-
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/lib/libiconv-full/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/iconv.h $(1)/usr/lib/libiconv-full/include/
-
-	$(INSTALL_DIR) $(1)/usr/lib/libiconv-full/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcharset.{a,so*} $(1)/usr/lib/libiconv-full/lib/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libiconv.{a,so*} $(1)/usr/lib/libiconv-full/lib/
+define Package/libiconv-full-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/libiconv-full $(1)/usr/lib
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/{iconv,libcharset,localcharset}.h $(1)/usr/include/libiconv-full/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/lib{charset,iconv}.{a,so} $(1)/usr/lib/
 endef
 
 define Package/libcharset/install
@@ -104,5 +95,5 @@ endef
 
 $(eval $(call BuildPackage,libcharset))
 $(eval $(call BuildPackage,libiconv-full))
+$(eval $(call BuildPackage,libiconv-full-dev))
 $(eval $(call BuildPackage,iconv))
-$(eval $(call HostBuild))

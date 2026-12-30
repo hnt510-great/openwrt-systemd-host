@@ -59,7 +59,8 @@ except ImportError:  # pragma: no cover - host python3 ships pyelftools
     HAVE_ELFTOOLS = False
 
 TREE = Path(__file__).resolve().parent.parent
-APK = TREE / 'staging_dir/host/bin/apk'
+HOST_ROOT = TREE / os.environ.get('NATIVE_HOST_ROOT', 'build_dir/native-host')
+APK = TREE / os.environ.get('NATIVE_HOST_DIR', HOST_ROOT / 'staging_dir/host') / 'bin/apk'
 FEEDS_CONFIG = TREE / 'configs/lan-apk-feeds.json'
 PUBLIC_KEY = TREE / 'public-key.pem'
 TARGET_PACKAGES = 'bin/systemd/targets/x86/64-glibc/packages'
@@ -1372,6 +1373,10 @@ def extract(apk, package, destination, keys_dir=None):
 def diagnose(old, new, apk=APK, keys_dir=None, context=None, abi_store=None,
              expected_abi_tool_version=None, cold_evidence=None):
     old, new = Path(old), Path(new)
+    # apk interprets a relative key directory from its installation root.
+    # Verify and extract with the same directory the caller inspected.
+    if keys_dir is not None:
+        keys_dir = Path(keys_dir).resolve()
     old_data, new_data = old.read_bytes(), new.read_bytes()
     old_digest, new_digest = sha256(old_data), sha256(new_data)
     trust = inspect_trust(apk, old, new, keys_dir=keys_dir)

@@ -6,7 +6,6 @@
 #
 #
 include $(TOPDIR)/rules.mk
-include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=ipset
 PKG_VERSION:=7.24
@@ -22,6 +21,8 @@ PKG_CPE_ID:=cpe:/a:netfilter:ipset
 
 PKG_FIXUP:=autoreconf
 PKG_INSTALL:=1
+
+NATIVE_DEV_DEPENDS:=libmnl-dev linux-uapi-headers
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -43,20 +44,21 @@ $(call Package/ipset/Default)
   ABI_VERSION:=13
 endef
 
-CONFIGURE_ARGS += \
-	--disable-static \
-	--with-kbuild="$(LINUX_DIR)"
+NATIVE_CONFIGURE_ARGS += --disable-static
+NATIVE_EXTRA_LDFLAGS += -Wl,--gc-sections,--as-needed
 
-TARGET_LDFLAGS += -Wl,--gc-sections,--as-needed
+define Package/libipset-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=libipset development files
+  DEPENDS:=+libipset +libmnl-dev
+endef
 
-MAKE_FLAGS += \
-	ARCH="$(LINUX_KARCH)" \
-	SHELL="$(BASH)"
-
-define Build/InstallDev
+define Package/libipset-dev/install
 	$(INSTALL_DIR) $(1)/usr/include $(1)/usr/lib $(1)/usr/lib/pkgconfig
 	$(CP) $(PKG_INSTALL_DIR)/usr/include/libipset $(1)/usr/include/
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libipset.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libipset.so $(1)/usr/lib/
 	$(CP) $(PKG_BUILD_DIR)/lib/libipset.pc $(1)/usr/lib/pkgconfig/
 endef
 
@@ -72,4 +74,5 @@ define Package/libipset/install
 endef
 
 $(eval $(call BuildPackage,libipset))
+$(eval $(call BuildPackage,libipset-dev))
 $(eval $(call BuildPackage,ipset))

@@ -35,7 +35,7 @@ CMAKE_OPTIONS += -DLIB_SUFFIX= -DENABLE_TESTS=OFF -DENABLE_INSTALLED_TESTS=OFF \
 define Package/evolution-data-server-dev
   $(call Package/evolution-data-server)
   TITLE+= development files
-  DEPENDS:=+evolution-data-server +glib2-dev +libical-glib-dev +libsoup3-dev +libsecret-dev
+  DEPENDS:=+evolution-data-server +glib2-dev +libical-glib-dev +libsoup3-dev +libsecret-dev +json-glib-dev +libxml2-dev
 endef
 
 define Package/evolution-data-server-dev/install

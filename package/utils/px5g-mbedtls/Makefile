@@ -15,6 +15,8 @@ PKG_BUILD_FLAGS:=no-mips16
 
 PKG_MAINTAINER:=
 
+NATIVE_DEV_DEPENDS:=libmbedtls-dev
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/px5g-mbedtls
@@ -43,19 +45,20 @@ endef
 Package/px5g-standalone/description = $(Package/px5g-mbedtls/description)
 
 define Build/Prepare
-	mkdir -p $(PKG_BUILD_DIR)
+	$(INSTALL_DIR) $(PKG_BUILD_DIR)
+	$(CP) ./px5g-mbedtls.c $(PKG_BUILD_DIR)/
 endef
 
-TARGET_LDFLAGS += -lmbedtls -lmbedx509 -lmbedcrypto
-
+PX5G_LIBS:=-lmbedtls -lmbedx509 -lmbedcrypto
 ifeq ($(BUILD_VARIANT),standalone)
-  TARGET_LDFLAGS := -Wl,-Bstatic $(TARGET_LDFLAGS) -Wl,-Bdynamic
+  PX5G_LIBS:=-Wl,-Bstatic $(PX5G_LIBS) -Wl,-Bdynamic
 endif
 
-TARGET_CFLAGS += -Wl,--gc-sections -Wall -Werror
+NATIVE_EXTRA_CFLAGS += -Wall -Werror
+NATIVE_EXTRA_LDFLAGS += -Wl,--gc-sections
 
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CPPFLAGS) $(TARGET_CFLAGS) -o $(PKG_BUILD_DIR)/px5g px5g-mbedtls.c $(TARGET_LDFLAGS)
+	$(NATIVE_PKG_RUN) --script 'gcc $$$${CPPFLAGS-} $$$${CFLAGS-} -o px5g px5g-mbedtls.c $$$${LDFLAGS-} $(PX5G_LIBS)'
 endef
 
 define Package/px5g-mbedtls/install

@@ -6,7 +6,6 @@
 #
 
 include $(TOPDIR)/rules.mk
-include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=linux-atm
 PKG_VERSION:=2.5.2
@@ -23,6 +22,9 @@ PKG_CPE_ID:=cpe:/a:linux-atm:linux-atm
 PKG_FIXUP:=autoreconf
 PKG_FLAGS:=nonshared
 PKG_CONFIG_DEPENDS:=CONFIG_LINUX_6_18
+
+NATIVE_DEV_DEPENDS:=linux-uapi-headers
+NATIVE_TOOL_DEPENDS:=flex bison
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -110,44 +112,29 @@ endef
 
 $(foreach t,$(ATM_DEBUG_TOOLS),$(eval $(call GenAtmPlugin,atm-$(t),$(t))))
 
-TARGET_CFLAGS += -I$(LINUX_DIR)/user_headers/include
-
-# The toolchain may still have the headers of an older kernel
-ifeq ($(CONFIG_LINUX_6_18),)
-CONFIGURE_VARS += \
-	ac_cv_header_linux_atmsvc_h=no \
-	ac_cv_header_linux_atmclip_h=no \
-	ac_cv_header_linux_atm_tcp_h=no \
-	ac_cv_header_linux_atm_eni_h=no
-endif
-
-define Build/Configure
-	$(call Build/Configure/Default)
-	# prevent autoheader invocation
-	touch $(PKG_BUILD_DIR)/stamp-h.in
-endef
-
-unexport PREFIX
-
+# The native qgen executable generates sources used by the other subdirectories.
 define Build/Compile
-	# src/qgen is built with HOSTCC, which does not really like our LDFLAGS
-	+$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR)/src/qgen \
-		LDFLAGS="" \
-		all
-	+$(MAKE) $(PKG_JOBS) -C $(PKG_BUILD_DIR) OBJCOPY=$(TARGET_CROSS)objcopy all
+	$(call Build/Compile/Default,-C src/qgen all)
+	$(call Build/Compile/Default,all)
 endef
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr
-	$(CP) \
-		$(PKG_INSTALL_DIR)/usr/include \
-		$(PKG_INSTALL_DIR)/usr/lib \
-		$(1)/usr/
+define Package/linux-atm-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=linux-atm development files
+  DEPENDS:=+linux-atm +linux-uapi-headers
+endef
+
+define Package/linux-atm-dev/install
+	$(INSTALL_DIR) $(1)/usr/lib
+	$(CP) $(PKG_INSTALL_DIR)/usr/include $(1)/usr/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libatm.so $(1)/usr/lib/
 endef
 
 define Package/linux-atm/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libatm.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libatm.so.* $(1)/usr/lib/
 endef
 
 define Package/atm-tools/install
@@ -185,6 +172,7 @@ define Package/br2684ctl/install
 endef
 
 $(eval $(call BuildPackage,linux-atm))
+$(eval $(call BuildPackage,linux-atm-dev))
 $(eval $(call BuildPackage,atm-tools))
 $(eval $(call BuildPackage,atm-debug-tools))
 $(eval $(call BuildPackage,atm-diagnostics))

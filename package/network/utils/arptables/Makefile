@@ -16,6 +16,8 @@ PKG_HASH:=4f9a0656ce5c90868f551cd4deeb2d04f33899667e1fb2818b64e432fe8f629c
 PKG_LICENSE:=GPL-2.0
 PKG_LICENSE_FILES:=COPYING
 
+NATIVE_DEV_DEPENDS:=linux-uapi-headers
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/arptables-legacy
@@ -30,9 +32,7 @@ define Package/arptables-legacy
     200:/usr/sbin/arptables:/usr/sbin/arptables-legacy
 endef
 
-MAKE_FLAGS += \
-	COPT_FLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS) -D__OPTIMIZE__=1" \
-	KERNEL_DIR="$(LINUX_DIR)"
+NATIVE_MAKE_FLAGS += KERNEL_DIR=/usr
 
 define Package/arptables-legacy/install
 	$(INSTALL_DIR) $(1)/usr/sbin

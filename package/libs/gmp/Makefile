@@ -60,14 +60,6 @@ define Package/libgmp/description
 	signed integers, rational numbers, and floating point numbers.
 endef
 
-TARGET_CFLAGS += $(FPIC)
-CONFIGURE_VARS += CC="$(TARGET_CROSS)gcc"
-CONFIGURE_ARGS += \
-	--enable-shared \
-	--enable-static \
-	--without-readline \
-	--disable-fft \
-
 define Package/libgmp/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libgmp.so.* $(1)/usr/lib/

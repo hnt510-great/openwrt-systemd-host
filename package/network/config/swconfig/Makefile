@@ -15,8 +15,11 @@ PKG_LICENSE:=GPL-2.0
 
 PKG_BUILD_FLAGS:=lto
 
+NATIVE_DEV_DEPENDS:=linux-uapi-headers libnl-tiny-dev libuci-dev libubox-dev
+LINUX_TOOLS_NEED_HEADERS:=1
+include $(TOPDIR)/package/devel/linux-tools.mk
+
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/kernel.mk
 
 define Package/swconfig
   SECTION:=base
@@ -25,21 +28,22 @@ define Package/swconfig
   TITLE:=Switch configuration utility
 endef
 
-TARGET_CPPFLAGS := \
-	-D_GNU_SOURCE \
-	-I$(STAGING_DIR)/usr/include/libnl-tiny \
-	-I$(PKG_BUILD_DIR) \
-	$(TARGET_CPPFLAGS) \
-	-I$(LINUX_DIR)/user_headers/include
-
-define Build/Compile
-	CFLAGS="$(TARGET_CPPFLAGS) $(TARGET_CFLAGS)" \
-	$(MAKE) -C $(PKG_BUILD_DIR) \
-		$(TARGET_CONFIGURE_OPTS) \
-		LIBS="$(TARGET_LDFLAGS) -lnl-tiny -lm -luci -lubox"
+define Build/Configure
+	$(NATIVE_PKG_RUN) --script 'mkdir -p linux && cp $(LINUX_TOOLS_HEADERS)/include/uapi/linux/switch.h linux/'
 endef
 
-define Build/InstallDev
+NATIVE_EXTRA_CFLAGS += -D_GNU_SOURCE -I. -I/usr/include/libnl-tiny
+NATIVE_MAKE_FLAGS += RANLIB=ranlib LIBS="-lnl-tiny -lm -luci -lubox"
+
+define Package/libsw-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=swconfig development files
+  DEPENDS:=+swconfig +libnl-tiny-dev +libuci-dev +libubox-dev
+endef
+
+define Package/libsw-dev/install
 	$(INSTALL_DIR) $(1)/usr/include
 	$(CP) $(PKG_BUILD_DIR)/swlib.h $(1)/usr/include/
 
@@ -54,3 +58,4 @@ define Package/swconfig/install
 endef
 
 $(eval $(call BuildPackage,swconfig))
+$(eval $(call BuildPackage,libsw-dev))

@@ -114,6 +114,7 @@ ARTIFACT = {
         'test-native-m2.py',
         'test-native-m3-pipeline.py',
         'test-native-media.py',
+        'test-native-producer-handoff.py',
         'test-native-repository.py',
         'test-native-pkg.py',
         'test-native-root.py',

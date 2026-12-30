@@ -20,13 +20,7 @@ define Package/ravpower-mcu
   URL:=https://github.com/blocktrron/ravpower-mcu/
 endef
 
-define Build/Compile
-	$(MAKE) -C $(PKG_BUILD_DIR) \
-		CC="$(TARGET_CC)" \
-		CFLAGS="$(TARGET_CFLAGS) -Wall" \
-		CPPFLAGS="$(TARGET_CPPFLAGS)" \
-		LDFLAGS="$(TARGET_LDFLAGS)"
-endef
+NATIVE_EXTRA_CFLAGS += -Wall
 
 define Package/ravpower-mcu/install
 	$(INSTALL_DIR) $(1)/usr/bin

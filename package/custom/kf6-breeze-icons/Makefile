@@ -11,10 +11,8 @@ PKG_LICENSE_FILES:=COPYING.LGPL-3
 
 KF6_TITLE:=Breeze Icons
 KF6_DEPENDS:=+qt6base-core +qt6base-gui
-# 24x24 icon generation needs the host's Python lxml module, which is not
-# part of the build prerequisite set. Scalable and symbolic icons are
-# installed unchanged; KIconLoader scales the SVGs at runtime.
-KF6_CMAKE_OPTIONS:=-DWITH_ICON_GENERATION=OFF
+NATIVE_TOOL_DEPENDS:=python3-lxml
+KF6_CMAKE_OPTIONS:=-DWITH_ICON_GENERATION=ON
 
 # Breeze Icons rejects an in-source build.
 CMAKE_BINARY_SUBDIR:=build
@@ -24,11 +22,7 @@ include $(INCLUDE_DIR)/kf6-package.mk
 # Copy the theme and make Breeze the default icon theme for KDE applications
 # instead of relying on Qt's platform theme (GNOME would select Adwaita).
 define Package/kf6-breeze-icons/install
-	[ ! -d $(PKG_INSTALL_DIR)/usr ] || $(CP) $(PKG_INSTALL_DIR)/usr $(1)/
-	[ ! -d $(PKG_INSTALL_DIR)/etc ] || $(CP) $(PKG_INSTALL_DIR)/etc $(1)/
-	$(RM) -r $(1)/usr/include $(1)/usr/lib/cmake $(1)/usr/lib/pkgconfig \
-		$(1)/usr/share/doc $(1)/usr/share/man
-	find $(1) -type f \( -name '*.a' -o -name '*.la' \) -delete
+	$(call KF6/Install,$(1))
 	$(INSTALL_DIR) $(1)/etc/xdg
 	$(INSTALL_DATA) ./files/kdeglobals $(1)/etc/xdg/kdeglobals
 	for theme in breeze breeze-dark; do \

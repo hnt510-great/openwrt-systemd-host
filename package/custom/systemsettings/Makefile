@@ -23,6 +23,7 @@ NATIVE_DEV_DEPENDS:=kf6-kauth-dev kf6-kcmutils-dev kf6-kcolorscheme-dev kf6-kcra
 	kf6-kglobalaccel-dev kf6-solid-dev
 NATIVE_TOOL_DEPENDS:=kf6-kconfig-dev
 
+KF6_RUNTIME_ONLY:=1
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

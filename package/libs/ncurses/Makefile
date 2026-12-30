@@ -65,49 +65,16 @@ define Package/ncurses-utils
     300:/usr/bin/reset:/usr/libexec/reset-ncurses
 endef
 
+define Package/ncurses-tic
+  SECTION:=devel
+  CATEGORY:=Development
+  TITLE:=Terminfo compiler from ncurses
+  DEPENDS:=+libncurses
+endef
+
 define Package/libncurses/config
         source "$(SOURCE)/Config.in"
 endef
-
-TARGET_CFLAGS += $(FPIC) -std=gnu17
-
-CONFIGURE_ARGS += \
-	--enable-echo \
-	--enable-const \
-	--enable-overwrite \
-	--enable-pc-files \
-	--disable-rpath \
-	--without-ada \
-	--without-debug \
-	--without-manpages \
-	--without-profile \
-	$(if $(CONFIG_PACKAGE_ncurses-utils),--with-progs,--without-progs) \
-	--without-tests \
-	--disable-big-core \
-	--disable-home-terminfo \
-	--with-normal \
-	--with-shared \
-	--with-terminfo-dirs=/usr/share/terminfo \
-	--with-default-terminfo-dir=/usr/share/terminfo \
-	--with-pkg-config-libdir=/usr/lib/pkgconfig \
-	--enable-widec \
-	--with-build-cppflags=-D_GNU_SOURCE
-
-CONFIGURE_VARS += \
-	cf_try_fPIC=no
-
-ifeq ($(HOST_OS),FreeBSD)
-	CONFIGURE_ARGS +=
-		--with-terminfo=/usr/share/terminfo.db 
-endif
-
-MAKE_FLAGS += \
-	CPP="$(TARGET_CC) -E -P" \
-	BUILD_CC="$(HOSTCC)" \
-	HOSTCC="$(HOSTCC)" \
-	HOSTCCFLAGS="" \
-	PKG_CONFIG_LIBDIR=/usr/lib/pkgconfig \
-	libs
 
 NATIVE_EXTRA_CFLAGS := -std=gnu17
 NATIVE_CONFIGURE_ARGS += \
@@ -148,6 +115,11 @@ define Package/ncurses-utils/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/progs/tset $(1)/usr/libexec/reset-ncurses
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/progs/tset $(1)/usr/bin/tset
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/progs/tput $(1)/usr/bin/tput
+endef
+
+define Package/ncurses-tic/install
+	$(INSTALL_DIR) $(1)/usr/bin
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/progs/tic $(1)/usr/bin/
 endef
 
 define Package/terminfo/install
@@ -218,5 +190,6 @@ endef
 
 $(eval $(call BuildPackage,terminfo))
 $(eval $(call BuildPackage,ncurses-utils))
+$(eval $(call BuildPackage,ncurses-tic))
 $(eval $(call BuildPackage,libncurses))
 $(eval $(call BuildPackage,libncurses-dev))

@@ -30,7 +30,6 @@ PKG_BUILD_PARALLEL:=1
 PKG_INSTALL:=1
 
 include $(INCLUDE_DIR)/package.mk
-include $(INCLUDE_DIR)/host-build.mk
 
 define Package/musl-fts
   SECTION:=libs
@@ -44,20 +43,28 @@ define Package/musl-fts/description
   The musl-fts package implements the fts(3) functions fts_open, fts_read, fts_children, fts_set and fts_close, which are missing in musl libc.
 endef
 
-HOST_CONFIGURE_ARGS += --disable-shared --with-pic
+NATIVE_CONFIGURE_ARGS += --includedir=/usr/include/musl-fts
 
-define Build/InstallDev
-	$(INSTALL_DIR) $(1)/usr/include
-	$(CP) $(PKG_INSTALL_DIR)/usr/include/fts.h $(1)/usr/include/
+define Package/musl-fts-dev
+  SECTION:=devel
+  CATEGORY:=Development
+  SUBMENU:=Libraries
+  TITLE:=musl-fts development files
+  DEPENDS:=+musl-fts
+endef
+
+define Package/musl-fts-dev/install
+	$(INSTALL_DIR) $(1)/usr/include/musl-fts
+	$(CP) $(PKG_INSTALL_DIR)/usr/include/musl-fts/fts.h $(1)/usr/include/musl-fts/
 	$(INSTALL_DIR) $(1)/usr/lib/pkgconfig
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libfts.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libfts.so $(1)/usr/lib/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/pkgconfig/musl-fts.pc $(1)/usr/lib/pkgconfig/
 endef
 
 define Package/musl-fts/install
 	$(INSTALL_DIR) $(1)/usr/lib
-	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libfts.so* $(1)/usr/lib/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libfts.so.* $(1)/usr/lib/
 endef
 
 $(eval $(call BuildPackage,musl-fts))
-$(eval $(call HostBuild))
+$(eval $(call BuildPackage,musl-fts-dev))

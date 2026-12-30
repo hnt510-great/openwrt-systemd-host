@@ -22,6 +22,7 @@ NATIVE_DEV_DEPENDS:=glib2-dev kf6-kcmutils-dev kf6-kcoreaddons-dev kf6-kdbusaddo
 	kf6-kiconthemes-dev kf6-kitemviews-dev kf6-kwidgetsaddons-dev kf6-kxmlgui-dev
 NATIVE_TOOL_DEPENDS:=kf6-kconfig-dev
 
+KF6_RUNTIME_ONLY:=1
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

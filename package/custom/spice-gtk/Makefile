@@ -33,7 +33,7 @@ define Package/spice-gtk
   CATEGORY:=Libraries
   TITLE:=SPICE GTK3 Wayland console with OpenGL and Python metadata
   URL:=https://www.spice-space.org/
-  DEPENDS:=@TARGET_x86_64 @USE_GLIBC +libgtk3 +libepoxy +libwayland +wayland-protocols +pixman +libopenssl +libjpeg +zlib +json-glib +libudev +libgst1app +libgst1audio +libgst1video +libgstreamer1 \
+  DEPENDS:=@TARGET_x86_64 @USE_GLIBC +libgtk3 +libepoxy +libwayland +wayland-protocols +pixman +libopenssl +libjpeg +zlib +json-glib +libudev-systemd +libgst1app +libgst1audio +libgst1video +libgstreamer1 \
 	+gstreamer1-plugins-good +gst1-mod-app +gst1-mod-audioconvert +gst1-mod-audioresample +gst1-mod-autodetect +gst1-mod-pulse
 endef
 

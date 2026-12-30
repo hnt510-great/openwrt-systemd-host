@@ -34,7 +34,7 @@ define Package/appstream-dev
   CATEGORY:=Development
   SUBMENU:=Libraries
   TITLE:=Development files for appstream
-  DEPENDS:=+appstream
+  DEPENDS:=+appstream +glib2-dev
 endef
 
 define Package/appstream-dev/install

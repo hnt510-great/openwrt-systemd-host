@@ -19,7 +19,6 @@ GNOME_MESON_ARGS:=-Dintrospection=false -Dgtk_doc=false -Dgtk=true -Dgpg_path=/u
 
 include $(INCLUDE_DIR)/gnome-package.mk
 
-PKG_BUILD_DEPENDS:=
 MESON_VARS:=
 
 define Package/$(PKG_NAME)/install/remove-linker-files
@@ -36,7 +35,7 @@ $(eval $(call BuildPackage,$(PKG_NAME)))
 define Package/$(PKG_NAME)-dev
   $(call Package/$(PKG_NAME))
   TITLE+= development files
-  DEPENDS:=+$(PKG_NAME) +libgtk3-dev
+  DEPENDS:=+$(PKG_NAME) +libgtk3-dev +p11-kit-dev
 endef
 
 define Package/$(PKG_NAME)-dev/install

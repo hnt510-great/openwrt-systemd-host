@@ -414,9 +414,14 @@ define Build/DefaultTargets
 endef
 
 define BuildPackage
-  $(if $(filter 1,$(NATIVE_USERSPACE_BUILD)),$(if $(strip $(NATIVE_SELECT_PACKAGES)),$(eval CONFIG_PACKAGE_$(1):=$(if $(filter $(1),$(NATIVE_SELECT_PACKAGES)),y,)),$(if $(filter 1,$(NATIVE_BUILD_ALL_SUBPKGS)),$(eval CONFIG_PACKAGE_$(1):=y),$(if $(filter $(1),$(NATIVE_EXTRA_PACKAGES)),$(if $(CONFIG_PACKAGE_$(1)),,$(eval CONFIG_PACKAGE_$(1):=m))))))
+  $(if $(filter 1,$(NATIVE_USERSPACE_BUILD)),\
+    $(if $(strip $(NATIVE_SELECT_PACKAGES)),\
+      $(eval CONFIG_PACKAGE_$(1):=$(if $(filter $(1),$(NATIVE_SELECT_PACKAGES)),y,)),\
+      $(if $(filter 1,$(NATIVE_BUILD_ALL_SUBPKGS)),$(eval CONFIG_PACKAGE_$(1):=y))))
   $(eval $(Package/Default))
   $(eval $(Package/$(1)))
+  $(if $(and $(filter 1,$(NATIVE_USERSPACE_BUILD)),$(NATIVE_RUNTIME_DEPENDS_CONFIG),$(if $(DUMP),,1)),\
+    $(eval DEPENDS += $(call qstrip,$(CONFIG_$(NATIVE_RUNTIME_DEPENDS_CONFIG)))))
   $(if $(and $(CONFIG_USE_APK),$(APK_ELF_REBUILD_LEDGER)),$(call CheckElfRebuildVersion,$(1),$(VERSION)))
   $(if $(and $(CONFIG_USE_APK),$(APK_ELF_REBUILD_LEDGER)),$(eval VERSION:=$(or $(ELF_REBUILD_$(1)_$(VERSION)),$(VERSION))))
 

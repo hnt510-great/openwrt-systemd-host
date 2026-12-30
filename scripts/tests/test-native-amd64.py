@@ -26,7 +26,7 @@ def load(name, path):
     return module
 
 
-from native_build.kernel import amd64 as A, packaging, profile as P, verification as I
+from native_build.kernel import amd64 as A, external, packaging, profile as P, verification as I
 
 F = load('kernel_feed', ROOT / 'scripts/publish-kernel-upgrade-feed.py')
 K = load('kernelctl', ROOT / 'package/custom/openwrt-kernel-upgrade/files/kernelctl')
@@ -64,6 +64,20 @@ class Tests(unittest.TestCase):
             self.assertEqual('CONFIG_NATIVE_AMD64_HEADERS=y' in output, headers, profile)
             self.assertEqual([s for s in text.splitlines() if 'firmware' in s and 'kmod-' not in s],
                              [s for s in output.splitlines() if 'firmware' in s and 'kmod-' not in s])
+
+    def test_standalone_external_drivers_survive_projection(self):
+        text = (ROOT / 'configs/x86-64-native-router.config').read_text()
+        requests = ('cryptodev', 'jool-netfilter', 'mdio-netlink', 'ipt-chaos', 'dahdi')
+        selected = P.project(text + ''.join(f'\nCONFIG_PACKAGE_kmod-{n}=m' for n in requests), {})
+        self.assertNotIn('CONFIG_PACKAGE_kmod-', selected)
+        self.assertEqual(P.project(selected, {}), selected)
+        profile = self.root / 'selected'
+        profile.write_text(selected)
+        drivers = external.select(A.CONFIG / 'external-modules.json', profile)
+        self.assertTrue({'cryptodev', 'jool', 'mdio-netlink', 'echo', 'dahdi'} <= drivers.keys())
+        self.assertLess(list(drivers).index('echo'), list(drivers).index('dahdi'))
+        self.assertTrue({'xt_CHAOS', 'xt_DELUDE', 'xt_TARPIT'} <=
+                        set(drivers['xtables-addons']['parts'][0]['modules']))
 
     def test_amd64_selection_works_before_first_kernel_and_preserves_new_allocations(self):
         text = (ROOT / 'configs/x86-64-native-router.config').read_text()

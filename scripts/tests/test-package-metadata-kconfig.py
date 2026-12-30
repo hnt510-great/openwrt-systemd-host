@@ -109,6 +109,60 @@ class PackageMetadataKconfigTests(unittest.TestCase):
                 })
                 self.assertEqual(values.get('PACKAGE_consumer', 'n'), 'n')
 
+    def test_native_features_propagate_only_unsatisfied_constraints(self):
+        for gate in ('NATIVE_AMD64_KERNEL', 'TARGET_x86_64', 'LIBGLVND_GLX'):
+            generated = self.generate([
+                ('consumer', '+FEATURE:bridge',
+                 'Config:\nconfig FEATURE\n\tbool "Feature"\n'
+                 '\tdepends on PACKAGE_consumer\n@@'),
+                ('bridge', f'+({gate}&&OPTION):library', ''),
+                ('library', f'@{gate}', ''),
+            ])
+            symbols = f'config {gate}\n\tbool "Gate"\nconfig OPTION\n\tbool "Option"\n'
+            for enabled in 'ny':
+                with self.subTest(gate=gate, enabled=enabled):
+                    values = self.configure(generated, symbols, {
+                        'PACKAGE_consumer': 'y', 'FEATURE': 'y', 'OPTION': 'y', gate: enabled,
+                    })
+                    self.assertEqual(values['PACKAGE_bridge'], 'y')
+                    self.assertEqual(values.get('PACKAGE_library', 'n'), enabled)
+
+    def test_unconditional_path_preserves_gate_and_absorbs_conditional_path(self):
+        # The unconditional branch is discovered after the optional one.
+        generated = self.generate([
+            ('consumer', '+FEATURE:optional +required',
+             'Config:\nconfig FEATURE\n\tbool "Feature"\n'
+             '\tdepends on PACKAGE_consumer\n@@'),
+            ('optional', '@GATE', ''),
+            ('required', '@GATE', ''),
+        ])
+        self.assertNotIn('depends on !(FEATURE) || GATE', generated)
+        for gate in 'nmy':
+            with self.subTest(gate=gate):
+                values = self.configure(generated, 'config GATE\n\ttristate "Gate"\n', {
+                    'PACKAGE_consumer': 'y', 'FEATURE': 'y', 'GATE': gate,
+                })
+                for name in ('consumer', 'required', 'optional'):
+                    self.assertEqual(values.get('PACKAGE_' + name, 'n'), gate)
+
+    def test_optional_runtime_observes_its_own_selection(self):
+        generated = self.generate([
+            ('consumer', '+headers +base', ''),
+            ('headers', '+PACKAGE_gl:gl +PACKAGE_gl:gl-headers', ''),
+            ('gl', '@GATE base', ''),
+            ('gl-headers', '', ''),
+            ('base', '', ''),
+        ])
+        for gate, gl in itertools.product('ny', 'nmy'):
+            with self.subTest(gate=gate, gl=gl):
+                values = self.configure(generated, 'config GATE\n\tbool "Gate"\n', {
+                    'GATE': gate, 'PACKAGE_consumer': 'y', 'PACKAGE_gl': gl,
+                })
+                self.assertEqual(values['PACKAGE_consumer'], 'y')
+                expected = gl if gate == 'y' else 'n'
+                self.assertEqual(values.get('PACKAGE_gl', 'n'), expected)
+                self.assertEqual(values.get('PACKAGE_gl-headers', 'n'), expected)
+
     def test_virtual_provider_tristate_fallback_and_constraints(self):
         generated = self.generate([
             ('consumer', '+virtual', ''),
@@ -222,7 +276,9 @@ class PackageMetadataKconfigTests(unittest.TestCase):
             'Source-Makefile: package/libs/glibc/Makefile\n'
             'Package: libc\nPackage: libc-static\nPackage: ldd\n'
             'Source-Makefile: package/feeds/packages/zstd/Makefile\n'
-            'Package: libzstd\nPackage: zstd\n'
+            'Source-Native-Dev-Depends: cli-headers\n'
+            'Package: libzstd\nPackage: libzstd-dev\nPackage: zstd\n'
+            'Source-Makefile: package/headers/Makefile\nPackage: cli-headers\n'
             'Source-Makefile: package/consumer/Makefile\n'
             'Source-Native-Dev-Depends: libc-static\nPackage: consumer\n')
         config = self.root / 'config'
@@ -237,14 +293,61 @@ class PackageMetadataKconfigTests(unittest.TestCase):
         }))
         command = ['perl', str(GENERATOR), '--selective', '--config', str(config),
                    '--m2-manifest', str(manifest), 'mk', str(source)]
-        config.write_text('CONFIG_PACKAGE_gcc=y\nCONFIG_PACKAGE_libc=y\n')
+        config.write_text('CONFIG_PACKAGE_gcc=y\nCONFIG_PACKAGE_libc=y\nCONFIG_PACKAGE_libzstd-dev=m\n')
         graph = subprocess.check_output(command, text=True)
         self.assertNotIn('NATIVE_TOOLCHAIN_PACKAGES', graph)
+        self.assertNotIn('$(curdir)/headers/compile', graph)
         config.write_text('CONFIG_PACKAGE_consumer=y\nCONFIG_PACKAGE_gcc-multilib=m\nCONFIG_PACKAGE_zstd=y\n')
         graph = subprocess.check_output(command, text=True)
         self.assertIn('NATIVE_TOOLCHAIN_PACKAGES := gcc-multilib libc-static\n', graph)
         self.assertIn('NATIVE_M2_SATISFIED_BUILDDIRS := feeds/packages/gcc libs/glibc\n', graph)
         self.assertIn('package-y += feeds/packages/zstd\n', graph)
+        self.assertIn('$(curdir)/feeds/packages/zstd/compile += $(curdir)/headers/compile', graph)
+
+    def test_selective_projects_build_outputs_and_retracts_negative_conditions(self):
+        source = self.root / 'metadata'
+        source.write_text(
+            'Source-Makefile: package/client/Makefile\nPackage: client\n'
+            'Native-Dev-Depends: sdk PACKAGE_feature&&!DISABLE||OTHER:headers !PACKAGE_feature:fallback\n'
+            'Native-Tool-Depends: @TOOL_LIST\nNative-Runtime-Depends-Config: RUNTIME_LIST\n'
+            'Source-Makefile: package/sdk/Makefile\nPackage: sdk\nDepends: +feature +policy\n'
+            'Source-Makefile: package/feature/Makefile\nPackage: feature\n'
+            'Source-Makefile: package/chosen/Makefile\nPackage: chosen\nProvides: @policy\n'
+            'Source-Makefile: package/other/Makefile\nPackage: other\nProvides: @policy\n' +
+            ''.join(f'Source-Makefile: package/{p}/Makefile\nPackage: {p}\n'
+                    for p in ('headers', 'fallback', 'tool', 'runtime')))
+        config = self.root / 'config'
+        config.write_text('CONFIG_PACKAGE_chosen=y\nCONFIG_TOOL_LIST="tool"\nCONFIG_RUNTIME_LIST="+runtime"\n')
+        command = ['perl', str(GENERATOR), '--selective', '--config', str(config),
+                   '--extra-packages', 'client', 'mk', str(source)]
+        graph = subprocess.check_output(command, text=True)
+        self.assertIn('$(curdir)/%: export NATIVE_GRAPH_PACKAGES := client feature headers runtime sdk tool\n', graph)
+        self.assertIn('$(curdir)/sdk/compile += $(curdir)/chosen/compile $(curdir)/feature/compile', graph)
+        self.assertNotIn('$(curdir)/fallback/compile', graph)
+        source.write_text(source.read_text().replace('!PACKAGE_feature:fallback', '!PACKAGE_fallback:fallback'))
+        bad = subprocess.run(command, text=True, capture_output=True)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn('Unstable native package conditions: fallback', bad.stderr)
+
+    def test_m1_tool_input_is_not_a_frozen_m2_package(self):
+        metadata = self.root / 'metadata'
+        metadata.write_text(
+            'Source-Makefile: package/flex/Makefile\n'
+            'Package: flex\nSource-Native-Tool-Depends: bison\n'
+            'Source-Makefile: package/bison/Makefile\nPackage: bison\n'
+            'Source-Makefile: package/make/Makefile\nPackage: make\n')
+        config = self.root / '.config'
+        config.write_text('CONFIG_PACKAGE_flex=y\nCONFIG_PACKAGE_make=y\n')
+        manifest = self.root / 'm2.json'
+        manifest.write_text(json.dumps({'build_inputs': {'packages': {
+            'package/flex': {'selection': ['flex'], 'stage': 'm1-host-tools'},
+            'package/make': {'selection': ['make'], 'stage': 'm2-base'},
+        }}}))
+        graph = subprocess.check_output(
+            ['perl', GENERATOR, '--selective', '--config', config,
+             '--m2-manifest', manifest, 'mk', metadata], text=True)
+        self.assertIn('NATIVE_M2_SATISFIED_BUILDDIRS := make\n', graph)
+        self.assertIn('$(curdir)/flex/compile += $(curdir)/bison/compile\n', graph)
 
     def test_selective_split_package_keeps_its_selected_provider(self):
         packageinfo = self.root / 'metadata'
@@ -283,11 +386,12 @@ class PackageMetadataKconfigTests(unittest.TestCase):
             'Native-Tool-Depends: ENABLE:compiler tool-alias missing-tool\n'
             'Package: inactive\nNative-Dev-Depends: unused\n'
             'Source-Makefile: package/tool/Makefile\n'
-            'Package: installed-tool\nProvides: @tool-alias\n' +
+            'Package: installed-tool\nProvides: @tool-alias\n'
+            'Source-Makefile: package/alt/Makefile\nPackage: alternate\nProvides: installed-tool\n' +
             ''.join(f'Source-Makefile: package/{name}/Makefile\nPackage: {name}\n'
                     for name in ('headers', 'generator', 'sdk', 'compiler')))
         config = self.root / '.config'
-        config.write_text('CONFIG_PACKAGE_consumer=y\nCONFIG_ENABLE=y\n')
+        config.write_text('CONFIG_PACKAGE_consumer=y\nCONFIG_ENABLE=y\nCONFIG_PACKAGE_alternate=m\n')
         manifest = self.root / 'root.json'
         manifest.write_text(json.dumps({'installed_packages': {'installed-tool': '1', 'headers': '1'}}))
         result = subprocess.run(
@@ -296,6 +400,8 @@ class PackageMetadataKconfigTests(unittest.TestCase):
         self.assertIn('$(curdir)/consumer/compile += $(curdir)/compiler/compile $(curdir)/generator/compile '
                       '$(curdir)/headers/compile $(curdir)/sdk/compile\n', result.stdout)
         self.assertNotIn('$(curdir)/tool/native-extra-pkgs', result.stdout)
+        self.assertIn('$(curdir)/%: export NATIVE_GRAPH_PROVIDERS := tool:tool-alias=installed-tool\n',
+                      result.stdout)
         self.assertEqual(result.stderr.splitlines(), [
             "WARNING: Makefile 'package/consumer/Makefile' has a native tool dependency "
             "on 'missing-tool', which does not exist"])

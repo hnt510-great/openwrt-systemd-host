@@ -32,6 +32,10 @@
 
 ## 开发与验证
 
+- [全仓原生化并行实施方案](native-repo-plan.md)说明 x86/64 全部可用配方的迁移顺序、子 Agent 分工和独立静态验收。
+  [迁移前盘点](native-repo-baseline.md)记录基线修订与缺口。[静态验收报告](native-repo-validation.md)列出本地提交、已解决的依赖和剩余限制。
+  [迁移清单](native-repo-manifest.tsv)可按源码目录、变体或归类筛选。
+  [迁移后本机构建](native-repo-build.md)记录冷启动暴露的依赖问题和实际验证范围。
 - [Fedora GCC 16 原生工具链](native-gcc16-plan.md)已通过[全功能镜像本地验收](native-gcc16-validation.md#gcc16-03-system)。见[升级差异与交付限制](native-gcc16-validation.md#gcc16-03-delivery)和[设备上的 GCC 16](native-development.md#gcc-16-与多架构开发)。
 - [工具链变化与普通包重编](native-package-rebuild-plan.md)说明如何核对重编原因、复用已验证的包，以及[独立更新用户态 Linux 头文件](native-package-rebuild-plan.md#用户态-linux-头文件)。
 - 修改构建系统前先读 [M11 统一构建](native-build-m11-validation.md) 和 [M13 模块划分](native-build-m13.md)。
