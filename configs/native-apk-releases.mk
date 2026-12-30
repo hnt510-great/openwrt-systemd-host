@@ -1206,3 +1206,5 @@ ELF_REBUILD_winpr-hash_3.35.1-r1:=3.35.1-r2
 ELF_REBUILD_xorriso_1.5.8_p2-r1:=1.5.8_p2-r3
 ELF_REBUILD_libmagic-dev_5.45-r1:=5.45-r3
 ELF_REBUILD_libsqlite3-dev_3.55.0-r1:=3.55.0-r3
+ELF_REBUILD_gcc-gnat_16.2.1-r1:=16.2.1-r2
+ELF_REBUILD_gcc-multilib_16.2.1-r1:=16.2.1-r2
