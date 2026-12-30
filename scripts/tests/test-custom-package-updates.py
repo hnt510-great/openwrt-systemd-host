@@ -201,6 +201,28 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse(self.fetcher.downloads)
         self.assertFalse((self.root / 'record').exists())
 
+    def test_sourceforge_tracks_project_archives_across_release_layouts(self):
+        for name, directory in [('trousers', '1.2.4'), ('traceroute', 'traceroute-1.2.4')]:
+            with self.subTest(project=name):
+                path = self.recipe(name)
+                folder = directory.replace('1.2.4', '$(PKG_VERSION)')
+                path.write_text(path.read_text().replace('https://upstream.test/releases/',
+                                                         f'@SF/{name}/{name}/{folder}'))
+                self.entries[name] = {'provider': 'sourceforge', 'project': name}
+                rss = f'https://sourceforge.net/projects/{name}/rss?path=/{name}&limit=100'
+                base = f'https://sourceforge.net/projects/{name}/files/{name}'
+                self.fetcher.data[rss] = (
+                    f'<rss><channel><item><link>{base}/{directory}/{name}-1.2.4.tar.gz/download</link></item>'
+                    f'<item><link>{base}/{name}-1.2.5/README-1.2.5.txt/download</link></item>'
+                    f'<item><link>{base}/1.2.6/{name}-1.2.6-rc1.tar.gz/download</link></item></channel></rss>'
+                ).encode()
+                check = self.updater(False)
+                self.assertEqual(self.execute(check, [name]), 1)
+                result = check.report['packages'][name]
+                self.assertEqual(result['new_version'], '1.2.4')
+                self.assertEqual(result['source'],
+                                 f'https://downloads.sourceforge.net/project/{name}/{name}/{directory}/{name}-1.2.4.tar.gz')
+
     def test_fastfetch_stable_updates_upgrade_legacy_snapshot_versions(self):
         apk = APK
         if not apk.exists():

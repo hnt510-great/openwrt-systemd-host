@@ -383,10 +383,15 @@ def catalog(entry, fetcher, current=None):
                 raise UpdateError('Unexpected Chrome package entry: ' + control.get('Version', ''))
             versions[match[1]] = {'catalog': url, 'hash': valid_hash(control.get('SHA256', '').lower())}
     elif provider == 'sourceforge':
-        url = f'https://sourceforge.net/projects/{entry["project"]}/rss?path=/traceroute&limit=100'
+        project = entry['project']
+        url = f'https://sourceforge.net/projects/{project}/rss?path=/{project}&limit=100'
         data = ET.fromstring(fetcher.get(url))
+        # Release directories differ between projects. Only count source
+        # archives, since a README can precede its corresponding release.
+        name = re.escape(project)
+        archive = re.compile(rf'/projects/{name}/files/{name}/[^/]+/{name}-([0-9]+(?:\.[0-9]+)+)\.tar\.gz/download')
         for item in data.findall('.//item/link'):
-            match = re.search(r'/traceroute-([0-9]+(?:\.[0-9]+)+)/', item.text or '')
+            match = archive.fullmatch(urlparse(item.text or '').path)
             if match:
                 versions[match[1]] = {'catalog': url}
     else:
@@ -458,6 +463,7 @@ def source_location(text):
     url = expand(values['PKG_SOURCE_URL']).split()[0]
     for alias, base in (('@GNOME/', 'https://download.gnome.org/sources/'),
                         ('@GNU/', 'https://ftp.gnu.org/gnu/'),
+                        ('@SF/', 'https://downloads.sourceforge.net/project/'),
                         ('@KERNEL/', 'https://cdn.kernel.org/pub/')):
         if url.startswith(alias):
             url = base + url[len(alias):]
