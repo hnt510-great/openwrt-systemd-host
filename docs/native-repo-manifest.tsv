@@ -1617,7 +1617,7 @@ feeds/packages/utils/base16384	—	base16384 libbase16384	沿用	公共模板覆
 feeds/packages/utils/bash	—	bash	修改	已原生化	NATIVE_CONFIGURE_ARGS	libncurses-dev libreadline-dev	—	改B	审C
 feeds/packages/utils/bc	—	bc	修改	已原生化	NATIVE_CONFIGURE_ARGS	libreadline-dev libncurses-dev	flex bison	改B	审C
 feeds/packages/utils/bcm27xx-eeprom	—	bcm2711-eeprom bcm2712-eeprom bcm27xx-eeprom	沿用	不适用	bcm27xx-utils → @TARGET_bcm27xx	—	—	改B	审C
-feeds/packages/utils/beep	—	beep	修改	公共模板覆盖	include/native-package.mk	—	—	改B	审C
+feeds/packages/utils/beep	—	beep	修改	已原生化	NATIVE_PKG_RUN	—	—	同步	主
 feeds/packages/utils/bigclown/bigclown-control-tool	—	bigclown-control-tool	修改	公共模板覆盖	python3-package.mk	—	python3 python3-build python3-installer python3-setuptools python3-wheel	改B	审C
 feeds/packages/utils/bigclown/bigclown-firmware-tool	—	bigclown-firmware-tool	修改	公共模板覆盖	python3-package.mk	—	python3 python3-build python3-installer python3-setuptools python3-wheel	改B	审C
 feeds/packages/utils/bigclown/bigclown-gateway	—	bigclown-gateway	沿用	公共模板覆盖	python3-package.mk	—	python3 python3-build python3-installer python3-setuptools	改B	审C
@@ -1683,6 +1683,7 @@ feeds/packages/utils/exfatprogs	—	exfat-fsck exfat-mkfs	修改	已原生化	NA
 feeds/packages/utils/eza	—	eza	沿用	公共模板覆盖	rust-package.mk	zlib-dev	—	改B	审C
 feeds/packages/utils/fakeuname	—	fakeuname	沿用	不适用	PKG_HOST_ONLY，原生构建无调用方	—	—	改B	审C
 feeds/packages/utils/fatresize	—	fatresize	修改	已原生化	原生依赖与默认命令 / autoreconf	libparted-dev	autoconf automake libtool	改B	审C
+feeds/packages/utils/fd	—	fd fd-completions	新增	公共模板覆盖	rust-package.mk / Build/Compile/Cargo	—	—	同步	主
 feeds/packages/utils/fft-eval	—	fft-eval	修改	已原生化	原生依赖与默认命令	—	—	改B	审C
 feeds/packages/utils/findutils	—	findutils findutils-locate	修改	已原生化	NATIVE_CONFIGURE_ARGS	—	—	改B	审C
 feeds/packages/utils/findutils	—	findutils-find findutils-xargs	修改	必要保留	仅 m1-host-tools，日常由 findutils 或 xz 提供	—	—	改B	审C
@@ -1717,7 +1718,7 @@ feeds/packages/utils/haserl	—	haserl	修改	已原生化	NATIVE_CONFIGURE_ARGS
 feeds/packages/utils/hashdeep	—	hashdeep	修改	已原生化	原生依赖与默认命令 / autoreconf	—	autoconf automake libtool	改B	审C
 feeds/packages/utils/haveged	—	haveged libhavege libhavege-dev	修改	已原生化	NATIVE_CONFIGURE_ARGS	—	—	改B	审C
 feeds/packages/utils/hd-idle	—	hd-idle	修改	已原生化	NATIVE_PKG_RUN	—	—	改B	审C
-feeds/packages/utils/hdparm	—	hdparm	沿用	公共模板覆盖	include/native-package.mk	—	—	改B	审C
+feeds/packages/utils/hdparm	—	hdparm	修改	已原生化	NATIVE_PKG_RUN	—	—	同步	主
 feeds/packages/utils/hexedit	—	hexedit	沿用	已原生化	原生依赖与默认命令 / autoreconf	libncurses-dev	—	改B	审C
 feeds/packages/utils/hfsprogs	—	hfsfsck mkhfs	修改	已原生化	NATIVE_PKG_RUN	util-linux-dev libopenssl-dev	—	改B	审C
 feeds/packages/utils/hplip	—	hplip-common hplip-sane	修改	已原生化	NATIVE_PKG_RUN / autoreconf	libcups-dev libsane-dev libusb-1.0-dev libjpeg-turbo-dev	autoconf automake libtool python3	改B	审C
@@ -1732,6 +1733,7 @@ feeds/packages/utils/ifuse	—	ifuse	修改	已原生化	NATIVE_CONFIGURE_ARGS /
 feeds/packages/utils/imx-uuc	—	sdimage ufb	沿用	不适用	@TARGET_mxs	—	—	改B	审C
 feeds/packages/utils/inotify-tools	—	inotifywait inotifywatch libinotifytools libinotifytools-dev	修改	公共模板覆盖	rust-package.mk	—	cbindgen	改B	审C
 feeds/packages/utils/io	—	io	修改	已原生化	NATIVE_PKG_RUN	—	—	改B	审C
+feeds/packages/utils/iozone	—	iozone	新增	已原生化	NATIVE_PKG_RUN	—	—	同步	主
 feeds/packages/utils/irqbalance	—	irqbalance	修改	公共模板覆盖	meson.mk	glib2-dev libcap-ng-dev	—	改B	审C
 feeds/packages/utils/joe	—	joe joe-extras	修改	已原生化	原生依赖与默认命令	libncurses-dev	—	改B	审C
 feeds/packages/utils/jq	full	jq-full	修改	已原生化	NATIVE_CONFIGURE_ARGS	oniguruma-dev	—	主	审C
@@ -1765,7 +1767,7 @@ feeds/packages/utils/mbpoll	—	mbpoll	修改	公共模板覆盖	cmake.mk	libmod
 feeds/packages/utils/mbtools	—	mbtools	修改	已原生化	原生依赖与默认命令 / autoreconf	glib2-dev libmodbus-dev	autoconf automake libtool	改B	审C
 feeds/packages/utils/mc	—	mc mc-skins	修改	已原生化	NATIVE_CONFIGURE_ARGS / autoreconf	glib2-dev libncurses-dev util-linux-dev e2fsprogs-dev MC_VFS:libtirpc-dev MC_VFS:libssh2-dev	autoconf automake libtool perl gettext-tools	改B	审C
 feeds/packages/utils/mg	—	mg	修改	已原生化	原生依赖与默认命令	libncurses-dev libpcre2-dev	—	改B	审C
-feeds/packages/utils/mhz	—	mhz	沿用	公共模板覆盖	include/native-package.mk	—	—	改B	审C
+feeds/packages/utils/mhz	—	mhz	修改	已原生化	NATIVE_PKG_RUN	—	—	同步	主
 feeds/packages/utils/micro	—	micro	修改	公共模板覆盖	golang-package.mk	—	—	改B	审C
 feeds/packages/utils/micrond	—	micrond	沿用	公共模板覆盖	include/native-package.mk	—	—	改B	审C
 feeds/packages/utils/minicom	—	minicom	修改	已原生化	原生依赖与默认命令	libncurses-dev	—	改B	审C
@@ -1773,7 +1775,7 @@ feeds/packages/utils/miniflux	—	miniflux	修改	公共模板覆盖	golang-pack
 feeds/packages/utils/mksh	—	mksh	修改	已原生化	NATIVE_PKG_RUN	—	—	改B	审C
 feeds/packages/utils/mktorrent	—	mktorrent	沿用	公共模板覆盖	include/native-package.mk	—	—	改B	审C
 feeds/packages/utils/mmc-utils	—	mmc-utils	修改	已原生化	NATIVE_PKG_RUN	—	—	改B	审C
-feeds/packages/utils/moreutils	—	moreutils	沿用	公共模板覆盖	include/native-package.mk	—	—	改B	审C
+feeds/packages/utils/moreutils	—	moreutils	修改	已原生化	NATIVE_MAKE_INSTALL_FLAGS	—	—	同步	主
 feeds/packages/utils/mox-pkcs11	—	mox-pkcs11	沿用	不适用	@(TARGET_mvebu_cortexa53_DEVICE_ripe_atlas-v5||TARGET_mvebu_cortexa53_DEVICE_cznic_turris-mox)	—	—	改B	审C
 feeds/packages/utils/mpremote	—	mpremote	修改	公共模板覆盖	python3-package.mk	—	python3-hatchling python3-hatch-requirements-txt python3-hatch-vcs python3 python3-build python3-installer	改B	审C
 feeds/packages/utils/mstflint	—	mstflint mstflint-dev	修改	已原生化	NATIVE_CONFIGURE_ARGS / autoreconf	libcurl-dev libexpat-dev liblzma-dev libopenssl-dev libsqlite3-dev libxml2-dev	autoconf automake libtool python3	改B	审C
@@ -1809,7 +1811,7 @@ feeds/packages/utils/pcmciautils	—	pcmciautils	修改	已原生化	NATIVE_PKG_
 feeds/packages/utils/pcsc-lite	—	libpcsclite libpcsclite-dev pcscd	修改	公共模板覆盖	meson.mk	libusb-1.0-dev	—	改B	审C
 feeds/packages/utils/pcsc-tools	—	pcsc-tools	修改	已原生化	原生依赖与默认命令	libpcsclite-dev	—	改B	审C
 feeds/packages/utils/picocom	—	picocom	修改	公共模板覆盖	include/native-package.mk	—	—	改B	审C
-feeds/packages/utils/pigz	—	pigz	修改	已原生化	原生依赖与默认命令	zlib-dev	—	改B	审C
+feeds/packages/utils/pigz	—	pigz	修改	已原生化	NATIVE_PKG_RUN	zlib-dev	—	同步	主
 feeds/packages/utils/podman	—	podman	沿用	已原生化	NATIVE_PKG_RUN	btrfs-progs-dev libgpgme-dev libseccomp-dev OPENWRT_SYSTEMD:systemd-dev PODMAN_SELINUX_SUPPORT:libselinux-dev	golang1.27	改B	审C
 feeds/packages/utils/poemgr	—	poemgr	修改	已原生化	原生依赖与默认命令	libuci-dev libjson-c-dev	—	改B	审C
 feeds/packages/utils/powertop	—	powertop	修改	已原生化	原生依赖与默认命令 / autoreconf	libpci-dev libncurses-dev libnl-dev	autoconf automake libtool gettext-tools	改B	审C
@@ -1929,7 +1931,7 @@ feeds/packages/utils/zsh	—	zsh	沿用	已原生化	NATIVE_PKG_RUN / autoreconf
 feeds/packages/utils/zstd	—	libzstd libzstd-dev zstd	修改	已原生化	NATIVE_PKG_RUN	libzstd-dev zlib-dev liblzma-dev liblz4-dev	—	改B	审C
 feeds/packages/utils/zyxel-reset	—	zyxel-reset	沿用	公共模板覆盖	include/native-package.mk	—	—	改B	审C
 feeds/passwall_luci/luci-app-passwall	—	luci-app-passwall	沿用	公共模板覆盖	luci.mk	—	—	改C	审C
-feeds/passwall_luci/luci-app-passwall	—	luci-i18n-passwall-zh-cn	沿用	公共模板覆盖	luci.mk / po2lmo	—	—	改C	审C
+feeds/passwall_luci/luci-app-passwall	—	luci-i18n-passwall-{zh-cn,zh-tw}	沿用	公共模板覆盖	luci.mk / po2lmo	—	—	改C	审C
 feeds/passwall_packages/chinadns-ng	—	chinadns-ng	沿用	无编译需求	安装规则 / 脚本或数据	—	—	改C	审C
 feeds/passwall_packages/dns2socks	—	dns2socks	沿用	已原生化	NATIVE_PKG_RUN	—	—	改C	审C
 feeds/passwall_packages/geoview	—	geoview	沿用	公共模板覆盖	golang-package.mk	—	—	改C	审C
@@ -3044,7 +3046,7 @@ package/firmware/cypress-firmware	—	cypress-firmware-43012-sdio cypress-firmwa
 package/firmware/cypress-nvram	—	cypress-nvram-4339-sdio	沿用	无编译需求	固件源 / 内核支持阶段	—	—	改A	审A
 package/firmware/firmware-imx	—	firmware-imx	沿用	不适用	@TARGET_imx_cortexa53	—	—	改A	审A
 package/firmware/intel-microcode	—	intel-microcode	沿用	必要保留	内核支持阶段 / iucode-tool	—	—	改A	审A
-package/firmware/ipq-wifi	—	ipq-wifi-8devices_kiwi ipq-wifi-8devices_mango ipq-wifi-alfa-network_ap120c-ax ipq-wifi-aliyun_ap8220 ipq-wifi-arcadyan_aw1000 ipq-wifi-aruba_ap-303 ipq-wifi-aruba_ap-303h ipq-wifi-aruba_ap-325 ipq-wifi-aruba_ap-365 ipq-wifi-askey_sbe1v1k ipq-wifi-asus_rt-ax89x ipq-wifi-avm_fritzbox-4050 ipq-wifi-buffalo_wxr-5950ax12 ipq-wifi-cambiumnetworks_xe34 ipq-wifi-cmcc_mr3000d-ci ipq-wifi-cmcc_rm2-6 ipq-wifi-compex_wpq873 ipq-wifi-dynalink_dl-wrx36 ipq-wifi-edgecore_eap102 ipq-wifi-edimax_cax1800 ipq-wifi-elecom_wrc-x3000gs2 ipq-wifi-glinet_gl-ax1800 ipq-wifi-glinet_gl-axt1800 ipq-wifi-glinet_gl-b3000 ipq-wifi-glinet_gl-x2000 ipq-wifi-huawei_ap4050dn ipq-wifi-ignitenet_ss-w2-ac2600 ipq-wifi-iodata_wn-dax3000gr ipq-wifi-jdcloud_re-cs-02 ipq-wifi-jdcloud_re-ss-01 ipq-wifi-jiorouter_ax6000-jidu6111 ipq-wifi-jiorouter_ax6000-jidu6411 ipq-wifi-jiorouter_ax6000-jidu6611 ipq-wifi-jiorouter_ax6000-jidu6711 ipq-wifi-jiorouter_ax6000-jidu6811 ipq-wifi-jiorouter_ax6000-jidu6911 ipq-wifi-link_nn6000 ipq-wifi-linksys_homewrk ipq-wifi-linksys_mr2000 ipq-wifi-linksys_mr5500 ipq-wifi-linksys_mr6350 ipq-wifi-linksys_mr7350 ipq-wifi-linksys_mr7500 ipq-wifi-linksys_mr9000 ipq-wifi-linksys_mx2000 ipq-wifi-linksys_mx4200 ipq-wifi-linksys_mx5300 ipq-wifi-linksys_mx5500 ipq-wifi-linksys_mx6200 ipq-wifi-linksys_mx8500 ipq-wifi-linksys_spnmx56 ipq-wifi-linksys_whw03 ipq-wifi-liteon_wpx8324 ipq-wifi-meraki_mr30h ipq-wifi-meraki_underdog ipq-wifi-meraki_z3 ipq-wifi-netgear_lbr20 ipq-wifi-netgear_rax120v2 ipq-wifi-netgear_rbk20 ipq-wifi-netgear_rbk350 ipq-wifi-netgear_rbk40 ipq-wifi-netgear_rbk750 ipq-wifi-netgear_rbk850 ipq-wifi-netgear_sxk80 ipq-wifi-netgear_wax214 ipq-wifi-netgear_wax218 ipq-wifi-netgear_wax610 ipq-wifi-netgear_wax610y ipq-wifi-netgear_wax620 ipq-wifi-netgear_wax630 ipq-wifi-prpl_haze ipq-wifi-qihoo_360v6 ipq-wifi-qnap_301w ipq-wifi-redmi_ax6 ipq-wifi-skspruce_wia3300-20 ipq-wifi-spectrum_sax1v1k ipq-wifi-tcl_linkhub-hh500v ipq-wifi-tplink_archer-ax55-v1 ipq-wifi-tplink_archer-c59-v1 ipq-wifi-tplink_archer-c6-v2 ipq-wifi-tplink_archer-c60-v1 ipq-wifi-tplink_archer-c60-v2 ipq-wifi-tplink_archer-c60-v3 ipq-wifi-tplink_deco-m5 ipq-wifi-tplink_deco-x80-5g ipq-wifi-tplink_eap225-wall-v2 ipq-wifi-tplink_eap610-outdoor ipq-wifi-tplink_eap620-hd-v2 ipq-wifi-tplink_eap620-hd-v3 ipq-wifi-tplink_eap620hd-v1 ipq-wifi-tplink_eap623-outdoor-hd-v1 ipq-wifi-tplink_eap625-outdoor-hd-v1 ipq-wifi-tplink_eap650-outdoor-v1 ipq-wifi-tplink_eap660hd-v1 ipq-wifi-tplink_re700x ipq-wifi-tplink_tl-wa1201-v2 ipq-wifi-ubnt_unifi-6-pro ipq-wifi-ubnt_utr ipq-wifi-wallys_dr40x9 ipq-wifi-wallys_dr5018s ipq-wifi-wallys_dr6018s ipq-wifi-xiaomi_aiot-ac2350 ipq-wifi-xiaomi_ax3600 ipq-wifi-xiaomi_ax6000 ipq-wifi-xiaomi_ax9000 ipq-wifi-xiaomi_redmi-ax5400 ipq-wifi-xunison_exigo-hub-d50-5g ipq-wifi-yuncore_ax830 ipq-wifi-yuncore_ax850 ipq-wifi-yuncore_ax880 ipq-wifi-yuncore_fap650 ipq-wifi-yyets_le1 ipq-wifi-zbtlink_zbt-z800ax ipq-wifi-zte_mf269 ipq-wifi-zte_mf286ar ipq-wifi-zte_mf286c ipq-wifi-zte_mf287 ipq-wifi-zte_mf287plus ipq-wifi-zte_t5400 ipq-wifi-zyxel_nbg7815 ipq-wifi-zyxel_nwa110ax ipq-wifi-zyxel_nwa210ax ipq-wifi-zyxel_scr50axe ipq-wifi-zyxel_wsq50	沿用	不适用	@(TARGET_ath79||TARGET_ipq40xx||TARGET_ipq806x||TARGET_qualcommax||TARGET_qualcommbe)	—	—	改A	审A
+package/firmware/ipq-wifi	—	ipq-wifi-8devices_kiwi ipq-wifi-8devices_mango ipq-wifi-alfa-network_ap120c-ax ipq-wifi-aliyun_ap8220 ipq-wifi-arcadyan_aw1000 ipq-wifi-aruba_ap-303 ipq-wifi-aruba_ap-303h ipq-wifi-aruba_ap-325 ipq-wifi-aruba_ap-365 ipq-wifi-askey_sbe1v1k ipq-wifi-asus_rt-ax89x ipq-wifi-avm_fritzbox-4050 ipq-wifi-buffalo_wxr-5950ax12 ipq-wifi-cambiumnetworks_xe34 ipq-wifi-cmcc_mr3000d-ci ipq-wifi-cmcc_rm2-6 ipq-wifi-compex_wpq873 ipq-wifi-dynalink_dl-wrx36 ipq-wifi-edgecore_eap102 ipq-wifi-edimax_cax1800 ipq-wifi-elecom_wrc-x3000gs2 ipq-wifi-glinet_gl-ax1800 ipq-wifi-glinet_gl-axt1800 ipq-wifi-glinet_gl-b3000 ipq-wifi-glinet_gl-x2000 ipq-wifi-huawei_ap4050dn ipq-wifi-ignitenet_ss-w2-ac2600 ipq-wifi-iodata_wn-dax3000gr ipq-wifi-iodata_wn-dax5400qr ipq-wifi-jdcloud_re-cs-02 ipq-wifi-jdcloud_re-ss-01 ipq-wifi-jiorouter_ax6000-jidu6111 ipq-wifi-jiorouter_ax6000-jidu6411 ipq-wifi-jiorouter_ax6000-jidu6611 ipq-wifi-jiorouter_ax6000-jidu6711 ipq-wifi-jiorouter_ax6000-jidu6811 ipq-wifi-jiorouter_ax6000-jidu6911 ipq-wifi-link_nn6000 ipq-wifi-linksys_homewrk ipq-wifi-linksys_mr2000 ipq-wifi-linksys_mr5500 ipq-wifi-linksys_mr6350 ipq-wifi-linksys_mr7350 ipq-wifi-linksys_mr7500 ipq-wifi-linksys_mr9000 ipq-wifi-linksys_mx2000 ipq-wifi-linksys_mx4200 ipq-wifi-linksys_mx5300 ipq-wifi-linksys_mx5500 ipq-wifi-linksys_mx6200 ipq-wifi-linksys_mx8500 ipq-wifi-linksys_spnmx56 ipq-wifi-linksys_whw03 ipq-wifi-liteon_wpx8324 ipq-wifi-meraki_mr30h ipq-wifi-meraki_underdog ipq-wifi-meraki_z3 ipq-wifi-netgear_lbr20 ipq-wifi-netgear_rax120v2 ipq-wifi-netgear_rbk20 ipq-wifi-netgear_rbk350 ipq-wifi-netgear_rbk40 ipq-wifi-netgear_rbk750 ipq-wifi-netgear_rbk850 ipq-wifi-netgear_sxk80 ipq-wifi-netgear_wax214 ipq-wifi-netgear_wax218 ipq-wifi-netgear_wax610 ipq-wifi-netgear_wax610y ipq-wifi-netgear_wax620 ipq-wifi-netgear_wax630 ipq-wifi-prpl_haze ipq-wifi-qihoo_360v6 ipq-wifi-qnap_301w ipq-wifi-redmi_ax6 ipq-wifi-skspruce_wia3300-20 ipq-wifi-spectrum_sax1v1k ipq-wifi-tcl_linkhub-hh500v ipq-wifi-tplink_archer-ax55-v1 ipq-wifi-tplink_archer-c59-v1 ipq-wifi-tplink_archer-c6-v2 ipq-wifi-tplink_archer-c60-v1 ipq-wifi-tplink_archer-c60-v2 ipq-wifi-tplink_archer-c60-v3 ipq-wifi-tplink_deco-m5 ipq-wifi-tplink_deco-x80-5g ipq-wifi-tplink_eap225-wall-v2 ipq-wifi-tplink_eap610-outdoor ipq-wifi-tplink_eap620-hd-v2 ipq-wifi-tplink_eap620-hd-v3 ipq-wifi-tplink_eap620hd-v1 ipq-wifi-tplink_eap623-outdoor-hd-v1 ipq-wifi-tplink_eap625-outdoor-hd-v1 ipq-wifi-tplink_eap650-outdoor-v1 ipq-wifi-tplink_eap660hd-v1 ipq-wifi-tplink_re700x ipq-wifi-tplink_tl-wa1201-v2 ipq-wifi-ubnt_unifi-6-pro ipq-wifi-ubnt_utr ipq-wifi-wallys_dr40x9 ipq-wifi-wallys_dr5018s ipq-wifi-wallys_dr6018s ipq-wifi-xiaomi_aiot-ac2350 ipq-wifi-xiaomi_ax3600 ipq-wifi-xiaomi_ax6000 ipq-wifi-xiaomi_ax9000 ipq-wifi-xiaomi_redmi-ax5400 ipq-wifi-xunison_exigo-hub-d50-5g ipq-wifi-yuncore_ax830 ipq-wifi-yuncore_ax850 ipq-wifi-yuncore_ax880 ipq-wifi-yuncore_fap650 ipq-wifi-yyets_le1 ipq-wifi-zbtlink_zbt-z800ax ipq-wifi-zte_mf269 ipq-wifi-zte_mf286ar ipq-wifi-zte_mf286c ipq-wifi-zte_mf287 ipq-wifi-zte_mf287plus ipq-wifi-zte_t5400 ipq-wifi-zyxel_nbg7815 ipq-wifi-zyxel_nwa110ax ipq-wifi-zyxel_nwa210ax ipq-wifi-zyxel_scr50axe ipq-wifi-zyxel_wsq50	沿用	不适用	@(TARGET_ath79||TARGET_ipq40xx||TARGET_ipq806x||TARGET_qualcommax||TARGET_qualcommbe)	—	—	改A	审A
 package/firmware/lantiq/dsl-vr10-firmware-xdsl	—	dsl-vr10-firmware-xdsl	沿用	不适用	@(TARGET_ipq806x||TARGET_intel_mips||TARGET_lantiq)	—	—	改A	审A
 package/firmware/lantiq/dsl-vrx200-firmware-xdsl	—	dsl-vrx200-firmware-xdsl-a dsl-vrx200-firmware-xdsl-a-patch dsl-vrx200-firmware-xdsl-b dsl-vrx200-firmware-xdsl-b-patch	沿用	不适用	@(TARGET_lantiq_xrx200||TARGET_lantiq_xrx200_legacy)	—	—	改A	审A
 package/firmware/lantiq/dsl_vr11_firmware_xdsl	—	dsl_vr11_firmware_xdsl	沿用	不适用	@TARGET_ipq40xx	—	—	改A	审A
