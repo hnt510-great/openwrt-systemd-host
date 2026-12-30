@@ -231,23 +231,18 @@ endef
 $(eval $(call KernelPackage,lib-raid6))
 
 
+XOR_NEON_FILES:=$(wildcard $(LINUX_DIR)/arch/$(LINUX_KARCH)/lib/xor-neon*.ko)
+
 define KernelPackage/lib-xor
   SUBMENU:=$(LIB_MENU)
   TITLE:=XOR blocks algorithm support
   HIDDEN:=1
   KCONFIG:=CONFIG_XOR_BLOCKS
-ifneq ($(wildcard $(LINUX_DIR)/arch/$(LINUX_KARCH)/lib/xor-neon.ko),)
-  FILES:= \
-    $(LINUX_DIR)/crypto/xor.ko@lt7.3 \
-    $(LINUX_DIR)/lib/raid/xor/xor.ko@ge7.3 \
-    $(LINUX_DIR)/arch/$(LINUX_KARCH)/lib/xor-neon.ko
-  AUTOLOAD:=$(call AutoProbe,xor-neon xor)
-else
   FILES:= \
 	$(LINUX_DIR)/crypto/xor.ko@lt7.3 \
-	$(LINUX_DIR)/lib/raid/xor/xor.ko@ge7.3
-  AUTOLOAD:=$(call AutoProbe,xor)
-endif
+	$(LINUX_DIR)/lib/raid/xor/xor.ko@ge7.3 \
+	$(XOR_NEON_FILES)
+  AUTOLOAD:=$(call AutoProbe,$(basename $(notdir $(XOR_NEON_FILES))) xor)
 endef
 
 define KernelPackage/lib-xor/description
