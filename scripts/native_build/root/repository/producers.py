@@ -18,7 +18,7 @@ class ProducerSourceConflict(RuntimeError):
 
 
 def selected_variant_outputs(work: Path, source: str) -> dict[str, str]:
-    """Resolve the selected base names and ABI suffixes of a sole active variant."""
+    """Resolve the uniquely owned APK outputs of an active variant."""
     from native_build.image.selection import format_abi_suffix, parse_kconfig, parse_packageinfo
 
     recipe, _, variant = source.partition(':')
@@ -36,7 +36,9 @@ def selected_variant_outputs(work: Path, source: str) -> dict[str, str]:
     prefix = f'$(curdir)/{path}/'
     variants = [v for line in lines if line.startswith(prefix + 'variants += ')
                 for v in line.split(' += ', 1)[1].split()]
-    if variants != [variant]:
+    # Sibling variants can build together. Require one graph entry for this
+    # variant and check ownership per final APK name below.
+    if variants.count(variant) != 1:
         return {}
     # Development packages can be enabled only by the native dependency graph.
     extras = {name for line in lines if line.startswith(prefix + 'native-extra-pkgs += ')

@@ -99,3 +99,25 @@
 | passwall_packages | `native-repo/x86-64-20261230-passwall_packages` | `04fa4f06a1775995d3e3c8ac21c206d4a581b7e5` |
 | passwall_luci | `native-repo/x86-64-20261230-passwall_luci` | `c3277a93f2d741bbd8ad51a6127ff652c4ecbc91` |
 | taskplan | `native-repo/x86-64-20261230-taskplan` | `f9ca718aebe80768a679585e67a038432683cd62` |
+
+## 合并后的定向修复
+
+2026-12-30，主仓和 8 个 Git feed 快进至各自的本地 `main`。以主仓 `b6c164b1dae0` 为审核起点，
+集中修复本次原生化引入的问题。下表为静态检查、隔离用例和已有资产的只读预检。
+
+| 改动 | 验收依据 |
+| --- | --- |
+| DAHDI 头文件 | 延迟展开解包命令。Make 变量检查得到 `tar`、`dahdi-headers-3.4.0` 独立目录和固定的 `dahdi-linux-3.4.0.tar.gz`。 |
+| [构建依赖与复用](native-package-rebuild-plan.md#复用条件) | 递归 Make 和直接查询都使用选包图的实际提供者。真实配方分别解析到 `libwolfsslcpu-crypto-dev` 和 `openssh-client-gssapi`。隔离用例检查提供者变化后失效、相同输入复用和安装身份不符时拒绝。 |
+| SmartDNS | 用旧账本和双选图确认 `server`、`ui` 分别拥有 `smartdns`、`smartdns-ui`。[移交测试](../scripts/tests/test-native-producer-handoff.py)覆盖 ABI 展开后同名、过期图及事务回滚。 |
+| Xray 独立服务 | 两个数据包在 `/usr/share/xray` 提供相对链接。用真实下载文件在临时目录执行安装宏，链接目标和两份 SHA-256 均符合配方。共用的 `PKG_RELEASE` 升至 2，`v2ray-geosite-ir` 同步升版，内容未改。 |
+| Go 模块准备 | 在 `dl/go-mod-cache/.openwrt` 保存按输入核验的回执。离线并发请求只准备一次。外部锁文件改动、登记文件或模块目录缺失、解包中断均使回执失效。复用时核对登记路径的文件身份，不逐文件扫描模块内的源码。 |
+| CoreDNS | 检查自定义 Go 清单时定位到 packages `e263e3bd3` 引入的 Make 条件错误。改在配方入口选择锁文件，默认与插件两种模式均能展开，插件模式下载和配置共用 `plugins.mod` 和 `plugins.sum`。 |
+
+当前配置预检允许复用 `m2-f78700a16c03407b` 和本地 `7.4.0-6-amd64`，没有新增冻结包。
+Go 公共模板本身参与编译输入，首次应用修复后相关配方可能重编。此次未重新构建包、内核或镜像，未运行 VM 或设备验证。
+已有的 bridger VLAN 内核缺口、AppArmor 和 NumPy 的旧依赖声明未计入本次修复。
+
+修复后的 packages `34adae2dfc1e`、passwall_packages `b9b8a4f29a95` 已纳入
+[恢复清单](../configs/feed-mirrors-snapshot.json)，6 份镜像补丁均可重放到相同的树。
+telephony 单独记录为 `bc45a4078d5ecd19506e6d83476fd09148de29e7`。

@@ -3516,9 +3516,18 @@ index 0000000000000000000000000000000000000000..977f1818b7e430e14c1e73cac0c88a01
 ++source = "registry+https://github.com/rust-lang/crates.io-index"
 ++checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 diff --git a/v2ray-geodata/Makefile b/v2ray-geodata/Makefile
-index 019c01e006e487f9b0a88466f56196c9f5c5471e..e90cbee1fb3020a2cb81fb07d4c1462430842eed 100644
+index 019c01e006e487f9b0a88466f56196c9f5c5471e..6c0412fb26666ae65e673458759ded4f93fd48ba 100644
 --- a/v2ray-geodata/Makefile
 +++ b/v2ray-geodata/Makefile
+@@ -5,7 +5,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=v2ray-geodata
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_LICENSE_FILES:=LICENSE
+ PKG_MAINTAINER:=Tianling Shen <cnsztl@immortalwrt.org>
 @@ -30,6 +30,15 @@ define Download/geosite
    HASH:=97d21e2974f5003e82a87371094a6c4250c17ea532e20037abfca982071b31b6
  endef
@@ -3543,7 +3552,7 @@ index 019c01e006e487f9b0a88466f56196c9f5c5471e..e90cbee1fb3020a2cb81fb07d4c14624
    VERSION:=$(GEOIP_VER).$(PKG_RELEASE)
    LICENSE:=CC-BY-SA-4.0
  endef
-@@ -48,19 +58,29 @@ endef
+@@ -48,32 +58,51 @@ endef
  define Package/v2ray-geosite
    $(call Package/v2ray-geodata/template)
    TITLE:=Geosite List for V2Ray
@@ -3578,16 +3587,27 @@ index 019c01e006e487f9b0a88466f56196c9f5c5471e..e90cbee1fb3020a2cb81fb07d4c14624
  
  define Build/Compile
  endef
-@@ -75,5 +95,12 @@ define Package/v2ray-geosite/install
- 	$(INSTALL_DATA) $(DL_DIR)/$(GEOSITE_FILE) $(1)/usr/share/v2ray/geosite.dat
+ 
+ define Package/v2ray-geoip/install
+-	$(INSTALL_DIR) $(1)/usr/share/v2ray
++	$(INSTALL_DIR) $(1)/usr/share/v2ray $(1)/usr/share/xray
+ 	$(INSTALL_DATA) $(DL_DIR)/$(GEOIP_FILE) $(1)/usr/share/v2ray/geoip.dat
++	$(LN) ../v2ray/geoip.dat $(1)/usr/share/xray/geoip.dat
  endef
  
+ define Package/v2ray-geosite/install
+-	$(INSTALL_DIR) $(1)/usr/share/v2ray
++	$(INSTALL_DIR) $(1)/usr/share/v2ray $(1)/usr/share/xray
+ 	$(INSTALL_DATA) $(DL_DIR)/$(GEOSITE_FILE) $(1)/usr/share/v2ray/geosite.dat
++	$(LN) ../v2ray/geosite.dat $(1)/usr/share/xray/geosite.dat
++endef
++
 +define Package/v2ray-geosite-ir/install
 +	$(INSTALL_DIR) $(1)/usr/share/v2ray $(1)/usr/share/xray
 +	$(INSTALL_DATA) $(DL_DIR)/$(GEOSITE_IRAN_FILE) $(1)/usr/share/v2ray/iran.dat
 +	$(LN) ../v2ray/iran.dat $(1)/usr/share/xray/iran.dat
-+endef
-+
+ endef
+ 
  $(eval $(call BuildPackage,v2ray-geoip))
  $(eval $(call BuildPackage,v2ray-geosite))
 +$(eval $(call BuildPackage,v2ray-geosite-ir))

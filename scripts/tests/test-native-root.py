@@ -232,6 +232,16 @@ class ActivationTests(unittest.TestCase):
             self.assertEqual(json.loads(manifest.read_text())['generation_id'], 'old')
             self.assertFalse(list(base.glob('.native-root-backup.*')))
 
+    def test_overlay_rejects_a_different_provider_of_the_requested_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            upper = Path(tmp)
+            db = upper / 'usr/lib/apk/db/installed'
+            db.parent.mkdir(parents=True)
+            db.write_text('P:other\nV:1\np:client\n\n')
+            with self.assertRaisesRegex(RuntimeError, 'selected build providers.*client-gssapi'):
+                overlay.verify_overlay_packages(upper, upper, {}, {}, {}, {}, {}, {},
+                                                requested={'client-gssapi'})
+
     def test_overlay_uses_only_declared_tool_commands_and_honors_root_priority(self):
         with tempfile.TemporaryDirectory() as tmp:
             root, upper = (Path(tmp) / name for name in ('root', 'upper'))

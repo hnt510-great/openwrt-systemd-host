@@ -168,13 +168,18 @@ sub eval_config_expr($$) {
 	return $result;
 }
 
+sub package_apk_name {
+	my ($pkg) = @_;
+	my $name = $pkg->{name};
+	return $name if $name =~ /^kmod-/ || !defined $pkg->{abi_version};
+	return $name . ($name =~ /\d$/ ? "-" : "") . $pkg->{abi_version};
+}
+
 sub package_abi_names() {
 	my %abimap;
 	my @abipkgs = grep { !/^kmod-/ and defined $package{$_}->{abi_version} } keys %package;
 	foreach my $name (@abipkgs) {
-		my $pkg = $package{$name};
-		my $abipkg = $name . ($name =~ /\d$/ ? "-" : "") . $pkg->{abi_version};
-		$abimap{$abipkg} = $name;
+		$abimap{package_apk_name($package{$name})} = $name;
 	}
 	return %abimap;
 }
@@ -853,6 +858,7 @@ sub gen_package_mk_selective() {
 	};
 	# Resolve in activation order: an earlier dependency can select the
 	# provider for a later one. Only report missing dependencies when emitting edges.
+	my %providers;
 	my $each_native_dep = sub {
 		my ($visit, $source, @owners) = @_;
 		for my $kind (qw(native_dev_depends native_tool_depends)) {
@@ -870,7 +876,13 @@ sub gen_package_mk_selective() {
 					push @diagnostics, [$source, '', $tool ? 'native tool' : 'native', $dep];
 					next;
 				}
-				next if $tool && $root_pkgs{$dp->{name}};
+				# Record only the final graph's choices. Development hashes
+				# belong to the base package, tool identities to the full APK.
+				my $provider = $tool ? package_apk_name($dp) : $dp->{name};
+				if (defined $source && $provider ne $dep) {
+					$providers{($tool ? 'tool:' : 'dev:') . $dep} = $provider;
+				}
+				next if $tool && $root_pkgs{$provider};
 				$visit->($dp, $dep, 1);
 			}
 		}
@@ -985,10 +997,10 @@ sub gen_package_mk_selective() {
 		}
 		%previous = %extra_pkg;
 	}
-	# One private variable for package submakes, never a profile edit or
-	# thousands of exported CONFIG_PACKAGE_* variables in the image phase.
+	# Export to package targets only. With a pattern rule, "private export"
+	# hides the value from the recipe environment on GNU Make 4.4.
 	my @projected = sort grep { defined $package{$_} } keys %extra_pkg;
-	printf "\$(curdir)/%%: private export NATIVE_GRAPH_PACKAGES := %s\n", join(' ', @projected)
+	printf "\$(curdir)/%%: export NATIVE_GRAPH_PACKAGES := %s\n", join(' ', @projected)
 		if (@projected || length $extra_packages) && !$kernel_track;
 
 	if ($have_kernel_manifest) {
@@ -1193,6 +1205,11 @@ sub gen_package_mk_selective() {
 			}
 		}
 	}
+
+	# Scope the map like NATIVE_GRAPH_PACKAGES. An empty export also tells
+	# recursive package makes that no lookup in .packagedeps is necessary.
+	printf "\$(curdir)/%%: export NATIVE_GRAPH_PROVIDERS :=%s\n",
+		join('', map { " $_=$providers{$_}" } sort keys %providers) unless $kernel_track;
 
 	my %satisfied = map { $_ => 1 } (@m2_satisfied_dirs, @kernel_satisfied_dirs);
 	my %reachable;

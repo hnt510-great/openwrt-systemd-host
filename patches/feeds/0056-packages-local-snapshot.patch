@@ -3566,16 +3566,15 @@ index 813d02fb623bd4d136d3970983fbeeb0dc69a3e1..647c869d05b71a907deb90a748782a85
  $(eval $(call BuildModule,xmerl,xmerl))
 +$(eval $(call BuildPackage,erlang-dev))
 diff --git a/lang/golang/README.md b/lang/golang/README.md
-index 0bfbc51b3504d549e6e9e0105b6b3bee478c80f2..63a50147ac7d1e8ba58b73b8cb8e59dd6706cacf 100644
+index 0bfbc51b3504d549e6e9e0105b6b3bee478c80f2..d9e68427c19f1656711e09e37cbfd583af677911 100644
 --- a/lang/golang/README.md
 +++ b/lang/golang/README.md
-@@ -3,15 +3,27 @@
+@@ -3,15 +3,34 @@
  Upstream Go releases are announced on [golang-announce](https://groups.google.com/g/golang-announce).
  Source archives and checksums are published at [go.dev/dl](https://go.dev/dl).
  
 -## Relevant directories and files
-+## Native consumers
- 
+-
 -- `lang/golang/golang/` - Dummy package pointing to `GO_DEFAULT_VERSION` so
 -  consumers can depend on the default toolchain via `PKG_BUILD_DEPENDS:=golang/host`.
 -- `lang/golang/golang1.<minor>/` - Versioned Go toolchain package directory.
@@ -3583,6 +3582,8 @@ index 0bfbc51b3504d549e6e9e0105b6b3bee478c80f2..63a50147ac7d1e8ba58b73b8cb8e59dd
 -  build variables.
 -- `lang/golang/golang-bump-packages.sh` - Helper script for bumping Go consumer
 -  packages in stable branches.
++## Native consumers
++
 +For x86/64, set GO_PKG before including golang-package.mk. The template
 +selects the signed golang1.27 APK and its matching source package, and runs
 +Go in the package sandbox. Use GO_MODULE_SUBDIR for a nested module and
@@ -3593,6 +3594,13 @@ index 0bfbc51b3504d549e6e9e0105b6b3bee478c80f2..63a50147ac7d1e8ba58b73b8cb8e59dd
 +pinned Linux amd64 Go distribution. It rejects changes to the manifests.
 +Go projects with a vendor/modules.txt use the upstream vendor tree.
 +Compilation receives a read-only module cache and GOPROXY=off.
++
++The download step keeps receipts under `$(DL_DIR)/go-mod-cache/.openwrt`.
++On a cache hit it checks the files and module directories reported by Go
++without rescanning their contents. A missing recorded path, an interrupted
++extraction or changed inputs trigger preparation again.
++List external manifests, patches and local replacement archives in
++`GO_MODULE_EXTRA_DEPS` when overriding `GoPackage/Prepare/Manifests`.
 +
 +## Updating the Go toolchain
 +
@@ -3605,7 +3613,7 @@ index 0bfbc51b3504d549e6e9e0105b6b3bee478c80f2..63a50147ac7d1e8ba58b73b8cb8e59dd
  
  ## Commit format
  
-@@ -27,58 +39,3 @@ Include the upstream release link in the commit body:
+@@ -27,58 +46,3 @@ Include the upstream release link in the commit body:
  ```yaml
  Changes: https://github.com/golang/go/issues?q=milestone%3AGo1.<minor>.<patch>+label%3ACherryPickApproved
  ```
@@ -3666,10 +3674,10 @@ index 0bfbc51b3504d549e6e9e0105b6b3bee478c80f2..63a50147ac7d1e8ba58b73b8cb8e59dd
 -```
 diff --git a/lang/golang/download-modules.sh b/lang/golang/download-modules.sh
 new file mode 100644
-index 0000000000000000000000000000000000000000..f37f58535af7b293395cb229980439d1a680e269
+index 0000000000000000000000000000000000000000..b20ad17401594e69dc795ad90c851ab8ee6ce0f8
 --- /dev/null
 +++ b/lang/golang/download-modules.sh
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,43 @@
 +#!/bin/sh
 +# SPDX-License-Identifier: GPL-2.0-only
 +set -eu
@@ -3693,6 +3701,7 @@ index 0000000000000000000000000000000000000000..f37f58535af7b293395cb229980439d1
 +export GOROOT="$tmp/go" GOSUMDB=sum.golang.org
 +unset GONOSUMDB GOPRIVATE
 +manifests > "$tmp/locked"
++: > "$tmp/modules.json"
 +for module in "$@"; do
 +	[ ! -f "$module/vendor/modules.txt" ] || continue
 +	if [ ! -f "$module/go.mod" ]; then
@@ -3705,7 +3714,7 @@ index 0000000000000000000000000000000000000000..f37f58535af7b293395cb229980439d1
 +	fi
 +	# Go 1.17+ without 'all' fetches the modules required by the manifest.
 +	# A release missing sums must receive a reviewed lock update first.
-+	(cd "$module" && "$GOROOT/bin/go" mod download)
++	(cd "$module" && "$GOROOT/bin/go" mod download -json) >> "$tmp/modules.json"
 +done
 +manifests > "$tmp/downloaded"
 +if ! cmp -s "$tmp/locked" "$tmp/downloaded"; then
@@ -4850,7 +4859,7 @@ index f1bb70f273b9411c185ef06a60bd19dd11e784cb..00000000000000000000000000000000
 -  Host/Install=$$(call GoHost/Host/Install/Src,$$(1))
 -endef
 diff --git a/lang/golang/golang-package.mk b/lang/golang/golang-package.mk
-index 512837a97c39384bb5720b5ea201bcbdcaa90bd4..edf71c70162642a850e5a97efb5e7edfc4c0620a 100644
+index 512837a97c39384bb5720b5ea201bcbdcaa90bd4..7d044bc99aef4c4e1bdd0ad8311f845d062548ab 100644
 --- a/lang/golang/golang-package.mk
 +++ b/lang/golang/golang-package.mk
 @@ -51,7 +51,7 @@ include $(GO_INCLUDE_DIR)/golang-values.mk
@@ -4880,7 +4889,7 @@ index 512837a97c39384bb5720b5ea201bcbdcaa90bd4..edf71c70162642a850e5a97efb5e7edf
  
  ifdef CONFIG_PKG_ASLR_PIE_ALL
    ifeq ($(strip $(PKG_ASLR_PIE)),1)
-@@ -161,151 +157,119 @@ ifdef CONFIG_GOLANG_SPECTRE
+@@ -161,151 +157,124 @@ ifdef CONFIG_GOLANG_SPECTRE
    endif
  endif
  
@@ -4986,14 +4995,6 @@ index 512837a97c39384bb5720b5ea201bcbdcaa90bd4..edf71c70162642a850e5a97efb5e7edf
 -	$(GO_GENERAL_BUILD_CONFIG_VARS) \
 -	$(GO_PKG_BUILD_CONFIG_VARS) \
 -	$(SHELL) $(GO_INCLUDE_DIR)golang-build.sh configure
--endef
--
--# 1: additional arguments for go command line (optional)
--define GoPackage/Build/Compile
--	$(GO_GENERAL_BUILD_CONFIG_VARS) \
--	$(GO_PKG_BUILD_CONFIG_VARS) \
--	$(GO_PKG_VARS) \
--	$(SHELL) $(GO_INCLUDE_DIR)golang-build.sh build $(GO_PKG_INSTALL_ARGS) $(1)
 +# Keep the same language files, test data and recipe extras for source APKs.
 +define GoPackage/Package/Install/Src
 +	$(INSTALL_DIR) "$(1)$(GO_PKG_BUILD_DEPENDS_PATH)/src/$(GO_PKG)"
@@ -5003,16 +5004,19 @@ index 512837a97c39384bb5720b5ea201bcbdcaa90bd4..edf71c70162642a850e5a97efb5e7edf
 +		$(TAR) -cf - -T - | $(TAR) -C "$(1)$(GO_PKG_BUILD_DEPENDS_PATH)/src/$(GO_PKG)" -xf -
  endef
  
--define GoPackage/Build/InstallDev
-+define GoPackage/Package/Install
-+	$(if $(filter 1,$(GO_PKG_SOURCE_ONLY)),,$(call GoPackage/Package/Install/Bin,$(1)))
- 	$(call GoPackage/Package/Install/Src,$(1))
- endef
- 
--define GoPackage/Package/Install/Bin
+-# 1: additional arguments for go command line (optional)
+-define GoPackage/Build/Compile
 -	$(GO_GENERAL_BUILD_CONFIG_VARS) \
 -	$(GO_PKG_BUILD_CONFIG_VARS) \
--	$(SHELL) $(GO_INCLUDE_DIR)golang-build.sh install_bin "$(1)"
+-	$(GO_PKG_VARS) \
+-	$(SHELL) $(GO_INCLUDE_DIR)golang-build.sh build $(GO_PKG_INSTALL_ARGS) $(1)
++define GoPackage/Package/Install
++	$(if $(filter 1,$(GO_PKG_SOURCE_ONLY)),,$(call GoPackage/Package/Install/Bin,$(1)))
++	$(call GoPackage/Package/Install/Src,$(1))
+ endef
+ 
+-define GoPackage/Build/InstallDev
+-	$(call GoPackage/Package/Install/Src,$(1))
 +NATIVE_GO_VERSION:=$(GO_DEFAULT_VERSION)
 +NATIVE_GO:=/usr/lib/go-$(NATIVE_GO_VERSION)/bin/go
 +# Build/Compile is expanded once before the archive is unpacked.
@@ -5025,6 +5029,7 @@ index 512837a97c39384bb5720b5ea201bcbdcaa90bd4..edf71c70162642a850e5a97efb5e7edf
 +GO_DOWNLOAD_FILE:=go1.27.5.linux-amd64.tar.gz
 +GO_DOWNLOAD_HASH:=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
 +GO_DOWNLOAD_SCRIPT:=$(GO_INCLUDE_DIR)/download-modules.sh
++GO_CACHE_SCRIPT:=$(GO_INCLUDE_DIR)/module-cache.py
 +
 +define Download/go-module-tool
 +  FILE:=$(GO_DOWNLOAD_FILE)
@@ -5032,10 +5037,10 @@ index 512837a97c39384bb5720b5ea201bcbdcaa90bd4..edf71c70162642a850e5a97efb5e7edf
 +  HASH:=$(GO_DOWNLOAD_HASH)
  endef
  
--define GoPackage/Package/Install/Src
+-define GoPackage/Package/Install/Bin
 -	$(GO_GENERAL_BUILD_CONFIG_VARS) \
 -	$(GO_PKG_BUILD_CONFIG_VARS) \
--	$(SHELL) $(GO_INCLUDE_DIR)golang-build.sh install_src "$(1)"
+-	$(SHELL) $(GO_INCLUDE_DIR)golang-build.sh install_bin "$(1)"
 +# Keep sibling modules for upstream local replacements. No source programs
 +# are executed, and the original release tree remains untouched.
 +define GoPackage/Prepare/Manifests
@@ -5045,25 +5050,33 @@ index 512837a97c39384bb5720b5ea201bcbdcaa90bd4..edf71c70162642a850e5a97efb5e7edf
 +		--verbatim-files-from --no-recursion -T "$(1).files";
  endef
  
+-define GoPackage/Package/Install/Src
+-	$(GO_GENERAL_BUILD_CONFIG_VARS) \
+-	$(GO_PKG_BUILD_CONFIG_VARS) \
+-	$(SHELL) $(GO_INCLUDE_DIR)golang-build.sh install_src "$(1)"
++define GoPackage/DownloadModules
++	$(call GoPackage/Prepare/Manifests,$$tmp/src) \
++	$(SHELL) "$(GO_DOWNLOAD_SCRIPT)" "$$tmp" "$(DL_DIR)/$(GO_DOWNLOAD_FILE)" \
++		"$(GO_DOWNLOAD_HASH)" "$(GO_MOD_CACHE_DIR)" $(GO_MODULE_DIRS)
+ endef
+ 
 -define GoPackage/Package/Install
 -	$(if $(filter $(GO_PKG_SOURCE_ONLY),1),, \
 -		$(call GoPackage/Package/Install/Bin,$(1)) \
 -	)
 -	$(call GoPackage/Package/Install/Src,$(1))
 +ifneq ($(strip $(GO_MODULE_DIRS)),)
-+  PKG_FILE_DEPENDS+=$(GO_DOWNLOAD_SCRIPT) $(GO_MODULE_EXTRA_DEPS)
++  PKG_FILE_DEPENDS+=$(GO_DOWNLOAD_SCRIPT) $(GO_CACHE_SCRIPT) $(GO_MODULE_EXTRA_DEPS)
 +  ifndef DUMP
 +    $(eval $(call Download,go-module-tool))
 +    .PHONY: go-module-sources
 +    download: go-module-sources
 +    $(STAMP_PREPARED): | go-module-sources
 +    go-module-sources: $(DL_DIR)/$(PKG_SOURCE) $(DL_DIR)/$(GO_DOWNLOAD_FILE) $(GO_MODULE_EXTRA_DEPS)
-+	set -eu; \
-+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
-+	mkdir -p "$$tmp/src" "$(GO_MOD_CACHE_DIR)"; \
-+	$(call GoPackage/Prepare/Manifests,$$tmp/src) \
-+	$(SHELL) "$(GO_DOWNLOAD_SCRIPT)" "$$tmp" "$(DL_DIR)/$(GO_DOWNLOAD_FILE)" \
-+		"$(GO_DOWNLOAD_HASH)" "$(GO_MOD_CACHE_DIR)" $(GO_MODULE_DIRS)
++	python3 -B "$(GO_CACHE_SCRIPT)" "$(GO_MOD_CACHE_DIR)" \
++		"$(DL_DIR)/$(PKG_SOURCE)" "$(or $(filter-out x,$(PKG_HASH)),$(PKG_MIRROR_HASH))" \
++		"$(DL_DIR)/$(GO_DOWNLOAD_FILE)" '$(subst ','\'',$(GoPackage/DownloadModules))' \
++		"$(GO_DOWNLOAD_SCRIPT)" $(GO_MODULE_EXTRA_DEPS)
 +  endif
 +endif
 +
@@ -5958,6 +5971,124 @@ index 769a62cb3a196e5942a65f7e2e2ee6526b543e40..ea518d26ccc389c594fef68351e6832b
  $(eval $(call BuildPackage,$(PKG_NAME)))
  $(eval $(call BuildPackage,$(PKG_NAME)-doc))
  $(eval $(call BuildPackage,$(PKG_NAME)-misc))
+diff --git a/lang/golang/module-cache.py b/lang/golang/module-cache.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd342c78b78b485251d8d2e95f48f19f27077cb2
+--- /dev/null
++++ b/lang/golang/module-cache.py
+@@ -0,0 +1,112 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++"""Reuse a locked Go download only while its actual module cache is complete."""
++
++import fcntl
++import hashlib
++import json
++import os
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++
++
++def sha256(path):
++    digest = hashlib.sha256()
++    with path.open("rb") as stream:
++        for block in iter(lambda: stream.read(1024 * 1024), b""):
++            digest.update(block)
++    return digest.hexdigest()
++
++
++def identity(path):
++    stat = path.stat()
++    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
++
++
++def digest(value):
++    return hashlib.sha256(json.dumps(value).encode()).hexdigest()
++
++
++def cache_files(cache, output):
++    # Go emits a stream of objects for the resolved graph, including version
++    # replacements. Local replacements are already inputs to manifest preparation.
++    files = set()
++    decoder = json.JSONDecoder()
++    pos = 0
++    while pos < len(output):
++        if output[pos].isspace():
++            pos += 1
++            continue
++        module, pos = decoder.raw_decode(output, pos)
++        if module.get("Error"):
++            raise ValueError(module["Error"])
++        for field in ("Info", "GoMod", "Zip", "Dir"):
++            files.add(str(Path(module[field]).relative_to(cache)))
++        files.add(str(Path(module["Zip"] + "hash").relative_to(cache)))
++    return sorted(files)
++
++
++def cache_digest(cache, files):
++    state = []
++    for name in files:
++        part = Path(name)
++        if part.is_absolute() or ".." in part.parts:
++            raise ValueError("invalid Go cache path")
++        path = cache / part
++        if path.suffix == ".zip" and path.with_suffix(".partial").exists():
++            raise ValueError(f"incomplete Go module extraction for {path}")
++        state.append((name, identity(path)))
++    return digest(state)
++
++
++def reusable(cache, receipt):
++    try:
++        files, expected = json.loads(receipt.read_text())
++        return cache_digest(cache, files) == expected
++    except (OSError, ValueError, TypeError):
++        return False
++
++
++def main(cache, source, expected, tool, command, *inputs):
++    cache, source, tool = Path(cache), Path(source), Path(tool)
++    records = cache / ".openwrt"
++    records.mkdir(parents=True, exist_ok=True)
++
++    def key():
++        # The expanded recipe includes the pinned tool checksum, module list
++        # and manifest overrides. Reuse large archives by verified file identity.
++        return digest([command, expected, identity(source), identity(tool),
++                       [(name, sha256(Path(name))) for name in (__file__, *inputs)]])
++
++    with (records / (digest(command) + ".lock")).open("a") as lock:
++        fcntl.flock(lock, fcntl.LOCK_EX)
++        name = key()
++        receipt = records / (name + ".json")
++        if reusable(cache, receipt):
++            return
++        if sha256(source) != expected:
++            raise ValueError(f"Go source checksum mismatch for {source}")
++        with tempfile.TemporaryDirectory() as tmp:
++            (Path(tmp) / "src").mkdir()
++            result = subprocess.run(["bash", "-euo", "pipefail", "-c", command],
++                                    env={**os.environ, "tmp": tmp})
++            output = Path(tmp) / "modules.json"
++            # With -json Go reports individual errors on stdout.
++            if result.returncode and output.exists():
++                cache_files(cache, output.read_text())
++            result.check_returncode()
++            files = cache_files(cache, output.read_text())
++            if name != key():
++                raise ValueError("Go download inputs changed during preparation")
++            pending = receipt.with_suffix(".tmp")
++            pending.write_text(json.dumps([files, cache_digest(cache, files)]))
++            os.replace(pending, receipt)
++
++
++if __name__ == "__main__":
++    try:
++        main(*sys.argv[1:])
++    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
++        sys.exit(str(error))
 diff --git a/lang/lua/cqueues/Makefile b/lang/lua/cqueues/Makefile
 index db1285ce9f0203f21c2a6c1a3d3ac25443d170fa..88f5bc6caa1524132d90d4b7feb61a479fc940b1 100644
 --- a/lang/lua/cqueues/Makefile
@@ -53239,7 +53370,7 @@ index 1aec101e05b896eaa0fb6404e11fb8117fdb068d..10d9480054ba7941a29787eeb0fa1424
  	$(INSTALL_DIR) $(1)/etc/init.d
  	$(INSTALL_BIN) files/chilli.init $(1)/etc/init.d/chilli
 diff --git a/net/coredns/Makefile b/net/coredns/Makefile
-index 04f89d678e4de3cfe69b085f7d41b1ad7f57e1c7..d221280e33c3a8db2356294dfd2b8b5bd51e0639 100644
+index 04f89d678e4de3cfe69b085f7d41b1ad7f57e1c7..65f25977c30391b78b0773628456f55f7150598f 100644
 --- a/net/coredns/Makefile
 +++ b/net/coredns/Makefile
 @@ -14,8 +14,14 @@ PKG_LICENSE_FILES:=LICENSE
@@ -53258,7 +53389,7 @@ index 04f89d678e4de3cfe69b085f7d41b1ad7f57e1c7..d221280e33c3a8db2356294dfd2b8b5b
  PKG_BUILD_FLAGS:=no-mips16
  
  GO_PKG:=github.com/coredns/coredns
-@@ -24,9 +30,20 @@ GO_PKG_LDFLAGS_X:= \
+@@ -24,9 +30,26 @@ GO_PKG_LDFLAGS_X:= \
  	github.com/coredns/coredns/coremain.GitCommit=v$(PKG_VERSION) \
  	github.com/coredns/coredns/coremain.gitTag=v$(PKG_VERSION)
  
@@ -53274,12 +53405,18 @@ index 04f89d678e4de3cfe69b085f7d41b1ad7f57e1c7..d221280e33c3a8db2356294dfd2b8b5b
 +	cp "$(CURDIR)/plugins.mod" "$(1)/go.mod"; \
 +	cp "$(CURDIR)/plugins.sum" "$(1)/go.sum";
 +endef
++  COREDNS_CONFIGURE_MODULES = $(call GoPackage/Prepare/Manifests,$(PKG_BUILD_DIR))
++else
++define COREDNS_CONFIGURE_MODULES
++	cp "$(PKG_BUILD_DIR)/go.mod.orig" "$(PKG_BUILD_DIR)/go.mod"
++	cp "$(PKG_BUILD_DIR)/go.sum.orig" "$(PKG_BUILD_DIR)/go.sum"
++endef
 +endif
 +
  define Package/coredns
    SECTION:=net
    CATEGORY:=Network
-@@ -57,6 +74,8 @@ endef
+@@ -57,6 +80,8 @@ endef
  define Build/Prepare
  	$(call Build/Prepare/Default)
  	cp "$(PKG_BUILD_DIR)/plugin.cfg" "$(PKG_BUILD_DIR)/plugin.cfg.orig"
@@ -53288,7 +53425,7 @@ index 04f89d678e4de3cfe69b085f7d41b1ad7f57e1c7..d221280e33c3a8db2356294dfd2b8b5b
  endef
  
  # configure-plugin <enabled> <name> <package> [<anchor> [i|a]]
-@@ -73,8 +92,16 @@ define configure-plugin
+@@ -73,8 +98,10 @@ define configure-plugin
  		$(SED) '/^$(2):/d' "$(PKG_BUILD_DIR)/plugin.cfg")
  endef
  
@@ -53296,13 +53433,7 @@ index 04f89d678e4de3cfe69b085f7d41b1ad7f57e1c7..d221280e33c3a8db2356294dfd2b8b5b
 +# configuration keeps the original release graph, including on reconfigure.
  define Build/Configure
 -	$(call GoPackage/Build/Configure,$(1))
-+ifeq ($(CONFIG_COREDNS_REQUIRE_GO_GET),y)
-+	cp $(CURDIR)/plugins.mod "$(PKG_BUILD_DIR)/go.mod"
-+	cp $(CURDIR)/plugins.sum "$(PKG_BUILD_DIR)/go.sum"
-+else
-+	cp "$(PKG_BUILD_DIR)/go.mod.orig" "$(PKG_BUILD_DIR)/go.mod"
-+	cp "$(PKG_BUILD_DIR)/go.sum.orig" "$(PKG_BUILD_DIR)/go.sum"
-+endif
++	$(COREDNS_CONFIGURE_MODULES)
  	cp "$(PKG_BUILD_DIR)/plugin.cfg.orig" "$(PKG_BUILD_DIR)/plugin.cfg"
  
  	# NOTE: allow to disable unneded heavy plugin

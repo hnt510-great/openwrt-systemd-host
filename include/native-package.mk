@@ -8,6 +8,24 @@ ifeq ($(NATIVE_BUILD),1)
 ifndef __native_package_pre
 __native_package_pre:=1
 
+NATIVE_WORK_DIR ?= $(TOPDIR)/build_dir/native
+
+# Recursive Make receives both values from the package target. A standalone
+# query needs the same projection before evaluating PACKAGE_* conditions.
+# Read only graph data, never include the dependency rules in a recipe.
+ifeq ($(origin NATIVE_GRAPH_PROVIDERS),undefined)
+  ifeq ($(strip $(DUMP)$(NATIVE_BOOTSTRAP_STAGE)$(NATIVE_KERNEL_PHASE)$(filter 1,$(NATIVE_ALLOW_M2_EXPERIMENTAL))),)
+    ifneq ($(CURDIR),$(TOPDIR))
+      native_graph_file := $(or $(PACKAGE_DEPS_FILE),$(NATIVE_WORK_DIR)/tmp/.packagedeps)
+      ifneq ($(wildcard $(native_graph_file)),)
+        native_graph_data := $(shell sed -En 's/^.* export NATIVE_GRAPH_(PACKAGES|PROVIDERS) := *//p' "$(native_graph_file)")
+        NATIVE_GRAPH_PROVIDERS := $(filter dev:% tool:%,$(native_graph_data))
+        NATIVE_GRAPH_PACKAGES ?= $(filter-out dev:% tool:%,$(native_graph_data)) $(NATIVE_EXTRA_PACKAGES)
+      endif
+    endif
+  endif
+endif
+
 # rules.mk has already loaded the profile. Recipes can test CONFIG_PACKAGE_*
 # immediately after that include, before their first BuildPackage. The graph
 # adds build-only outputs as m, never overriding profile selections or the
@@ -20,7 +38,6 @@ ifeq ($(strip $(DUMP)$(NATIVE_SELECT_PACKAGES)$(filter-out m3-wave1-bootstrap m3
   endif
 endif
 
-NATIVE_WORK_DIR ?= $(TOPDIR)/build_dir/native
 NATIVE_M2_DIR ?= $(TOPDIR)/build_dir/native-m2
 NATIVE_ROOT_DIR ?= $(TOPDIR)/build_dir/native-root
 NATIVE_ROOT_MANIFEST ?= $(TOPDIR)/build_dir/native-root.manifest.json
@@ -181,9 +198,10 @@ native_eval_dep = $(if $(filter @%,$(1)),\
 	$(if $(findstring :,$(1)),\
 		$(if $(call native_dep_enabled,$(firstword $(subst :, ,$(1)))),$(word 2,$(subst :, ,$(1)))),\
 		$(1)))
-native_resolve_deps = $(strip $(foreach d,$(1),$(call native_eval_dep,$(d))))
-NATIVE_RESOLVED_DEV_DEPENDS = $(call native_resolve_deps,$(NATIVE_DEV_DEPENDS) $(if $(BUILD_VARIANT),$(NATIVE_DEV_DEPENDS/$(BUILD_VARIANT))))
-NATIVE_RESOLVED_TOOL_DEPENDS = $(call native_resolve_deps,$(NATIVE_TOOL_DEPENDS) $(if $(BUILD_VARIANT),$(NATIVE_TOOL_DEPENDS/$(BUILD_VARIANT))))
+native_provider = $(or $(patsubst $(1):$(2)=%,%,$(filter $(1):$(2)=%,$(NATIVE_GRAPH_PROVIDERS))),$(2))
+native_resolve_deps = $(strip $(foreach name,$(foreach d,$(2),$(call native_eval_dep,$(d))),$(call native_provider,$(1),$(name))))
+NATIVE_RESOLVED_DEV_DEPENDS = $(call native_resolve_deps,dev,$(NATIVE_DEV_DEPENDS) $(if $(BUILD_VARIANT),$(NATIVE_DEV_DEPENDS/$(BUILD_VARIANT))))
+NATIVE_RESOLVED_TOOL_DEPENDS = $(call native_resolve_deps,tool,$(NATIVE_TOOL_DEPENDS) $(if $(BUILD_VARIANT),$(NATIVE_TOOL_DEPENDS/$(BUILD_VARIANT))))
 # The previous overlay cannot tell us about a newly added or removed dependency.
 # Track the selected graph separately from the payloads actually installed by APK.
 native_dev_graph = $(sort $(NATIVE_RESOLVED_DEV_DEPENDS) \

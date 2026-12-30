@@ -177,13 +177,26 @@ def declared_dev_packages(packageinfo: Path) -> frozenset[str]:
     """Collect potential providers. Make decides which requests are active."""
     if not packageinfo.is_file():
         return frozenset()
+    from native_build.image.selection import format_abi_suffix, parse_packageinfo
+
     names = set()
     with packageinfo.open(encoding='utf-8', errors='replace') as stream:
         for line in stream:
             if line.startswith(('Source-Native-Dev-Depends:', 'Native-Dev-Depends:')):
                 for token in line.partition(':')[2].split():
                     names.add(token.rsplit(':', 1)[-1])
-    return frozenset(names)
+    # A request can name a virtual package or an ABI-qualified APK. Publish
+    # and restore the digest under the actual producer's base name, even for
+    # outputs without a conventional development suffix.
+    providers = set()
+    packages, _ = parse_packageinfo(packageinfo)
+    for base, records in packages.items():
+        for record in records:
+            apk = base + format_abi_suffix(base, record.get('abi_version', ''))
+            if apk in names or any(p.removeprefix('@').partition('=')[0] in names
+                                   for p in record['provides']):
+                providers.add(base)
+    return frozenset(names | providers)
 
 
 def is_dev_package(name: str, declared: frozenset[str] = frozenset()) -> bool:

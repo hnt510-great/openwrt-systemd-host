@@ -321,7 +321,7 @@ class PackageMetadataKconfigTests(unittest.TestCase):
         command = ['perl', str(GENERATOR), '--selective', '--config', str(config),
                    '--extra-packages', 'client', 'mk', str(source)]
         graph = subprocess.check_output(command, text=True)
-        self.assertIn('$(curdir)/%: private export NATIVE_GRAPH_PACKAGES := client feature headers runtime sdk tool\n', graph)
+        self.assertIn('$(curdir)/%: export NATIVE_GRAPH_PACKAGES := client feature headers runtime sdk tool\n', graph)
         self.assertIn('$(curdir)/sdk/compile += $(curdir)/chosen/compile $(curdir)/feature/compile', graph)
         self.assertNotIn('$(curdir)/fallback/compile', graph)
         source.write_text(source.read_text().replace('!PACKAGE_feature:fallback', '!PACKAGE_fallback:fallback'))
@@ -386,11 +386,12 @@ class PackageMetadataKconfigTests(unittest.TestCase):
             'Native-Tool-Depends: ENABLE:compiler tool-alias missing-tool\n'
             'Package: inactive\nNative-Dev-Depends: unused\n'
             'Source-Makefile: package/tool/Makefile\n'
-            'Package: installed-tool\nProvides: @tool-alias\n' +
+            'Package: installed-tool\nProvides: @tool-alias\n'
+            'Source-Makefile: package/alt/Makefile\nPackage: alternate\nProvides: installed-tool\n' +
             ''.join(f'Source-Makefile: package/{name}/Makefile\nPackage: {name}\n'
                     for name in ('headers', 'generator', 'sdk', 'compiler')))
         config = self.root / '.config'
-        config.write_text('CONFIG_PACKAGE_consumer=y\nCONFIG_ENABLE=y\n')
+        config.write_text('CONFIG_PACKAGE_consumer=y\nCONFIG_ENABLE=y\nCONFIG_PACKAGE_alternate=m\n')
         manifest = self.root / 'root.json'
         manifest.write_text(json.dumps({'installed_packages': {'installed-tool': '1', 'headers': '1'}}))
         result = subprocess.run(
@@ -399,6 +400,8 @@ class PackageMetadataKconfigTests(unittest.TestCase):
         self.assertIn('$(curdir)/consumer/compile += $(curdir)/compiler/compile $(curdir)/generator/compile '
                       '$(curdir)/headers/compile $(curdir)/sdk/compile\n', result.stdout)
         self.assertNotIn('$(curdir)/tool/native-extra-pkgs', result.stdout)
+        self.assertIn('$(curdir)/%: export NATIVE_GRAPH_PROVIDERS := tool:tool-alias=installed-tool\n',
+                      result.stdout)
         self.assertEqual(result.stderr.splitlines(), [
             "WARNING: Makefile 'package/consumer/Makefile' has a native tool dependency "
             "on 'missing-tool', which does not exist"])

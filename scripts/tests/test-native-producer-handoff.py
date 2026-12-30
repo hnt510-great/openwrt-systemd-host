@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check signed userspace variant changes in a disposable repository."""
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -119,6 +120,15 @@ class VariantHandoff(unittest.TestCase):
                     self.assertNotEqual(entry['sha256'], prior[name]['sha256'])
                 verify_signed_apk_repo(APK, self.repo, self.keys)
 
+    def test_bare_handoff_with_disjoint_active_variants(self):
+        self.put(RECIPE, self.batch('tiny'))
+        self.select(config='CONFIG_PACKAGE_libdemo2=y\nCONFIG_PACKAGE_client=y\nCONFIG_PACKAGE_demo-tiny=m\n')
+        self.assertEqual(producers.selected_variant_outputs(self.work, RECIPE + ':tiny'), {'demo-tiny': ''})
+        self.put(RECIPE + ':full', self.batch())
+        ledger = producers.read_producers_ledger(self.repo)
+        self.assertEqual({name: entry['source'] for name, entry in ledger.items()},
+                         {'libdemo2-6': RECIPE + ':full', 'libdemo2-dev': RECIPE + ':full'})
+
     def test_competition_or_unproven_ownership_preserves_the_batch(self):
         self.put(RECIPE + ':tiny', self.batch('tiny'))
         old = self.snapshot()
@@ -140,7 +150,9 @@ class VariantHandoff(unittest.TestCase):
         flat.hardlink_to(stage)
         reject(dict(incoming, apk_specs=[(base, flat, dest)]))
         for change in (
-            dict(config='CONFIG_PACKAGE_libdemo2=y\nCONFIG_PACKAGE_client=y\nCONFIG_PACKAGE_demo-tiny=m\n'),
+            # The tiny variant's literal name clashes with the full variant's ABI-expanded name.
+            dict(metadata=METADATA.replace('Package: demo-tiny', 'Package: libdemo2-6'),
+                 config='CONFIG_PACKAGE_libdemo2=y\nCONFIG_PACKAGE_client=y\nCONFIG_PACKAGE_libdemo2-6=m\n'),
             dict(config='CONFIG_PACKAGE_libdemo2=y\n'),
             dict(metadata=METADATA.replace('ABI-Version: 6', 'ABI-Version: 7')),
             dict(metadata=METADATA.replace('Package: libdemo2-dev', 'Package: libdemo2-dev\nBuild-Only: 1')),
@@ -150,6 +162,9 @@ class VariantHandoff(unittest.TestCase):
             with self.subTest(change=change):
                 self.select(**change)
                 reject(incoming)
+        self.select()
+        os.utime(self.graph, (1, 1))
+        reject(incoming)
         self.graph.unlink()
         reject(incoming)
         self.select()

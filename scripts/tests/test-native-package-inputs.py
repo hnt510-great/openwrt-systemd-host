@@ -78,7 +78,7 @@ STAMP_PREPARED:=prepared
 STAMP_CONFIGURED:=configured
 STAMP_CONFIGURED_DEPENDS:=
 STAMP_BUILT:=built
-Native/InstallOverlay = printf '%s\\n' $(foreach d,$(sort $(NATIVE_RESOLVED_DEV_DEPENDS) $(TEST_OVERLAY_DEV)),DEV:$(d)=$(file <$(PKG_INFO_DIR)/$(d).dev-hash)) > "$(NATIVE_OVERLAY_DIR)/.digest"
+Native/InstallOverlay = printf '%s\\n' 'TOOLS:$(sort $(NATIVE_RESOLVED_TOOL_DEPENDS))' $(foreach d,$(sort $(NATIVE_RESOLVED_DEV_DEPENDS) $(TEST_OVERLAY_DEV)),DEV:$(d)=$(file <$(PKG_INFO_DIR)/$(d).dev-hash)) > "$(NATIVE_OVERLAY_DIR)/.digest"
 NATIVE_PKG_RUN:=true native-pkg.py
 define Package/payload
   TITLE:=Example
@@ -132,6 +132,42 @@ $(foreach output,$(ORDER),$(eval $(call BuildPackage,$(output))))
                 # The temporary Perl invocation selects its own explicit outputs.
                 explicit = self.run_make(*args, 'selection')
                 self.assertEqual(explicit.stdout.strip(), '|payload')
+
+    def test_selected_providers_reach_recursive_make_and_direct_diagnostics(self):
+        metadata = self.work / 'tmp/.packageinfo'
+        metadata.write_text(
+            'Source-Makefile: package/example/Makefile\n'
+            'Source-Native-Tool-Depends: @TOOL_LIST\n'
+            'Package: payload\nNative-Dev-Depends: TLS&&PACKAGE_helper:headers sdk2-7\n'
+            'Source-Makefile: package/defaults/Makefile\nPackage: headers\nPackage: client\n'
+            'Source-Makefile: package/fast/Makefile\nPackage: accelerated\nProvides: @headers=1\n'
+            'Source-Makefile: package/ssh/Makefile\nPackage: client-gssapi\nProvides: client\n'
+            'Source-Makefile: package/sdk/Makefile\nPackage: sdk2\nABI-Version: 7\n'
+            'Source-Makefile: package/helper/Makefile\nPackage: helper\nABI-Version: 5\n')
+        self.config.write_text(self.config.read_text() +
+                               'CONFIG_PACKAGE_payload=y\nCONFIG_PACKAGE_accelerated=y\n'
+                               'CONFIG_PACKAGE_client-gssapi=y\nCONFIG_TLS=y\nCONFIG_TOOL_LIST="client helper"\n')
+        graph = self.work / 'tmp/.packagedeps'
+        graph.write_text(subprocess.check_output(
+            ['perl', ROOT / 'scripts/package-metadata.pl', '--selective', '--config', self.config,
+             'mk', metadata], text=True))
+        self.assertIn('$(curdir)/example/compile += $(curdir)/fast/compile $(curdir)/helper/compile '
+                      '$(curdir)/sdk/compile $(curdir)/ssh/compile\n', graph.read_text())
+        self.assertEqual(write_dev_selection(metadata, self.info), {'headers', 'accelerated', 'sdk2-7', 'sdk2'})
+        self.recipe('NATIVE_TOOL_DEPENDS:=@TOOL_LIST\nNATIVE_DEV_DEPENDS/tls:=TLS&&PACKAGE_helper:headers sdk2-7\n'
+                    'inspect:\n\t@$(info $(strip $(Native/OverlayInstallCommand)))true')
+        (self.work / 'parent.mk').write_text(
+            'curdir:=package\ninclude tmp/.packagedeps\npackage/example/inspect:\n'
+            '\t@test "$$NATIVE_GRAPH_PACKAGES" = "helper sdk2"\n'
+            '\t@$(MAKE) --no-print-directory -o prepared PACKAGE_DEPS_FILE=unused inspect\n'
+            'image: package/example/inspect\n\t@test -z "$$NATIVE_GRAPH_PACKAGES$$NATIVE_GRAPH_PROVIDERS"\n')
+        args = ['BUILD_VARIANT=tls', 'NATIVE_SELECT_PACKAGES=']
+        command = self.run_make('-f', 'parent.mk', *args, 'image').stdout
+        self.assertIn("--dev-depends 'accelerated sdk2' --tool-depends 'client-gssapi helper5'", command)
+        inputs = self.work / 'inputs'
+        self.run_make(*args, f'NATIVE_INPUT_OUTPUT={inputs}', 'native-build-inputs')
+        self.assertIn('NATIVE_RESOLVED_DEV_DEPENDS=accelerated sdk2\n', inputs.read_text())
+        self.assertIn('NATIVE_RESOLVED_TOOL_DEPENDS=client-gssapi helper5\n', inputs.read_text())
 
     def test_temporary_bootstrap_tools_are_scoped_to_batch_targets(self):
         self.recipe('overlay-options:\n\t@$(info $(strip $(Native/OverlayInstallCommand)))true')
@@ -317,6 +353,18 @@ Build/Compile:=true
         (self.info / 'runtime-static.dev-hash').unlink()
         self.assertGreater(self.make(), before)
 
+    def test_development_provider_switch_invalidates_once(self):
+        self.recipe('NATIVE_DEV_DEPENDS:=sdk-dev\nBuild/Compile:=true')
+        for name in ('sdk-dev', 'accelerated-dev'):
+            (self.info / f'{name}.dev-hash').write_text('a' * 64 + '\n')
+        before = self.make()
+        provider = 'NATIVE_GRAPH_PROVIDERS=dev:sdk-dev=accelerated-dev'
+        after = self.make(provider)
+        self.assertGreater(after, before)
+        (self.info / 'sdk-dev.dev-hash').unlink()
+        self.assertEqual(self.make(provider), after)
+        self.assertGreater(self.make(provider, '-W', self.info / 'accelerated-dev.dev-hash'), after)
+
     def test_payload_content_not_repack_time(self):
         self.recipe('NATIVE_DEV_DEPENDS:=sdk-dev\nBuild/Compile:=true')
         sdk = self.work / 'sdk'
@@ -405,6 +453,7 @@ Package/payload/conffiles=/etc/$(CONF)
         self.recipe('NATIVE_TOOL_DEPENDS:=generator\nBuild/Configure:=\n'
                     'Package/payload/install=$(NATIVE_PKG_RUN) -- generate')
         owner = self.layer.parent / 'owner.json'
+        (self.layer.parent / '.digest').write_text('TOOLS:generator\n')
         tool = dict(filename='generator-1.apk', sha256='a' * 64)
         (self.work / 'root.json').write_text(json.dumps(dict(installed_apks={'generator': tool})))
         self.layer.write_text(json.dumps(dict(root_generation_id='old',
@@ -425,7 +474,8 @@ Package/payload/conffiles=/etc/$(CONF)
             self.assertEqual(self.make(), before)
 
     def test_generator_tracks_actual_provider(self):
-        self.recipe('NATIVE_TOOL_DEPENDS:=generator\nBuild/Compile:=true')
+        self.recipe('NATIVE_TOOL_DEPENDS:=virtual-tool\nNATIVE_GRAPH_PROVIDERS:=tool:virtual-tool=generator\n'
+                    'Build/Compile:=true')
         (self.layer.parent / 'owner.json').write_text(json.dumps(dict(status='complete', generation='old')))
         tool = dict(filename='generator-1.apk', sha256='a' * 64)
         file = self.work / tool['filename']
@@ -447,8 +497,13 @@ Package/payload/conffiles=/etc/$(CONF)
                                               overlay_packages={'generator': other})))
         before = self.make()
         self.assertEqual(self.make(), before)
+        # Older overlays may have installed the provider only transitively.
+        (self.layer.parent / '.digest').write_text('TOOLS:virtual-tool\n')
+        refreshed = self.make()
+        self.assertGreater(refreshed, before)
+        self.assertEqual(self.make(), refreshed)
         file.write_bytes(b'changed outside the ledger')
-        self.assertGreater(self.make(), before)
+        self.assertGreater(self.make(), refreshed)
         file.write_bytes(b'updated')
         before = self.make()
         repo.write_text(json.dumps(dict(packages={'generator': tool})))

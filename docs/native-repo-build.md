@@ -4,7 +4,8 @@
 `native-repo/x86-64-20261230` 上执行顶层 `build-only -j16 V=s`。起点为主仓
 `6b76ec2c44` 和各 feed 的同步修订，构建期间包含本页记录的工作树修正。
 构建后，packages 的修正提交至 `7fe6aff42daf`，video 的修正提交至 `470dc7548dc9`。
-[恢复清单](../configs/feed-mirrors-snapshot.json)记录这些提交及对应的树哈希。
+主仓 `b6c164b1dae0` 的 `configs/feed-mirrors-snapshot.json` 记录这批提交及对应的树哈希。
+合并到本地 main 后的[审核修复](native-repo-validation.md#合并后的定向修复)另列，未计入这次实编。
 提交时补全了 nlohmannjson 的补丁头，重新应用后与实编时的 `CMakeLists.txt` 逐字节一致。
 输入是启用 amd64 通用内核、完整 GCC、GNOME、Plasma 和安装 ISO 的工作区配置。
 本页的实编结论只覆盖这份配置及其构建依赖。其他组合的范围见[静态验收](native-repo-validation.md)。
@@ -39,7 +40,8 @@ passwall_packages `b15a1c9`。先比较全仓原生化的各仓提交，再核�
   M2 产物。第二批实际中断时还选了 flex-dev，失败点是内核依赖。生产者归属也在迁移中
   发生变化，packages `e263e3bd3` 修正 libarchive 和 libarchive-dev 的 OpenSSL 变体，
   passwall_packages `04fa4f0` 明确 sing-box 的 full 和 smartdns 的 server 变体。
-  保留原有的跨来源拒绝规则，同配方移交时校验旧包摘要、新包签名、唯一选中变体和打包路径。
+  当时同配方移交要求只选一个变体。合并后改为检查最终 APK 名的唯一归属，
+  继续拒绝跨来源移交，并校验旧包摘要、新包签名和打包路径。
 - **原有诊断工具缺陷**。`diagnose-apk-rebuild.py` 的独立入口沿用了旧宿主 APK 路径，
   相对密钥目录也会导致验签误报。改为使用原生宿主工具并解析密钥目录绝对路径。
 - **重试操作**。两次 M3 失败后重复自举 GCC，原因和避免办法见下文。
