@@ -256,6 +256,7 @@ feeds/luci/plugins/luci-plugin-auth-example	—	luci-plugin-auth-example	沿用	
 feeds/luci/plugins/luci-plugin-csp	—	luci-plugin-csp	沿用	公共模板覆盖	luci.mk	—	—	改C	审C
 feeds/luci/plugins/luci-plugin-examples	—	luci-plugin-examples	沿用	公共模板覆盖	luci.mk	—	—	改C	审C
 feeds/luci/protocols/luci-proto-3g	—	luci-proto-3g	沿用	公共模板覆盖	luci.mk	—	—	改C	审C
+feeds/luci/protocols/luci-proto-amneziawg	—	luci-proto-amneziawg	新增	公共模板覆盖	luci.mk	—	—	主	—
 feeds/luci/protocols/luci-proto-autoip	—	luci-proto-autoip	沿用	公共模板覆盖	luci.mk	—	—	改C	审C
 feeds/luci/protocols/luci-proto-batman-adv	—	luci-proto-batman-adv	沿用	公共模板覆盖	luci.mk	—	—	改C	审C
 feeds/luci/protocols/luci-proto-external	—	luci-proto-external	沿用	公共模板覆盖	luci.mk	—	—	改C	审C
@@ -421,7 +422,7 @@ feeds/packages/lang/lua/lyaml	—	lyaml	沿用	已原生化	NATIVE_PKG_RUN	liblu
 feeds/packages/lang/lua/lzmq	—	lzmq	修改	公共模板覆盖	cmake.mk	liblua-dev PACKAGE_libzmq-curve:libzmq-curve-dev PACKAGE_libzmq-nc:libzmq-nc-dev	—	改C	审C
 feeds/packages/lang/lua/uuid	—	uuid	沿用	无编译需求	安装规则 / 脚本或数据	—	—	改C	审C
 feeds/packages/lang/node	—	node node-dev	修改	已原生化	NATIVE_CONFIGURE_ARGS	—	python3 perl	改C	审C
-feeds/packages/lang/node-javascript-obfuscator	—	node-javascript-obfuscator	修改	已原生化	NATIVE_PKG_RUN / npm-lock.mk	—	—	改C	审C
+feeds/packages/lang/node-javascript-obfuscator	—	node-javascript-obfuscator	退役	不适用	上游删除配方，本地移除配套 npm 锁文件	—	—	主	—
 feeds/packages/lang/node-yarn	—	node-yarn	修改	无编译需求	安装规则 / 脚本或数据	—	—	改C	审C
 feeds/packages/lang/perl	—	perl perl-dev	修改	已原生化	NATIVE_PKG_RUN	$(if $(NATIVE_BOOTSTRAP_PERL),,libcrypt-compat-dev libgdbm-dev)	—	改C	审C
 feeds/packages/lang/perl/perl-ack	—	ack perl-ack	修改	公共模板覆盖	perlmod.mk	—	—	改C	审C
@@ -1550,6 +1551,7 @@ feeds/packages/net/wifi-presence	—	wifi-presence	修改	公共模板覆盖	gol
 feeds/packages/net/wifidog	normal	wifidog	修改	已原生化	NATIVE_CONFIGURE_ARGS / autoreconf	—	—	改A	审C
 feeds/packages/net/wifidog	tls	wifidog-tls	修改	已原生化	NATIVE_CONFIGURE_ARGS / autoreconf	libwolfssl-dev	—	改A	审C
 feeds/packages/net/wifischedule	—	wifischedule	沿用	无编译需求	安装规则 / 脚本或数据	—	—	改A	审C
+feeds/packages/net/wireguard-endpoint-log	—	wireguard-endpoint-log	新增	无编译需求	安装规则 / 脚本或数据	—	—	主	—
 feeds/packages/net/wsdd2	—	wsdd2	沿用	已原生化	NATIVE_PKG_RUN	—	—	改A	审C
 feeds/packages/net/xfrpc	—	xfrpc	修改	公共模板覆盖	cmake.mk	zlib-dev libjson-c-dev libevent2-dev libevent2-openssl-dev libopenssl-dev	—	改A	审C
 feeds/packages/net/xinetd	—	xinetd	修改	已原生化	NATIVE_CONFIGURE_ARGS / autoreconf	libcrypt-compat-dev	—	改A	审C
@@ -1652,7 +1654,7 @@ feeds/packages/utils/conmon	—	conmon	沿用	公共模板覆盖	meson.mk	libsec
 feeds/packages/utils/containerd	—	containerd	修改	公共模板覆盖	golang-package.mk	btrfs-progs-dev	—	改B	审C
 feeds/packages/utils/coremark	—	coremark	修改	已原生化	NATIVE_PKG_RUN	—	—	改B	审C
 feeds/packages/utils/coreutils	—	coreutils	修改	已原生化	NATIVE_CONFIGURE_ARGS	libacl-dev libcap-dev libgmp-dev	—	改B	审C
-feeds/packages/utils/cpupower	—	cpupower	修改	公共模板覆盖	linux-tools.mk	libpci-dev	—	改B	审C
+feeds/packages/utils/cpupower	—	cpupower	退役	不适用	旧入口 → feeds/packages/utils/linux-utils	—	—	主	—
 feeds/packages/utils/cpusage	—	cpusage	修改	已原生化	NATIVE_PKG_RUN	—	—	改B	审C
 feeds/packages/utils/crconf	—	crconf	修改	已原生化	原生依赖与默认命令	—	—	改B	审C
 feeds/packages/utils/crelay	—	crelay	修改	公共模板覆盖	meson.mk	libftdi1-dev hidapi-dev libusb-1.0-dev	—	改B	审C
@@ -1750,6 +1752,7 @@ feeds/packages/utils/lf	—	lf	修改	公共模板覆盖	golang-package.mk	—	�
 feeds/packages/utils/librespeed-cli	—	librespeed-cli	修改	公共模板覆盖	golang-package.mk	—	—	改B	审C
 feeds/packages/utils/librespeed-cli-rust	—	librespeed-cli-rust	沿用	公共模板覆盖	rust-package.mk	libopenssl-dev	—	改B	审C
 feeds/packages/utils/librespeed-common	—	librespeed-common	沿用	无编译需求	安装规则 / 脚本或数据	—	—	改B	审C
+feeds/packages/utils/linux-utils	—	cpupower turbostat	新增	已原生化	linux-tools.mk / 原生 Make 参数	libpci-dev libcap-dev	—	主	—
 feeds/packages/utils/lm-sensors	—	isadump isaset libsensors libsensors-dev lm-sensors lm-sensors-detect	沿用	已原生化	原生 Make 参数	libsysfs-dev	—	改B	审C
 feeds/packages/utils/logrotate	—	logrotate	修改	已原生化	NATIVE_CONFIGURE_ARGS	libpopt-dev LOGROTATE_ACL:libacl-dev	—	改B	审C
 feeds/packages/utils/lolcat	—	lolcat	沿用	公共模板覆盖	include/native-package.mk	—	—	改B	审C
@@ -1810,7 +1813,7 @@ feeds/packages/utils/pciutils	—	libpci libpci-dev pciutils	沿用	已原生化
 feeds/packages/utils/pcmciautils	—	pcmciautils	修改	已原生化	NATIVE_PKG_RUN	libsysfs-dev	flex bison	改B	审C
 feeds/packages/utils/pcsc-lite	—	libpcsclite libpcsclite-dev pcscd	修改	公共模板覆盖	meson.mk	libusb-1.0-dev	—	改B	审C
 feeds/packages/utils/pcsc-tools	—	pcsc-tools	修改	已原生化	原生依赖与默认命令	libpcsclite-dev	—	改B	审C
-feeds/packages/utils/picocom	—	picocom	修改	公共模板覆盖	include/native-package.mk	—	—	改B	审C
+feeds/packages/utils/picocom	—	picocom	修改	已原生化	原生 Make 参数	—	—	主	—
 feeds/packages/utils/pigz	—	pigz	修改	已原生化	NATIVE_PKG_RUN	zlib-dev	—	同步	主
 feeds/packages/utils/podman	—	podman	沿用	已原生化	NATIVE_PKG_RUN	btrfs-progs-dev libgpgme-dev libseccomp-dev OPENWRT_SYSTEMD:systemd-dev PODMAN_SELINUX_SUPPORT:libselinux-dev	golang1.27	改B	审C
 feeds/packages/utils/poemgr	—	poemgr	修改	已原生化	原生依赖与默认命令	libuci-dev libjson-c-dev	—	改B	审C
@@ -3172,7 +3175,7 @@ package/kernel/linux	—	kmod-crypto-aes-ppc-spe	沿用	不适用	@TARGET_mpc85x
 package/kernel/linux	—	kmod-leds-turris-1x	沿用	不适用	@TARGET_mpc85xx_p2020	—	—	改A	审A
 package/kernel/linux	—	kmod-linkstation-poweroff	沿用	不适用	@TARGET_mvebu	—	—	改A	审A
 package/kernel/linux	—	kmod-leds-turris-omnia kmod-turris-omnia-mcu	沿用	不适用	@TARGET_mvebu_cortexa9	—	—	改A	审A
-package/kernel/linux	—	kmod-iio-mxs-lradc	沿用	不适用	@TARGET_mxs	—	—	改A	审A
+package/kernel/linux	—	kmod-iio-mxs-lradc kmod-sound-soc-mxs-builtin	沿用	不适用	@TARGET_mxs	—	—	改A	审A
 package/kernel/linux	—	kmod-usb-dwc3-octeon	沿用	不适用	@TARGET_octeon	—	—	改A	审A
 package/kernel/linux	—	kmod-iio-ti-am335x-adc	沿用	不适用	@TARGET_omap	—	—	改A	审A
 package/kernel/linux	—	kmod-pcs-qcom-ipq9574 kmod-qcom-ppe	沿用	不适用	@TARGET_qualcommbe	—	—	改A	审A
