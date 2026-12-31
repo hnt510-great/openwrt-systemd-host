@@ -859,14 +859,14 @@ index fc3461d72edab091b0f519de67be73e4979687c2..e8b99f36707f45be409d60cb3ec9a7f2
  PKG_MAINTAINER:=Eamon Xiong <eamonxiong@gmail.com>
  
 diff --git a/modules/luci-mod-status/Makefile b/modules/luci-mod-status/Makefile
-index 0269fc72e1a7511823d1bc33d6ec381c5d200e28..aadc2afe67d15e3f6f3ccf6dd6f8e982ee668a9b 100644
+index 31422fdb3600edcac0e2aad6b7590dad6f95c62a..aadc2afe67d15e3f6f3ccf6dd6f8e982ee668a9b 100644
 --- a/modules/luci-mod-status/Makefile
 +++ b/modules/luci-mod-status/Makefile
 @@ -9,8 +9,9 @@ include $(TOPDIR)/rules.mk
  LUCI_TITLE:=LuCI Status Pages
  LUCI_DEPENDS:=+luci-base +libiwinfo +rpcd-mod-iwinfo
  
--PKG_RELEASE:=5
+-PKG_RELEASE:=6
 -PKG_BUILD_DEPENDS:=iwinfo
 +PKG_VERSION=$(PKG_SRC_VERSION)
 +PKG_RELEASE:=1

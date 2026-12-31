@@ -7817,7 +7817,7 @@ index 4ba56db384581beddeacc24c858c28650db2c982..ad08c089f648373d92c97158b6bbb32e
  $(eval $(call BuildPackage,libsdl3-mixer))
 +$(eval $(call BuildPackage,libsdl3-mixer-dev))
 diff --git a/libs/sdl3/Makefile b/libs/sdl3/Makefile
-index 5332d5f353b9b6c56dc60562cc8dbc54c3c8f559..b6051130a509f341216d6aec245e049f739cb0a9 100644
+index 48ff153e68d374fee384ecc7beb2fb079875045d..d9658b4d9be88649c3e774cec690581a997d0a31 100644
 --- a/libs/sdl3/Makefile
 +++ b/libs/sdl3/Makefile
 @@ -16,7 +16,11 @@ PKG_LICENSE_FILES:=LICENSE.txt

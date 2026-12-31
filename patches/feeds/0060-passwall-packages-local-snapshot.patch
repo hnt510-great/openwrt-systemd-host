@@ -3516,7 +3516,7 @@ index 0000000000000000000000000000000000000000..977f1818b7e430e14c1e73cac0c88a01
 ++source = "registry+https://github.com/rust-lang/crates.io-index"
 ++checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 diff --git a/v2ray-geodata/Makefile b/v2ray-geodata/Makefile
-index 019c01e006e487f9b0a88466f56196c9f5c5471e..6c0412fb26666ae65e673458759ded4f93fd48ba 100644
+index 6cb46e811bf4154726c3717ccfbe1f2aa3907471..6995dd3ec534dacd0e507dbf6735c8f3b6037ad3 100644
 --- a/v2ray-geodata/Makefile
 +++ b/v2ray-geodata/Makefile
 @@ -5,7 +5,7 @@
@@ -3529,7 +3529,7 @@ index 019c01e006e487f9b0a88466f56196c9f5c5471e..6c0412fb26666ae65e673458759ded4f
  PKG_LICENSE_FILES:=LICENSE
  PKG_MAINTAINER:=Tianling Shen <cnsztl@immortalwrt.org>
 @@ -30,6 +30,15 @@ define Download/geosite
-   HASH:=97d21e2974f5003e82a87371094a6c4250c17ea532e20037abfca982071b31b6
+   HASH:=e54bde4aa4815a0c31c1ce3d56b2c7a4d92bc91fe11156c61d99b644db9f6322
  endef
  
 +GEOSITE_IRAN_VER:=202610230802
