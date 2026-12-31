@@ -617,3 +617,25 @@ After SHA-256 verification, `validate_patches()` applied the generic
 and x86 overlays and all 627 Linux 6.18.71 patches with zero fuzz.
 All 459 mac80211 patches applied with zero fuzz to backports 7.2 in
 recipe order. Static checks only. No kernel generation was allocated.
+
+## OpenWrt upstream sync through `396cb9911d`, 2026-12-31
+
+The [OpenWrt range](https://github.com/openwrt/openwrt/compare/218fac3ebf...396cb9911d)
+leaves the x86 tree, generic configs and overlays, and Linux 7.4 patches
+unchanged. The updater reported `current`. The final releases listed by
+[kernel.org](https://www.kernel.org/releases.json) remain 7.4 and 6.18.71.
+
+The two 6.18 backports from 7.5 exclude the port being changed from the
+DSA ageing time minimum and clear its cached time on bridge leave.
+Pending patches 643 and 644 only move hunk offsets. In the patched 7.4
+source, `dsa_switch_fastest_ageing_time()` still considers every port
+and `dsa_port_switchdev_unsync_attrs()` leaves the cached time intact.
+Revisit both fixes before enabling DSA. The amd64 defconfig, fragments,
+local input and four native profiles do not select it. The saved
+`7.4.0-7-amd64` config disables `NET_DSA` and its 616-module inventory
+contains no DSA driver. The Realtek changes and the MXS-only i.MX23
+audio package require no amd64 backport.
+
+After SHA-256 checks, `validate_patches()` applied the generic and x86
+overlays and all 629 Linux 6.18.71 and 333 Linux 7.4 patches with zero
+fuzz. Static checks only. No kernel generation was allocated.
