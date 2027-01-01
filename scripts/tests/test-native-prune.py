@@ -80,6 +80,28 @@ class TestOverlay(unittest.TestCase):
         self.assertFalse(self.upper.exists())
         self.assertTrue((self.overlay / 'tool-sources.json').is_file())
 
+    def test_abandoned_ninja_ticket_requires_directory_identity(self):
+        from native_build.runner import ninja_state
+        self.begin(self.ticket)
+        binary = self.work / 'openwrt-build'
+        binary.mkdir()
+        (binary / 'a.o').touch()
+        ninja_state._move(binary, self.ticket, 'previous')
+        layer.write(self.ticket / 'ninja.json', {})
+        previous = self.ticket / 'previous'
+        previous.rename(binary)
+        previous.mkdir()
+        self.assertIn('replaced', self.prune())
+        self.assertTrue(previous.is_dir())
+        previous.rmdir()
+        binary.rename(previous)
+        with layer.locked(self.ticket):
+            self.assertIn('active task', self.prune())
+        self.assertTrue(previous.is_dir())
+        self.assertEqual(self.prune(preview=True), self.prune())
+        self.assertFalse(self.ticket.exists())
+        self.assertTrue(self.upper.exists())
+
     def test_concurrent_attempt_and_stale_ticket(self):
         other = self.ticket.with_name('.overlay-other')
         other.mkdir()

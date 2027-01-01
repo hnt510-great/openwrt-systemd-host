@@ -249,10 +249,17 @@ class TestNativeM3Helpers(unittest.TestCase):
             (tree / 'work/info').mkdir(parents=True)
             pkg = tree / 'package/demo'
             pkg.mkdir(parents=True)
-            (pkg / 'Makefile').write_text('# call BuildPackage\nall:\n\t@echo scan >> calls\n')
             helpers = ['gnome-package.mk', 'gnome-rust.mk', 'gobject-introspection.mk']
             for name in helpers:
                 (inc / name).touch()
+            # Native scans reuse a fragment only when dumpinfo has recorded
+            # the Makefiles actually read by this package.
+            shutil.copy(REPO_ROOT / 'include/package-dumpinfo.mk', inc)
+            (pkg / 'Makefile').write_text(
+                '# call BuildPackage\nall: dumpinfo\n\t@echo scan >> calls\n'
+                'FORCE:\ninclude $(TOPDIR)/include/package-dumpinfo.mk\n'
+                + ''.join(f'include $(TOPDIR)/include/{name}\n' for name in helpers)
+            )
             shutil.copy(REPO_ROOT / 'include/scan.awk', inc)
             cmd = ['make', '-rs', '-f', str(REPO_ROOT / 'include/scan.mk'),
                    f'TOPDIR={tree}', f'TMP_DIR={tree}/work', 'NATIVE_BUILD=1',
@@ -263,6 +270,9 @@ class TestNativeM3Helpers(unittest.TestCase):
             for count, name in enumerate(helpers, 2):
                 subprocess.run([*cmd, '-W', str(inc / name)], cwd=tree, check=True)
                 self.assertEqual((pkg / 'calls').read_text(), 'scan\n' * count)
+            (tree / 'work/info/.scan-inputs-demo').unlink()
+            subprocess.run(cmd, cwd=tree, check=True)
+            self.assertEqual((pkg / 'calls').read_text(), 'scan\n' * (len(helpers) + 2))
 
     def test_native_abi_replacement_keeps_indexed_consumers_installable(self):
         with tempfile.TemporaryDirectory() as td:

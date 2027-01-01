@@ -18,6 +18,7 @@
 | 准备 feed、选择 router、router-dev、desktop 或 full | [配置与构建](local-build.md#选择配置并构建) · [叠加功能片段](local-build.md#叠加功能片段) |
 | 只构建完整镜像 | `python3 scripts/build-and-publish.py build-only -j16 V=s` |
 | 只构建包和内核仓所需产物 | [滚动构建](incremental-build-acceleration-validation.md) |
+| 开发依赖变化后复用编译结果 | [Ninja、sccache 和重编诊断](native-ninja.md) |
 | 按源码路径编译、按 APK 名重建或检查签名依赖 | [构建组件与产物](local-build.md#构建组件与产物) |
 | 排查意外重编 | [普通包依赖与复用](native-package-rebuild-plan.md#只读检查) · [M2 工具链输入](native-build-m14-plan.md) · [内核代次](kernel-generation-reuse-plan.md) · [空间回收](local-build.md#内核准备与空间回收) |
 | 构建内核、模块、固件和 GRUB | `make native-kernel` · [通用 amd64 内核](native-kernel-m12.md) |
