@@ -3,6 +3,8 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=plasma-pa
 PKG_VERSION:=6.8.4
 PKG_RELEASE:=1
+# Preserve the rcc resource date of 0e2aa56266 across the build-order fix.
+PKG_SOURCE_DATE_EPOCH/6.8.4-r1:=1798567572
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.kde.org/stable/plasma/6.8.4/
 PKG_HASH:=cef2bde2578c11c77fddeab47adb9c1328329aefda5c0974f0aeaab36d5a4ba5

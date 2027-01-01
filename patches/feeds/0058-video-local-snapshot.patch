@@ -2511,7 +2511,7 @@ index 0000000000000000000000000000000000000000..ec39a39f2a9566b7e85b1fdae01e5462
 +Sysroot=
 +SysrootifyPrefix=false
 diff --git a/frameworks/qt6/qt6quick/Makefile b/frameworks/qt6/qt6quick/Makefile
-index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..13a51ce05ba507d064082f1fd0f89d18215b509d 100644
+index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..9072ed93fe83f6f9b84d18ac69b9d84ce4f96017 100644
 --- a/frameworks/qt6/qt6quick/Makefile
 +++ b/frameworks/qt6/qt6quick/Makefile
 @@ -8,8 +8,8 @@
@@ -2525,7 +2525,7 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..13a51ce05ba507d064082f1fd0f89d18
  
  PKG_MAINTAINER:=Mirko Vogt <mirko-openwrt@nanl.de>
  PKG_LICENSE:=LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
-@@ -23,20 +23,20 @@ PKG_LICENSE_FILES:= \
+@@ -23,20 +23,26 @@ PKG_LICENSE_FILES:= \
    LICENSES/BSD-2-Clause.txt \
    LICENSES/MIT.txt
  
@@ -2543,6 +2543,12 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..13a51ce05ba507d064082f1fd0f89d18
  include ../cmake.mk
  
 -PKG_CONFIG_DEPENDS:= \
++# rcc embeds the recipe epoch in every resource tree. Keep the source
++# date of the published release (d8da2bb) across the build-order fix.
++ifeq ($(PKG_VERSION)-$(PKG_RELEASE),6.12.1-2)
++  PKG_SOURCE_DATE_EPOCH:=1798567464
++endif
++
 +PKG_CONFIG_DEPENDS += \
      CONFIG_BUILD_qt6base-gui_OPENGL_OPENGLES2 \
      CONFIG_BUILD_qt6base-network_SSL \
@@ -2550,7 +2556,7 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..13a51ce05ba507d064082f1fd0f89d18
      CONFIG_PACKAGE_qt6quick-qml-debug \
      CONFIG_PACKAGE_qt6quick-widgets
  
-@@ -65,8 +65,12 @@ CMAKE_OPTIONS += \
+@@ -65,8 +71,12 @@ CMAKE_OPTIONS += \
  
  # All features are set explicitly, except for the QML JIT, which Qt enables
  # depending on the target architecture only. QML debugging and profiling are
@@ -2564,7 +2570,7 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..13a51ce05ba507d064082f1fd0f89d18
  	-DFEATURE_qml_network=ON \
  	-DFEATURE_qml_ssl=$(if $(CONFIG_BUILD_qt6base-network_SSL),ON,OFF) \
  	-DFEATURE_qml_debug=$(if $(CONFIG_PACKAGE_qt6quick-qml-debug),ON,OFF) \
-@@ -128,74 +132,6 @@ CMAKE_OPTIONS += \
+@@ -128,74 +138,6 @@ CMAKE_OPTIONS += \
  # quicktemplates2_container disabled, qquickpopupwindow.cpp still includes the
  # menubar header, whose sources are not built then. Only the separate modules
  # are disabled (Particles, the other Controls styles, WorkerScript, ...).
@@ -2639,7 +2645,7 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..13a51ce05ba507d064082f1fd0f89d18
  define Package/qt6quick/Default
    SECTION:=video-frameworks
    CATEGORY:=Video
-@@ -278,6 +214,32 @@ define Package/qt6quick-widgets
+@@ -278,6 +220,32 @@ define Package/qt6quick-widgets
    DEPENDS+=+qt6quick +qt6base-widgets
  endef
  
@@ -2672,7 +2678,7 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..13a51ce05ba507d064082f1fd0f89d18
  ###
  
  define Package/qt6quick-qml
-@@ -529,8 +491,6 @@ endef
+@@ -529,8 +497,6 @@ endef
  
  ####
  
@@ -2681,7 +2687,7 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..13a51ce05ba507d064082f1fd0f89d18
  define Package/qt6quick/install
  	$(call Build/Install/Libs,$(1),libQt6Quick)
  endef
-@@ -571,6 +531,75 @@ define Package/qt6quick-widgets/install
+@@ -571,6 +537,75 @@ define Package/qt6quick-widgets/install
  	$(call Build/Install/Libs,$(1),libQt6QuickWidgets)
  endef
  
@@ -2757,7 +2763,7 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..13a51ce05ba507d064082f1fd0f89d18
  ### libQt6Qml*.so*
  
  define Package/qt6quick-qml/install
-@@ -713,6 +742,7 @@ define Package/qt6quick-qml-mod-qtquick-controls/install
+@@ -713,6 +748,7 @@ define Package/qt6quick-qml-mod-qtquick-controls/install
  	$(call Build/Install/QMLplugin,$(1),QtQuick/Controls/Imagine/impl,*)
  	$(call Build/Install/QMLplugin,$(1),QtQuick/Controls/Material,*)
  	$(call Build/Install/QMLplugin,$(1),QtQuick/Controls/Material/impl,*)
@@ -2765,7 +2771,7 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..13a51ce05ba507d064082f1fd0f89d18
  	$(call Build/Install/QMLplugin,$(1),QtQuick/Controls/Universal,*)
  	$(call Build/Install/QMLplugin,$(1),QtQuick/Controls/Universal/impl,*)
  endef
-@@ -760,6 +790,8 @@ $(eval $(call BuildPackage,qt6quick-shapes))
+@@ -760,6 +796,8 @@ $(eval $(call BuildPackage,qt6quick-shapes))
  $(eval $(call BuildPackage,qt6quick-templates2))
  $(eval $(call BuildPackage,qt6quick-test))
  $(eval $(call BuildPackage,qt6quick-widgets))
@@ -2774,12 +2780,54 @@ index 107674fa0ad18957e2515b96d0eaf9bfeca1c15d..13a51ce05ba507d064082f1fd0f89d18
  
  $(eval $(call BuildPackage,qt6quick-qml))
  $(eval $(call BuildPackage,qt6quick-qml-core))
-@@ -800,5 +832,3 @@ $(eval $(call BuildPackage,qt6quick-qml-mod-qtquick-shapes))
+@@ -800,5 +838,3 @@ $(eval $(call BuildPackage,qt6quick-qml-mod-qtquick-shapes))
  $(eval $(call BuildPackage,qt6quick-qml-mod-qtquick-templates))
  $(eval $(call BuildPackage,qt6quick-qml-mod-qtquick-window))
  $(eval $(call BuildPackage,qt6quick-qml-mod-qttest))
 -
 -$(eval $(call HostBuild))
+diff --git a/frameworks/qt6/qt6quick/patches/001-order-local-qml-imports.patch b/frameworks/qt6/qt6quick/patches/001-order-local-qml-imports.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..9fdfc927e8d04116364022f8c6b4d45ebbe892d4
+--- /dev/null
++++ b/frameworks/qt6/qt6quick/patches/001-order-local-qml-imports.patch
+@@ -0,0 +1,36 @@
++Subject: Register local QML imports before compiling QML files
++
++qmlcachegen can run before an imported module has generated its type
++description. This changes the generated C++, for example the width and
++height handlers in the qml tool's ResizeItemToWindow.qml or ColorImage
++properties in the Fluent style. Order the generators without adding
++library dependencies. Check optional modules after all subdirectories
++have defined their targets.
++
++--- a/CMakeLists.txt
+++++ b/CMakeLists.txt
++@@ -68,3 +68,24 @@
++     return()
++ endif()
++ qt_build_repo()
+++
+++function(order_qml_imports consumer)
+++    if(TARGET ${consumer})
+++        foreach(module IN LISTS ARGN)
+++            if(TARGET ${module}_qmltyperegistration)
+++                add_dependencies(${consumer} ${module}_qmltyperegistration)
+++            endif()
+++        endforeach()
+++    endif()
+++endfunction()
+++
+++order_qml_imports(qml_tool Quick quickwindow)
+++order_qml_imports(QuickTest quickwindow)
+++order_qml_imports(QuickControls2FluentWinUI3StyleImpl
+++                  QuickControls2Impl QuickControls2 QuickShapes QuickLayouts)
+++order_qml_imports(QuickControls2FluentWinUI3 QuickShapes QuickEffects QuickLayouts)
+++order_qml_imports(QuickControls2Basic QuickShapes)
+++foreach(style IN ITEMS Fusion Imagine Material Universal)
+++    order_qml_imports(QuickControls2${style} quickwindow)
+++endforeach()
+++order_qml_imports(QuickDialogs2QuickImpl LabsFolderListModel)
 diff --git a/frameworks/qt6/qt6shadertools/Makefile b/frameworks/qt6/qt6shadertools/Makefile
 index cdd1681d0a320a0967411a6cf9cd99b4d4652ea2..70200fc43bfc570dbc2ac4cb5cee8bc93b40ea30 100644
 --- a/frameworks/qt6/qt6shadertools/Makefile

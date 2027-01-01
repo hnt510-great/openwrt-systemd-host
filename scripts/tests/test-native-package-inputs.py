@@ -104,6 +104,15 @@ $(foreach output,$(ORDER),$(eval $(call BuildPackage,$(output))))
         self.run_make(*args, 'built')
         return tuple((self.work / name).stat().st_mtime_ns for name in ('configured', 'built'))
 
+    def test_resource_epoch_is_scoped_to_one_version_and_release(self):
+        self.recipe('PKG_SOURCE_DATE_EPOCH/2.3-r1:=100\n'
+                    'source_date_epoch/$(CURDIR):=200\n'
+                    'epoch:\n\t@echo $(PKG_SOURCE_DATE_EPOCH)')
+        for version, release, expected in [('2.3', 1, '100'), ('2.3', 2, '200'), ('2.4', 1, '200')]:
+            with self.subTest(version=version, release=release):
+                output = self.run_make(f'PKG_VERSION={version}', f'PKG_RELEASE={release}', 'epoch')
+                self.assertEqual(output.stdout.strip(), expected)
+
     def test_development_hash_selection_follows_source_and_variant_requests(self):
         metadata = self.work / 'tmp/.packageinfo'
         self.assertFalse(declared_dev_packages(metadata))

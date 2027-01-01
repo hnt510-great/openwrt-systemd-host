@@ -1,0 +1,14 @@
+Subject: Generate the private volume module's QML types before the applet
+
+VolumeSlider.qml imports org.kde.plasma.private.volume. If qmlcachegen
+runs before the local module provides its type descriptions, it omits
+the compiled bindings for VolumeMonitor. Order the targets so parallel
+and incremental builds have the same type information.
+--- a/applet/CMakeLists.txt
++++ b/applet/CMakeLists.txt
+@@ -13,3 +13,5 @@ plasma_add_applet(org.kde.plasma.volume
+         main.xml
+     GENERATE_APPLET_CLASS
+ )
++
++add_dependencies(org.kde.plasma.volume plasma-volume-declarative)
