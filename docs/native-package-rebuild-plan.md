@@ -32,6 +32,8 @@
   供仓库恢复和配方打包使用。条件由消费方的实际配置求值，收集名称不会启动构建。
   准备阶段直接调用原生沙箱时，工具或开发依赖变更从准备阶段生效。独立提供静态库的开发包
   也会生效，即使该库没有安装进 M2 编译器目录。
+  只改变原有开发文件内容时，符合条件的 [Ninja 配方](native-ninja.md)重新探测依赖、
+  运行生成器和链接器，并核对哪些 C/C++ 对象可以保留。
 - [构建工具](../scripts/native_build/root/build_inputs.py)先比较实际请求的工具集合和
   `overlay/.digest` 的 `TOOLS` 行，再核对上次成功的 `overlay/tool-sources.json` 和当前提供者。
   原先只作为传递依赖安装的包升为直接请求时，需要重新应用其命令链接。若上次安装依赖时覆盖了构建根中的工具，
@@ -95,7 +97,7 @@ make -sr -C "$recipe" TOPDIR="$PWD" BUILD_SUBDIR="$recipe" NATIVE_BUILD=1 \
   NATIVE_WORK_DIR="$work" DOTCONFIG="$work/tmp/.effective.config" \
   NATIVE_APK_REUSE_INPUTS=1 NATIVE_EXPLAIN_INPUTS=1 \
   NATIVE_INPUT_OUTPUT="$output" native-build-inputs
-grep -E '^(COMPILER_|DEVELOPMENT_INPUTS|CHANGED_TOOLS|TOOL_REPACK|INPUT_STAMP|CONFIGURED_STAMP|REUSE_(APKS|PREPARED_STAMP|BUILT_STAMP))' "$output"
+grep -E '^(NINJA_|COMPILER_|DEVELOPMENT_INPUTS|CHANGED_TOOLS|TOOL_REPACK|INPUT_STAMP|CONFIGURED_STAMP|REUSE_(APKS|PREPARED_STAMP|BUILT_STAMP))' "$output"
 )
 ```
 

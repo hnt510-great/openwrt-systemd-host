@@ -1,19 +1,19 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=xorgproto
-PKG_VERSION:=2026.1
+PKG_VERSION:=2026.2
 PKG_RELEASE:=1
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://xorg.freedesktop.org/archive/individual/proto/
-PKG_HASH:=f9bfe4a9ed8c8ab9d2a3b0d49797f046052dadd06b7a8b45dbffaffb137e8290
+PKG_HASH:=3cb81ae5d703fd34089bc08f4999aae34c14822239552e2b97576e58ea0dad46
 
 PKG_LICENSE:=MIT
-PKG_LICENSE_FILES:=COPYING
+PKG_LICENSE_FILES:=COPYING-*
 PKG_INSTALL:=1
 include $(INCLUDE_DIR)/package.mk
 
 NATIVE_TOOL_DEPENDS:=util-macros
-NATIVE_CONFIGURE_ARGS+=--disable-specs --disable-docs --without-xmlto --without-fop --without-xsltproc
+NATIVE_CONFIGURE_ARGS+=--disable-specs --without-xmlto --without-fop --without-xsltproc
 
 define Package/xorgproto
   SECTION:=devel

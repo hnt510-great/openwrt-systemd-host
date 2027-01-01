@@ -71,6 +71,7 @@ def build_bwrap_ro_cmd(
     gid: int | None = None,
     jobserver_fifo: Path | None = None,
     private_pid: bool = False,
+    as_pid_1: bool = False,
 ) -> list[str]:
     chdir_norm = _validate_sandbox_work_path(chdir_sandbox, allow_work_root=True)
     cmd = ['bwrap', '--unshare-user']
@@ -81,6 +82,10 @@ def build_bwrap_ro_cmd(
     cmd.append('--unshare-net')
     if private_pid:
         cmd.append('--unshare-pid')
+    if as_pid_1:
+        if not private_pid:
+            raise ValueError('--as-pid-1 requires --private-pid')
+        cmd.extend(['--as-pid-1', '--die-with-parent'])
     if overlay_upper is not None:
         cmd.extend([
             '--overlay-src', str(seed_root.resolve()),

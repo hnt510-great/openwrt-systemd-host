@@ -1,0 +1,18 @@
+Subject: Register actions and application types before compiling settings
+
+ShortcutsConfigurationModule.qml imports the actions module, which
+re-exports the implementation from statefulapp. Without the latter's
+type information qmlcachegen misses the shortcutsModel binding when
+building the settings plugin in parallel.
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -14,2 +14,9 @@ add_subdirectory(settings)
+ add_subdirectory(actions)
++
++add_dependencies(KirigamiAddonsActionsQml
++    KirigamiAddonsStatefulApp_qmltyperegistration)
++add_dependencies(settingsplugin
++    KirigamiAddonsActionsQml_qmltyperegistration
++    KirigamiAddonsStatefulApp_qmltyperegistration)
++
+ add_subdirectory(onboarding)

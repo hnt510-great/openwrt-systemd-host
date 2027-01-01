@@ -106,6 +106,31 @@ def validate(path, inode, guards, work):
             raise ValueError(f'external or editable sources: {path}')
 
 
+def known_ticket(ticket, work, repo, guards):
+    """Only reclaim work recorded by the owner, including interrupted Ninja moves."""
+    files = {'state', 'objects', 'ninja-inputs.json', 'ninja.json', 'ninja-directory.json', 'ninja-report.json'}
+    contents = list(ticket.iterdir())
+    if any(p.is_symlink() or (p.name in files and not p.is_file()) for p in contents):
+        return False
+    if not (ticket / 'state').is_file() or any(p.is_relative_to(ticket) for p in mounts()):
+        return False
+    owner = layer.read(ticket / 'state')
+    if owner.get('id') != ticket.name:
+        return False
+    extra = [p for p in contents if p.name not in files]
+    if not extra:
+        return True
+    if (len(extra) != 1 or extra[0].name not in ('previous', 'discard')
+            or owner.get('work') != str(work) or owner.get('repo') != str(repo)
+            or not (ticket / 'ninja-directory.json').is_file()):
+        return False
+    record = layer.read(ticket / 'ninja-directory.json')
+    if record.get('name') != extra[0].name:
+        return False
+    validate(extra[0], record.get('inode'), guards, work)
+    return True
+
+
 def package_objects(work, repo, records, deep):
     owners = defaultdict(list)
     registry = []
@@ -282,10 +307,7 @@ def main():
             continue
         try:
             with layer.locked(ticket):
-                if (not (ticket / 'state').is_file() or (ticket / 'state').is_symlink()
-                        or layer.read(ticket / 'state').get('id') != ticket.name
-                        or any(f.name not in ('state', 'objects') or not f.is_file() or f.is_symlink()
-                               for f in ticket.iterdir()) or any(p.is_relative_to(ticket) for p in mounts())):
+                if not known_ticket(ticket, work, repo, guards):
                     print('skip', ticket, 'unknown temporary state')
                     continue
                 amount = size(ticket)
@@ -295,6 +317,8 @@ def main():
                     layer.remove([ticket])
         except BlockingIOError:
             print('skip', ticket, 'active task')
+        except (ValueError, AttributeError, TypeError) as exc:
+            print('skip', ticket, exc)
     for state in sorted(work.glob('pkg-state/*')) if args.mode != 'native-prune-kernel' else []:
         overlay = state / 'overlay'
         try:

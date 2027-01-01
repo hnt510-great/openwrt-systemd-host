@@ -155,6 +155,11 @@ The main repository uses `branch.main.pushRemote=ci` and
 
 ## Running Host Tests
 
+The native commit gate includes `test-native-ninja.py`. The separate
+[signed sandbox check](../../docs/native-ninja.md#真实沙箱回归) needs a verified
+native root, the signed sccache tool and both development APKs. It creates its
+own short-lived test key and never publishes its fixture packages.
+
 The project hook runs `git diff --cached --check`, [changed-file checks](static_checks.py)
 and the full commit suite on the staged snapshot. The checks use Python AST,
 Ruff undefined-name rules, shell syntax, ShellCheck errors, Node syntax, JSON parsing,

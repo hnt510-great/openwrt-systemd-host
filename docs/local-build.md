@@ -170,6 +170,13 @@ GCC 16 的 M2 只冻结必要的构建根包。完整语言、Multilib 和其他
 `.built` 戳。查看 `.pkgdir/*.installed` 和 `apk mkpkg` 可以区分重新安装到打包目录
 与生成 APK。两个步骤都可能复用原有编译产物。
 
+日常 CMake 和 Meson 的 Ninja 构建默认尝试复用通过核验的 C/C++ 对象。
+构建图已包含 Rust 工具链时，签名的 sccache 还可以跨重新配置复用编译结果。
+首次实际构建会建立记录，已有工作区无需清理。用 `NATIVE_EXPLAIN_REBUILD=1` 查看
+失效原因和命中数。临时关闭两层优化可运行
+`make -j16 V=s NATIVE_NINJA_INCREMENTAL=0 NATIVE_CPP_CACHE=0`。
+详见[复用条件、诊断与验收](native-ninja.md)。
+
 同一变体的子包共用一次配置和编译。Make 只检查本变体实际选中的输出，
 与子包声明顺序无关。选中 `hardware-support` 的 `video-support` 时，
 `tmp/.compiler-inputs.stamp` 变化会触发 `v4l-id` 重编。只选 `PKGARCH:=all`
@@ -272,7 +279,7 @@ strip 命令及脚本、维护脚本、配置文件列表和包元数据。仅�
 `patches/feeds/` 和 `configs/feed-mirrors-snapshot.json` 保存历史 feed 补丁及其基线。
 仅在复现清单对应的历史 checkout 时，向干净且基线匹配的 feed 应用其中的累积快照。
 `python3 scripts/audit-feed-mirrors.py` 在临时索引重放补丁，并与 feed 的 HEAD 树及上游引用比较。公开镜像与快照不同时，可直接核对清单中的 `tree`。
-本次同步保留了 GitHub feed 镜像的原有版本。复现原生分支的配方时，请按[源码同步记录](gitea-source-sync-20261230b-validation.md#matching-source-revisions)从清单基线重放快照；各 feed 的公开修订见 [feed 同步记录](gitea-feed-sync-20261230-validation.md)。
+GitHub feed 镜像已同步到当前清单版本（顶层公开 README 保留）。复现原生分支的配方时，请按[源码同步记录](gitea-source-sync-20270101-validation.md#matching-source-revisions)从清单基线重放快照；各 feed 的公开修订见 [feed 同步记录](gitea-feed-sync-20270101-validation.md)。
 早期版本见 [M9 交接](archive/native/native-userspace-build-validation.md#m9-原生-gnome-与双桌面实施记录)。
 
 ## SPICE / VirtIO / OpenGL

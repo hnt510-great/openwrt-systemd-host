@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cargo-c-bin
-PKG_VERSION:=0.10.28
+PKG_VERSION:=0.10.29
 PKG_RELEASE:=1
 PKG_SOURCE:=cargo-c-$(PKG_VERSION)-x86_64-linux-musl.tar.gz
 PKG_SOURCE_URL:=https://github.com/lu-zero/cargo-c/releases/download/v$(PKG_VERSION)/cargo-c-x86_64-unknown-linux-musl.tar.gz?
-PKG_HASH:=debde8114216946e3f48cd8ec0c92e79734ec728baacd73e99d2889b56f18b3b
+PKG_HASH:=b621c9f200d7bdf7dfaba4e38c167e9c324f0632f01fa8ebf48db5a810b62355
 PKG_LICENSE:=MIT
 PKG_UNPACK = $(TAR) -xf $(DL_DIR)/$(PKG_SOURCE) -C $(PKG_BUILD_DIR)
 

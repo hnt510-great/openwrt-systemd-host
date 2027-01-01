@@ -3,6 +3,8 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=kirigami-addons
 PKG_VERSION:=1.16.2
 PKG_RELEASE:=1
+# Preserve the rcc resource date of 19857f41ad across the build-order fix.
+PKG_SOURCE_DATE_EPOCH/1.16.2-r1:=1796561280
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://download.kde.org/stable/kirigami-addons/
 PKG_HASH:=71e5c4dcadfb73547450bae0f8bfe3688832045aa7a84e5b9027fe9d810a9673

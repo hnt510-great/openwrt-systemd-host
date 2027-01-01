@@ -29,6 +29,7 @@ COMMIT = {
         'test-native-kernel-layout.py',
         'test-native-m14.py',
         'test-native-m15.py',
+        'test-native-ninja.py',
         'test-native-package-inputs.py',
         'test-native-prune.py',
         'test-native-run.py',
@@ -193,6 +194,7 @@ NON_HOST_TESTS = {
         'test-installer-optical.py',
         'test-kernel-apk-policy.py',
         'test-lan-apk-nginx.py',
+        'test-native-ninja-sandbox.py',
         'test-native-rootfs.py',
     ],
     'vm': [

@@ -230,6 +230,8 @@ endif
 
 NATIVE_SATISFIED_BUILDDIRS := $(sort $(NATIVE_M2_EFFECTIVE_SATISFIED) $(NATIVE_KERNEL_SATISFIED_BUILDDIRS) $(NATIVE_BOOTSTRAP_SATISFIED))
 
+include $(INCLUDE_DIR)/native-ninja.mk
+
 $(curdir)//compile :=
 $(curdir)/builddirs := $(filter-out $(NATIVE_SATISFIED_BUILDDIRS),$(sort $(package-) $(package-y) $(package-m) $(NATIVE_M2_EXPERIMENTAL_RECIPES)))
 $(curdir)/builddirs-default := . $(filter-out $(NATIVE_SATISFIED_BUILDDIRS),$(sort $(package-y) $(package-m)))

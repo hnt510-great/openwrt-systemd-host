@@ -642,43 +642,6 @@ index 0000000000000000000000000000000000000000..7717fd0be19508f9d5cbe18fa7aefb3d
 +-cleanup_module()
 ++cleanup_module(void)
 + {
-diff --git a/admin/netdata/Makefile b/admin/netdata/Makefile
-index f974a6d619cbadb0d4c2c056590bfbbc379acd38..9dcfd093519361ed97ac2881a30c86d3e1d9e857 100644
---- a/admin/netdata/Makefile
-+++ b/admin/netdata/Makefile
-@@ -26,6 +26,8 @@ PKG_BUILD_PARALLEL:=1
- PKG_FIXUP:=autoreconf
- PKG_BUILD_FLAGS:=no-mips16 gc-sections
- 
-+NATIVE_DEV_DEPENDS:=zlib-dev util-linux-dev libuv-dev libjson-c-dev libsqlite3-dev
-+
- include $(INCLUDE_DIR)/package.mk
- 
- define Package/netdata
-@@ -44,9 +46,9 @@ define Package/netdata/description
-   python3-urllib3
- endef
- 
--TARGET_CFLAGS := $(filter-out -O%,$(TARGET_CFLAGS)) -O3
-+NATIVE_EXTRA_CFLAGS+=-O3
- 
--CONFIGURE_ARGS += \
-+NATIVE_CONFIGURE_ARGS += \
- 	--with-zlib \
- 	--with-math \
- 	--disable-x86-sse \
-@@ -65,9 +67,9 @@ CONFIGURE_ARGS += \
- 	--disable-ml \
- 	--disable-cloud
- 
--define Build/Configure
-+define Build/Prepare
-+	$(call Build/Prepare/Default)
- 	$(SED) 's/m4_esyscmd(\[git describe .*\])/$(PKG_VERSION)/' $(PKG_BUILD_DIR)/configure.ac
--	$(Build/Configure/Default)
- endef
- 
- define Package/netdata/conffiles
 diff --git a/admin/nload/Makefile b/admin/nload/Makefile
 index 77abc29cbdc9d526fb580584266355b071d62956..d9ced72e948263592afc53bbc1c12d149e80aeb0 100644
 --- a/admin/nload/Makefile
@@ -8003,1258 +7966,6 @@ index f401af3ec892eb411836edb5205f29fc0bedaf70..2d9e9d6d67bc61e4be8122ab67cd9f35
  	$(CP) -R $(PKG_BUILD_DIR)/src/lua/lzmq/* $(1)/usr/lib/lua/lzmq
  endef
  
-diff --git a/lang/node-javascript-obfuscator/Makefile b/lang/node-javascript-obfuscator/Makefile
-index fc2b3c5f440ab5dce24104a25565be0e8308c778..6f5b49d70e620cd7c494c1c3d5c7fcdd8d0da8e3 100644
---- a/lang/node-javascript-obfuscator/Makefile
-+++ b/lang/node-javascript-obfuscator/Makefile
-@@ -13,19 +13,15 @@ PKG_SOURCE:=$(PKG_NPM_NAME)-$(PKG_VERSION).tgz
- PKG_SOURCE_URL:=https://registry.npmjs.org/$(PKG_NPM_NAME)/-/
- PKG_HASH:=9bc89b04c78277130bc6f699563871d211f6fc85803c874f6114a632d9456f7b
- 
--PKG_BUILD_DEPENDS:=node/host
--HOST_BUILD_PARALLEL:=0
--
--HOST_BUILD_DEPENDS:=node/host
--PKG_BUILD_PARALLEL:=0
--PKG_BUILD_FLAGS:=no-mips16
--
- PKG_MAINTAINER:=Zbynek Kocur <zbynek.kocur@fel.cvut.cz>
- PKG_LICENSE:=BSD-2-Clause
- PKG_LICENSE_FILES:=LICENSE.BSD
- 
--include $(INCLUDE_DIR)/host-build.mk
-+NPM_LOCK_SOURCE:=$(CURDIR)/package-lock.json
-+PKG_FILE_DEPENDS+=$(NPM_LOCK_SOURCE)
-+
- include $(INCLUDE_DIR)/package.mk
-+include ../node/npm-lock.mk
- 
- define Package/node-javascript-obfuscator
-   SUBMENU:=Node.js
-@@ -43,28 +39,16 @@ endef
- TAR_OPTIONS+= --strip-components 1
- TAR_CMD=$(HOST_TAR) -C $(1) $(TAR_OPTIONS)
- 
--NODEJS_CPU:=$(subst powerpc,ppc,$(subst aarch64,arm64,$(subst x86_64,x64,$(subst i386,ia32,$(ARCH)))))
--TMPNPM:=$(shell mktemp -u XXXXXXXXXX)
--HOSTTMPNPM:=$(shell mktemp -u XXXXXXXXXX)
--
--TARGET_CFLAGS+=$(FPIC)
--TARGET_CPPFLAGS+=$(FPIC)
--
--NPM_FLAGS=$(MAKE_VARS) \
--	$(MAKE_FLAGS) \
--	npm_config_arch=$(NODEJS_CPU) \
--	npm_config_target_arch=$(NODEJS_CPU) \
--	npm_config_build_from_source=true \
--	npm_config_nodedir=$(STAGING_DIR)/usr/ \
--	npm_config_prefix=$(PKG_INSTALL_DIR)/usr/ \
--	npm_config_cache=$(TMP_DIR)/npm-cache-$(TMPNPM) \
--	npm_config_tmp=$(TMP_DIR)/npm-tmp-$(TMPNPM)
-+# The published npm tarball contains dist/. Only install its runtime dependencies.
-+define Build/Prepare
-+	$(call Build/Prepare/Default)
-+	$(CP) $(NPM_LOCK_SOURCE) $(PKG_BUILD_DIR)/
-+	$(call Npm/Prepare,$(PKG_BUILD_DIR))
-+endef
- 
- define Build/Compile
--	cd $(PKG_BUILD_DIR); \
--	$(NPM_FLAGS) npm install --production --global-style --no-save --omit=dev --no-package-lock --ignore-scripts --legacy-peer-deps
--	rm -rf $(TMP_DIR)/npm-tmp-$(TMPNPM)
--	rm -rf $(TMP_DIR)/npm-cache-$(TMPNPM)
-+	$(NATIVE_PKG_RUN) -- /usr/bin/npm pkg delete devDependencies
-+	$(call Npm/Install,.,--omit=dev --ignore-scripts)
- endef
- 
- define Package/node-javascript-obfuscator/install
-@@ -79,34 +63,4 @@ define Package/node-javascript-obfuscator/install
- 	$(LN) ../lib/node/javascript-obfuscator/bin/javascript-obfuscator $(1)/usr/bin/javascript-obfuscator
- endef
- 
--HOST_NPM_FLAGS=$(HOST_MAKE_VARS) \
--	$(HOST_MAKE_FLAGS) \
--	npm_config_arch=$(NODEJS_CPU) \
--	npm_config_target_arch=$(NODEJS_CPU) \
--	npm_config_build_from_source=true \
--	npm_config_nodedir=$(STAGING_DIR)/usr/ \
--	npm_config_prefix=$(HOST_INSTALL_DIR)/usr/ \
--	npm_config_cache=$(TMP_DIR)/npm-cache-$(HOSTTMPNPM) \
--	npm_config_tmp=$(TMP_DIR)/npm-tmp-$(HOSTTMPNPM)
--
--define Host/Compile
--	cd $(HOST_BUILD_DIR); \
--	$(HOST_NPM_FLAGS) npm install --production --global-style --no-save --omit=dev --no-package-lock --ignore-scripts --legacy-peer-deps
--	rm -rf $(TMP_DIR)/npm-tmp-$(HOSTTMPNPM)
--	rm -rf $(TMP_DIR)/npm-cache-$(HOSTTMPNPM)
--endef
--
--define Host/Install
--	$(INSTALL_DIR) $(1)/lib/node_modules/$(PKG_NPM_NAME)
--	$(CP) $(HOST_BUILD_DIR)/{package.json,LICENSE.BSD} \
--		$(1)/lib/node_modules/$(PKG_NPM_NAME)/
--	$(CP) $(HOST_BUILD_DIR)/README.md \
--		$(1)/lib/node_modules/$(PKG_NPM_NAME)/
--	$(CP) $(HOST_BUILD_DIR)/{node_modules,bin,dist} \
--		$(1)/lib/node_modules/$(PKG_NPM_NAME)/
--	$(INSTALL_DIR) $(1)/bin
--	$(LN) ../lib/node_modules/javascript-obfuscator/bin/javascript-obfuscator $(1)/bin/javascript-obfuscator
--endef
--
--$(eval $(call HostBuild))
- $(eval $(call BuildPackage,node-javascript-obfuscator))
-diff --git a/lang/node-javascript-obfuscator/package-lock.json b/lang/node-javascript-obfuscator/package-lock.json
-new file mode 100644
-index 0000000000000000000000000000000000000000..c62a15aa4279a27660c6fdeb4e7eec5c7b194f48
---- /dev/null
-+++ b/lang/node-javascript-obfuscator/package-lock.json
-@@ -0,0 +1,1146 @@
-+{
-+  "name": "javascript-obfuscator",
-+  "version": "2.19.0",
-+  "lockfileVersion": 3,
-+  "requires": true,
-+  "packages": {
-+    "": {
-+      "name": "javascript-obfuscator",
-+      "version": "2.19.0",
-+      "hasInstallScript": true,
-+      "license": "BSD-2-Clause",
-+      "dependencies": {
-+        "@javascript-obfuscator/escodegen": "2.2.1",
-+        "@javascript-obfuscator/estraverse": "5.3.0",
-+        "@nuxtjs/opencollective": "0.3.2",
-+        "acorn": "8.4.1",
-+        "assert": "2.0.0",
-+        "chalk": "4.1.1",
-+        "chance": "1.1.7",
-+        "class-validator": "0.13.1",
-+        "commander": "8.0.0",
-+        "eslint-scope": "6.0.0",
-+        "fast-deep-equal": "3.1.3",
-+        "inversify": "5.1.1",
-+        "js-string-escape": "1.0.1",
-+        "md5": "2.3.0",
-+        "mkdirp": "1.0.4",
-+        "multimatch": "5.0.0",
-+        "process": "0.11.10",
-+        "reflect-metadata": "0.1.13",
-+        "source-map-support": "0.5.19",
-+        "string-template": "1.0.0",
-+        "stringz": "2.1.0",
-+        "tslib": "2.3.0"
-+      },
-+      "bin": {
-+        "javascript-obfuscator": "bin/javascript-obfuscator"
-+      },
-+      "engines": {
-+        "node": "^12.22.0 || ^14.17.0 || >=16.0.0"
-+      },
-+      "funding": {
-+        "type": "opencollective",
-+        "url": "https://opencollective.com/javascript-obfuscator"
-+      }
-+    },
-+    "node_modules/@javascript-obfuscator/escodegen": {
-+      "version": "2.2.1",
-+      "resolved": "https://registry.npmjs.org/@javascript-obfuscator/escodegen/-/escodegen-2.2.1.tgz",
-+      "integrity": "sha512-QNqNXSTd5cbA2eImhI0aK52DxWMqX8ahWnd0B+icYmK/dS+7dXl+yvomJog3lHpZvshr0ItkHeZxSyYmvWhfrg==",
-+      "license": "BSD-2-Clause",
-+      "dependencies": {
-+        "@javascript-obfuscator/estraverse": "^5.3.0",
-+        "esprima": "^4.0.1",
-+        "esutils": "^2.0.2",
-+        "optionator": "^0.8.1"
-+      },
-+      "engines": {
-+        "node": ">=6.0"
-+      },
-+      "optionalDependencies": {
-+        "source-map": "~0.6.1"
-+      }
-+    },
-+    "node_modules/@javascript-obfuscator/estraverse": {
-+      "version": "5.3.0",
-+      "resolved": "https://registry.npmjs.org/@javascript-obfuscator/estraverse/-/estraverse-5.3.0.tgz",
-+      "integrity": "sha512-SxIFtV5/wlXYS7G3zLVj7CddLolX8Bm/hr68fiyNL3MyG2k4FwF9B5Z5GTpVLhw2EELYNwyoYBvFlR4gGnQPdw==",
-+      "license": "BSD-2-Clause",
-+      "engines": {
-+        "node": ">=4.0"
-+      }
-+    },
-+    "node_modules/@nuxtjs/opencollective": {
-+      "version": "0.3.2",
-+      "resolved": "https://registry.npmjs.org/@nuxtjs/opencollective/-/opencollective-0.3.2.tgz",
-+      "integrity": "sha512-um0xL3fO7Mf4fDxcqx9KryrB7zgRM5JSlvGN5AGkP6JLM5XEKyjeAiPbNxdXVXQ16isuAhYpvP88NgL2BGd6aA==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "chalk": "^4.1.0",
-+        "consola": "^2.15.0",
-+        "node-fetch": "^2.6.1"
-+      },
-+      "bin": {
-+        "opencollective": "bin/opencollective.js"
-+      },
-+      "engines": {
-+        "node": ">=8.0.0",
-+        "npm": ">=5.0.0"
-+      }
-+    },
-+    "node_modules/@types/minimatch": {
-+      "version": "3.0.5",
-+      "resolved": "https://registry.npmjs.org/@types/minimatch/-/minimatch-3.0.5.tgz",
-+      "integrity": "sha512-Klz949h02Gz2uZCMGwDUSDS1YBlTdDDgbWHi+81l29tQALUtvz4rAYi5uoVhE5Lagoq6DeqAUlbrHvW/mXDgdQ==",
-+      "license": "MIT"
-+    },
-+    "node_modules/@types/validator": {
-+      "version": "13.15.11",
-+      "resolved": "https://registry.npmjs.org/@types/validator/-/validator-13.15.11.tgz",
-+      "integrity": "sha512-Hpk1k5wmmbVyQSJMDrr6p0BAoXEXQGwrruN6XIINxbN2EAK5RKhajZSWs3xqSSfU4+i/NhtF3EzlHE+KQt6n0Q==",
-+      "license": "MIT"
-+    },
-+    "node_modules/acorn": {
-+      "version": "8.4.1",
-+      "resolved": "https://registry.npmjs.org/acorn/-/acorn-8.4.1.tgz",
-+      "integrity": "sha512-asabaBSkEKosYKMITunzX177CXxQ4Q8BSSzMTKD+FefUhipQC70gfW5SiUDhYQ3vk8G+81HqQk7Fv9OXwwn9KA==",
-+      "license": "MIT",
-+      "bin": {
-+        "acorn": "bin/acorn"
-+      },
-+      "engines": {
-+        "node": ">=0.4.0"
-+      }
-+    },
-+    "node_modules/ansi-styles": {
-+      "version": "4.3.0",
-+      "resolved": "https://registry.npmjs.org/ansi-styles/-/ansi-styles-4.3.0.tgz",
-+      "integrity": "sha512-zbB9rCJAT1rbjiVDb2hqKFHNYLxgtk8NURxZ3IZwD3F6NtxbXZQCnnSi1Lkx+IDohdPlFp222wVALIheZJQSEg==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "color-convert": "^2.0.1"
-+      },
-+      "engines": {
-+        "node": ">=8"
-+      },
-+      "funding": {
-+        "url": "https://github.com/chalk/ansi-styles?sponsor=1"
-+      }
-+    },
-+    "node_modules/array-differ": {
-+      "version": "3.0.0",
-+      "resolved": "https://registry.npmjs.org/array-differ/-/array-differ-3.0.0.tgz",
-+      "integrity": "sha512-THtfYS6KtME/yIAhKjZ2ul7XI96lQGHRputJQHO80LAWQnuGP4iCIN8vdMRboGbIEYBwU33q8Tch1os2+X0kMg==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">=8"
-+      }
-+    },
-+    "node_modules/array-union": {
-+      "version": "2.1.0",
-+      "resolved": "https://registry.npmjs.org/array-union/-/array-union-2.1.0.tgz",
-+      "integrity": "sha512-HGyxoOTYUyCM6stUe6EJgnd4EoewAI7zMdfqO+kGjnlZmBDz/cR5pf8r/cR4Wq60sL/p0IkcjUEEPwS3GFrIyw==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">=8"
-+      }
-+    },
-+    "node_modules/arrify": {
-+      "version": "2.0.1",
-+      "resolved": "https://registry.npmjs.org/arrify/-/arrify-2.0.1.tgz",
-+      "integrity": "sha512-3duEwti880xqi4eAMN8AyR4a0ByT90zoYdLlevfrvU43vb0YZwZVfxOgxWrLXXXpyugL0hNZc9G6BiB5B3nUug==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">=8"
-+      }
-+    },
-+    "node_modules/assert": {
-+      "version": "2.0.0",
-+      "resolved": "https://registry.npmjs.org/assert/-/assert-2.0.0.tgz",
-+      "integrity": "sha512-se5Cd+js9dXJnu6Ag2JFc00t+HmHOen+8Q+L7O9zI0PqQXr20uk2J0XQqMxZEeo5U50o8Nvmmx7dZrl+Ufr35A==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "es6-object-assign": "^1.1.0",
-+        "is-nan": "^1.2.1",
-+        "object-is": "^1.0.1",
-+        "util": "^0.12.0"
-+      }
-+    },
-+    "node_modules/async-function": {
-+      "version": "1.0.0",
-+      "resolved": "https://registry.npmjs.org/async-function/-/async-function-1.0.0.tgz",
-+      "integrity": "sha512-hsU18Ae8CDTR6Kgu9DYf0EbCr/a5iGL0rytQDobUcdpYOKokk8LEjVphnXkDkgpi0wYVsqrXuP0bZxJaTqdgoA==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 0.4"
-+      }
-+    },
-+    "node_modules/async-generator-function": {
-+      "version": "1.0.0",
-+      "resolved": "https://registry.npmjs.org/async-generator-function/-/async-generator-function-1.0.0.tgz",
-+      "integrity": "sha512-+NAXNqgCrB95ya4Sr66i1CL2hqLVckAk7xwRYWdcm39/ELQ6YNn1aw5r0bdQtqNZgQpEWzc5yc/igXc7aL5SLA==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 0.4"
-+      }
-+    },
-+    "node_modules/available-typed-arrays": {
-+      "version": "1.0.7",
-+      "resolved": "https://registry.npmjs.org/available-typed-arrays/-/available-typed-arrays-1.0.7.tgz",
-+      "integrity": "sha512-wvUjBtSGN7+7SjNpq/9M2Tg350UZD3q62IFZLbRAR1bSMlCo1ZaeW+BJ+D090e4hIIZLBcTDWe4Mh4jvUDajzQ==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "possible-typed-array-names": "^1.0.0"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/balanced-match": {
-+      "version": "1.0.2",
-+      "resolved": "https://registry.npmjs.org/balanced-match/-/balanced-match-1.0.2.tgz",
-+      "integrity": "sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==",
-+      "license": "MIT"
-+    },
-+    "node_modules/brace-expansion": {
-+      "version": "1.1.22",
-+      "resolved": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-1.1.22.tgz",
-+      "integrity": "sha512-CKLDTuSsN0+r1ThM0WkzzBI7dnPI6xEGfa/JnVYIK9JNBA1N1NyPwXVHor//NKD/y3sDxp764sZdLhFK7pH8XQ==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "balanced-match": "^1.0.0",
-+        "concat-map": "0.0.1"
-+      }
-+    },
-+    "node_modules/buffer-from": {
-+      "version": "1.1.2",
-+      "resolved": "https://registry.npmjs.org/buffer-from/-/buffer-from-1.1.2.tgz",
-+      "integrity": "sha512-E+XQCRwSbaaiChtv6k6Dwgc+bx+Bs6vuKJHHl5kox/BaKbhiXzqQOwK4cO22yElGp2OCmjwVhT3HmxgyPGnJfQ==",
-+      "license": "MIT"
-+    },
-+    "node_modules/call-bind": {
-+      "version": "1.0.9",
-+      "resolved": "https://registry.npmjs.org/call-bind/-/call-bind-1.0.9.tgz",
-+      "integrity": "sha512-a/hy+pNsFUTR+Iz8TCJvXudKVLAnz/DyeSUo10I5yvFDQJBFU2s9uqQpoSrJlroHUKoKqzg+epxyP9lqFdzfBQ==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "call-bind-apply-helpers": "^1.0.2",
-+        "es-define-property": "^1.0.1",
-+        "get-intrinsic": "^1.3.0",
-+        "set-function-length": "^1.2.2"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/call-bind-apply-helpers": {
-+      "version": "1.0.2",
-+      "resolved": "https://registry.npmjs.org/call-bind-apply-helpers/-/call-bind-apply-helpers-1.0.2.tgz",
-+      "integrity": "sha512-Sp1ablJ0ivDkSzjcaJdxEunN5/XvksFJ2sMBFfq6x0ryhQV/2b/KwFe21cMpmHtPOSij8K99/wSfoEuTObmuMQ==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "es-errors": "^1.3.0",
-+        "function-bind": "^1.1.2"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      }
-+    },
-+    "node_modules/call-bound": {
-+      "version": "1.0.4",
-+      "resolved": "https://registry.npmjs.org/call-bound/-/call-bound-1.0.4.tgz",
-+      "integrity": "sha512-+ys997U96po4Kx/ABpBCqhA9EuxJaQWDQg7295H4hBphv3IZg0boBKuwYpt4YXp6MZ5AmZQnU/tyMTlRpaSejg==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "call-bind-apply-helpers": "^1.0.2",
-+        "get-intrinsic": "^1.3.0"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/chalk": {
-+      "version": "4.1.1",
-+      "resolved": "https://registry.npmjs.org/chalk/-/chalk-4.1.1.tgz",
-+      "integrity": "sha512-diHzdDKxcU+bAsUboHLPEDQiw0qEe0qd7SYUn3HgcFlWgbDcfLGswOHYeGrHKzG9z6UYf01d9VFMfZxPM1xZSg==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "ansi-styles": "^4.1.0",
-+        "supports-color": "^7.1.0"
-+      },
-+      "engines": {
-+        "node": ">=10"
-+      },
-+      "funding": {
-+        "url": "https://github.com/chalk/chalk?sponsor=1"
-+      }
-+    },
-+    "node_modules/chance": {
-+      "version": "1.1.7",
-+      "resolved": "https://registry.npmjs.org/chance/-/chance-1.1.7.tgz",
-+      "integrity": "sha512-bua/2cZEfzS6qPm0vi3JEvGNbriDLcMj9lKxCQOjUcCJRcyjA7umP0zZm6bKWWlBN04vA0L99QGH/CZQawr0eg==",
-+      "license": "MIT"
-+    },
-+    "node_modules/char-regex": {
-+      "version": "1.0.2",
-+      "resolved": "https://registry.npmjs.org/char-regex/-/char-regex-1.0.2.tgz",
-+      "integrity": "sha512-kWWXztvZ5SBQV+eRgKFeh8q5sLuZY2+8WUIzlxWVTg+oGwY14qylx1KbKzHd8P6ZYkAg0xyIDU9JMHhyJMZ1jw==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">=10"
-+      }
-+    },
-+    "node_modules/charenc": {
-+      "version": "0.0.2",
-+      "resolved": "https://registry.npmjs.org/charenc/-/charenc-0.0.2.tgz",
-+      "integrity": "sha512-yrLQ/yVUFXkzg7EDQsPieE/53+0RlaWTs+wBrvW36cyilJ2SaDWfl4Yj7MtLTXleV9uEKefbAGUPv2/iWSooRA==",
-+      "license": "BSD-3-Clause",
-+      "engines": {
-+        "node": "*"
-+      }
-+    },
-+    "node_modules/class-validator": {
-+      "version": "0.13.1",
-+      "resolved": "https://registry.npmjs.org/class-validator/-/class-validator-0.13.1.tgz",
-+      "integrity": "sha512-zWIeYFhUitvAHBwNhDdCRK09hWx+P0HUwFE8US8/CxFpMVzkUK8RJl7yOIE+BVu2lxyPNgeOaFv78tLE47jBIg==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "@types/validator": "^13.1.3",
-+        "libphonenumber-js": "^1.9.7",
-+        "validator": "^13.5.2"
-+      }
-+    },
-+    "node_modules/color-convert": {
-+      "version": "2.0.1",
-+      "resolved": "https://registry.npmjs.org/color-convert/-/color-convert-2.0.1.tgz",
-+      "integrity": "sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "color-name": "~1.1.4"
-+      },
-+      "engines": {
-+        "node": ">=7.0.0"
-+      }
-+    },
-+    "node_modules/color-name": {
-+      "version": "1.1.4",
-+      "resolved": "https://registry.npmjs.org/color-name/-/color-name-1.1.4.tgz",
-+      "integrity": "sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==",
-+      "license": "MIT"
-+    },
-+    "node_modules/commander": {
-+      "version": "8.0.0",
-+      "resolved": "https://registry.npmjs.org/commander/-/commander-8.0.0.tgz",
-+      "integrity": "sha512-Xvf85aAtu6v22+E5hfVoLHqyul/jyxh91zvqk/ioJTQuJR7Z78n7H558vMPKanPSRgIEeZemT92I2g9Y8LPbSQ==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 12"
-+      }
-+    },
-+    "node_modules/concat-map": {
-+      "version": "0.0.1",
-+      "resolved": "https://registry.npmjs.org/concat-map/-/concat-map-0.0.1.tgz",
-+      "integrity": "sha512-/Srv4dswyQNBfohGpz9o6Yb3Gz3SrUDqBH5rTuhGR7ahtlbYKnVxw2bCFMRljaA7EXHaXZ8wsHdodFvbkhKmqg==",
-+      "license": "MIT"
-+    },
-+    "node_modules/consola": {
-+      "version": "2.15.3",
-+      "resolved": "https://registry.npmjs.org/consola/-/consola-2.15.3.tgz",
-+      "integrity": "sha512-9vAdYbHj6x2fLKC4+oPH0kFzY/orMZyG2Aj+kNylHxKGJ/Ed4dpNyAQYwJOdqO4zdM7XpVHmyejQDcQHrnuXbw==",
-+      "license": "MIT"
-+    },
-+    "node_modules/crypt": {
-+      "version": "0.0.2",
-+      "resolved": "https://registry.npmjs.org/crypt/-/crypt-0.0.2.tgz",
-+      "integrity": "sha512-mCxBlsHFYh9C+HVpiEacem8FEBnMXgU9gy4zmNC+SXAZNB/1idgp/aulFJ4FgCi7GPEVbfyng092GqL2k2rmow==",
-+      "license": "BSD-3-Clause",
-+      "engines": {
-+        "node": "*"
-+      }
-+    },
-+    "node_modules/deep-is": {
-+      "version": "0.1.4",
-+      "resolved": "https://registry.npmjs.org/deep-is/-/deep-is-0.1.4.tgz",
-+      "integrity": "sha512-oIPzksmTg4/MriiaYGO+okXDT7ztn/w3Eptv/+gSIdMdKsJo0u4CfYNFJPy+4SKMuCqGw2wxnA+URMg3t8a/bQ==",
-+      "license": "MIT"
-+    },
-+    "node_modules/define-data-property": {
-+      "version": "1.1.4",
-+      "resolved": "https://registry.npmjs.org/define-data-property/-/define-data-property-1.1.4.tgz",
-+      "integrity": "sha512-rBMvIzlpA8v6E+SJZoo++HAYqsLrkg7MSfIinMPFhmkorw7X+dOXVJQs+QT69zGkzMyfDnIMN2Wid1+NbL3T+A==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "es-define-property": "^1.0.0",
-+        "es-errors": "^1.3.0",
-+        "gopd": "^1.0.1"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/define-properties": {
-+      "version": "1.2.1",
-+      "resolved": "https://registry.npmjs.org/define-properties/-/define-properties-1.2.1.tgz",
-+      "integrity": "sha512-8QmQKqEASLd5nx0U1B1okLElbUuuttJ/AnYmRXbbbGDWh6uS208EjD4Xqq/I9wK7u0v6O08XhTWnt5XtEbR6Dg==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "define-data-property": "^1.0.1",
-+        "has-property-descriptors": "^1.0.0",
-+        "object-keys": "^1.1.1"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/dunder-proto": {
-+      "version": "1.0.1",
-+      "resolved": "https://registry.npmjs.org/dunder-proto/-/dunder-proto-1.0.1.tgz",
-+      "integrity": "sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "call-bind-apply-helpers": "^1.0.1",
-+        "es-errors": "^1.3.0",
-+        "gopd": "^1.2.0"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      }
-+    },
-+    "node_modules/es-define-property": {
-+      "version": "1.0.1",
-+      "resolved": "https://registry.npmjs.org/es-define-property/-/es-define-property-1.0.1.tgz",
-+      "integrity": "sha512-e3nRfgfUZ4rNGL232gUgX06QNyyez04KdjFrF+LTRoOXmrOgFKDg4BCdsjW8EnT69eqdYGmRpJwiPVYNrCaW3g==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 0.4"
-+      }
-+    },
-+    "node_modules/es-errors": {
-+      "version": "1.3.0",
-+      "resolved": "https://registry.npmjs.org/es-errors/-/es-errors-1.3.0.tgz",
-+      "integrity": "sha512-Zf5H2Kxt2xjTvbJvP2ZWLEICxA6j+hAmMzIlypy4xcBg1vKVnx89Wy0GbS+kf5cwCVFFzdCFh2XSCFNULS6csw==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 0.4"
-+      }
-+    },
-+    "node_modules/es-object-atoms": {
-+      "version": "1.1.2",
-+      "resolved": "https://registry.npmjs.org/es-object-atoms/-/es-object-atoms-1.1.2.tgz",
-+      "integrity": "sha512-HWcBoN6NileqtSydK2FqHbS/LoDd2pqrnQHLyJzBj4kOp/ky2MWMN694xOfkK8/SnUsW2DH7EfyVlydKCsm1Zw==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "es-errors": "^1.3.0"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      }
-+    },
-+    "node_modules/es6-object-assign": {
-+      "version": "1.1.0",
-+      "resolved": "https://registry.npmjs.org/es6-object-assign/-/es6-object-assign-1.1.0.tgz",
-+      "integrity": "sha512-MEl9uirslVwqQU369iHNWZXsI8yaZYGg/D65aOgZkeyFJwHYSxilf7rQzXKI7DdDuBPrBXbfk3sl9hJhmd5AUw==",
-+      "license": "MIT"
-+    },
-+    "node_modules/eslint-scope": {
-+      "version": "6.0.0",
-+      "resolved": "https://registry.npmjs.org/eslint-scope/-/eslint-scope-6.0.0.tgz",
-+      "integrity": "sha512-uRDL9MWmQCkaFus8RF5K9/L/2fn+80yoW3jkD53l4shjCh26fCtvJGasxjUqP5OT87SYTxCVA3BwTUzuELx9kA==",
-+      "license": "BSD-2-Clause",
-+      "dependencies": {
-+        "esrecurse": "^4.3.0",
-+        "estraverse": "^5.2.0"
-+      },
-+      "engines": {
-+        "node": "^12.22.0 || ^14.17.0 || >=16.0.0"
-+      }
-+    },
-+    "node_modules/esprima": {
-+      "version": "4.0.1",
-+      "resolved": "https://registry.npmjs.org/esprima/-/esprima-4.0.1.tgz",
-+      "integrity": "sha512-eGuFFw7Upda+g4p+QHvnW0RyTX/SVeJBDM/gCtMARO0cLuT2HcEKnTPvhjV6aGeqrCB/sbNop0Kszm0jsaWU4A==",
-+      "license": "BSD-2-Clause",
-+      "bin": {
-+        "esparse": "bin/esparse.js",
-+        "esvalidate": "bin/esvalidate.js"
-+      },
-+      "engines": {
-+        "node": ">=4"
-+      }
-+    },
-+    "node_modules/esrecurse": {
-+      "version": "4.3.0",
-+      "resolved": "https://registry.npmjs.org/esrecurse/-/esrecurse-4.3.0.tgz",
-+      "integrity": "sha512-KmfKL3b6G+RXvP8N1vr3Tq1kL/oCFgn2NYXEtqP8/L3pKapUA4G8cFVaoF3SU323CD4XypR/ffioHmkti6/Tag==",
-+      "license": "BSD-2-Clause",
-+      "dependencies": {
-+        "estraverse": "^5.2.0"
-+      },
-+      "engines": {
-+        "node": ">=4.0"
-+      }
-+    },
-+    "node_modules/estraverse": {
-+      "version": "5.3.0",
-+      "resolved": "https://registry.npmjs.org/estraverse/-/estraverse-5.3.0.tgz",
-+      "integrity": "sha512-MMdARuVEQziNTeJD8DgMqmhwR11BRQ/cBP+pLtYdSTnf3MIO8fFeiINEbX36ZdNlfU/7A9f3gUw49B3oQsvwBA==",
-+      "license": "BSD-2-Clause",
-+      "engines": {
-+        "node": ">=4.0"
-+      }
-+    },
-+    "node_modules/esutils": {
-+      "version": "2.0.3",
-+      "resolved": "https://registry.npmjs.org/esutils/-/esutils-2.0.3.tgz",
-+      "integrity": "sha512-kVscqXk4OCp68SZ0dkgEKVi6/8ij300KBWTJq32P/dYeWTSwK41WyTxalN1eRmA5Z9UU/LX9D7FWSmV9SAYx6g==",
-+      "license": "BSD-2-Clause",
-+      "engines": {
-+        "node": ">=0.10.0"
-+      }
-+    },
-+    "node_modules/fast-deep-equal": {
-+      "version": "3.1.3",
-+      "resolved": "https://registry.npmjs.org/fast-deep-equal/-/fast-deep-equal-3.1.3.tgz",
-+      "integrity": "sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==",
-+      "license": "MIT"
-+    },
-+    "node_modules/fast-levenshtein": {
-+      "version": "2.0.6",
-+      "resolved": "https://registry.npmjs.org/fast-levenshtein/-/fast-levenshtein-2.0.6.tgz",
-+      "integrity": "sha512-DCXu6Ifhqcks7TZKY3Hxp3y6qphY5SJZmrWMDrKcERSOXWQdMhU9Ig/PYrzyw/ul9jOIyh0N4M0tbC5hodg8dw==",
-+      "license": "MIT"
-+    },
-+    "node_modules/for-each": {
-+      "version": "0.3.5",
-+      "resolved": "https://registry.npmjs.org/for-each/-/for-each-0.3.5.tgz",
-+      "integrity": "sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "is-callable": "^1.2.7"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/function-bind": {
-+      "version": "1.1.2",
-+      "resolved": "https://registry.npmjs.org/function-bind/-/function-bind-1.1.2.tgz",
-+      "integrity": "sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==",
-+      "license": "MIT",
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/generator-function": {
-+      "version": "2.0.1",
-+      "resolved": "https://registry.npmjs.org/generator-function/-/generator-function-2.0.1.tgz",
-+      "integrity": "sha512-SFdFmIJi+ybC0vjlHN0ZGVGHc3lgE0DxPAT0djjVg+kjOnSqclqmj0KQ7ykTOLP6YxoqOvuAODGdcHJn+43q3g==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 0.4"
-+      }
-+    },
-+    "node_modules/get-intrinsic": {
-+      "version": "1.3.2",
-+      "resolved": "https://registry.npmjs.org/get-intrinsic/-/get-intrinsic-1.3.2.tgz",
-+      "integrity": "sha512-o5Gl5nl0wVPUgfrwuy7ALBD75jqN3BmAYUmd0+nn5OiRaJByHKuJJBh2VTqny43STuxj3UPsjXnXPzBklwpLYQ==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "async-function": "^1.0.0",
-+        "async-generator-function": "^1.0.0",
-+        "call-bind-apply-helpers": "^1.0.2",
-+        "es-define-property": "^1.0.1",
-+        "es-errors": "^1.3.0",
-+        "es-object-atoms": "^1.1.2",
-+        "function-bind": "^1.1.2",
-+        "generator-function": "^2.0.1",
-+        "get-proto": "^1.0.1",
-+        "gopd": "^1.2.0",
-+        "has-symbols": "^1.1.0",
-+        "hasown": "^2.0.4",
-+        "math-intrinsics": "^1.1.0"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/get-proto": {
-+      "version": "1.0.1",
-+      "resolved": "https://registry.npmjs.org/get-proto/-/get-proto-1.0.1.tgz",
-+      "integrity": "sha512-sTSfBjoXBp89JvIKIefqw7U2CCebsc74kiY6awiGogKtoSGbgjYE/G/+l9sF3MWFPNc9IcoOC4ODfKHfxFmp0g==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "dunder-proto": "^1.0.1",
-+        "es-object-atoms": "^1.0.0"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      }
-+    },
-+    "node_modules/gopd": {
-+      "version": "1.2.0",
-+      "resolved": "https://registry.npmjs.org/gopd/-/gopd-1.2.0.tgz",
-+      "integrity": "sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/has-flag": {
-+      "version": "4.0.0",
-+      "resolved": "https://registry.npmjs.org/has-flag/-/has-flag-4.0.0.tgz",
-+      "integrity": "sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">=8"
-+      }
-+    },
-+    "node_modules/has-property-descriptors": {
-+      "version": "1.0.2",
-+      "resolved": "https://registry.npmjs.org/has-property-descriptors/-/has-property-descriptors-1.0.2.tgz",
-+      "integrity": "sha512-55JNKuIW+vq4Ke1BjOTjM2YctQIvCT7GFzHwmfZPGo5wnrgkid0YQtnAleFSqumZm4az3n2BS+erby5ipJdgrg==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "es-define-property": "^1.0.0"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/has-symbols": {
-+      "version": "1.1.0",
-+      "resolved": "https://registry.npmjs.org/has-symbols/-/has-symbols-1.1.0.tgz",
-+      "integrity": "sha512-1cDNdwJ2Jaohmb3sg4OmKaMBwuC48sYni5HUw2DvsC8LjGTLK9h+eb1X6RyuOHe4hT0ULCW68iomhjUoKUqlPQ==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/has-tostringtag": {
-+      "version": "1.0.2",
-+      "resolved": "https://registry.npmjs.org/has-tostringtag/-/has-tostringtag-1.0.2.tgz",
-+      "integrity": "sha512-NqADB8VjPFLM2V0VvHUewwwsw0ZWBaIdgo+ieHtK3hasLz4qeCRjYcqfB6AQrBggRKppKF8L52/VqdVsO47Dlw==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "has-symbols": "^1.0.3"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/hasown": {
-+      "version": "2.0.4",
-+      "resolved": "https://registry.npmjs.org/hasown/-/hasown-2.0.4.tgz",
-+      "integrity": "sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "function-bind": "^1.1.2"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      }
-+    },
-+    "node_modules/inherits": {
-+      "version": "2.0.4",
-+      "resolved": "https://registry.npmjs.org/inherits/-/inherits-2.0.4.tgz",
-+      "integrity": "sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==",
-+      "license": "ISC"
-+    },
-+    "node_modules/inversify": {
-+      "version": "5.1.1",
-+      "resolved": "https://registry.npmjs.org/inversify/-/inversify-5.1.1.tgz",
-+      "integrity": "sha512-j8grHGDzv1v+8T1sAQ+3boTCntFPfvxLCkNcxB1J8qA0lUN+fAlSyYd+RXKvaPRL4AGyPxViutBEJHNXOyUdFQ==",
-+      "license": "MIT"
-+    },
-+    "node_modules/is-arguments": {
-+      "version": "1.2.0",
-+      "resolved": "https://registry.npmjs.org/is-arguments/-/is-arguments-1.2.0.tgz",
-+      "integrity": "sha512-7bVbi0huj/wrIAOzb8U1aszg9kdi3KN/CyU19CTI7tAoZYEZoL9yCDXpbXN+uPsuWnP02cyug1gleqq+TU+YCA==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "call-bound": "^1.0.2",
-+        "has-tostringtag": "^1.0.2"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/is-buffer": {
-+      "version": "1.1.6",
-+      "resolved": "https://registry.npmjs.org/is-buffer/-/is-buffer-1.1.6.tgz",
-+      "integrity": "sha512-NcdALwpXkTm5Zvvbk7owOUSvVvBKDgKP5/ewfXEznmQFfs4ZRmanOeKBTjRVjka3QFoN6XJ+9F3USqfHqTaU5w==",
-+      "license": "MIT"
-+    },
-+    "node_modules/is-callable": {
-+      "version": "1.2.7",
-+      "resolved": "https://registry.npmjs.org/is-callable/-/is-callable-1.2.7.tgz",
-+      "integrity": "sha512-1BC0BVFhS/p0qtw6enp8e+8OD0UrK0oFLztSjNzhcKA3WDuJxxAPXzPuPtKkjEY9UUoEWlX/8fgKeu2S8i9JTA==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/is-generator-function": {
-+      "version": "1.1.2",
-+      "resolved": "https://registry.npmjs.org/is-generator-function/-/is-generator-function-1.1.2.tgz",
-+      "integrity": "sha512-upqt1SkGkODW9tsGNG5mtXTXtECizwtS2kA161M+gJPc1xdb/Ax629af6YrTwcOeQHbewrPNlE5Dx7kzvXTizA==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "call-bound": "^1.0.4",
-+        "generator-function": "^2.0.0",
-+        "get-proto": "^1.0.1",
-+        "has-tostringtag": "^1.0.2",
-+        "safe-regex-test": "^1.1.0"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/is-nan": {
-+      "version": "1.3.2",
-+      "resolved": "https://registry.npmjs.org/is-nan/-/is-nan-1.3.2.tgz",
-+      "integrity": "sha512-E+zBKpQ2t6MEo1VsonYmluk9NxGrbzpeeLC2xIViuO2EjU2xsXsBPwTr3Ykv9l08UYEVEdWeRZNouaZqF6RN0w==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "call-bind": "^1.0.0",
-+        "define-properties": "^1.1.3"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/is-regex": {
-+      "version": "1.2.1",
-+      "resolved": "https://registry.npmjs.org/is-regex/-/is-regex-1.2.1.tgz",
-+      "integrity": "sha512-MjYsKHO5O7mCsmRGxWcLWheFqN9DJ/2TmngvjKXihe6efViPqc274+Fx/4fYj/r03+ESvBdTXK0V6tA3rgez1g==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "call-bound": "^1.0.2",
-+        "gopd": "^1.2.0",
-+        "has-tostringtag": "^1.0.2",
-+        "hasown": "^2.0.2"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/is-typed-array": {
-+      "version": "1.1.15",
-+      "resolved": "https://registry.npmjs.org/is-typed-array/-/is-typed-array-1.1.15.tgz",
-+      "integrity": "sha512-p3EcsicXjit7SaskXHs1hA91QxgTw46Fv6EFKKGS5DRFLD8yKnohjF3hxoju94b/OcMZoQukzpPpBE9uLVKzgQ==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "which-typed-array": "^1.1.16"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/js-string-escape": {
-+      "version": "1.0.1",
-+      "resolved": "https://registry.npmjs.org/js-string-escape/-/js-string-escape-1.0.1.tgz",
-+      "integrity": "sha512-Smw4xcfIQ5LVjAOuJCvN/zIodzA/BBSsluuoSykP+lUvScIi4U6RJLfwHet5cxFnCswUjISV8oAXaqaJDY3chg==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 0.8"
-+      }
-+    },
-+    "node_modules/levn": {
-+      "version": "0.3.0",
-+      "resolved": "https://registry.npmjs.org/levn/-/levn-0.3.0.tgz",
-+      "integrity": "sha512-0OO4y2iOHix2W6ujICbKIaEQXvFQHue65vUG3pb5EUomzPI90z9hsA1VsO/dbIIpC53J8gxM9Q4Oho0jrCM/yA==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "prelude-ls": "~1.1.2",
-+        "type-check": "~0.3.2"
-+      },
-+      "engines": {
-+        "node": ">= 0.8.0"
-+      }
-+    },
-+    "node_modules/libphonenumber-js": {
-+      "version": "1.13.19",
-+      "resolved": "https://registry.npmjs.org/libphonenumber-js/-/libphonenumber-js-1.13.19.tgz",
-+      "integrity": "sha512-8M4x3urCocM+QsOy5jX4GQkWFBMCBQEw9GUO8ydnWmeiZhRV9cRLFAnDR/dkwEnlJWNGfe8sBL2/xaAiOf4yNw==",
-+      "license": "MIT"
-+    },
-+    "node_modules/math-intrinsics": {
-+      "version": "1.1.0",
-+      "resolved": "https://registry.npmjs.org/math-intrinsics/-/math-intrinsics-1.1.0.tgz",
-+      "integrity": "sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 0.4"
-+      }
-+    },
-+    "node_modules/md5": {
-+      "version": "2.3.0",
-+      "resolved": "https://registry.npmjs.org/md5/-/md5-2.3.0.tgz",
-+      "integrity": "sha512-T1GITYmFaKuO91vxyoQMFETst+O71VUPEU3ze5GNzDm0OWdP8v1ziTaAEPUr/3kLsY3Sftgz242A1SetQiDL7g==",
-+      "license": "BSD-3-Clause",
-+      "dependencies": {
-+        "charenc": "0.0.2",
-+        "crypt": "0.0.2",
-+        "is-buffer": "~1.1.6"
-+      }
-+    },
-+    "node_modules/minimatch": {
-+      "version": "3.1.5",
-+      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-3.1.5.tgz",
-+      "integrity": "sha512-VgjWUsnnT6n+NUk6eZq77zeFdpW2LWDzP6zFGrCbHXiYNul5Dzqk2HHQ5uFH2DNW5Xbp8+jVzaeNt94ssEEl4w==",
-+      "license": "ISC",
-+      "dependencies": {
-+        "brace-expansion": "^1.1.7"
-+      },
-+      "engines": {
-+        "node": "*"
-+      }
-+    },
-+    "node_modules/mkdirp": {
-+      "version": "1.0.4",
-+      "resolved": "https://registry.npmjs.org/mkdirp/-/mkdirp-1.0.4.tgz",
-+      "integrity": "sha512-vVqVZQyf3WLx2Shd0qJ9xuvqgAyKPLAiqITEtqW0oIUjzo3PePDd6fW9iFz30ef7Ysp/oiWqbhszeGWW2T6Gzw==",
-+      "license": "MIT",
-+      "bin": {
-+        "mkdirp": "bin/cmd.js"
-+      },
-+      "engines": {
-+        "node": ">=10"
-+      }
-+    },
-+    "node_modules/multimatch": {
-+      "version": "5.0.0",
-+      "resolved": "https://registry.npmjs.org/multimatch/-/multimatch-5.0.0.tgz",
-+      "integrity": "sha512-ypMKuglUrZUD99Tk2bUQ+xNQj43lPEfAeX2o9cTteAmShXy2VHDJpuwu1o0xqoKCt9jLVAvwyFKdLTPXKAfJyA==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "@types/minimatch": "^3.0.3",
-+        "array-differ": "^3.0.0",
-+        "array-union": "^2.1.0",
-+        "arrify": "^2.0.1",
-+        "minimatch": "^3.0.4"
-+      },
-+      "engines": {
-+        "node": ">=10"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/sindresorhus"
-+      }
-+    },
-+    "node_modules/node-fetch": {
-+      "version": "2.7.0",
-+      "resolved": "https://registry.npmjs.org/node-fetch/-/node-fetch-2.7.0.tgz",
-+      "integrity": "sha512-c4FRfUm/dbcWZ7U+1Wq0AwCyFL+3nt2bEw05wfxSz+DWpWsitgmSgYmy2dQdWyKC1694ELPqMs/YzUSNozLt8A==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "whatwg-url": "^5.0.0"
-+      },
-+      "engines": {
-+        "node": "4.x || >=6.0.0"
-+      },
-+      "peerDependencies": {
-+        "encoding": "^0.1.0"
-+      },
-+      "peerDependenciesMeta": {
-+        "encoding": {
-+          "optional": true
-+        }
-+      }
-+    },
-+    "node_modules/object-is": {
-+      "version": "1.1.6",
-+      "resolved": "https://registry.npmjs.org/object-is/-/object-is-1.1.6.tgz",
-+      "integrity": "sha512-F8cZ+KfGlSGi09lJT7/Nd6KJZ9ygtvYC0/UYYLI9nmQKLMnydpB9yvbv9K1uSkEu7FU9vYPmVwLg328tX+ot3Q==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "call-bind": "^1.0.7",
-+        "define-properties": "^1.2.1"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/object-keys": {
-+      "version": "1.1.1",
-+      "resolved": "https://registry.npmjs.org/object-keys/-/object-keys-1.1.1.tgz",
-+      "integrity": "sha512-NuAESUOUMrlIXOfHKzD6bpPu3tYt3xvjNdRIQ+FeT0lNb4K8WR70CaDxhuNguS2XG+GjkyMwOzsN5ZktImfhLA==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 0.4"
-+      }
-+    },
-+    "node_modules/optionator": {
-+      "version": "0.8.3",
-+      "resolved": "https://registry.npmjs.org/optionator/-/optionator-0.8.3.tgz",
-+      "integrity": "sha512-+IW9pACdk3XWmmTXG8m3upGUJst5XRGzxMRjXzAuJ1XnIFNvfhjjIuYkDvysnPQ7qzqVzLt78BCruntqRhWQbA==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "deep-is": "~0.1.3",
-+        "fast-levenshtein": "~2.0.6",
-+        "levn": "~0.3.0",
-+        "prelude-ls": "~1.1.2",
-+        "type-check": "~0.3.2",
-+        "word-wrap": "~1.2.3"
-+      },
-+      "engines": {
-+        "node": ">= 0.8.0"
-+      }
-+    },
-+    "node_modules/possible-typed-array-names": {
-+      "version": "1.1.0",
-+      "resolved": "https://registry.npmjs.org/possible-typed-array-names/-/possible-typed-array-names-1.1.0.tgz",
-+      "integrity": "sha512-/+5VFTchJDoVj3bhoqi6UeymcD00DAwb1nJwamzPvHEszJ4FpF6SNNbUbOS8yI56qHzdV8eK0qEfOSiodkTdxg==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 0.4"
-+      }
-+    },
-+    "node_modules/prelude-ls": {
-+      "version": "1.1.2",
-+      "resolved": "https://registry.npmjs.org/prelude-ls/-/prelude-ls-1.1.2.tgz",
-+      "integrity": "sha512-ESF23V4SKG6lVSGZgYNpbsiaAkdab6ZgOxe52p7+Kid3W3u3bxR4Vfd/o21dmN7jSt0IwgZ4v5MUd26FEtXE9w==",
-+      "engines": {
-+        "node": ">= 0.8.0"
-+      }
-+    },
-+    "node_modules/process": {
-+      "version": "0.11.10",
-+      "resolved": "https://registry.npmjs.org/process/-/process-0.11.10.tgz",
-+      "integrity": "sha512-cdGef/drWFoydD1JsMzuFf8100nZl+GT+yacc2bEced5f9Rjk4z+WtFUTBu9PhOi9j/jfmBPu0mMEY4wIdAF8A==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 0.6.0"
-+      }
-+    },
-+    "node_modules/reflect-metadata": {
-+      "version": "0.1.13",
-+      "resolved": "https://registry.npmjs.org/reflect-metadata/-/reflect-metadata-0.1.13.tgz",
-+      "integrity": "sha512-Ts1Y/anZELhSsjMcU605fU9RE4Oi3p5ORujwbIKXfWa+0Zxs510Qrmrce5/Jowq3cHSZSJqBjypxmHarc+vEWg==",
-+      "license": "Apache-2.0"
-+    },
-+    "node_modules/safe-regex-test": {
-+      "version": "1.1.0",
-+      "resolved": "https://registry.npmjs.org/safe-regex-test/-/safe-regex-test-1.1.0.tgz",
-+      "integrity": "sha512-x/+Cz4YrimQxQccJf5mKEbIa1NzeCRNI5Ecl/ekmlYaampdNLPalVyIcCZNNH3MvmqBugV5TMYZXv0ljslUlaw==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "call-bound": "^1.0.2",
-+        "es-errors": "^1.3.0",
-+        "is-regex": "^1.2.1"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/set-function-length": {
-+      "version": "1.2.2",
-+      "resolved": "https://registry.npmjs.org/set-function-length/-/set-function-length-1.2.2.tgz",
-+      "integrity": "sha512-pgRc4hJ4/sNjWCSS9AmnS40x3bNMDTknHgL5UaMBTMyJnU90EgWh1Rz+MC9eFu4BuN/UwZjKQuY/1v3rM7HMfg==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "define-data-property": "^1.1.4",
-+        "es-errors": "^1.3.0",
-+        "function-bind": "^1.1.2",
-+        "get-intrinsic": "^1.2.4",
-+        "gopd": "^1.0.1",
-+        "has-property-descriptors": "^1.0.2"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      }
-+    },
-+    "node_modules/source-map": {
-+      "version": "0.6.1",
-+      "resolved": "https://registry.npmjs.org/source-map/-/source-map-0.6.1.tgz",
-+      "integrity": "sha512-UjgapumWlbMhkBgzT7Ykc5YXUT46F0iKu8SGXq0bcwP5dz/h0Plj6enJqjz1Zbq2l5WaqYnrVbwWOWMyF3F47g==",
-+      "license": "BSD-3-Clause",
-+      "engines": {
-+        "node": ">=0.10.0"
-+      }
-+    },
-+    "node_modules/source-map-support": {
-+      "version": "0.5.19",
-+      "resolved": "https://registry.npmjs.org/source-map-support/-/source-map-support-0.5.19.tgz",
-+      "integrity": "sha512-Wonm7zOCIJzBGQdB+thsPar0kYuCIzYvxZwlBa87yi/Mdjv7Tip2cyVbLj5o0cFPN4EVkuTwb3GDDyUx2DGnGw==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "buffer-from": "^1.0.0",
-+        "source-map": "^0.6.0"
-+      }
-+    },
-+    "node_modules/string-template": {
-+      "version": "1.0.0",
-+      "resolved": "https://registry.npmjs.org/string-template/-/string-template-1.0.0.tgz",
-+      "integrity": "sha512-SLqR3GBUXuoPP5MmYtD7ompvXiG87QjT6lzOszyXjTM86Uu7At7vNnt2xgyTLq5o9T4IxTYFyGxcULqpsmsfdg==",
-+      "license": "MIT"
-+    },
-+    "node_modules/stringz": {
-+      "version": "2.1.0",
-+      "resolved": "https://registry.npmjs.org/stringz/-/stringz-2.1.0.tgz",
-+      "integrity": "sha512-KlywLT+MZ+v0IRepfMxRtnSvDCMc3nR1qqCs3m/qIbSOWkNZYT8XHQA31rS3TnKp0c5xjZu3M4GY/2aRKSi/6A==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "char-regex": "^1.0.2"
-+      }
-+    },
-+    "node_modules/supports-color": {
-+      "version": "7.2.0",
-+      "resolved": "https://registry.npmjs.org/supports-color/-/supports-color-7.2.0.tgz",
-+      "integrity": "sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "has-flag": "^4.0.0"
-+      },
-+      "engines": {
-+        "node": ">=8"
-+      }
-+    },
-+    "node_modules/tr46": {
-+      "version": "0.0.3",
-+      "resolved": "https://registry.npmjs.org/tr46/-/tr46-0.0.3.tgz",
-+      "integrity": "sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw==",
-+      "license": "MIT"
-+    },
-+    "node_modules/tslib": {
-+      "version": "2.3.0",
-+      "resolved": "https://registry.npmjs.org/tslib/-/tslib-2.3.0.tgz",
-+      "integrity": "sha512-N82ooyxVNm6h1riLCoyS9e3fuJ3AMG2zIZs2Gd1ATcSFjSA23Q0fzjjZeh0jbJvWVDZ0cJT8yaNNaaXHzueNjg==",
-+      "license": "0BSD"
-+    },
-+    "node_modules/type-check": {
-+      "version": "0.3.2",
-+      "resolved": "https://registry.npmjs.org/type-check/-/type-check-0.3.2.tgz",
-+      "integrity": "sha512-ZCmOJdvOWDBYJlzAoFkC+Q0+bUyEOS1ltgp1MGU03fqHG+dbi9tBFU2Rd9QKiDZFAYrhPh2JUf7rZRIuHRKtOg==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "prelude-ls": "~1.1.2"
-+      },
-+      "engines": {
-+        "node": ">= 0.8.0"
-+      }
-+    },
-+    "node_modules/util": {
-+      "version": "0.12.5",
-+      "resolved": "https://registry.npmjs.org/util/-/util-0.12.5.tgz",
-+      "integrity": "sha512-kZf/K6hEIrWHI6XqOFUiiMa+79wE/D8Q+NCNAWclkyg3b4d2k7s0QGepNjiABc+aR3N1PAyHL7p6UcLY6LmrnA==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "inherits": "^2.0.3",
-+        "is-arguments": "^1.0.4",
-+        "is-generator-function": "^1.0.7",
-+        "is-typed-array": "^1.1.3",
-+        "which-typed-array": "^1.1.2"
-+      }
-+    },
-+    "node_modules/validator": {
-+      "version": "13.15.35",
-+      "resolved": "https://registry.npmjs.org/validator/-/validator-13.15.35.tgz",
-+      "integrity": "sha512-TQ5pAGhd5whStmqWvYF4OjQROlmv9SMFVt37qoCBdqRffuuklWYQlCNnEs2ZaIBD1kZRNnikiZOS1eqgkar0iw==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">= 0.10"
-+      }
-+    },
-+    "node_modules/webidl-conversions": {
-+      "version": "3.0.1",
-+      "resolved": "https://registry.npmjs.org/webidl-conversions/-/webidl-conversions-3.0.1.tgz",
-+      "integrity": "sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ==",
-+      "license": "BSD-2-Clause"
-+    },
-+    "node_modules/whatwg-url": {
-+      "version": "5.0.0",
-+      "resolved": "https://registry.npmjs.org/whatwg-url/-/whatwg-url-5.0.0.tgz",
-+      "integrity": "sha512-saE57nupxk6v3HY35+jzBwYa0rKSy0XR8JSxZPwgLr7ys0IBzhGviA1/TUGJLmSVqs8pb9AnvICXEuOHLprYTw==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "tr46": "~0.0.3",
-+        "webidl-conversions": "^3.0.0"
-+      }
-+    },
-+    "node_modules/which-typed-array": {
-+      "version": "1.1.24",
-+      "resolved": "https://registry.npmjs.org/which-typed-array/-/which-typed-array-1.1.24.tgz",
-+      "integrity": "sha512-wk4Mf4pR5mRP7eYuuTBCIQ9d0ud2Fv2jRLQpfgnRjbOxAFHmjKFValgTpitVKzJJS8ajnYQV2Du1SZ8j6b/EUQ==",
-+      "license": "MIT",
-+      "dependencies": {
-+        "available-typed-arrays": "^1.0.7",
-+        "call-bind": "^1.0.9",
-+        "call-bound": "^1.0.4",
-+        "for-each": "^0.3.5",
-+        "get-proto": "^1.0.1",
-+        "gopd": "^1.2.0",
-+        "has-tostringtag": "^1.0.2"
-+      },
-+      "engines": {
-+        "node": ">= 0.4"
-+      },
-+      "funding": {
-+        "url": "https://github.com/sponsors/ljharb"
-+      }
-+    },
-+    "node_modules/word-wrap": {
-+      "version": "1.2.5",
-+      "resolved": "https://registry.npmjs.org/word-wrap/-/word-wrap-1.2.5.tgz",
-+      "integrity": "sha512-BN22B5eaMMI9UMtjrGd5g5eCYPpCPDUy0FJXbYsaT5zYxjFOckS53SQDE3pWkVoWpHXVb3BrYcEN4Twa55B5cA==",
-+      "license": "MIT",
-+      "engines": {
-+        "node": ">=0.10.0"
-+      }
-+    }
-+  }
-+}
 diff --git a/lang/node-yarn/Makefile b/lang/node-yarn/Makefile
 index b5527189f4918c2fbeb0a4af47e92715da7bf817..29f7841b30dcadc53d5721f5350931313aec6b07 100644
 --- a/lang/node-yarn/Makefile
@@ -22348,7 +21059,7 @@ index 70d3fbe3a9fcedb401a589ce0a0c817f22773cb7..44f556038df9a4f9f06870f2eef6ade1
  $(eval $(call BuildPackage,python3-paho-mqtt))
 -$(eval $(call BuildPackage,python3-paho-mqtt-src))
 diff --git a/lang/python/python-passlib/Makefile b/lang/python/python-passlib/Makefile
-index 05ca01490d37afa65f03b4c0916ab76b94f0ab77..0dba3676130f223641477196b97ac2d3ee523043 100644
+index 6340f905cda63f3404d6305f093032135dfcc6ce..95b5ea47babad820cbb2883de0c00d1337fe96bd 100644
 --- a/lang/python/python-passlib/Makefile
 +++ b/lang/python/python-passlib/Makefile
 @@ -16,11 +16,11 @@ PKG_LICENSE:=BSD-3-Clause
@@ -44917,10 +43628,10 @@ index 03a51c865ce8b9be489cac78ddcac3ff6b857d4e..2e4cf338b9d99247cee86f15b6f87060
 +
 +$(eval $(call BuildPackage,oniguruma-dev))
 diff --git a/libs/openblas/Makefile b/libs/openblas/Makefile
-index 36886dc963ee08f63ccda53dab63583ec2707363..e70b8127986e0993fce0f3dc5f40c45a1d0e11df 100644
+index 19deb223fbb84604217595310d0a0745e7b44368..2c6e9fecc2a6784b1ac47e034642ab1da9d93a1e 100644
 --- a/libs/openblas/Makefile
 +++ b/libs/openblas/Makefile
-@@ -18,6 +18,9 @@ PKG_MAINTAINER:=Alexandru Ardelean <ardeleanalex@gmail.com>
+@@ -19,6 +19,9 @@ PKG_BUILD_FLAGS:=no-mips16
  PKG_BUILD_PARALLEL:=1
  PKG_INSTALL:=1
  
@@ -44930,7 +43641,7 @@ index 36886dc963ee08f63ccda53dab63583ec2707363..e70b8127986e0993fce0f3dc5f40c45a
  include $(INCLUDE_DIR)/package.mk
  
  define Package/openblas
-@@ -29,7 +32,7 @@ define Package/openblas
+@@ -30,7 +33,7 @@ define Package/openblas
         @!arc \
         @!powerpc \
         @!SOFT_FLOAT \
@@ -44939,7 +43650,7 @@ index 36886dc963ee08f63ccda53dab63583ec2707363..e70b8127986e0993fce0f3dc5f40c45a
  endef
  
  define Package/openblas/description
-@@ -89,12 +92,7 @@ else
+@@ -90,12 +93,7 @@ else
  OPENBLAS_BINARY:=32
  endif
  
@@ -44953,8 +43664,13 @@ index 36886dc963ee08f63ccda53dab63583ec2707363..e70b8127986e0993fce0f3dc5f40c45a
  	BINARY=$(OPENBLAS_BINARY) \
  	MAKE_NB_JOBS=-1 \
  	NUM_THREADS=2 \
-@@ -104,22 +102,36 @@ MAKE_FLAGS += \
- 	TARGET=$(call qstrip,$(OPENBLAS_TARGET))
+@@ -108,26 +106,40 @@ MAKE_FLAGS += \
+ # The 24K, 74K and 1004K cores have no MSA, which OpenBLAS enables
+ # whenever the compiler supports it.
+ ifeq ($(OPENBLAS_TARGET),MIPS24K)
+-MAKE_FLAGS += NO_MSA=1 MSA_FLAGS=""
++NATIVE_MAKE_FLAGS += NO_MSA=1 MSA_FLAGS=""
+ endif
  
  ifneq ($(CONFIG_INSTALL_GFORTRAN),y)
 -MAKE_FLAGS += NOFORTRAN=1
@@ -45046,7 +43762,7 @@ index a886bb5fc3eabadf4b31e9a73a64453b5ebe0868..0570d5823a857f22ace881cbb7f5b9a4
 -		  Enable ICU (International Components for Unicode) support.
  endif
 diff --git a/libs/openldap/Makefile b/libs/openldap/Makefile
-index f8abaa6ac96e3bd85a3454a156a4a08e6b6f0dad..0440930505098e2a4123d596378041f3b3b418ff 100644
+index 9c26b662d1b0f6c06086c5dedab2c5f0119a46a2..354348a1312619cdeb4080264e0d2c396648239d 100644
 --- a/libs/openldap/Makefile
 +++ b/libs/openldap/Makefile
 @@ -29,11 +29,12 @@ PKG_FIXUP:=autoreconf
@@ -45087,7 +43803,7 @@ index f8abaa6ac96e3bd85a3454a156a4a08e6b6f0dad..0440930505098e2a4123d596378041f3
  define Package/libopenldap/description
  OpenLDAP Software is an open source implementation of the Lightweight Directory Access Protocol (LDAP). This package contains the shared LDAP client libraries, needed by other programs.
  endef
-@@ -94,65 +91,40 @@ define Package/openldap-server/conffiles
+@@ -94,66 +91,41 @@ define Package/openldap-server/conffiles
  /etc/init.d/ldap
  endef
  
@@ -45095,6 +43811,7 @@ index f8abaa6ac96e3bd85a3454a156a4a08e6b6f0dad..0440930505098e2a4123d596378041f3
 -	-DURANDOM_DEVICE=\\\"/dev/urandom\\\"
 -
 -CONFIGURE_ARGS += \
++NATIVE_MAKE_INSTALL_FLAGS += STRIP_OPTS=
 +NATIVE_EXTRA_CFLAGS += $(FPIC) -pthread
 +NATIVE_CONFIGURE_ARGS += \
 +	--libexecdir=/usr/lib \
@@ -45155,6 +43872,7 @@ index f8abaa6ac96e3bd85a3454a156a4a08e6b6f0dad..0440930505098e2a4123d596378041f3
 -	$(MAKE) -C $(PKG_BUILD_DIR) \
 -		DESTDIR="$(PKG_INSTALL_DIR)" \
 -		HOSTCC="$(HOSTCC)" \
+-		STRIP_OPTS="" \
 -		depend all install
 -	cd $(PKG_BUILD_DIR)/libraries/liblmdb && $(MAKE) $(CONFIGURE_VARS)
 -endef
@@ -45168,7 +43886,7 @@ index f8abaa6ac96e3bd85a3454a156a4a08e6b6f0dad..0440930505098e2a4123d596378041f3
  endef
  
  define Package/libopenldap/install
-@@ -184,3 +156,22 @@ endef
+@@ -185,3 +157,22 @@ endef
  $(eval $(call BuildPackage,libopenldap))
  $(eval $(call BuildPackage,openldap-utils))
  $(eval $(call BuildPackage,openldap-server))
@@ -49850,18 +48568,9 @@ index 482b87e5ecc76cb62d8c25e10dd1c77db2b11705..1ae8b6667981d1b6537857fbdaf9c938
  comment "Transport layer security"
  
 diff --git a/multimedia/ffmpeg/Makefile b/multimedia/ffmpeg/Makefile
-index 171c33c6b680bdda418b65857c639734a9bfae42..d61997f40423a2a4e343d41b6d193e596d996e04 100644
+index 9692194d76132e21c5acf5bc9e23dcdf27926ce8..9b16a705420d1393a35d02c991311cc80017f013 100644
 --- a/multimedia/ffmpeg/Makefile
 +++ b/multimedia/ffmpeg/Makefile
-@@ -25,7 +25,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=ffmpeg
- PKG_VERSION:=9.1
--PKG_RELEASE:=6
-+PKG_RELEASE:=7
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=https://ffmpeg.org/releases/
 @@ -38,6 +38,21 @@ PKG_LICENSE_FILES:=COPYING.GPLv2 COPYING.GPLv3 COPYING.LGPLv2.1 COPYING.LGPLv3
  PKG_CPE_ID:=cpe:/a:ffmpeg:ffmpeg
  
@@ -49884,7 +48593,7 @@ index 171c33c6b680bdda418b65857c639734a9bfae42..d61997f40423a2a4e343d41b6d193e59
  
  FFMPEG_ENCODERS:= \
  	ac3 \
-@@ -300,9 +315,9 @@ $(call Package/libffmpeg/Default)
+@@ -302,9 +317,9 @@ $(call Package/libffmpeg/Default)
  	+FFMPEG_BZLIB:libbz2 \
  	+FFMPEG_LZMA:liblzma \
  	+FFMPEG_LIBDRM:libdrm \
@@ -49896,7 +48605,7 @@ index 171c33c6b680bdda418b65857c639734a9bfae42..d61997f40423a2a4e343d41b6d193e59
  	+FFMPEG_LIBV4L2:libv4l \
  	+FFMPEG_TLS_GNUTLS:libgnutls \
  	+FFMPEG_TLS_OPENSSL:libopenssl \
-@@ -367,11 +382,7 @@ REAL_CPU_TYPE:=$(subst octeonplus,octeon+,$(REAL_CPU_TYPE))
+@@ -369,11 +384,7 @@ REAL_CPU_TYPE:=$(subst octeonplus,octeon+,$(REAL_CPU_TYPE))
  # is requested explicitly below; a requested but missing library is a
  # configure error rather than a silently missing feature.
  FFMPEG_CONFIGURE:= \
@@ -49909,7 +48618,7 @@ index 171c33c6b680bdda418b65857c639734a9bfae42..d61997f40423a2a4e343d41b6d193e59
  	--arch="$(ARCH)" \
  	$(if $(REAL_CPU_TYPE),--cpu=$(REAL_CPU_TYPE),) \
  	--target-os=linux \
-@@ -383,6 +394,7 @@ FFMPEG_CONFIGURE:= \
+@@ -385,6 +396,7 @@ FFMPEG_CONFIGURE:= \
  	--enable-pthreads \
  	--enable-zlib \
  	--disable-doc \
@@ -49917,7 +48626,7 @@ index 171c33c6b680bdda418b65857c639734a9bfae42..d61997f40423a2a4e343d41b6d193e59
  	--disable-debug \
  	--disable-checkasm \
  	--disable-vdpau \
-@@ -464,6 +476,8 @@ endif
+@@ -466,6 +478,8 @@ endif
  
  ifeq ($(ARCH),x86_64)
  	FFMPEG_CONFIGURE+= --enable-lto
@@ -49926,7 +48635,7 @@ index 171c33c6b680bdda418b65857c639734a9bfae42..d61997f40423a2a4e343d41b6d193e59
  endif
  
  # e500 cores (8540, 8548) trap on dcbzl and on the 4xx maclhw/mullhw.
-@@ -613,46 +627,33 @@ ifeq ($(BUILD_VARIANT),mini)
+@@ -615,46 +629,33 @@ ifeq ($(BUILD_VARIANT),mini)
  endif
  
  ifneq ($(CONFIG_TARGET_x86),)
@@ -49990,7 +48699,7 @@ index 171c33c6b680bdda418b65857c639734a9bfae42..d61997f40423a2a4e343d41b6d193e59
  define Package/ffmpeg/install
  	$(INSTALL_DIR) $(1)/usr/bin
  	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/ffmpeg $(1)/usr/bin/ffmpeg
-@@ -675,4 +676,5 @@ Package/libffmpeg-mini/install = $(Package/libffmpeg/install/Default)
+@@ -677,4 +678,5 @@ Package/libffmpeg-mini/install = $(Package/libffmpeg/install/Default)
  $(eval $(call BuildPackage,ffmpeg))
  $(eval $(call BuildPackage,ffprobe))
  $(eval $(call BuildPackage,libffmpeg))
@@ -55829,9 +54538,18 @@ index 4673db77fcd8cf5d24509d315db57b906f9c675f..a1eae841154b80c299639caef403e3d4
  include $(INCLUDE_DIR)/cmake.mk
  
 diff --git a/net/ddns-scripts/Makefile b/net/ddns-scripts/Makefile
-index 851a6ce2f7c8db22a177f0da72566a5853dbc6bd..41bb28d01b3d27228cf50cad946bcc85b0dafc1e 100644
+index 851a6ce2f7c8db22a177f0da72566a5853dbc6bd..a68c90ceb7084dadb3df7fa9c623348067649023 100644
 --- a/net/ddns-scripts/Makefile
 +++ b/net/ddns-scripts/Makefile
+@@ -8,7 +8,7 @@ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=ddns-scripts
+ PKG_VERSION:=2.8.7
+-PKG_RELEASE:=6
++PKG_RELEASE:=7
+ 
+ PKG_LICENSE:=GPL-2.0
+ 
 @@ -348,7 +348,7 @@ endef
  define Package/ddns-scripts-transip
    $(call Package/ddns-scripts/Default)
@@ -55868,7 +54586,7 @@ index c7881538eaadde5bbbf8a1d92950bb687c6c1516..d8d88b34e18eedfb6f74c524b900c4b9
  define Package/dhtd/install
  	$(INSTALL_DIR) $(1)/usr/bin
 diff --git a/net/dmapd/Makefile b/net/dmapd/Makefile
-index 5bba10596a51778c2564f882fc3bde693a38d8c3..769d4d6a30c504615ffcaf8db05d6450979c21d3 100644
+index 19910928ede99f8302024c120d87ff07bd758293..b37032f286abc338b61adbfc17820c9a18859044 100644
 --- a/net/dmapd/Makefile
 +++ b/net/dmapd/Makefile
 @@ -23,6 +23,9 @@ PKG_HASH:=09990f7e76f62245c42472c4d31ee65003666632fda87c4ce07d5321a32716d6
@@ -63358,7 +62076,7 @@ index 05b247db0b22dcd6f5770632c5bb3b54bea7b4bc..53fe3c58f4faf797dafb0b2e99b29d75
  		--no-compress \
  		--dist-clean \
 diff --git a/net/openvpn/Makefile b/net/openvpn/Makefile
-index bfff698598e01f8ac256f18dd727b156c728bf54..51ded2294347955a66798c94dfa9fbca018f9e4a 100644
+index 6c004fc680f375d9f2deead773ba18e7e5595280..53fb075207bf945c72f9787346d52fff0d1391f0 100644
 --- a/net/openvpn/Makefile
 +++ b/net/openvpn/Makefile
 @@ -27,8 +27,21 @@ PKG_BUILD_FLAGS:=gc-sections
@@ -72518,61 +71236,6 @@ index 61b850032f965f8437bbbb909590ce70f6b78ff1..58d8e4d96731823923635a4eeb122e23
  $(eval $(call BuildPackage,coreutils))
 -
 -$(foreach a,$(COREUTILS_APPLETS),$(eval $(call BuildPlugin,coreutils-$(a),$(a))))
-diff --git a/utils/cpupower/Makefile b/utils/cpupower/Makefile
-index 31ba4c95619f92d67ef344075ff8dc9c60c88373..9d8cfad70a6ccfa32f6ca6e5ec5f039352a0096e 100644
---- a/utils/cpupower/Makefile
-+++ b/utils/cpupower/Makefile
-@@ -1,13 +1,14 @@
- include $(TOPDIR)/rules.mk
--include $(INCLUDE_DIR)/kernel.mk
- 
- PKG_NAME:=cpupower
--PKG_VERSION:=$(LINUX_VERSION)
- PKG_RELEASE:=2
- 
- PKG_MAINTAINER:=John Audia <therealgraysky@proton.me>
- PKG_LICENSE:=GPL-2.0-only
- 
-+NATIVE_DEV_DEPENDS:=libpci-dev
-+LINUX_TOOLS_FILES:=Makefile tools/power/cpupower tools/include
-+include $(TOPDIR)/package/devel/linux-tools.mk
- include $(INCLUDE_DIR)/package.mk
- 
- define Package/cpupower
-@@ -22,26 +23,18 @@ define Package/cpupower/description
-   Linux kernel tool to examine and to tune power saving related features of the processor
- endef
- 
--MAKE_FLAGS = \
--	ARCH="$(LINUX_KARCH)" \
--	CROSS_COMPILE="$(TARGET_CROSS)" \
--	CC="$(TARGET_CC)" \
--	CFLAGS="$(subst -fhonour-copts,,$(TARGET_CFLAGS)) $(TARGET_CPPFLAGS) -I$(STAGING_DIR)/usr/include" \
--	LDFLAGS="$(TARGET_LDFLAGS) -L$(STAGING_DIR)/usr/lib" \
--	CPUFREQ_BENCH=false \
--	NLS=false
--
--define Build/Compile
--	sed -i '/^CROSS/d' $(LINUX_DIR)/tools/power/cpupower/Makefile
--	-$(MAKE) clean -C $(LINUX_DIR)/tools/power/cpupower
--	+$(MAKE) -C $(LINUX_DIR)/tools/power/cpupower $(MAKE_FLAGS)
-+NATIVE_MAKE_FLAGS += -C tools/power/cpupower ARCH=x86 LD=gcc CPUFREQ_BENCH=false NLS=false
-+NATIVE_MAKE_INSTALL_FLAGS += $(NATIVE_MAKE_FLAGS)
-+
-+define Build/Install
-+	$(call Build/Install/Default,install-tools install-lib)
- endef
- 
- define Package/cpupower/install
- 	$(INSTALL_DIR) $(1)/usr/bin
- 	$(INSTALL_DIR) $(1)/usr/lib
--	$(INSTALL_BIN) $(LINUX_DIR)/tools/power/cpupower/cpupower $(1)/usr/bin/
--	$(CP) $(LINUX_DIR)/tools/power/cpupower/libcpu* $(1)/usr/lib
-+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/cpupower $(1)/usr/bin/
-+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcpupower.so* $(1)/usr/lib
- endef
- 
- $(eval $(call BuildPackage,cpupower))
 diff --git a/utils/cpusage/Makefile b/utils/cpusage/Makefile
 index 995215e8d5a7fc84480dac1dae527a835866e09b..d3b6bcc32d06e5c99ddbdd633b128b810db3d531 100644
 --- a/utils/cpusage/Makefile
@@ -76103,6 +74766,89 @@ index 6a8a80f9c1f73309e4993a2787aa56f8ce91c279..909e2c18daac133ca3e4d70f9f8c139d
  PKG_BUILD_PARALLEL:=1
  PKG_BUILD_FLAGS:=no-mips16
  
+diff --git a/utils/linux-utils/Makefile b/utils/linux-utils/Makefile
+index 032fea1b7df50045cf37d493a2011a16a4df0292..5b6a169154d1d5764db0c6bb1aefb52f395efc71 100644
+--- a/utils/linux-utils/Makefile
++++ b/utils/linux-utils/Makefile
+@@ -1,14 +1,17 @@
+ include $(TOPDIR)/rules.mk
+-include $(INCLUDE_DIR)/kernel.mk
+ 
+ PKG_NAME:=linux-utils
+-PKG_VERSION:=$(LINUX_VERSION)
+ PKG_RELEASE:=3
+ 
+ PKG_MAINTAINER:=John Audia <therealgraysky@proton.me>
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
++NATIVE_DEV_DEPENDS:=libpci-dev libcap-dev
++LINUX_TOOLS_FILES:=Makefile COPYING tools/include tools/power/cpupower \
++	tools/power/x86/turbostat arch/x86/include/asm/msr-index.h \
++	arch/x86/include/asm/intel-family.h include/linux/build_bug.h
++include $(TOPDIR)/package/devel/linux-tools.mk
+ include $(INCLUDE_DIR)/package.mk
+ 
+ define Package/linux-utils/Default
+@@ -38,47 +41,29 @@ define Package/turbostat/description
+   temperature and power on X86 processors.
+ endef
+ 
+-MAKE_FLAGS = \
+-	ARCH="$(LINUX_KARCH)" \
+-	CROSS_COMPILE="$(TARGET_CROSS)" \
+-	CC="$(TARGET_CC)" \
+-	CFLAGS="$(subst -fhonour-copts,,$(TARGET_CFLAGS)) $(TARGET_CPPFLAGS) -I$(STAGING_DIR)/usr/include" \
+-	LDFLAGS="$(TARGET_LDFLAGS) -L$(STAGING_DIR)/usr/lib"
++CPUPOWER_FLAGS:=-C tools/power/cpupower ARCH=x86 LD=gcc CPUFREQ_BENCH=false NLS=false
++TURBOSTAT_FLAGS:=-C tools/power/x86/turbostat
+ 
+-ifneq ($(CONFIG_PACKAGE_cpupower),)
+-define Build/Compile/cpupower
+-	sed -i '/^CROSS/d' $(LINUX_DIR)/tools/power/cpupower/Makefile && \
+-	( $(MAKE) -C $(LINUX_DIR)/tools/power/cpupower clean || true ) && \
+-	$(MAKE) -C $(LINUX_DIR)/tools/power/cpupower \
+-		$(MAKE_FLAGS) \
+-		CPUFREQ_BENCH=false \
+-		NLS=false
+-endef
+-endif
+-
+-ifneq ($(CONFIG_PACKAGE_turbostat),)
+-define Build/Compile/turbostat
+-	sed -i '/^CROSS/d' $(LINUX_DIR)/tools/power/x86/turbostat/Makefile && \
+-	( $(MAKE) -C $(LINUX_DIR)/tools/power/x86/turbostat clean || true ) && \
+-	$(MAKE) -C $(LINUX_DIR)/tools/power/x86/turbostat $(MAKE_FLAGS)
++define Build/Compile
++	$(call Build/Compile/Default,$(CPUPOWER_FLAGS))
++	$(call Build/Compile/Default,$(TURBOSTAT_FLAGS))
+ endef
+-endif
+ 
+-define Build/Compile
+-	$(Build/Compile/cpupower)
+-	$(Build/Compile/turbostat)
++define Build/Install
++	$(call Build/Install/Default,$(CPUPOWER_FLAGS) install-tools install-lib)
++	$(call Build/Install/Default,$(TURBOSTAT_FLAGS) install)
+ endef
+ 
+ define Package/cpupower/install
+ 	$(INSTALL_DIR) $(1)/usr/bin
+ 	$(INSTALL_DIR) $(1)/usr/lib
+-	$(INSTALL_BIN) $(LINUX_DIR)/tools/power/cpupower/cpupower $(1)/usr/bin/
+-	$(CP) $(LINUX_DIR)/tools/power/cpupower/libcpu* $(1)/usr/lib
++	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/cpupower $(1)/usr/bin/
++	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libcpupower.so* $(1)/usr/lib
+ endef
+ 
+ define Package/turbostat/install
+ 	$(INSTALL_DIR) $(1)/usr/bin
+-	$(INSTALL_BIN) $(LINUX_DIR)/tools/power/x86/turbostat/turbostat $(1)/usr/bin/
++	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/bin/turbostat $(1)/usr/bin/
+ endef
+ 
+ $(eval $(call BuildPackage,cpupower))
 diff --git a/utils/lm-sensors/Makefile b/utils/lm-sensors/Makefile
 index 6eb436e300cc0ad57b381d4604aea85b7b0f0672..926cba244a430d9fca1643a8bfec5b69523f4b4a 100644
 --- a/utils/lm-sensors/Makefile
@@ -78046,19 +76792,10 @@ index ea36f89fb87963c2a490e95a78e3e40a4e83dcd7..e98702ccac89d75b78d6e413fb9f0d10
  include $(INCLUDE_DIR)/meson.mk
  
 diff --git a/utils/pciutils/Makefile b/utils/pciutils/Makefile
-index 7cf2e2846c6e9aa09d287df26986b6030a23cae8..e46a687dce9dee4561449b96b1868d470361f949 100644
+index 0250663bd858183cb42acaab15884d97338e3e16..b7994ba1316247ca4a9c53a2fa0b7c3bcf64c780 100644
 --- a/utils/pciutils/Makefile
 +++ b/utils/pciutils/Makefile
-@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=pciutils
- PKG_VERSION:=3.14.0
--PKG_RELEASE:=2
-+PKG_RELEASE:=1
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
- PKG_SOURCE_URL:=@KERNEL/software/utils/pciutils
-@@ -40,35 +40,16 @@ define Package/libpci
+@@ -40,37 +40,16 @@ define Package/libpci
    SECTION:=libs
    CATEGORY:=Libraries
    TITLE:=Linux PCI Libraries
@@ -78068,16 +76805,18 @@ index 7cf2e2846c6e9aa09d287df26986b6030a23cae8..e46a687dce9dee4561449b96b1868d47
  
 -TARGET_CFLAGS += $(FPIC)
 +NATIVE_DEV_DEPENDS:=libkmod-dev
-+NATIVE_MAKE_FLAGS+=PREFIX=/usr SHAREDIR=/usr/share/hwdata HWDB=no ZLIB=no SHARED=yes
++NATIVE_MAKE_FLAGS+=PREFIX=/usr IDSDIR=/usr/share/hwdata STRIP= HWDB=no ZLIB=no SHARED=yes
 +NATIVE_MAKE_INSTALL_FLAGS+=$(NATIVE_MAKE_FLAGS)
  
 -MAKE_FLAGS += \
 -	CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" \
 -	PREFIX="/usr" \
+-	IDSDIR="/usr/share/hwdata" \
 -	HOST="Linux" \
 -	HWDB="no" \
 -	ZLIB="no" \
--	SHARED="yes"
+-	SHARED="yes" \
+-	STRIP=""
 -
 -ifneq ($(CONFIG_USE_GLIBC),)
 -TARGET_LDFLAGS += -lresolv
@@ -78100,7 +76839,7 @@ index 7cf2e2846c6e9aa09d287df26986b6030a23cae8..e46a687dce9dee4561449b96b1868d47
  endef
  
  define Package/pciutils/install
-@@ -79,9 +60,25 @@ endef
+@@ -81,9 +60,25 @@ endef
  
  define Package/libpci/install
  	$(INSTALL_DIR) $(1)/usr/lib
@@ -78225,14 +76964,18 @@ index 0bdc1e9f3228d8e61e9d7402c532bf229b13bfb4..57c1c9aaa57c67697cf6106de4b3f6af
  
  define Package/pcsc-tools
 diff --git a/utils/picocom/Makefile b/utils/picocom/Makefile
-index c7151d04df235045648a6c155110b9c75a31d673..863c041990a819d1feea0b3e71af2a9a11df85d5 100644
+index 943a386e2d89aff11e727614025b9bd12bf7bd0b..b87016c443cdf5b52e9bc2a9bf93ad791004866b 100644
 --- a/utils/picocom/Makefile
 +++ b/utils/picocom/Makefile
-@@ -35,9 +35,7 @@ define Package/picocom/description
+@@ -34,11 +34,10 @@ define Package/picocom/description
+  minimal dumb-terminal emulation program
  endef
  
++NATIVE_MAKE_FLAGS += LD=gcc
++
  define Build/Compile
 -	$(MAKE) -C $(PKG_BUILD_DIR) $(TARGET_CONFIGURE_OPTS) \
+-		LD="$(TARGET_CC)" \
 -		CFLAGS="$(TARGET_CFLAGS)" LDFLAGS="$(TARGET_LDFLAGS)" \
 -		picocom
 +	$(call Build/Compile/Default,picocom)

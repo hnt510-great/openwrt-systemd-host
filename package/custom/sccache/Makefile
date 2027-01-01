@@ -4,7 +4,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sccache
 PKG_VERSION:=0.18.0
-PKG_RELEASE:=1
+PKG_RELEASE:=3
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-vendor.tar.zst
 PKG_SOURCE_URL:=@OPENWRT
 PKG_SOURCE_PROTO:=cargo-vendor-crate

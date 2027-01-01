@@ -240,6 +240,8 @@ def _overlay_install_unified(
     tool_depends: list[str],
     build_only: bool = False,
     tool_inputs: Path | None = None,
+    ninja_inputs: bool = False,
+    cpp_cache: bool = False,
 ) -> bool:
     """Install NATIVE_DEV_DEPENDS and non-root NATIVE_TOOL_DEPENDS from unified repo under LOCK_SH."""
     repo = repo.resolve()
@@ -251,7 +253,12 @@ def _overlay_install_unified(
     lock_file = lock_file.resolve()
 
     dev_pkgs = sorted({p for p in dev_depends if p})
-    tool_pkgs = sorted({p for p in tool_depends if p})
+    requested_tools = {p for p in tool_depends if p}
+    # The cache is an execution aid. Include it in the signed transaction,
+    # but don't turn a cache toggle into a change of recipe inputs.
+    if (cpp_cache or ninja_inputs) and not build_only:
+        raise ValueError('Ninja options require a daily userspace overlay')
+    tool_pkgs = sorted(requested_tools | ({'sccache'} if cpp_cache else set()))
     selected_tools = json.loads(tool_inputs.read_text()) if tool_inputs is not None else {}
 
     overlay_dir = state_dir / 'overlay'
@@ -292,7 +299,9 @@ def _overlay_install_unified(
                 'generation_id': root_gen,
                 'apk': root_apks.get(t),
             }
-        else:
+        # Always ask the solver for the graph's current launcher. A root
+        # can predate the signed tool's precompiled-header fix.
+        if t not in base_installed or (cpp_cache and t == 'sccache'):
             overlay_tool_pkgs.append(t)
 
     if not dev_pkgs and not overlay_tool_pkgs:
@@ -315,7 +324,7 @@ def _overlay_install_unified(
                 sort_keys=True,
             ) + '\n',
         )
-        new_digest = f"MODE:ro-bind\nTOOLS:{' '.join(tool_pkgs)}\nDEV_REQ:\n"
+        new_digest = f"MODE:ro-bind\nTOOLS:{' '.join(sorted(requested_tools))}\nDEV_REQ:\n"
         if build_only:
             write_text_atomic(digest_file, new_digest)
             return True
@@ -394,8 +403,18 @@ def _overlay_install_unified(
                            for name in overlay_added)
             dev_closure = development_closure(pkg_info_dir, dev_pkgs, added_bases)
             new_digest, dep_targets = _development_digest(
-                pkg_info_dir, tool_pkgs, dev_pkgs, dev_closure, after_installed,
+                pkg_info_dir, sorted(requested_tools), dev_pkgs, dev_closure, after_installed,
             )
+            if ninja_inputs and os.environ.get('NATIVE_OVERLAY_TICKET'):
+                from native_build.root.development import development_inputs
+                ticket = Path(os.environ['NATIVE_OVERLAY_TICKET'])
+                try:
+                    inputs = development_inputs(state_dir.parent.parent / 'ninja-manifests',
+                                                host_apk, repo_dir, overlay_added, indexed,
+                                                new_digest, tool_pkgs)
+                    write_text_atomic(ticket / 'ninja-inputs.json', json.dumps(inputs, sort_keys=True))
+                except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
+                    print(f'native-ninja: inventory unavailable: {exc}', file=sys.stderr)
 
             _activate_overlay(tmp_upper, upper_dir, sources_file, root_gen, root_tools, overlay_added,
                               manifest_data.get('tool_generation_id'))

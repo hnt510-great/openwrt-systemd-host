@@ -2,26 +2,26 @@
 
 2026-12-30，按[并行实施方案](native-repo-plan.md)复核主树、custom、两个子模块和八个 Git feed，包含四份配置未选的包和变体。
 **现有源入口均已归类。15 个专用高风险工具仅登记，未达到全仓待处理项归零的条件。** 本页只记录静态证据。
-清单已计入[同分支上游同步](#同分支上游同步)的增量。初次交接时的清单和修订保存在主仓 `0e2aa56266`。
+清单已更新至 [2027 年 1 月 1 日同步](#2027-年-1-月-1-日同步)。初次交接时的清单和修订保存在主仓 `0e2aa56266`。
 
 ## 清单和范围
 
-[迁移清单](native-repo-manifest.tsv)含 2,494 个目录、3,478 行数据。每行合并同源、同变体、同实现的输出。
+[迁移清单](native-repo-manifest.tsv)含 2,500 个目录、3,485 行数据。每行合并同源、同变体、同实现的输出。
 按第一列去重计算目录数。按第五列筛选 `未迁移` 可得到 18 行、15 个目录。Nmap 仅随 Python 模板删除失效的 `ndiff-src` 注册，未迁移工具本身。
 
 | 源码目录 | 数量 | 核算依据 |
 | --- | ---: | --- |
 | 当前主仓 | 663 | 主树 354，custom 309，含新增 7 个 |
-| 当前八个 feed | 1,824 | 原索引 1,775，packages 新增 51、退役 4，telephony 新增 2 |
-| 当前合计 | 2,487 | 修改 1,490，新增 60，沿用 927，同名覆盖 10 |
-| 另列的旧入口 | 7 | 退役 4，未注册的 glibc 历史目录 3 |
+| 当前八个 feed | 1,827 | 原索引 1,775，packages 新增 54、退役 7，telephony 新增 2，luci 新增 3 |
+| 当前合计 | 2,490 | 修改 1,487，新增 66，沿用 926，同名覆盖 11 |
+| 另列的旧入口 | 10 | 退役 7，未注册的 glibc 历史目录 3 |
 
-[基线](native-repo-baseline.md#如何理解三个分母)的 2,421 个已接入源，加上 60 个新增入口，再减 4 个退役入口，得到 2,477 个已接入源。
-刷新索引和链接后，按 `.packageinfo` 中 `Source-Makefile` 的真实路径逐一比对，集合完全一致。10 个同名覆盖来源只在各 feed 的索引里单列。
+[基线](native-repo-baseline.md#如何理解三个分母)的 2,421 个已接入源，加上 66 个新增入口，减去 7 个退役入口和 1 个被 LuCI 同名包覆盖的 routing 入口，得到 2,479 个已接入源。
+刷新索引和链接后，按 `.packageinfo` 中 `Source-Makefile` 的真实路径逐一比对，集合完全一致。11 个同名覆盖来源只在各 feed 的索引里单列。
 
 - 清单以基线 `.packageinfo` 和 `feeds/*.index` 为起点，结合现行 Makefile、公共模板、显式注册和条件分支修订。
   LuCI 语言后缀合并在花括号内。`kmod-*` 中保留了驱动选择标识。列出的标识不等于某一配置实际生成的 APK。
-- 归类按行计为已原生化 969、公共模板覆盖 1,495、无编译需求 174、必要保留 63、不适用 759、未迁移 18。
+- 归类按行计为已原生化 969、公共模板覆盖 1,497、无编译需求 175、必要保留 63、不适用 763、未迁移 18。
   “已原生化”表示从源码可追到原生命令或依赖声明。依赖两列只摘录配方直接声明，保留条件和变量。
   `—` 表示没有单列，公共模板、工具根、运行时和传递依赖仍以实际解析为准。
 - `主` 和 `改A/B/C` 表示负责范围。`审A/B/C` 为另外三名只读复核人，分别负责框架与内核、主仓与子模块、feed 与跨仓依赖。
@@ -121,3 +121,31 @@ Go 公共模板本身参与编译输入，首次应用修复后相关配方可�
 修复后的 packages `34adae2dfc1e`、passwall_packages `b9b8a4f29a95` 已纳入
 [恢复清单](../configs/feed-mirrors-snapshot.json)，6 份镜像补丁均可重放到相同的树。
 telephony 单独记录为 `bc45a4078d5ecd19506e6d83476fd09148de29e7`。
+
+## 12 月 31 日同步
+
+2026-12-31 在各仓库的 `main` 合入 OpenWrt 的 32 个提交和五个 feed 的 48 个提交。
+主仓合并为 `ffcf5e1c75`，Fastfetch 2.74.0 更新为 `326bff353d`，[恢复快照](../configs/feed-mirrors-snapshot.json)
+为 `11d5e5dd90`。六个镜像从各自基线重放后均与本地树一致。
+
+- `linux-utils` 接管 `cpupower` 并新增 `turbostat`。两者使用独立解包的 Linux 7.4 源码和签名开发包。
+  按配方提取源码后，`turbostat.c` 通过语法检查。上游删除的 `node-javascript-obfuscator` 及其本地锁文件一并退役。
+- 新增 `wireguard-endpoint-log` 和 `luci-proto-amneziawg`。前者安装脚本和配置，后者沿用 LuCI 模板。
+  本地配置和四份原生快照均未选中这两个包。
+- 更新链接后再次扫描，主仓与 feed 共 2,478 个接入源与清单逐路径一致。
+  [内核复核](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-396cb9911d-2026-12-31)记录了 DSA 的适用条件。
+  本次只做静态检查。
+
+## 2027 年 1 月 1 日同步
+
+主仓 `30c49b93fe` 合入 OpenWrt 的 41 个提交。packages、luci、passwall_packages 和 passwall_luci
+合计合入 19 个提交。[恢复快照](../configs/feed-mirrors-snapshot.json)更新于 `bca29d924d`，六份补丁重放均与对应 feed 的树一致。
+
+- packages 移除未选用的 `netdata`，新增 `mdns-gate`。LuCI 新增配套界面和 JavaScript 版 `luci-app-cjdns`。
+  依照 feed 顺序，后者选用 luci 的 2.0-r1，routing 保留 1.3-r9 源码。重建链接后，清单与索引的 2,479 个已接入源逐路径一致。
+- `ucode-mod-debug` 依赖新拆出的 `udbg`。比对本地签名索引后，`ucode`、`dnsmasq-full` 和 `wifi-scripts`
+  的修订号分别升至 3、9、14。`libunwind` 升至 1.10.0，ABI 版本由 8 变为 11，29 个补丁全部零模糊应用。
+- SmartDNS 保留 server 和 ui 两个变体，按新源码和本地 Cargo.lock 补丁重新生成离线依赖归档并核对摘要。
+  `5032adeec3` 更新 cargo-c-bin 和 xorgproto。归档包含四个 cargo-c 工具，旧版 X.Org 头文件和 pkg-config 模板均保留。
+- 使用上次构建的有效配置和额外选入变动包的配置分别解析依赖，均只报告已有的四条 `INACTIVE` 提示。
+  [内核复核](mainline-kernel-patch-review.md#openwrt-upstream-sync-through-dc90bac4ce-2027-01-01)记录了两套内核与无线补丁验证。未执行构建或运行时验证。

@@ -1,0 +1,29 @@
+Subject: Keep translation unit identity and the reproducible source date
+
+The compiler still emits a FILE symbol for an empty translation unit.
+Ignoring line markers can make distinct source files share a key and
+restore an object containing another file's name. Keep the logical
+input, working directory and output paths in the compilation key.
+Forward the recipe epoch used for __DATE__ and __TIME__ as well.
+--- a/src/cmdline.rs
++++ b/src/cmdline.rs
+@@ -309,5 +309,4 @@
+                         && k != "HOST"
+                         && k != "RPM_BUILD_ROOT"
+-                        && k != "SOURCE_DATE_EPOCH"
+                         && k != "RPM_PACKAGE_RELEASE"
+                         && k != "MINICOM"
+--- a/src/compiler/c.rs
++++ b/src/compiler/c.rs
+@@ -643,2 +643,7 @@
+         let mut common_and_arch_args = self.parsed_args.common_args.clone();
++        common_and_arch_args.push(cwd.as_os_str().to_owned());
++        common_and_arch_args.push(self.parsed_args.input.as_os_str().to_owned());
++        if let Some(output) = self.parsed_args.outputs.get("obj") {
++            common_and_arch_args.push(output.path.as_os_str().to_owned());
++        }
+         common_and_arch_args.extend(self.parsed_args.arch_args.clone());
+@@ -1480,2 +1485,3 @@
+         "SCCACHE_C_CUSTOM_CACHE_BUSTER",
++        "SOURCE_DATE_EPOCH",
+         "MACOSX_DEPLOYMENT_TARGET",

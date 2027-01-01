@@ -103,6 +103,24 @@ class TestNativeFlags(unittest.TestCase):
 
 
 class TestNativeRun(unittest.TestCase):
+    def test_namespace_supervisor_is_explicit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args = (Path(tmp), Path(tmp), {}, ['/bin/true'])
+            default = build_bwrap_ro_cmd(*args)
+            self.assertNotIn('--unshare-pid', default)
+            self.assertNotIn('--as-pid-1', default)
+            self.assertNotIn('--die-with-parent', default)
+            kernel = build_bwrap_ro_cmd(*args, private_pid=True)
+            self.assertIn('--unshare-pid', kernel)
+            self.assertNotIn('--as-pid-1', kernel)
+            self.assertNotIn('--die-with-parent', kernel)
+            supervised = build_bwrap_ro_cmd(*args, private_pid=True, as_pid_1=True)
+            self.assertIn('--unshare-pid', supervised)
+            self.assertIn('--as-pid-1', supervised)
+            self.assertIn('--die-with-parent', supervised)
+            with self.assertRaisesRegex(ValueError, 'requires --private-pid'):
+                build_bwrap_ro_cmd(*args, as_pid_1=True)
+
     def test_work_directory_lifetime_on_command_failure(self):
         with tempfile.TemporaryDirectory() as tmp, \
                 patch.object(cli, 'verify_unified_native_root', return_value=[]), \

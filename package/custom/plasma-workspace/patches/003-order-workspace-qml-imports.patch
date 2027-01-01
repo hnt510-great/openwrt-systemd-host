@@ -1,0 +1,31 @@
+Subject: Stabilize build-tree QML imports during parallel cache generation
+
+qmlcachegen discovers local types via the shared build-tree import path.
+Make the battery and clipboard type descriptions available before their
+consumers. Keep appmenu's private KeyState binding resolved at runtime as
+in the packaged applet, by preserving appmenu-before-keyboardindicator
+source order. Both modules are still built and installed.
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -436,6 +436,21 @@ add_subdirectory(kcms)
+ add_subdirectory(containmentactions)
+ add_subdirectory(runners)
+ add_subdirectory(applets)
++
++# Local type descriptions used for ahead-of-time QML compilation.
++add_dependencies(workspacecomponents keyboardlayoutplugin)
++add_dependencies(components batterycontrol workspacecomponents clockplugin)
++add_dependencies(loginlockscreen components keyboardlayoutplugin workspacecomponents)
++add_dependencies(org.kde.plasma.analogclock calendarplugin clockplugin)
++add_dependencies(org.kde.plasma.calendar calendarplugin clockplugin)
++add_dependencies(org.kde.plasma.clipboard klipperplugin)
++add_dependencies(org.kde.plasma.lock_logout sessionsprivateplugin)
++add_dependencies(org.kde.plasma.manage-inputmethod keyboardlayoutplugin)
++add_dependencies(org.kde.plasma.mediacontroller kmpris)
++add_dependencies(org.kde.plasma.notifications clockplugin)
++# Preserve appmenu's runtime lookup of the private keyboard indicator.
++add_dependencies(keyboardindicatorplugin org.kde.plasma.appmenu)
++
+ add_subdirectory(wallpapers)
+ 
+ add_subdirectory(kioworkers)

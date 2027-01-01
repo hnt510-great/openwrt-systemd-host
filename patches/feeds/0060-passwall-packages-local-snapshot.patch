@@ -376,7 +376,7 @@ index 0000000000000000000000000000000000000000..302bdd07da5d6400a3b46f76f7eff00b
 +             label_len = next_dot - label;
 + 
 diff --git a/sing-box/Makefile b/sing-box/Makefile
-index 040971798ea71a11b953c5243037bf11e93c67d3..0e084eecad1219f106b0a9c0d07a9e0b5011d75e 100644
+index a169271ef8fd5505dae439498bd7e6a61a33827f..15ae9efbe0083293c372e64de92b829514f6c81f 100644
 --- a/sing-box/Makefile
 +++ b/sing-box/Makefile
 @@ -17,6 +17,7 @@ PKG_LICENSE_FILES:=LICENSE
@@ -484,29 +484,29 @@ index 040971798ea71a11b953c5243037bf11e93c67d3..0e084eecad1219f106b0a9c0d07a9e0b
  $(eval $(call BuildPackage,sing-box))
 +$(eval $(call BuildPackage,sing-box-tiny))
 diff --git a/smartdns/Makefile b/smartdns/Makefile
-index 080de7004eb6eec8bd19e825e337deba73cdfbc9..c00b012517f60fd0575f0b2c79e641d0acb963e7 100644
+index 6e635190e2fc9d683125b076acb50c5f8986747c..15c4013e5ae9fbdd7dc8c6e0caa3d959b3545007 100644
 --- a/smartdns/Makefile
 +++ b/smartdns/Makefile
-@@ -10,11 +10,24 @@ PKG_VERSION:=48.5
+@@ -10,11 +10,24 @@ PKG_VERSION:=48.5.20261230
  PKG_RELEASE:=1
  
- PKG_SOURCE_VERSION:=2cfe33407d6effb547759c97b775940f0407ff96
+ PKG_SOURCE_VERSION:=f63f22d8d9c534455e49e6317c3c98667ee770a0
 +ifeq ($(BUILD_VARIANT),ui)
 +PKG_SOURCE:=$(PKG_NAME)-$(PKG_SOURCE_VERSION)-vendor.tar.zst
 +PKG_SOURCE_URL:=@OPENWRT
 +PKG_SOURCE_PROTO:=cargo-vendor-archive
 +PKG_VENDOR_FILE:=$(PKG_NAME)-$(PKG_SOURCE_VERSION).tar.gz
 +PKG_VENDOR_URL:=https://codeload.github.com/smartdns/smartdns/tar.gz/$(PKG_SOURCE_VERSION)?
-+PKG_VENDOR_HASH:=5916b9c28a3e59bfcdbd71f798bda531234313bae3cb65fa05e59b26dbc2335d
++PKG_VENDOR_HASH:=20696b359ca2b71f768a746d12e008489baeaa50d7e5b3118d4c20b88a537c98
 +PKG_VENDOR_SUBDIR:=plugin/smartdns-ui
 +PATCH_DIR:=$(CURDIR)/ui-patches
 +PKG_VENDOR_MANIFEST_PATCH:=$(PATCH_DIR)/100-smartdns-ui-cargo-lock.patch
-+PKG_HASH:=f0cc8d819c90dddff6178e29a57147a72a6e01b525b4aff3eb1550ca33a5de54
++PKG_HASH:=daa1bbac82fa30917e4eec097b010c0f0272f5b2d253b08b873b9716fa07fb7e
 +else
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_SOURCE_VERSION).tar.gz
  PKG_SOURCE_URL:=https://codeload.github.com/smartdns/smartdns/tar.gz
  PKG_SOURCE_URL_FILE:=$(PKG_SOURCE_VERSION)
- PKG_HASH:=5916b9c28a3e59bfcdbd71f798bda531234313bae3cb65fa05e59b26dbc2335d
+ PKG_HASH:=20696b359ca2b71f768a746d12e008489baeaa50d7e5b3118d4c20b88a537c98
 -PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_SOURCE_VERSION)
 +endif
 +PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(BUILD_VARIANT)/$(PKG_NAME)-$(PKG_SOURCE_VERSION)
@@ -3516,7 +3516,7 @@ index 0000000000000000000000000000000000000000..977f1818b7e430e14c1e73cac0c88a01
 ++source = "registry+https://github.com/rust-lang/crates.io-index"
 ++checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 diff --git a/v2ray-geodata/Makefile b/v2ray-geodata/Makefile
-index 019c01e006e487f9b0a88466f56196c9f5c5471e..6c0412fb26666ae65e673458759ded4f93fd48ba 100644
+index 6cb46e811bf4154726c3717ccfbe1f2aa3907471..6995dd3ec534dacd0e507dbf6735c8f3b6037ad3 100644
 --- a/v2ray-geodata/Makefile
 +++ b/v2ray-geodata/Makefile
 @@ -5,7 +5,7 @@
@@ -3529,7 +3529,7 @@ index 019c01e006e487f9b0a88466f56196c9f5c5471e..6c0412fb26666ae65e673458759ded4f
  PKG_LICENSE_FILES:=LICENSE
  PKG_MAINTAINER:=Tianling Shen <cnsztl@immortalwrt.org>
 @@ -30,6 +30,15 @@ define Download/geosite
-   HASH:=97d21e2974f5003e82a87371094a6c4250c17ea532e20037abfca982071b31b6
+   HASH:=e54bde4aa4815a0c31c1ce3d56b2c7a4d92bc91fe11156c61d99b644db9f6322
  endef
  
 +GEOSITE_IRAN_VER:=202610230802
@@ -3624,18 +3624,9 @@ index a59ca1cb3d3a6dcea9195a4f988f7203ff28288a..81a00d6fb220f62aa11efbfce396639b
  PKG_USE_MIPS16:=0
  PKG_BUILD_FLAGS:=no-mips16
 diff --git a/xray-core/Makefile b/xray-core/Makefile
-index f7aca8a8d07a5b03bee266a56dcf22d2821b73bd..252a496491332f13d53b93ccc226383e4aa21451 100644
+index 513d86b5f8f9ac72e6700bf9d495a7c777566493..30b56cd3519e231d15ec5ce020e7f641484106b7 100644
 --- a/xray-core/Makefile
 +++ b/xray-core/Makefile
-@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=Xray-core
- PKG_VERSION:=26.12.22
--PKG_RELEASE:=1
-+PKG_RELEASE:=3
- 
- PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
- PKG_SOURCE_URL:=https://codeload.github.com/XTLS/Xray-core/tar.gz/v$(PKG_VERSION)?
 @@ -12,7 +12,6 @@ PKG_MAINTAINER:=Tianling Shen <cnsztl@immortalwrt.org>
  PKG_LICENSE:=MPL-2.0
  PKG_LICENSE_FILES:=LICENSE

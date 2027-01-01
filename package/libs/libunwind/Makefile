@@ -9,12 +9,12 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=libunwind
-PKG_VERSION:=1.8.3
-PKG_RELEASE:=3
+PKG_VERSION:=1.10.0
+PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/libunwind/libunwind/releases/download/v$(PKG_VERSION)/
-PKG_HASH:=be30d910e67f58d82e753231f1357f326a1a088acf126b21ff77e60aab19b90b
+PKG_HASH:=ba20d855c85615a61be2a9372cac3ffd271900804ad372c38b7b34e0c2a07ee4
 
 PKG_MAINTAINER:=Yousong Zhou <yszhou4tech@gmail.com>
 PKG_LICENSE:=X11
@@ -36,7 +36,7 @@ define Package/libunwind
   TITLE:=The libunwind project
   URL:=https://www.nongnu.org/libunwind/
   DEPENDS:=@!(USE_MUSL&&(powerpc)) +zlib
-  ABI_VERSION:=8
+  ABI_VERSION:=11
 endef
 
 define Package/libunwind/description
@@ -47,6 +47,9 @@ NATIVE_CONFIGURE_ARGS += \
 	--disable-documentation \
 	--disable-tests \
 	--disable-minidebuginfo
+
+# Avoid linking against libucontext when it is present in the build root.
+NATIVE_EXTRA_ENV += ac_cv_search_getcontext=no
 
 define Package/libunwind/install
 	$(INSTALL_DIR) $(1)/usr/lib

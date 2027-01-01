@@ -20,6 +20,11 @@ NATIVE_DEV_DEPENDS:=boost-dev kf6-kconfig-dev kf6-kcoreaddons-dev kf6-kcrash-dev
 	kf6-kjobwidgets-dev kf6-kwidgetsaddons-dev kf6-solid-dev
 
 KF6_RUNTIME_ONLY:=1
+# Keep the published -dev description and rcc date for this release.
+ifeq ($(PKG_VERSION)-r$(PKG_RELEASE),6.8.4-r1)
+  Package/$(PKG_NAME)-dev/description:=$(KF6_PACKAGE_TITLE) development files
+  PKG_SOURCE_DATE_EPOCH/6.8.4-r1:=1798567572
+endif
 include $(INCLUDE_DIR)/kf6-package.mk
 
 $(eval $(call BuildPackage,$(PKG_NAME)))

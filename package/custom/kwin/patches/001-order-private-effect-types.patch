@@ -1,0 +1,21 @@
+Subject: Register the private effects types before compiling their consumers
+
+The built-in effects import org.kde.kwin.private.effects. Without its
+type information qmlcachegen can emit different WindowHeap bindings
+depending on the relative speed of the parallel build.
+--- a/src/plugins/CMakeLists.txt
++++ b/src/plugins/CMakeLists.txt
+@@ -127,6 +127,13 @@
+ if (KWIN_BUILD_OVERVIEW)
+     add_subdirectory(overview)
+ endif()
++
++# This is a build-time QML import, not a library dependency.
++foreach(effect IN ITEMS overview tileseditor windowview)
++    if (TARGET ${effect})
++        add_dependencies(${effect} effectsplugin_qmltyperegistration)
++    endif()
++endforeach()
+ if (KWIN_BUILD_RUNNERS)
+     add_subdirectory(krunner-integration)
+ endif()
