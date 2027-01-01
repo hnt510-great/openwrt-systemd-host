@@ -85,7 +85,7 @@ def build_bwrap_ro_cmd(
     if as_pid_1:
         if not private_pid:
             raise ValueError('--as-pid-1 requires --private-pid')
-        cmd.append('--as-pid-1')
+        cmd.extend(['--as-pid-1', '--die-with-parent'])
     if overlay_upper is not None:
         cmd.extend([
             '--overlay-src', str(seed_root.resolve()),

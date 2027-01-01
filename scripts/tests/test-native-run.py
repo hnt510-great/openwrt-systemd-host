@@ -109,12 +109,15 @@ class TestNativeRun(unittest.TestCase):
             default = build_bwrap_ro_cmd(*args)
             self.assertNotIn('--unshare-pid', default)
             self.assertNotIn('--as-pid-1', default)
+            self.assertNotIn('--die-with-parent', default)
             kernel = build_bwrap_ro_cmd(*args, private_pid=True)
             self.assertIn('--unshare-pid', kernel)
             self.assertNotIn('--as-pid-1', kernel)
+            self.assertNotIn('--die-with-parent', kernel)
             supervised = build_bwrap_ro_cmd(*args, private_pid=True, as_pid_1=True)
             self.assertIn('--unshare-pid', supervised)
             self.assertIn('--as-pid-1', supervised)
+            self.assertIn('--die-with-parent', supervised)
             with self.assertRaisesRegex(ValueError, 'requires --private-pid'):
                 build_bwrap_ro_cmd(*args, as_pid_1=True)
 

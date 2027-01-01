@@ -231,14 +231,33 @@ Build/Exports=$(Build/Exports/Native)
 
 # Inspect the final adapter selection, after package.mk. Keep the adapter
 # files and recipe flags stable so an existing no-op stays a no-op.
-native_ninja_subdir = $(strip $(if $(and $(filter $(INCLUDE_DIR)/cmake.mk,$(MAKEFILE_LIST)),$(filter 1,$(PKG_USE_NINJA))),\
+native_ninja_cmake = $(and $(filter $(INCLUDE_DIR)/cmake.mk,$(MAKEFILE_LIST)),$(filter 1,$(PKG_USE_NINJA)))
+native_ninja_subdir = $(strip $(if $(native_ninja_cmake),\
 	$(filter openwrt-native-build openwrt-build build out/cmake build-openwrt-stock,$(CMAKE_BINARY_SUBDIR)),\
 	$(if $(filter $(INCLUDE_DIR)/meson.mk,$(MAKEFILE_LIST)),$(filter openwrt-build,$(MESON_BUILD_SUBDIR)))))
-native_ninja = $(and $(native_daily_inputs),$(NATIVE_OVERLAY_TICKET),$(filter $(PKG_BUILD_DIR),$(NATIVE_BUILD_DIR)),\
+# A launcher written at configure time needs the same private environment
+# at compile and install time. Inspect unexpanded steps, never execute a
+# recipe to decide eligibility. Keep standalone adapter calls in wrappers
+# (replace spaces with @ so filter matches whole calls, including arguments).
+# A second, direct builder invocation can bypass the managed sandbox too.
+native_ninja_step = $(and \
+	$(filter $$(call@Build/$(1)/$(2)) $$(call@Build/$(1)/$(2),%),$(subst $(space),@,$(value Build/$(1)))),\
+	$(if $(strip $(foreach cmd,cmake meson ninja,$(findstring $(cmd)$(space),$(value Build/$(1))))),,1),\
+	$(findstring $$(NATIVE_PKG_RUN),$(value Build/$(1)/$(2))),\
+	$(findstring -- /usr/bin/$(3),$(strip $(value Build/$(1)/$(2)))))
+native_ninja_steps = $(and \
+	$(call native_ninja_step,Configure,$(1),$(2)),\
+	$(call native_ninja_step,Compile,$(1),ninja -C /work/src/$$($(3))),\
+	$(if $(strip $(value Build/Install)),$(call native_ninja_step,Install,$(1),ninja -C /work/src/$$($(3))),1))
+native_ninja_workspace = $(and $(native_daily_inputs),$(NATIVE_OVERLAY_TICKET),$(filter $(PKG_BUILD_DIR),$(NATIVE_BUILD_DIR)),\
 	$(if $(strip $(NATIVE_RO_SRC)$(NATIVE_EXTRA_RO_BINDS)$(NATIVE_REPACK_ONLY)$(USE_SOURCE_DIR)$(USE_GIT_SRC_CHECKOUT)),,1),$(native_ninja_subdir))
+native_ninja = $(and $(native_ninja_workspace),$(strip $(if $(native_ninja_cmake),\
+	$(call native_ninja_steps,Default,cmake -S,CMAKE_BINARY_SUBDIR),\
+	$(call native_ninja_steps,Meson,meson setup,MESON_BUILD_SUBDIR))),$(native_ninja_subdir))
 native_ninja_incremental = $(and $(filter 1,$(NATIVE_NINJA_INCREMENTAL)),$(native_ninja))
 native_ninja_tool = $(and $(filter 1,$(NATIVE_CPP_CACHE)),$(native_ninja),$(filter sccache,$(NATIVE_CPP_CACHE_TOOL)))
-native_ninja_launcher = $(and $(native_ninja),$(wildcard $(PKG_BUILD_DIR)/$(native_ninja)/.openwrt-sccache))
+# A recipe that switched to a custom command may still have a cached launcher.
+native_ninja_launcher = $(and $(native_ninja_workspace),$(wildcard $(PKG_BUILD_DIR)/$(native_ninja_workspace)/.openwrt-sccache))
 native_overlay_required = $(strip $(NATIVE_RESOLVED_DEV_DEPENDS) $(NATIVE_RESOLVED_TOOL_DEPENDS) $(native_ninja_tool))
 
 ifeq ($(NATIVE_BOOTSTRAP_STAGE),)
@@ -281,7 +300,7 @@ NATIVE_CONFIGURE_ARGS ?= \
 	$(NATIVE_CONFIGURE_NLS)
 
 native_ninja_begin = python3 -B "$(SCRIPT_DIR)/native-ninja.py" --state "$(NATIVE_PKG_STATE_DIR)" \
-	--source "$(PKG_BUILD_DIR)" --binary "$(native_ninja)" \
+	--source "$(PKG_BUILD_DIR)" --binary "$(native_ninja_workspace)" \
 	--prepared "$(STAMP_PREPARED)" --configured "$(STAMP_CONFIGURED)" \
 	--epoch "$(PKG_SOURCE_DATE_EPOCH)" --root-manifest "$(NATIVE_ROOT_MANIFEST)" \
 	$(if $(NATIVE_COMPILER_STAMP),--compiler "$(NATIVE_COMPILER_STAMP)") \
@@ -289,7 +308,7 @@ native_ninja_begin = python3 -B "$(SCRIPT_DIR)/native-ninja.py" --state "$(NATIV
 	$(if $(filter 1,$(NATIVE_EXPLAIN_REBUILD)),--explain)
 
 define Native/CleanBeforeReconfigure
-	$(if $(and $(native_ninja),$(or $(native_ninja_incremental),$(native_ninja_tool),$(native_ninja_launcher),$(filter 1,$(NATIVE_EXPLAIN_REBUILD)))),\
+	$(if $(or $(native_ninja_launcher),$(and $(native_ninja),$(or $(native_ninja_incremental),$(native_ninja_tool),$(filter 1,$(NATIVE_EXPLAIN_REBUILD))))),\
 		$(native_ninja_begin) --triggers "$$(notdir $$?)" \
 			$$(if $$(filter-out %.dev-hash FORCE,$$?),,$$(if $$(strip $$?),--dev-only)),\
 		$(if $(and $(native_daily_inputs),$(filter 1,$(NATIVE_EXPLAIN_REBUILD))),@echo "native-ninja: $(NATIVE_STATE_NAME) $(if $(native_ninja),disabled,unsupported-builder)"))

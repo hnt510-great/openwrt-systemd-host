@@ -104,6 +104,59 @@ $(foreach output,$(ORDER),$(eval $(call BuildPackage,$(output))))
         self.run_make(*args, 'built')
         return tuple((self.work / name).stat().st_mtime_ns for name in ('configured', 'built'))
 
+    def test_ninja_requires_all_active_steps_to_use_the_same_adapter(self):
+        args = ['inspect', f'NATIVE_OVERLAY_TICKET={self.work}/tmp/.overlay-test',
+                'NATIVE_CPP_CACHE_TOOL=sccache']
+        for adapter, suffix, directory in (('cmake', 'Default', 'openwrt-native-build'),
+                                           ('meson', 'Meson', 'openwrt-build')):
+            def check(extra):
+                self.recipe(f'include $(INCLUDE_DIR)/{adapter}.mk\n' + extra + """
+inspect:
+	@echo '$(native_ninja_incremental)|$(native_ninja_tool)'
+""")
+                return self.run_make(*args).stdout.strip()
+
+            expected = directory + '|sccache'
+            self.assertEqual(check(''), expected)
+            self.assertEqual(check(f'define Build/Compile\n\t$(call Build/Compile/{suffix},app)\n'
+                                   '\t$(NATIVE_PKG_RUN) --script helper\nendef\nBuild/Install:='), expected)
+            self.assertEqual(check(f'define Build/Configure\n\t$(call Build/Configure/{suffix})\nendef\n'
+                                   f'define Build/Install\n\t$(call Build/Install/{suffix})\n\ttrue\nendef'), expected)
+            for override in (
+                'Build/Configure=$(NATIVE_PKG_RUN) --script configure',
+                'Build/Compile=$(NATIVE_PKG_RUN) --script "ninja -C dir"',
+                'Build/Compile=$(NATIVE_PKG_RUN) -- /usr/bin/cmake --build dir',
+                'Build/Compile=$(NATIVE_PKG_RUN) -- /usr/bin/meson compile -C dir',
+                'Build/Install=$(NATIVE_PKG_RUN) -- /usr/bin/meson install -C dir',
+                'Build/Install=$(NATIVE_PKG_RUN) -- /usr/bin/ninja -v -C dir install',
+                f'Build/Compile/{suffix}=$(NATIVE_PKG_RUN) --script build',
+                f'Build/Compile=$(if $(UNUSED),$(call Build/Compile/{suffix}),custom)',
+                f'define Build/Compile\n\t$(call Build/Compile/{suffix})\n'
+                '\t$(NATIVE_PKG_RUN) --script "ninja -C dir extra"\nendef',
+            ):
+                with self.subTest(adapter=adapter, override=override):
+                    self.assertEqual(check(override), '|')
+
+    def test_switch_to_custom_build_clears_the_previous_launcher(self):
+        ticket = self.work / 'tmp/.overlay-test'
+        ticket.mkdir()
+        (self.work / 'root.json').write_text('{"generation_id":"root"}')
+        self.recipe('PKG_BUILD_DIR:=$(CURDIR)/build_dir/example\nCMAKE_BINARY_SUBDIR:=build\n'
+                    'include $(INCLUDE_DIR)/cmake.mk\nBuild/Compile=custom')
+        args = [f'NATIVE_OVERLAY_TICKET={ticket}', 'NATIVE_CPP_CACHE_TOOL=sccache', 'configured']
+        self.run_make(*args)
+        self.assertFalse((ticket / 'ninja.json').exists())
+        binary = self.work / 'build_dir/example/build'
+        binary.mkdir(parents=True)
+        (binary / '.openwrt-ninja').touch()
+        (binary / '.openwrt-sccache').touch()
+        self.run_make(*args)
+        self.assertFalse((binary / '.openwrt-sccache').exists())
+        self.assertTrue((ticket / 'discard/.openwrt-sccache').exists())
+        session = json.loads((ticket / 'ninja.json').read_text())
+        self.assertFalse(session['incremental'])
+        self.assertFalse(session['inputs']['cache'])
+
     def test_resource_epoch_is_scoped_to_one_version_and_release(self):
         self.recipe('PKG_SOURCE_DATE_EPOCH/2.3-r1:=100\n'
                     'source_date_epoch/$(CURDIR):=200\n'

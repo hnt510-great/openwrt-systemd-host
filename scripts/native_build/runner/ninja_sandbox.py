@@ -14,7 +14,9 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -73,6 +75,31 @@ def dependency_records(ninja, previous):
             raise ValueError('unreadable dependency database')
 
 
+def verified_pch(inputs, command, same, build, has_pch):
+    """An order-only edge schedules a PCH but cannot invalidate its consumer."""
+    headers = [(path, order) for path, order in inputs if path.endswith('.gch')]
+    forced = '-include' in command and re.search(r"""(?:^|[\s,'"])-include""", command)
+    if not headers:
+        return '-fpch' not in command and not (forced and has_pch())
+    if len(headers) != 1:
+        return False
+    header, order_only = headers[0]
+    if order_only or header not in same:
+        return False
+    # Meson uses a bare name and CMake uses the absolute path. Do not let
+    # an unrelated .gch satisfy a forced include or guess at forwarded flags.
+    if forced:
+        args = shlex.split(command)
+        options = [i for i, arg in enumerate(args) if arg.startswith('-include') or ',-include' in arg]
+        if len(options) != 1 or args[options[0]] != '-include' or options[0] + 1 == len(args):
+            return False
+        include = args[options[0] + 1]
+        if '/' in include:
+            return os.path.normpath(build / (include + '.gch')) == str(build / header)
+        return include == Path(header).stem
+    return True
+
+
 def candidates(ninja, previous, build, changed, report):
     old = commands(ninja, previous)
     new = commands(ninja, build)
@@ -81,6 +108,14 @@ def candidates(ninja, previous, build, changed, report):
     edges, steps = object_graph(query(ninja, build, 'graph'), same, schedule=True)
     modified = {os.path.realpath(p) for p in changed}
     source = '/work/src/' if str(build).startswith('/work/src/') else str(build.parent) + '/'
+
+    @cache
+    def has_pch():
+        # Only needed for a forced include with no PCH edge. compdb omits
+        # generators with no inputs, and a byproduct can be absent from both
+        # graphs. Never restrict this search to matching compile commands.
+        return (any(b'.gch: ' in query(ninja, directory, 'targets', 'all') for directory in (previous, build))
+                or any(previous.rglob('*.gch')))
 
     @cache
     def classify(raw):
@@ -105,17 +140,14 @@ def candidates(ninja, previous, build, changed, report):
         if not inputs or target not in edges or old_edges.get(target) != edges[target]:
             report['changed_rule'] += int(not pch)
             continue
-        # Explicit OBJECT_DEPENDS can describe a file the preprocessor
-        # never opened. Order-only inputs still participate in scheduling.
-        direct = [path for path, order_only in edges[target][1] if not order_only]
         # GCC can omit all headers absorbed into a PCH from the .o record.
-        # Require a matching, explicit GCC producer as a normal prerequisite.
-        headers = [p for p in direct if p.endswith('.gch')]
-        if not pch and (headers or ' -fpch' in new[target][1] or 'cmake_pch' in new[target][1]):
-            if len(headers) != 1 or headers[0] not in same:
-                report['changed_rule'] += 1
-                continue
-        inputs.extend(map(os.fsencode, direct))
+        # Check *all* edges before dropping order-only dependencies.
+        prerequisites = edges[target][1]
+        if not pch and not verified_pch(prerequisites, new[target][1], same, build, has_pch):
+            report['changed_rule'] += 1
+            continue
+        # Explicit OBJECT_DEPENDS can describe a file the preprocessor never opened.
+        inputs.extend(os.fsencode(path) for path, order_only in prerequisites if not order_only)
         generated = {classify(raw) for raw in inputs}
         if False not in generated:
             generated.discard(None)
@@ -411,22 +443,29 @@ def cache_server(enabled):
         return
     socket = Path(os.environ['SCCACHE_SERVER_UDS'])
     env = dict(os.environ, SCCACHE_NO_DAEMON='1', SCCACHE_START_SERVER='1')
-    with subprocess.Popen(['/usr/bin/sccache'], env=env, cwd='/usr/bin') as server:
-        try:
-            deadline = time.monotonic() + 20
-            while not socket.is_socket():
-                if server.poll() is not None or time.monotonic() >= deadline:
-                    raise RuntimeError('sccache server failed to start')
-                time.sleep(.01)
-            yield
-        finally:
-            try:
-                if server.poll() is None and socket.is_socket():
-                    subprocess.run(['sccache', '--stop-server'], stdout=subprocess.DEVNULL, timeout=15)
-                    server.wait(timeout=15)
-            finally:
-                if server.poll() is None:
-                    server.kill()
+    server = subprocess.Popen(['/usr/bin/sccache'], env=env, cwd='/usr/bin')
+    try:
+        deadline = time.monotonic() + 20
+        while not socket.is_socket():
+            if server.poll() is not None or time.monotonic() >= deadline:
+                raise RuntimeError('sccache server failed to start')
+            time.sleep(.01)
+        yield
+        if server.poll() is None and socket.is_socket():
+            subprocess.run(['sccache', '--stop-server'], stdout=subprocess.DEVNULL, timeout=15)
+            server.wait(timeout=15)
+    finally:
+        # Cancellation can interrupt startup, migration or orderly shutdown.
+        # Reap the foreground service without waiting for its idle timeout.
+        if server.poll() is None:
+            server.kill()
+        server.wait()
+
+
+def cancel(signum, frame):
+    # PID 1 ignores SIGTERM with the default disposition. Unwind subprocess.run
+    # and cache_server so Make gets a failed command even between Ninja passes.
+    raise SystemExit(128 + signum)
 
 
 def main():
@@ -452,4 +491,5 @@ def main():
 
 
 if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, cancel)
     sys.exit(main())

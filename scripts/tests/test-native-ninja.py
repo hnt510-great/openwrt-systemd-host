@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -236,6 +237,29 @@ class TestReceipt(unittest.TestCase):
         with self.assertRaises(ValueError):
             state.begin(self.args)
 
+    def test_only_adapter_commands_receive_a_launcher(self):
+        self.args.cache = True
+        state.begin(self.args)
+        binary = '/work/src/openwrt-build'
+        work = self.ticket / 'mount'
+        work.mkdir()
+        for cmd in (['cmake', '--build', binary], ['cmake', '--install', binary],
+                    ['cmake', '-S', binary, '-B', '/work/other'],
+                    ['meson', 'compile', '-C', binary], ['meson', 'install', '-C', binary],
+                    ['ninja', '-v', '-C', binary], ['bash', '-c', 'ninja -C ' + binary]):
+            with self.subTest(cmd=cmd):
+                command = ['/usr/bin/' + cmd[0], *cmd[1:]]
+                env, ro, rw = {}, [], []
+                result = state.prepare_command(self.ticket, self.source, work, command, env, ro, rw)
+                self.assertEqual(result, (command, False))
+                self.assertEqual((env, ro, rw, list(work.iterdir())), ({}, [], [], []))
+        env = {}
+        command = ['/usr/bin/cmake', '-S', '/work/src/sub', '-B', binary, '-G', 'Ninja']
+        _, private = state.prepare_command(self.ticket, self.source, work, command, env, [], [])
+        self.assertTrue(private)
+        self.assertEqual(env['CMAKE_C_COMPILER_LAUNCHER'], '/usr/bin/sccache')
+        self.assertEqual(env['CMAKE_CXX_COMPILER_LAUNCHER'], '/usr/bin/sccache')
+
     def test_overlay_success_is_required(self):
         (self.state / 'objects.json').write_text('{"current": {"complete": false}}')
         self.assertEqual(self.reason(), 'incomplete-build')
@@ -269,6 +293,95 @@ class TestReceipt(unittest.TestCase):
         data = json.loads((self.state / 'ninja-last.json').read_text())
         self.assertEqual(data['cache_hit_rate'], .8)
         self.assertEqual(data['recompiled'], 4)
+
+
+class TestCancellation(unittest.TestCase):
+    def test_term_reaps_server_during_startup_and_build(self):
+        def terminate(*args):
+            sandbox.cancel(signal.SIGTERM, None)
+
+        for ready in (False, True):
+            with self.subTest(ready=ready), patch.dict(os.environ, SCCACHE_SERVER_UDS='/tmp/test.sock'), \
+                    patch.object(subprocess, 'Popen') as start, patch.object(subprocess, 'run') as stop, \
+                    patch.object(Path, 'is_socket', return_value=ready), \
+                    patch.object(sandbox.time, 'sleep', side_effect=terminate):
+                server = start.return_value
+                server.poll.return_value = None
+                with self.assertRaises(SystemExit) as exit_code:
+                    with sandbox.cache_server(True):
+                        self.assertTrue(ready)
+                        terminate()
+                self.assertEqual(exit_code.exception.code, 143)
+                stop.assert_not_called()
+                server.kill.assert_called_once_with()
+                server.wait.assert_called_once_with()
+
+
+class TestPchEdges(unittest.TestCase):
+    def test_only_identifiable_normal_producers_can_satisfy_an_include(self):
+        header = 'foo.h.gch'
+        normal, order = (header, False), (header, True)
+        for edges, flags, producers, expected in (
+            ([normal], '-include foo.h', {header}, True),
+            ([normal], '-include /work/src/build/foo.h', {header}, True),
+            ([normal], '-include /work/src/other/foo.h', {header}, False),
+            ([normal], '-include foo.h', set(), False),
+            ([normal], '-include bar.h', {header}, False),
+            ([normal, order], '-include foo.h', {header}, False),
+            ([order], '', {header}, False),
+            ([], '-include config.h', set(), True),
+            ([], '-include foo.h', {header}, False),
+            ([], '-Wp,-include,foo.h', {header}, False),
+            ([], '-fpch-preprocess', set(), False),
+        ):
+            with self.subTest(edges=edges, flags=flags, producers=producers):
+                result = sandbox.verified_pch(edges, 'gcc ' + flags, producers, Path('/work/src/build'),
+                                              lambda: bool(producers))
+                self.assertEqual(result, expected)
+
+    @unittest.skipUnless(shutil.which('ninja') and shutil.which('gcc'), 'requires Ninja and GCC')
+    def test_backdated_header_behind_an_order_only_or_implicit_pch(self):
+        # GCC can consume prefix.h.gch without listing its inputs in main.o.d.
+        # Use a non-CMake name and no -fpch-preprocess hint.
+        for edge in (' || prefix.h.gch', ''):
+            with self.subTest(edge=edge), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                build, old = root / 'build', root / 'old'
+                value = root / 'value.h'
+                (root / 'main.c').write_text('int main(void) { return VALUE; }\n')
+                for number in (1, 2):
+                    value.write_text(f'#define VALUE {number}\n')
+                    os.utime(value, (0, 0))
+                    build.mkdir()
+                    (build / 'prefix.h').write_text('#include "../value.h"\n')
+                    (build / 'build.ninja').write_text("""
+rule cc
+  command = gcc $flags -MD -MF $out.d -c $in -o $out
+  deps = gcc
+  depfile = $out.d
+rule link
+  command = gcc $in -o $out
+build prefix.h.gch: cc prefix.h
+  flags = -x c-header
+build main.o: cc ../main.c""" + edge + """
+  flags = -include prefix.h
+build app: link main.o
+default prefix.h.gch app
+""")
+                    # Select the PCH first even for the graph with no explicit edge.
+                    command = ['ninja', '-C', str(build), '-j1']
+                    if number == 1:
+                        subprocess.run([*command, 'prefix.h.gch'], check=True, stdout=subprocess.DEVNULL)
+                        subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+                        self.assertEqual(subprocess.run([build / 'app']).returncode, 1)
+                        build.rename(old)
+                    else:
+                        report = {}
+                        result = sandbox.build_ninja(command, build, old, [str(value)], report)
+                        self.assertEqual(result, 0)
+                        self.assertEqual(report['reused'], 0, report)
+                        self.assertEqual(report['compiled'], 1, report)
+                        self.assertEqual(subprocess.run([build / 'app']).returncode, 2)
 
 
 @unittest.skipUnless(all(shutil.which(tool) for tool in ('ninja', 'cmake', 'gcc', 'ar')),

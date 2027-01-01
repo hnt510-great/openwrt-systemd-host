@@ -261,8 +261,10 @@ def prepare_command(ticket, source, work, command, env, ro_binds, rw_binds):
             or state.parent != ticket.parent.parent / 'pkg-state'):
         raise ValueError('unexpected Ninja ticket owner')
     build = command[:3] == ['/usr/bin/ninja', '-C', binary]
-    meson = command[:2] == ['/usr/bin/meson', 'setup'] and binary in command
-    cmake = command[0] == '/usr/bin/cmake' and binary in command
+    meson = command[:2] == ['/usr/bin/meson', 'setup'] and command[-2:] == [binary, '/work/src']
+    # Only the public adapter's configure form. In particular, --build and
+    # --install also name the binary directory but must not inject a launcher.
+    cmake = command[:2] == ['/usr/bin/cmake', '-S'] and command[3:5] == ['-B', binary]
     if not (build or meson or cmake):
         return command, False
     if any(path.startswith('/work/ninja-') for _, path in ro_binds):

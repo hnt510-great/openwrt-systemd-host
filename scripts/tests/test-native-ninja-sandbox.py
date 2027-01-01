@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import resource
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -233,6 +234,27 @@ def compiler_identity(base, upper):
                            private_pid=True, as_pid_1=True))
     assert cpu() - start >= .09
     print('Private PID namespace CPU accounting OK', flush=True)
+
+    # Signal only the actual supervisor. A group signal would also terminate
+    # the child and could hide a namespace PID 1 ignoring cancellation.
+    (work / 'ninja-session.json').write_text('{"cache":true}')
+    (work / 'ninja-run.py').touch()
+    runner = ROOT / 'scripts/native_build/runner/ninja_sandbox.py'
+    command = ['python3', '-I', '-S', '/work/ninja-run.py', 'python3', '-I', '-S', '-c', """
+import os, signal, time
+from pathlib import Path
+parent = os.getppid()
+assert parent == 1 and b'/work/ninja-run.py' in Path('/proc/1/cmdline').read_bytes().split(b'\\0')
+assert Path(os.environ['SCCACHE_SERVER_UDS']).is_socket()
+os.kill(parent, signal.SIGTERM)
+time.sleep(1)
+"""]
+    cancel = build_bwrap_ro_cmd(NATIVE_ROOT, work, env, command, overlay_upper=upper,
+                                ro_binds=[(runner, '/work/ninja-run.py')], private_pid=True, as_pid_1=True)
+    result = subprocess.run(cancel, timeout=10)
+    assert result.returncode == 128 + signal.SIGTERM, result.returncode
+    assert not json.loads((work / 'ninja-report.json').read_text()).get('built')
+    print('Private PID 1 cancellation with signed sccache OK', flush=True)
 
 
 def precompiled_headers(base, layers):
