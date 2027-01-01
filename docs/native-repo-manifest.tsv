@@ -30,6 +30,7 @@ feeds/luci/applications/luci-app-bmx7	—	luci-app-bmx7	沿用	公共模板覆�
 feeds/luci/applications/luci-app-bmx7	—	luci-i18n-bmx7-{ar,bg,bn,ca,cs,da,de,el,es,fa,fi,fr,ga,he,hi,hu,it,ja,ko,lo,lt,mr,ms,nl,no,pl,pt,pt-br,ro,ru,sk,sv,ta,tr,uk,vi,zh-cn,zh-tw}	沿用	公共模板覆盖	luci.mk / po2lmo	—	—	改C	审C
 feeds/luci/applications/luci-app-chrony	—	luci-app-chrony	沿用	公共模板覆盖	luci.mk	—	—	改C	审C
 feeds/luci/applications/luci-app-chrony	—	luci-i18n-chrony-{cs,da,de,es,fr,ga,hu,it,ja,ko,lo,lt,pl,pt,pt-br,ro,ru,sv,ta,tr,uk,vi,zh-cn,zh-tw}	沿用	公共模板覆盖	luci.mk / po2lmo	—	—	改C	审C
+feeds/luci/applications/luci-app-cjdns	—	luci-app-cjdns	新增	公共模板覆盖	luci.mk	—	—	主	—
 feeds/luci/applications/luci-app-clamav	—	luci-app-clamav	沿用	公共模板覆盖	luci.mk	—	—	改C	审C
 feeds/luci/applications/luci-app-clamav	—	luci-i18n-clamav-{ar,bg,bn,ca,cs,da,de,el,es,fa,fi,fr,ga,he,hi,hu,it,ja,ko,lo,lt,mr,ms,nl,no,pl,pt,pt-br,ro,ru,sk,sv,ta,tr,uk,vi,zh-cn,zh-tw}	沿用	公共模板覆盖	luci.mk / po2lmo	—	—	改C	审C
 feeds/luci/applications/luci-app-cloudflared	—	luci-app-cloudflared	沿用	公共模板覆盖	luci.mk	—	—	改C	审C
@@ -96,6 +97,8 @@ feeds/luci/applications/luci-app-lorawan-basicstation	—	luci-app-lorawan-basic
 feeds/luci/applications/luci-app-lorawan-basicstation	—	luci-i18n-lorawan-basicstation-{cs,da,de,es,fr,ga,hu,it,ja,ko,lo,lt,pl,pt,pt-br,ro,ru,sv,ta,tr,uk,vi,zh-cn,zh-tw}	沿用	公共模板覆盖	luci.mk / po2lmo	—	—	改C	审C
 feeds/luci/applications/luci-app-lxc	—	luci-app-lxc	沿用	公共模板覆盖	luci.mk	—	—	改C	审C
 feeds/luci/applications/luci-app-lxc	—	luci-i18n-lxc-{ar,bg,bn,ca,cs,da,de,el,es,fa,fi,fr,ga,he,hi,hu,it,ja,ko,lo,lt,mr,ms,nl,no,pl,pt,pt-br,ro,ru,sk,sv,ta,tr,uk,vi,yua,zh-cn,zh-tw}	沿用	公共模板覆盖	luci.mk / po2lmo	—	—	改C	审C
+feeds/luci/applications/luci-app-mdns-gate	—	luci-app-mdns-gate	新增	公共模板覆盖	luci.mk	—	—	主	—
+feeds/luci/applications/luci-app-mdns-gate	—	luci-i18n-mdns-gate-{de}	新增	公共模板覆盖	luci.mk / po2lmo	—	—	主	—
 feeds/luci/applications/luci-app-minidlna	—	luci-app-minidlna	沿用	公共模板覆盖	luci.mk	—	—	改C	审C
 feeds/luci/applications/luci-app-minidlna	—	luci-i18n-minidlna-{ar,bg,bn,ca,cs,da,de,el,es,fi,fr,ga,he,hi,hu,it,ja,ko,lo,lt,mr,ms,nl,no,pl,pt,pt-br,ro,ru,sk,sv,ta,tr,uk,vi,yua,zh-cn,zh-tw}	沿用	公共模板覆盖	luci.mk / po2lmo	—	—	改C	审C
 feeds/luci/applications/luci-app-mosquitto	—	luci-app-mosquitto	沿用	公共模板覆盖	luci.mk	—	—	改C	审C
@@ -307,7 +310,7 @@ feeds/packages/admin/monit	ssl	monit	修改	已原生化	NATIVE_PKG_RUN	zlib-dev
 feeds/packages/admin/muninlite	—	muninlite	沿用	公共模板覆盖	include/native-package.mk	—	—	改C	审C
 feeds/packages/admin/netatop	—	netatop	修改	已原生化	原生依赖与默认命令	zlib-dev	—	改C	审C
 feeds/packages/admin/netatop	—	kmod-netatop	修改	必要保留	同代 Kbuild / external-modules.json	—	—	改C	审C
-feeds/packages/admin/netdata	—	netdata	修改	已原生化	NATIVE_CONFIGURE_ARGS / autoreconf	zlib-dev util-linux-dev libuv-dev libjson-c-dev libsqlite3-dev	—	改C	审C
+feeds/packages/admin/netdata	—	netdata	退役	不适用	上游删除配方和补丁	—	—	主	—
 feeds/packages/admin/nload	—	nload	修改	已原生化	原生依赖与默认命令 / autoreconf	libncurses-dev	—	改C	审C
 feeds/packages/admin/nyx	—	nyx	修改	公共模板覆盖	python3-package.mk	—	python3 python3-build python3-installer python3-setuptools python3-wheel	改C	审C
 feeds/packages/admin/openwisp-config	—	openwisp-config	沿用	无编译需求	安装规则 / 脚本或数据	—	—	改C	审C
@@ -1307,6 +1310,7 @@ feeds/packages/net/mac-telnet	—	mac-telnet-client mac-telnet-discover mac-teln
 feeds/packages/net/maccalc	—	maccalc	修改	公共模板覆盖	include/native-package.mk	—	—	改A	审C
 feeds/packages/net/mbusd	—	mbusd	沿用	公共模板覆盖	cmake.mk	—	—	改A	审C
 feeds/packages/net/mdio-tools	—	mdio-tools	修改	已原生化	原生依赖与默认命令 / autoreconf	libmnl-dev	—	改A	审C
+feeds/packages/net/mdns-gate	—	mdns-gate	新增	无编译需求	安装规则 / 脚本或数据	—	—	主	—
 feeds/packages/net/mdns-repeater	—	mdns-repeater	修改	已原生化	原生 Make 参数	—	—	改A	审C
 feeds/packages/net/mdnsresponder	—	mdns-utils mdnsd mdnsd-dev mdnsresponder	修改	已原生化	NATIVE_PKG_RUN	libcap-dev	—	改A	审C
 feeds/packages/net/memcached	—	memcached	修改	已原生化	NATIVE_CONFIGURE_ARGS	libevent2-dev	—	改A	审C
@@ -1959,7 +1963,7 @@ feeds/routing/ahcpd	—	ahcpd	修改	已原生化	NATIVE_PKG_RUN	—	—	改A	�
 feeds/routing/babel-pinger	—	babel-pinger	修改	已原生化	NATIVE_PKG_RUN	—	—	改A	审C
 feeds/routing/batmand	—	batmand	修改	已原生化	原生 Make 参数	—	—	改A	审C
 feeds/routing/cjdns	—	cjdns cjdns-tests	修改	已原生化	NATIVE_PKG_RUN	libnl-tiny-dev	node python3-six	改A	审C
-feeds/routing/luci-app-cjdns	—	luci-app-cjdns	沿用	无编译需求	安装规则 / 脚本或数据	—	—	改A	审C
+feeds/routing/luci-app-cjdns	—	luci-app-cjdns	覆盖	不适用	未生成链接 → feeds/luci/applications/luci-app-cjdns	—	—	主	—
 feeds/routing/naywatch	—	naywatch	沿用	无编译需求	安装规则 / 脚本或数据	—	—	改A	审C
 feeds/routing/ndppd	—	ndppd	修改	已原生化	NATIVE_PKG_RUN	—	—	改A	审C
 feeds/routing/ohybridproxy	—	ohybridproxy zonestitcher	修改	公共模板覆盖	cmake.mk	libubox-dev mdnsd-dev	—	改A	审C
@@ -3466,7 +3470,7 @@ package/utils/px5g-wolfssl	wolfssl	px5g-wolfssl	修改	已原生化	NATIVE_PKG_R
 package/utils/ravpower-mcu	—	ravpower-mcu	修改	已原生化	原生依赖与默认命令	—	—	改B	审B
 package/utils/secilc	—	secilc	修改	已原生化	原生依赖与默认命令	libsepol-dev	—	改B	审B
 package/utils/spidev_test	—	spidev-test	修改	已原生化	NATIVE_PKG_RUN / linux-tools.mk	linux-uapi-headers	—	改B	审B
-package/utils/ucode	—	libucode libucode-dev ucode ucode-mod-debug ucode-mod-digest ucode-mod-ffi ucode-mod-fs ucode-mod-io ucode-mod-log ucode-mod-math ucode-mod-netaddr ucode-mod-nl80211 ucode-mod-resolv ucode-mod-rtnl ucode-mod-serial ucode-mod-socket ucode-mod-struct ucode-mod-ubus ucode-mod-uci ucode-mod-uloop ucode-mod-zlib	沿用	公共模板覆盖	cmake.mk	libjson-c-dev libmd-dev libubox-dev PACKAGE_ucode-mod-ubus:libubus-dev PACKAGE_ucode-mod-uci:libuci-dev PACKAGE_ucode-mod-zlib:zlib-dev PACKAGE_ucode-mod-ffi:libffi-dev PACKAGE_ucode-mod-nl80211:libnl-tiny-dev PACKAGE_ucode-mod-rtnl:libnl-tiny-dev	—	改B	审B
+package/utils/ucode	—	libucode libucode-dev ucode ucode-mod-debug ucode-mod-digest ucode-mod-ffi ucode-mod-fs ucode-mod-io ucode-mod-log ucode-mod-math ucode-mod-netaddr ucode-mod-nl80211 ucode-mod-resolv ucode-mod-rtnl ucode-mod-serial ucode-mod-socket ucode-mod-struct ucode-mod-ubus ucode-mod-uci ucode-mod-uloop ucode-mod-zlib udbg	沿用	公共模板覆盖	cmake.mk	libjson-c-dev libmd-dev libubox-dev PACKAGE_ucode-mod-ubus:libubus-dev PACKAGE_ucode-mod-uci:libuci-dev PACKAGE_ucode-mod-zlib:zlib-dev PACKAGE_ucode-mod-ffi:libffi-dev PACKAGE_ucode-mod-nl80211:libnl-tiny-dev PACKAGE_ucode-mod-rtnl:libnl-tiny-dev	—	改B	审B
 package/utils/ucode-mod-bpf	—	ucode-mod-bpf	修改	已原生化	NATIVE_PKG_RUN	libucode-dev libbpf-dev	—	改A	审B
 package/utils/ucode-mod-pkgen	—	pkgen ucode-mod-pkgen	修改	公共模板覆盖	cmake.mk	libucode-dev libmbedtls-dev	—	改B	审B
 package/utils/ucode-mod-uline	—	ucode-mod-uline	修改	公共模板覆盖	cmake.mk	libucode-dev libubox-dev	—	改B	审B
