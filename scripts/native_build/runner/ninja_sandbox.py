@@ -75,29 +75,44 @@ def dependency_records(ninja, previous):
             raise ValueError('unreadable dependency database')
 
 
-def verified_pch(inputs, command, same, build, has_pch):
-    """An order-only edge schedules a PCH but cannot invalidate its consumer."""
+def verified_pch(inputs, command, same, build, previous, has_pch):
+    """Require a verifiable producer even if GCC omitted the entire include."""
     headers = [(path, order) for path, order in inputs if path.endswith('.gch')]
-    forced = '-include' in command and re.search(r"""(?:^|[\s,'"])-include""", command)
     if not headers:
-        return '-fpch' not in command and not (forced and has_pch())
+        # A plain #include can load a .gch without mentioning even the
+        # top-level header in -MD. Neither argv nor the depfile rules it out.
+        return '-fpch' not in command and not has_pch()
     if len(headers) != 1:
         return False
     header, order_only = headers[0]
     if order_only or header not in same:
         return False
-    # Meson uses a bare name and CMake uses the absolute path. Do not let
-    # an unrelated .gch satisfy a forced include or guess at forwarded flags.
-    if forced:
-        args = shlex.split(command)
-        options = [i for i, arg in enumerate(args) if arg.startswith('-include') or ',-include' in arg]
-        if len(options) != 1 or args[options[0]] != '-include' or options[0] + 1 == len(args):
-            return False
-        include = args[options[0] + 1]
-        if '/' in include:
-            return os.path.normpath(build / (include + '.gch')) == str(build / header)
-        return include == Path(header).stem
-    return True
+    # An unrelated .gch edge cannot vouch for an implicit include. Accept
+    # only one direct forced include, never a forwarded preprocessor option.
+    args = shlex.split(command)
+    options = [i for i, arg in enumerate(args) if arg.startswith(('-include', '--include'))]
+    if len(options) != 1 or any(arg.startswith(('-Wp,', '-Xpreprocessor', '-imacros', '--imacros')) for arg in args):
+        return False
+    i = options[0]
+    if args[i] in ('-include', '--include') and i + 1 < len(args):
+        include = args[i + 1]
+    elif args[i].startswith('--include='):
+        include = args[i].split('=', 1)[1]
+    else:
+        return False
+    if '/' in include:
+        return os.path.normpath(build / (include + '.gch')) == str(build / header)
+    # Meson puts the PCH directory first on the include path. GCC tries
+    # the working directory first, then quote directories, then -I.
+    if header == include + '.gch':
+        return True
+    # A generated shadow in the old tree may not exist yet in the new one.
+    if (any(os.path.lexists(directory / name) for directory in (previous, build)
+            for name in (include, include + '.gch'))
+            or any(arg.startswith(('-iquote', '-I-')) for arg in args)):
+        return False
+    first = next((arg[2:] for arg in args if arg.startswith('-I')), '')
+    return bool(first) and os.path.normpath(build / first / (include + '.gch')) == str(build / header)
 
 
 def candidates(ninja, previous, build, changed, report):
@@ -111,11 +126,13 @@ def candidates(ninja, previous, build, changed, report):
 
     @cache
     def has_pch():
-        # Only needed for a forced include with no PCH edge. compdb omits
-        # generators with no inputs, and a byproduct can be absent from both
-        # graphs. Never restrict this search to matching compile commands.
-        return (any(b'.gch: ' in query(ninja, directory, 'targets', 'all') for directory in (previous, build))
-                or any(previous.rglob('*.gch')))
+        # compdb omits inputless generators. Check both trees as well:
+        # configured files and byproducts need not be Ninja targets at all.
+        for directory in (previous, build):
+            targets = query(ninja, directory, 'targets', 'all')
+            if b'.gch: ' in targets or b'.gch/' in targets or any(directory.rglob('*.gch')):
+                return True
+        return False
 
     @cache
     def classify(raw):
@@ -143,7 +160,7 @@ def candidates(ninja, previous, build, changed, report):
         # GCC can omit all headers absorbed into a PCH from the .o record.
         # Check *all* edges before dropping order-only dependencies.
         prerequisites = edges[target][1]
-        if not pch and not verified_pch(prerequisites, new[target][1], same, build, has_pch):
+        if not pch and not verified_pch(prerequisites, new[target][1], same, build, previous, has_pch):
             report['changed_rule'] += 1
             continue
         # Explicit OBJECT_DEPENDS can describe a file the preprocessor never opened.
@@ -481,6 +498,12 @@ def main():
                                      config.get('layouts'))
             else:
                 result = subprocess.run(command).returncode
+                # Only an actual, successful launcher configuration may
+                # require the private environment on a later compile ticket.
+                if not result and config.get('launcher_dir'):
+                    binary = Path(config['launcher_dir'])
+                    if (binary / 'build.ninja').is_file():
+                        (binary / '.openwrt-sccache').touch()
             if config['cache']:
                 cache_stats(report, '' if command[0] == '/usr/bin/ninja' else 'configure_')
     finally:

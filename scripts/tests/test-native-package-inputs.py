@@ -109,6 +109,8 @@ $(foreach output,$(ORDER),$(eval $(call BuildPackage,$(output))))
                 'NATIVE_CPP_CACHE_TOOL=sccache']
         for adapter, suffix, directory in (('cmake', 'Default', 'openwrt-native-build'),
                                            ('meson', 'Meson', 'openwrt-build')):
+            variable = 'CMAKE_BINARY_SUBDIR' if adapter == 'cmake' else 'MESON_BUILD_SUBDIR'
+
             def check(extra):
                 self.recipe(f'include $(INCLUDE_DIR)/{adapter}.mk\n' + extra + """
 inspect:
@@ -118,10 +120,13 @@ inspect:
 
             expected = directory + '|sccache'
             self.assertEqual(check(''), expected)
+            self.assertEqual(check('CMAKE_SOURCE_SUBDIR:=src'), expected)
             self.assertEqual(check(f'define Build/Compile\n\t$(call Build/Compile/{suffix},app)\n'
                                    '\t$(NATIVE_PKG_RUN) --script helper\nendef\nBuild/Install:='), expected)
             self.assertEqual(check(f'define Build/Configure\n\t$(call Build/Configure/{suffix})\nendef\n'
                                    f'define Build/Install\n\t$(call Build/Install/{suffix})\n\ttrue\nendef'), expected)
+            self.assertEqual(check('define Build/Compile\n\t$(if $(FEATURE),helper)\n'
+                                   f'\t$(call Build/Compile/{suffix},)\nendef'), expected)
             for override in (
                 'Build/Configure=$(NATIVE_PKG_RUN) --script configure',
                 'Build/Compile=$(NATIVE_PKG_RUN) --script "ninja -C dir"',
@@ -131,8 +136,24 @@ inspect:
                 'Build/Install=$(NATIVE_PKG_RUN) -- /usr/bin/ninja -v -C dir install',
                 f'Build/Compile/{suffix}=$(NATIVE_PKG_RUN) --script build',
                 f'Build/Compile=$(if $(UNUSED),$(call Build/Compile/{suffix}),custom)',
+                f'Build/Compile=echo\t$(call Build/Compile/{suffix})',
+                f'define Build/Compile\n\t$(if $(UNUSED),\n\t$(call Build/Compile/{suffix},app))\nendef',
+                f'define Build/Compile\n\t$(if $(UNUSED),\n\t$(call Build/Compile/{suffix})\n,\n\tcustom\n)\nendef',
+                f'define Build/Install\n\t${{if $(UNUSED),\n\t$(call Build/Install/{suffix})\n,custom}}\nendef',
+                f'define Build/Configure\n\t$(eval UNUSED = $(strip\n\t$(call Build/Configure/{suffix})\n))\nendef',
                 f'define Build/Compile\n\t$(call Build/Compile/{suffix})\n'
                 '\t$(NATIVE_PKG_RUN) --script "ninja -C dir extra"\nendef',
+                *(f'define Build/Compile\n\t$(call Build/Compile/{suffix})\n'
+                  f'\t$(NATIVE_PKG_RUN) {extra}\nendef' for extra in (
+                      f"--script 'cd /work/src/{directory} && ninja'",
+                      f"--script 'cd /work/src/{directory} && /usr/bin/ninja;'",
+                      '-- /usr/bin/ninja', '-- /usr/bin/ninja\t-v',
+                      '-- /usr/bin/cmake', '-- /usr/bin/meson',
+                  )),
+                f'Build/Compile/{suffix}=$(NATIVE_PKG_RUN) -- /usr/bin/ninja -C /work/src/$({variable})/sub',
+                f'Build/Configure/{suffix}=$(NATIVE_PKG_RUN) -- ' +
+                ('/usr/bin/cmake -S /work/src -B /work/src/other' if adapter == 'cmake' else
+                 '/usr/bin/meson setup /work/src/$(MESON_BUILD_SUBDIR) /work/src/sub'),
             ):
                 with self.subTest(adapter=adapter, override=override):
                     self.assertEqual(check(override), '|')

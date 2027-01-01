@@ -255,6 +255,15 @@ class TestReceipt(unittest.TestCase):
         self.assertEqual(session['reason'], 'unchanged-development-files')
         self.assertTrue((self.ticket / 'previous/a.o').exists())
 
+    def test_replaced_development_pch_has_no_local_producer(self):
+        for path in ('/usr/include/a.h.gch', '/usr/include/a.h.gch/variant'):
+            with self.subTest(path=path), patch.object(state, 'development_delta', return_value=('', [path])):
+                state.begin(self.args)
+                session = json.loads((self.ticket / 'ninja.json').read_text())
+                self.assertEqual(session['reason'], 'development-pch')
+                self.assertEqual(session['changes'], [path])
+                self.assertTrue(self.binary.is_dir())
+
     def test_invalid_receipt(self):
         (self.state / 'ninja.json').write_text('{"format":1}')
         self.assertIn('invalid-state', self.reason())
@@ -270,6 +279,8 @@ class TestReceipt(unittest.TestCase):
             ['/usr/bin/meson', 'setup', '/work/src/openwrt-build', '/work/src'], env, ro, rw)
         self.assertTrue(private)
         self.assertIn('--native-file=/work/ninja-native.ini', command)
+        self.assertEqual(json.loads((work / 'ninja-session.json').read_text())['launcher_dir'],
+                         '/work/src/openwrt-build')
         self.assertEqual(env['SCCACHE_DIRECT'], 'false')
         self.assertNotIn('CC', env)
         self.assertEqual(rw, [(self.state / 'cpp-cache', '/work/ninja-cache')])
@@ -285,6 +296,7 @@ class TestReceipt(unittest.TestCase):
         other = {}
         state.prepare_command(self.ticket, self.source, second,
                               ['/usr/bin/ninja', '-C', '/work/src/openwrt-build'], other, [], [])
+        self.assertIsNone(json.loads((second / 'ninja-session.json').read_text())['launcher_dir'])
         self.assertEqual(env['SCCACHE_C_CUSTOM_CACHE_BUSTER'], other['SCCACHE_C_CUSTOM_CACHE_BUSTER'])
         (self.state / 'overlay/tool-sources.json').write_text('{"overlay_packages":{},"root_tools":{}}')
         with self.assertRaises(ValueError):
@@ -298,6 +310,7 @@ class TestReceipt(unittest.TestCase):
         work.mkdir()
         for cmd in (['cmake', '--build', binary], ['cmake', '--install', binary],
                     ['cmake', '-S', binary, '-B', '/work/other'],
+                    ['meson', 'setup', binary, '/work/src/sub'],
                     ['meson', 'compile', '-C', binary], ['meson', 'install', '-C', binary],
                     ['ninja', '-v', '-C', binary], ['bash', '-c', 'ninja -C ' + binary]):
             with self.subTest(cmd=cmd):
@@ -374,34 +387,70 @@ class TestPchEdges(unittest.TestCase):
     def test_only_identifiable_normal_producers_can_satisfy_an_include(self):
         header = 'foo.h.gch'
         normal, order = (header, False), (header, True)
+        meson = 'lib.p/foo.h.gch'
         for edges, flags, producers, expected in (
             ([normal], '-include foo.h', {header}, True),
+            ([normal], '--include foo.h', {header}, True),
+            ([normal], '--include=foo.h', {header}, True),
             ([normal], '-include /work/src/build/foo.h', {header}, True),
+            ([(meson, False)], '-Ilib.p -include foo.h', {meson}, True),
+            ([(meson, False)], '-Iother.p -Ilib.p -include foo.h', {meson}, False),
+            ([(meson, False)], '-Ilib.p -iquote other.p -include foo.h', {meson}, False),
             ([normal], '-include /work/src/other/foo.h', {header}, False),
             ([normal], '-include foo.h', set(), False),
             ([normal], '-include bar.h', {header}, False),
+            ([normal], '', {header}, False),
+            ([normal], '--include bar.h', {header}, False),
+            ([normal], '--include=bar.h', {header}, False),
+            ([normal], '-include foo.h --include=bar.h', {header}, False),
+            ([normal], '-Wp,--include,bar.h -include foo.h', {header}, False),
             ([normal, order], '-include foo.h', {header}, False),
             ([order], '', {header}, False),
+            ([], '', set(), True),
+            ([], '', {header}, False),
             ([], '-include config.h', set(), True),
             ([], '-include foo.h', {header}, False),
+            ([], '--include foo.h', {header}, False),
+            ([], '--include=foo.h', {header}, False),
             ([], '-Wp,-include,foo.h', {header}, False),
             ([], '-fpch-preprocess', set(), False),
         ):
             with self.subTest(edges=edges, flags=flags, producers=producers):
                 result = sandbox.verified_pch(edges, 'gcc ' + flags, producers, Path('/work/src/build'),
-                                              lambda: bool(producers))
+                                              Path('/work/ninja-previous'), lambda: bool(producers))
                 self.assertEqual(result, expected)
+
+    def test_generated_pch_in_working_directory_shadows_meson_include(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old, build = Path(tmp) / 'old', Path(tmp) / 'build'
+            old.mkdir()
+            build.mkdir()
+            header = 'lib.p/foo.h.gch'
+            for directory in (old, build):
+                with self.subTest(directory=directory.name):
+                    shadow = directory / 'foo.h.gch'
+                    shadow.touch()
+                    self.assertFalse(sandbox.verified_pch(
+                        [(header, False)], 'gcc -Ilib.p -include foo.h', {header}, build, old, lambda: True))
+                    shadow.unlink()
 
     @unittest.skipUnless(shutil.which('ninja') and shutil.which('gcc'), 'requires Ninja and GCC')
     def test_backdated_header_behind_an_order_only_or_implicit_pch(self):
         # GCC can consume prefix.h.gch without listing its inputs in main.o.d.
         # Use a non-CMake name and no -fpch-preprocess hint.
-        for edge in (' || prefix.h.gch', ''):
-            with self.subTest(edge=edge), tempfile.TemporaryDirectory() as tmp:
+        for edge, flags, include in (
+            (' || prefix.h.gch', '-include prefix.h', ''),
+            ('', '-include prefix.h', ''),
+            (' || pre', '-I.', '#include "prefix.h"'),
+            (' || pre', '-I.', '#include <prefix.h>'),
+            (' || pre', '--include prefix.h', ''),
+            (' || pre', '--include=prefix.h', ''),
+        ):
+            with self.subTest(edge=edge, flags=flags, include=include), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp).resolve()
                 build, old = root / 'build', root / 'old'
                 value = root / 'value.h'
-                (root / 'main.c').write_text('int main(void) { return VALUE; }\n')
+                (root / 'main.c').write_text(include + '\nint main(void) { return VALUE; }\n')
                 for number in (1, 2):
                     value.write_text(f'#define VALUE {number}\n')
                     os.utime(value, (0, 0))
@@ -409,32 +458,39 @@ class TestPchEdges(unittest.TestCase):
                     (build / 'prefix.h').write_text('#include "../value.h"\n')
                     (build / 'build.ninja').write_text("""
 rule cc
-  command = gcc $flags -MD -MF $out.d -c $in -o $out
+  command = /usr/bin/gcc $flags -MD -MF $out.d -c $in -o $out
   deps = gcc
   depfile = $out.d
 rule link
   command = gcc $in -o $out
 build prefix.h.gch: cc prefix.h
   flags = -x c-header
+build pre: phony prefix.h.gch
 build main.o: cc ../main.c""" + edge + """
-  flags = -include prefix.h
+  flags = """ + flags + """
 build app: link main.o
 default prefix.h.gch app
 """)
                     # Select the PCH first even for the graph with no explicit edge.
                     command = ['ninja', '-C', str(build), '-j1']
                     if number == 1:
+                        layouts = dict(configured=sandbox.layout(build))
                         subprocess.run([*command, 'prefix.h.gch'], check=True, stdout=subprocess.DEVNULL)
                         subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+                        layouts['produced'] = sandbox.layout(build)
                         self.assertEqual(subprocess.run([build / 'app']).returncode, 1)
                         build.rename(old)
                     else:
                         report = {}
-                        result = sandbox.build_ninja(command, build, old, [str(value)], report)
+                        result = sandbox.build_ninja(command, build, old, [str(value)], report, layouts)
                         self.assertEqual(result, 0)
                         self.assertEqual(report['reused'], 0, report)
                         self.assertEqual(report['compiled'], 1, report)
                         self.assertEqual(subprocess.run([build / 'app']).returncode, 2)
+                        incremental = sandbox.digest(build / 'app')
+                        subprocess.run([*command, '-t', 'clean'], check=True, stdout=subprocess.DEVNULL)
+                        subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+                        self.assertEqual(sandbox.digest(build / 'app'), incremental)
 
 
 @unittest.skipUnless(all(shutil.which(tool) for tool in ('ninja', 'cmake', 'gcc', 'ar')),
@@ -540,6 +596,17 @@ endif()
         self.assertEqual(report['reused'], 5, report)
         self.assertEqual(report['compiled'], 0)
         self.assertEqual(report['linked'], 1)
+
+    def test_unlisted_pch_in_either_tree_disables_implicit_reuse(self):
+        self.configure()
+        for directory in (self.old, self.bin):
+            with self.subTest(tree=directory.name):
+                pch = directory / 'prefix.h.gch'
+                pch.mkdir()
+                (pch / 'variant').touch()
+                eligible, _ = sandbox.candidates('ninja', self.old, self.bin, [], {})
+                self.assertEqual(eligible, {})
+                shutil.rmtree(pch)
 
     def test_backdated_header_generator_probe_and_archive(self):
         self.write('sample.h', '#define SAMPLE 3')

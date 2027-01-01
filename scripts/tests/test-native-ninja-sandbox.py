@@ -175,6 +175,7 @@ def adapter_test(base, adapter, subdir, layers, changes, launcher):
             execute(['/usr/bin/cmake', '-S', '/work/src', '-B', target, '-G', 'Ninja'], upper)
         else:
             execute(['/usr/bin/meson', 'setup', target, '/work/src'], upper)
+        assert (binary / '.openwrt-sccache').is_file() == (mode != 'fresh'), (adapter, mode)
         report = execute(['/usr/bin/ninja', '-C', target, '-j16'], upper)
         expected = 20 if mode == 'old' else 46
         execute(['/bin/sh', '-c', f'{target}/probe; test $? -eq {expected}'], upper)

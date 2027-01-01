@@ -236,15 +236,27 @@ native_ninja_subdir = $(strip $(if $(native_ninja_cmake),\
 	$(filter openwrt-native-build openwrt-build build out/cmake build-openwrt-stock,$(CMAKE_BINARY_SUBDIR)),\
 	$(if $(filter $(INCLUDE_DIR)/meson.mk,$(MAKEFILE_LIST)),$(filter openwrt-build,$(MESON_BUILD_SUBDIR)))))
 # A launcher written at configure time needs the same private environment
-# at compile and install time. Inspect unexpanded steps, never execute a
-# recipe to decide eligibility. Keep standalone adapter calls in wrappers
-# (replace spaces with @ so filter matches whole calls, including arguments).
-# A second, direct builder invocation can bypass the managed sandbox too.
+# at compile and install time. Inspect unexpanded steps only. Keep a word
+# per logical line, so neither spaces nor tabs create a standalone call.
+native_ninja_lines = $(subst @|NL|@, ,$(subst $(space),@,$(strip $(subst $(newline), |NL| ,$(1)))))
+# A call inside a multiline Make expression need not execute. The first
+# line cannot be inside one. A final bare call cannot be nested either:
+# a surrounding function would still need a closing parenthesis or brace.
+# Reject extra direct builders regardless of trailing shell punctuation.
+native_ninja_wrapper = $(and \
+	$(if $(strip $(foreach cmd,cmake meson ninja,$(findstring $(cmd),$(3)))),,1),\
+	$(or $(filter $$(call@Build/$(1)/$(2)) $$(call@Build/$(1)/$(2),%),$(firstword $(3))),\
+		$(filter $$(call@Build/$(1)/$(2)) $$(call@Build/$(1)/$(2),),$(lastword $(3)))))
+# Match the public adapter's argv boundaries in ninja_state.prepare_command.
+# CMake takes -B immediately after its source, Meson ends in BUILD SOURCE.
+native_ninja_cmake_setup = cmake -S /work/src$$(if $$(CMAKE_SOURCE_SUBDIR),/$$(CMAKE_SOURCE_SUBDIR)) -B /work/src/$$(CMAKE_BINARY_SUBDIR)
+native_ninja_meson_dirs = $(filter %@/work/src/$$(MESON_BUILD_SUBDIR)@/work/src,\
+	$(subst $(space),@,$(strip $(value Build/Configure/Meson))))
 native_ninja_step = $(and \
-	$(filter $$(call@Build/$(1)/$(2)) $$(call@Build/$(1)/$(2),%),$(subst $(space),@,$(value Build/$(1)))),\
-	$(if $(strip $(foreach cmd,cmake meson ninja,$(findstring $(cmd)$(space),$(value Build/$(1))))),,1),\
-	$(findstring $$(NATIVE_PKG_RUN),$(value Build/$(1)/$(2))),\
-	$(findstring -- /usr/bin/$(3),$(strip $(value Build/$(1)/$(2)))))
+	$(call native_ninja_wrapper,$(1),$(2),$(call native_ninja_lines,$(value Build/$(1)))),\
+	$(if $(findstring $(newline),$(value Build/$(1)/$(2))),,1),\
+	$(filter $$(NATIVE_PKG_RUN) +$$(NATIVE_PKG_RUN),$(firstword $(value Build/$(1)/$(2)))),\
+	$(findstring -- /usr/bin/$(3)$(space),$(strip $(value Build/$(1)/$(2)))$(space)))
 native_ninja_steps = $(and \
 	$(call native_ninja_step,Configure,$(1),$(2)),\
 	$(call native_ninja_step,Compile,$(1),ninja -C /work/src/$$($(3))),\
@@ -252,8 +264,8 @@ native_ninja_steps = $(and \
 native_ninja_workspace = $(and $(native_daily_inputs),$(NATIVE_OVERLAY_TICKET),$(filter $(PKG_BUILD_DIR),$(NATIVE_BUILD_DIR)),\
 	$(if $(strip $(NATIVE_RO_SRC)$(NATIVE_EXTRA_RO_BINDS)$(NATIVE_REPACK_ONLY)$(USE_SOURCE_DIR)$(USE_GIT_SRC_CHECKOUT)),,1),$(native_ninja_subdir))
 native_ninja = $(and $(native_ninja_workspace),$(strip $(if $(native_ninja_cmake),\
-	$(call native_ninja_steps,Default,cmake -S,CMAKE_BINARY_SUBDIR),\
-	$(call native_ninja_steps,Meson,meson setup,MESON_BUILD_SUBDIR))),$(native_ninja_subdir))
+	$(call native_ninja_steps,Default,$(native_ninja_cmake_setup),CMAKE_BINARY_SUBDIR),\
+	$(and $(native_ninja_meson_dirs),$(call native_ninja_steps,Meson,meson setup,MESON_BUILD_SUBDIR)))),$(native_ninja_subdir))
 native_ninja_incremental = $(and $(filter 1,$(NATIVE_NINJA_INCREMENTAL)),$(native_ninja))
 native_ninja_tool = $(and $(filter 1,$(NATIVE_CPP_CACHE)),$(native_ninja),$(filter sccache,$(NATIVE_CPP_CACHE_TOOL)))
 # A recipe that switched to a custom command may still have a cached launcher.
@@ -332,7 +344,6 @@ define Native/CleanBeforeReconfigure
 endef
 define Native/MarkConfiguredOnce
 	mkdir -p "$(NATIVE_PKG_STATE_DIR)" && touch "$(NATIVE_PKG_STATE_DIR)/configured.seen"
-	$(if $(native_ninja_tool),if [ -f "$(NATIVE_OVERLAY_TICKET)/ninja.json" ] && [ -f "$(PKG_BUILD_DIR)/$(native_ninja)/build.ninja" ]; then touch "$(PKG_BUILD_DIR)/$(native_ninja)/.openwrt-sccache"; fi)
 endef
 # A build-tree rdep can run Compile without Configure. Recreate the private
 # launcher environment for this ticket without importing any previous tree.

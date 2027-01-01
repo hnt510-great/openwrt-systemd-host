@@ -125,6 +125,10 @@ def _reuse(ticket: Path, state: Path, source: Path, binary: Path, current: dict)
                                       old['packages'], current['packages'])
     if reason:
         return reason, paths
+    # A signed development package may itself supply a GCC PCH or a
+    # directory of variants. There is no local producer edge to verify.
+    if any(part.endswith('.gch') for path in paths for part in Path(path).parts):
+        return 'development-pch', paths
     if binary.is_symlink() or not binary.is_dir() or any(
             not path.is_file() or path.is_symlink() for path in
             (binary / '.ninja_deps', binary / '.ninja_log', binary / 'build.ninja')):
@@ -311,7 +315,8 @@ def prepare_command(ticket, source, work, command, env, ro_binds, rw_binds):
 
     layouts = (prior['layouts'] if previous else {}) if first and session['incremental'] else None
     (work / 'ninja-session.json').write_text(_json(dict(
-        previous=previous, changes=session['changes'], cache=inputs['cache'], layouts=layouts)))
+        previous=previous, changes=session['changes'], cache=inputs['cache'], layouts=layouts,
+        launcher_dir=binary if inputs['cache'] and (cmake or meson) else None)))
     (work / 'ninja-run.py').touch()
     ro_binds.append((Path(__file__).with_name('ninja_sandbox.py'), '/work/ninja-run.py'))
     return ['/usr/bin/python3', '-I', '-S', '/work/ninja-run.py', *command], inputs['cache']
