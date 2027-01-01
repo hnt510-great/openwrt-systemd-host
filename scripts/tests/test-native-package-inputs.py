@@ -127,7 +127,26 @@ inspect:
                                    f'define Build/Install\n\t$(call Build/Install/{suffix})\n\ttrue\nendef'), expected)
             self.assertEqual(check('define Build/Compile\n\t$(if $(FEATURE),helper)\n'
                                    f'\t$(call Build/Compile/{suffix},)\nendef'), expected)
+            call = f'\t$(call Build/Compile/{suffix})'
+            targets = f'\t$(call Build/Compile/{suffix},app tools/test_bin lib-a.so.2 app@2)'
+            for body in ('\n' + call, call + '\n', '\ttrue\n\n' + call, call + '\n\n\ttrue',
+                         '\n\t \n' + targets + '\n\n\ttrue\n', '\ttrue\n\t \n\n' + call + '\n'):
+                with self.subTest(adapter=adapter, body=body):
+                    self.assertEqual(check(f'define Build/Compile\n{body}\nendef'), expected)
+            self.assertEqual(check(f'Build/Configure=$(call Build/Configure/{suffix},-DFOO=1)'), expected)
             for override in (
+                *(f'Build/Compile=$(call Build/Compile/{suffix},app)' + tail for tail in (
+                    ' || $(FALLBACK_BUILD)', ' && $(call Extra/Step)', '&&$(EXTRA)',
+                    '; $(call Extra/Step)', ' | (cat)', ' || (cd $(PKG_BUILD_DIR) && ./alt.sh)',
+                )),
+                f'Build/Configure=$(call Build/Configure/{suffix},-DFOO=1) || $(FALLBACK)',
+                f'Build/Install=$(call Build/Install/{suffix},install) && $(call Extra/Step)',
+                f'Build/Compile=$(call Build/Compile/{suffix},app && ./alt.sh)',
+                f'Build/Compile=$(call Build/Compile/{suffix},$(TARGETS))',
+                f'Build/Compile=$(call@Build/Compile/{suffix},app)',
+                f'Build/Compile=$(call Build/Compile/{suffix},app) |NL| $(EXTRA)',
+                f'define Build/Compile\n{targets} || $(FALLBACK)\n{call}\nendef',
+                f'define Build/Compile\n{call}\n{targets} && $(call Extra/Step)\nendef',
                 'Build/Configure=$(NATIVE_PKG_RUN) --script configure',
                 'Build/Compile=$(NATIVE_PKG_RUN) --script "ninja -C dir"',
                 'Build/Compile=$(NATIVE_PKG_RUN) -- /usr/bin/cmake --build dir',

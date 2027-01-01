@@ -236,17 +236,28 @@ native_ninja_subdir = $(strip $(if $(native_ninja_cmake),\
 	$(filter openwrt-native-build openwrt-build build out/cmake build-openwrt-stock,$(CMAKE_BINARY_SUBDIR)),\
 	$(if $(filter $(INCLUDE_DIR)/meson.mk,$(MAKEFILE_LIST)),$(filter openwrt-build,$(MESON_BUILD_SUBDIR)))))
 # A launcher written at configure time needs the same private environment
-# at compile and install time. Inspect unexpanded steps only. Keep a word
-# per logical line, so neither spaces nor tabs create a standalone call.
-native_ninja_lines = $(subst @|NL|@, ,$(subst $(space),@,$(strip $(subst $(newline), |NL| ,$(1)))))
+# at compile and install time. Inspect unexpanded steps only. Protect line
+# breaks while strip normalizes horizontal whitespace. Remove the padding
+# on each side independently so adjacent and outer blank lines disappear.
+# Double literal @ signs so they cannot stand for a space after "call".
+native_ninja_split = $(subst |NL|, ,$(subst |NL|@,|NL|,$(subst @|NL|,|NL|,$(1))))
+native_ninja_lines = $(if $(findstring |NL|,$(1)),,$(call native_ninja_split,\
+	$(subst $(space),@,$(strip $(subst $(newline), |NL| ,$(subst @,@@,$(1)))))))
+# Only literal arguments can be checked without evaluating the recipe.
+# Strip allowed characters from the argument, leaving any nested Make
+# expression, extra closing parenthesis or shell operator visible.
+$(eval native_ninja_nonliteral = $(call __tr_template,$(chars_lower) $(chars_upper) 0 1 2 3 4 5 6 7 8 9 @ / . : = + - _))
+native_ninja_literal_call = $(and $(filter $(1),$(2)),\
+	$(if $(call native_ninja_nonliteral,$(patsubst $(1),%,$(2))),,1))
 # A call inside a multiline Make expression need not execute. The first
 # line cannot be inside one. A final bare call cannot be nested either:
 # a surrounding function would still need a closing parenthesis or brace.
-# Reject extra direct builders regardless of trailing shell punctuation.
+# A second adapter line cannot be excused by a valid first or last one.
 native_ninja_wrapper = $(and \
 	$(if $(strip $(foreach cmd,cmake meson ninja,$(findstring $(cmd),$(3)))),,1),\
-	$(or $(filter $$(call@Build/$(1)/$(2)) $$(call@Build/$(1)/$(2),%),$(firstword $(3))),\
-		$(filter $$(call@Build/$(1)/$(2)) $$(call@Build/$(1)/$(2),),$(lastword $(3)))))
+	$(filter 1,$(words $(foreach line,$(3),$(findstring Build/$(1)/,$(line))))),\
+	$(or $(filter $$(call@Build/$(1)/$(2)) $$(call@Build/$(1)/$(2),),$(firstword $(3)) $(lastword $(3))),\
+		$(call native_ninja_literal_call,$$(call@Build/$(1)/$(2),%),$(firstword $(3)))))
 # Match the public adapter's argv boundaries in ninja_state.prepare_command.
 # CMake takes -B immediately after its source, Meson ends in BUILD SOURCE.
 native_ninja_cmake_setup = cmake -S /work/src$$(if $$(CMAKE_SOURCE_SUBDIR),/$$(CMAKE_SOURCE_SUBDIR)) -B /work/src/$$(CMAKE_BINARY_SUBDIR)

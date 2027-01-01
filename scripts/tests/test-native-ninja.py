@@ -388,12 +388,30 @@ class TestPchEdges(unittest.TestCase):
         header = 'foo.h.gch'
         normal, order = (header, False), (header, True)
         meson = 'lib.p/foo.h.gch'
+        variant = 'other.p/foo.h.gch/variant'
         for edges, flags, producers, expected in (
             ([normal], '-include foo.h', {header}, True),
             ([normal], '--include foo.h', {header}, True),
             ([normal], '--include=foo.h', {header}, True),
             ([normal], '-include /work/src/build/foo.h', {header}, True),
+            ([normal], '-Wall -Winvalid-pch -include /work/src/build/foo.h', {header}, True),
+            ([normal], '-I. -L --include=foo.h', {header}, False),
+            ([normal], '-I. -MT --include=/work/src/build/foo.h', {header}, False),
+            ([normal], '-Iother.p -I- -include foo.h', {header}, False),
+            ([normal], '-iquote other.p --include=foo.h', {header}, False),
+            ([(meson, False)], '-include lib.p/foo.h', {meson}, True),
+            ([(meson, False)], '-Iother.p -I- -include lib.p/foo.h', {meson}, False),
             ([(meson, False)], '-Ilib.p -include foo.h', {meson}, True),
+            ([(meson, False)], '-I lib.p -fpch-preprocess -include foo.h', {meson}, True),
+            ([(meson, False)], '-Xassembler -Ilib.p -Iother.p -include foo.h', {meson}, False),
+            ([(meson, False)], '-Xlinker -Ilib.p -Iother.p -include foo.h', {meson}, False),
+            ([(meson, False)], '-MT -Ilib.p -Iother.p -include foo.h', {meson}, False),
+            ([normal], '-Xlinker --include=foo.h', {header}, False),
+            ([(meson, False)], '-Ilib.p -isystem /usr/include/sdk -include foo.h', {meson}, True),
+            ([(meson, False)], '-Ilib.p -Iother.p -isystem ./lib.p/ -include foo.h', {meson}, False),
+            ([(meson, False)], '-Ilib.p -Iother.p -isystem/work/src/build/lib.p -include foo.h', {meson}, False),
+            ([(meson, False)], '-iprefix /work/src/build/ -iwithprefixbefore other.p -Ilib.p -include foo.h',
+             {meson}, False),
             ([(meson, False)], '-Iother.p -Ilib.p -include foo.h', {meson}, False),
             ([(meson, False)], '-Ilib.p -iquote other.p -include foo.h', {meson}, False),
             ([normal], '-include /work/src/other/foo.h', {header}, False),
@@ -405,6 +423,9 @@ class TestPchEdges(unittest.TestCase):
             ([normal], '-include foo.h --include=bar.h', {header}, False),
             ([normal], '-Wp,--include,bar.h -include foo.h', {header}, False),
             ([normal, order], '-include foo.h', {header}, False),
+            ([normal, (variant, True)], '-include foo.h', {header, variant}, False),
+            ([normal, (variant, False)], '-include foo.h', {header, variant}, False),
+            ([(variant, True)], '', set(), False),
             ([order], '', {header}, False),
             ([], '', set(), True),
             ([], '', {header}, False),
@@ -416,9 +437,10 @@ class TestPchEdges(unittest.TestCase):
             ([], '-fpch-preprocess', set(), False),
         ):
             with self.subTest(edges=edges, flags=flags, producers=producers):
-                result = sandbox.verified_pch(edges, 'gcc ' + flags, producers, Path('/work/src/build'),
-                                              Path('/work/ninja-previous'), lambda: bool(producers))
-                self.assertEqual(result, expected)
+                for compiler in ('gcc', '/usr/bin/sccache /usr/bin/g++'):
+                    result = sandbox.verified_pch(edges, compiler + ' ' + flags, producers, Path('/work/src/build'),
+                                                  Path('/work/ninja-previous'), lambda: bool(producers))
+                    self.assertEqual(result, expected, compiler)
 
     def test_generated_pch_in_working_directory_shadows_meson_include(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -433,6 +455,56 @@ class TestPchEdges(unittest.TestCase):
                     self.assertFalse(sandbox.verified_pch(
                         [(header, False)], 'gcc -Ilib.p -include foo.h', {header}, build, old, lambda: True))
                     shadow.unlink()
+
+    @unittest.skipUnless(shutil.which('ninja') and shutil.which('gcc'), 'requires Ninja and GCC')
+    def test_system_directory_can_displace_the_first_pch_search_path(self):
+        # GCC ignores -Ilib.p when the same directory is also a system
+        # directory. The PCH it actually reads is hidden behind a phony.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            build, old = root / 'build', root / 'old'
+            value = root / 'value.h'
+            (root / 'main.c').write_text('int main(void) { return VALUE; }\n')
+            command = ['ninja', '-C', str(build), '-j1']
+
+            def configure(number):
+                value.write_text(f'#define VALUE {number}\n')
+                os.utime(value, (0, 0))
+                (build / 'lib.p').mkdir(parents=True)
+                (build / 'other.p').mkdir()
+                (build / 'lib.p/foo.h').write_text('#define VALUE 7\n')
+                (build / 'other.p/foo.h').write_text('#include "../../value.h"\n')
+                (build / 'build.ninja').write_text("""
+rule cc
+  command = /usr/bin/gcc $flags -MD -MF $out.d -c $in -o $out
+  deps = gcc
+  depfile = $out.d
+rule link
+  command = gcc $in -o $out
+build lib.p/foo.h.gch: cc lib.p/foo.h
+  flags = -x c-header
+build other.p/foo.h.gch: cc other.p/foo.h
+  flags = -x c-header
+build pre: phony other.p/foo.h.gch
+build main.o: cc ../main.c | lib.p/foo.h.gch || pre
+  flags = -Ilib.p -Iother.p -isystem lib.p -include foo.h
+build app: link main.o
+default app
+""")
+
+            configure(1)
+            before, after = {}, {}
+            self.assertEqual(sandbox.build_ninja(command, build, None, [], before, {}), 0)
+            self.assertEqual(subprocess.run([build / 'app']).returncode, 1)
+            build.rename(old)
+            configure(2)
+            self.assertEqual(sandbox.build_ninja(command, build, old, [str(value)], after, before['layouts']), 0)
+            self.assertEqual(subprocess.run([build / 'app']).returncode, 2)
+            self.assertEqual(after['reused'], 0, after)
+            incremental = sandbox.digest(build / 'app')
+            subprocess.run([*command, '-t', 'clean'], check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+            self.assertEqual(sandbox.digest(build / 'app'), incremental)
 
     @unittest.skipUnless(shutil.which('ninja') and shutil.which('gcc'), 'requires Ninja and GCC')
     def test_backdated_header_behind_an_order_only_or_implicit_pch(self):

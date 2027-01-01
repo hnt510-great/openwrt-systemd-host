@@ -36,7 +36,7 @@ def commands(ninja, directory):
         command = entry['command']
         pch = target.endswith('.gch')
         if ((pch or target.endswith('.o')) and not target.startswith(('/', '-'))
-                and '..' not in Path(target).parts
+                and '..' not in Path(target).parts and '.gch/' not in target
                 and (entry['file'].endswith(('.c', '.C', '.cc', '.cpp', '.cxx', '.c++'))
                      or (pch and entry['file'].endswith(('.h', '.hh', '.hpp', '.hxx'))))
                 and re.match(r'^(?:(?:/usr/bin/)?sccache )?(?:/usr/bin/)?(?:gcc|g\+\+|cc|c\+\+|clang|clang\+\+) ', command)
@@ -75,8 +75,42 @@ def dependency_records(ninja, previous):
             raise ValueError('unreadable dependency database')
 
 
+def relative_pch(args, include, header, build, previous):
+    """Recognize plain working-directory and Meson first-include lookups."""
+    flags = iter(args)
+    for arg in flags:
+        if arg.startswith('-isystem'):
+            # GCC drops a duplicate -I in favour of -isystem, even when
+            # -I came first. Only accept separate, system-tree directories.
+            path = arg.removeprefix('-isystem') or next(flags, '')
+            if not os.path.isabs(path) or not os.path.realpath(path).startswith('/usr/'):
+                return False
+        elif arg.startswith(('-i', '--', '-I-')):
+            # Other search modes (e.g. -iquote, -iwithprefixbefore) and
+            # long option aliases are outside this lookup contract.
+            return False
+    pch = include + '.gch'
+    if build / pch == build / header:
+        return True
+    # Meson places -I<private dir> first. An arbitrary later -I token
+    # can be an operand of another option, e.g. -MT or -Xassembler.
+    if not args or not args[0].startswith('-I'):
+        return False
+    first = args[0][2:] or (args[1] if len(args) > 1 else '')
+    if not first or first.startswith(('-', '=', '$')):
+        return False
+    # A generated shadow in the old tree may not exist yet in the new one.
+    return (build / first / pch == build / header
+            and not any(os.path.lexists(directory / name) for directory in (previous, build)
+                        for name in (include, pch)))
+
+
 def verified_pch(inputs, command, same, build, previous, has_pch):
     """Require a verifiable producer even if GCC omitted the entire include."""
+    # GCC selects a variant inside a .gch directory itself. Even an
+    # order-only variant alongside a normal producer makes this ambiguous.
+    if any('.gch/' in path for path, _ in inputs):
+        return False
     headers = [(path, order) for path, order in inputs if path.endswith('.gch')]
     if not headers:
         # A plain #include can load a .gch without mentioning even the
@@ -90,29 +124,30 @@ def verified_pch(inputs, command, same, build, previous, has_pch):
     # An unrelated .gch edge cannot vouch for an implicit include. Accept
     # only one direct forced include, never a forwarded preprocessor option.
     args = shlex.split(command)
+    args = args[2:] if args and args[0] in ('sccache', '/usr/bin/sccache') else args[1:]
     options = [i for i, arg in enumerate(args) if arg.startswith(('-include', '--include'))]
-    if len(options) != 1 or any(arg.startswith(('-Wp,', '-Xpreprocessor', '-imacros', '--imacros')) for arg in args):
+    if len(options) != 1 or any(arg.startswith(('-Wp,', '-X', '-imacros', '--imacros')) for arg in args):
         return False
     i = options[0]
+    # The token may itself be an operand, e.g. "-L --include=foo.h".
+    # After a switch only accept the adapters' standalone PCH flags or
+    # an include path attached to its switch.
+    if i and args[i - 1].startswith('-'):
+        before = args[i - 1]
+        if (before not in ('-fpch-preprocess', '-Winvalid-pch')
+                and not (before.startswith('-I') and len(before) > 2)
+                and not before.startswith('-isystem/')):
+            return False
     if args[i] in ('-include', '--include') and i + 1 < len(args):
         include = args[i + 1]
+        del args[i:i + 2]
     elif args[i].startswith('--include='):
-        include = args[i].split('=', 1)[1]
+        include = args.pop(i).split('=', 1)[1]
     else:
         return False
-    if '/' in include:
-        return os.path.normpath(build / (include + '.gch')) == str(build / header)
-    # Meson puts the PCH directory first on the include path. GCC tries
-    # the working directory first, then quote directories, then -I.
-    if header == include + '.gch':
-        return True
-    # A generated shadow in the old tree may not exist yet in the new one.
-    if (any(os.path.lexists(directory / name) for directory in (previous, build)
-            for name in (include, include + '.gch'))
-            or any(arg.startswith(('-iquote', '-I-')) for arg in args)):
-        return False
-    first = next((arg[2:] for arg in args if arg.startswith('-I')), '')
-    return bool(first) and os.path.normpath(build / first / (include + '.gch')) == str(build / header)
+    if os.path.isabs(include):
+        return Path(include + '.gch') == build / header
+    return bool(include) and relative_pch(args, include, header, build, previous)
 
 
 def candidates(ninja, previous, build, changed, report):
