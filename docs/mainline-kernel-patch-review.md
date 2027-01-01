@@ -639,3 +639,34 @@ audio package require no amd64 backport.
 After SHA-256 checks, `validate_patches()` applied the generic and x86
 overlays and all 629 Linux 6.18.71 and 333 Linux 7.4 patches with zero
 fuzz. Static checks only. No kernel generation was allocated.
+
+## OpenWrt upstream sync through `dc90bac4ce`, 2027-01-01
+
+The [OpenWrt range](https://github.com/openwrt/openwrt/compare/396cb9911d...dc90bac4ce)
+leaves x86, generic configs and overlays, the 6.18 backport and hack
+directories and the 7.4 stack unchanged. The updater reported `current`.
+[Kernel.org](https://www.kernel.org/releases.json) still lists 7.4 and
+6.18.71, so there is no new 6.18.y stable interval to review.
+
+Five generic 6.18 pending patches address VSC73xx port reset, the reset
+controller and its binding, scheduling during VLAN table clearing and
+halting the internal CPU. The 7.4 setup loop still writes to MAC block 4
+on every iteration. It also lacks the reset controller, VLAN loop yield
+and CPU halt changes. The platform module recipe only fixes its description.
+
+The mac80211 recipe gains three mwifiex patches. The ath6kl and mwifiex
+950 edits only adjust offsets. In Linux 7.4 the SDIO worker still reads
+`card->adapter` repeatedly, interface cleanup precedes command timer
+shutdown and AP group frames have no dedicated TID. Revisit these fixes
+and VSC73xx before enabling the affected drivers. The amd64 defconfig,
+fragments, local input and four native profiles do not select them.
+The saved `7.4.0-7-amd64` config disables `NET_DSA` and
+`WLAN_VENDOR_MARVELL`. Neither driver appears in its 616-module inventory.
+
+The external gpio-button-hotplug source now clears the GPIO descriptor
+when skipping an interrupt-only button. The current amd64 group contains
+only the separate button-hotplug driver. No extra amd64 backport was
+needed. After SHA-256 verification, `validate_patches()` applied the
+overlays and 634 Linux 6.18.71 and 333 Linux 7.4 patches with zero fuzz.
+All 462 mac80211 patches applied to backports 7.2 in recipe order with
+zero fuzz. Static checks only. No kernel generation was allocated.
