@@ -1,0 +1,27 @@
+Subject: Avoid false cache hits for precompiled headers
+
+A macro-only edit can leave the preprocessor output of a header unchanged.
+With -fpch-preprocess GCC can also report only a pragma containing the
+path to a .gch, even after the file has been replaced. Both cases give
+false hits with the preprocessor cache disabled. Let the compiler handle
+these invocations directly. Check parsed arguments to cover response files.
+--- a/src/compiler/c.rs
++++ b/src/compiler/c.rs
+@@ -324,6 +324,17 @@
+     ) -> CompilerArguments<Box<dyn CompilerHasher<T> + 'static>> {
+         match self.compiler.parse_arguments(arguments, cwd, env_vars) {
+             CompilerArguments::Ok(mut args) => {
++                let uses_pch = args.common_args.iter().chain(&args.preprocessor_args).any(|arg| {
++                    let arg = arg.as_encoded_bytes();
++                    arg == b"-fpch-preprocess"
++                        || arg == b"-Wp,-fpch-preprocess"
++                        || arg == b"-emit-pch"
++                        || arg.starts_with(b"-include-pch")
++                });
++                if args.language.is_c_like_header() || uses_pch {
++                    return CompilerArguments::CannotCache("precompiled header", None);
++                }
++
+                 // Handle SCCACHE_EXTRAFILES
+                 for (k, v) in env_vars.iter() {
+                     if k.as_os_str() == OsStr::new("SCCACHE_EXTRAFILES") {
