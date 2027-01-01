@@ -50,6 +50,9 @@ NATIVE_FLAGS_PROFILE ?= default
 NATIVE_JOBS ?= $(NPROC)
 NATIVE_PKG_JOBS ?= $(NATIVE_JOBS)
 NATIVE_AUTO_INDEX ?= 1
+NATIVE_NINJA_INCREMENTAL ?= 1
+NATIVE_CPP_CACHE ?= 1
+NATIVE_EXPLAIN_REBUILD ?= 0
 
 # Redirect all package build, staging, pkginfo, and tmp dirs into build_dir/native/
 # and publish signed APKs into the unified repo bin/systemd/packages/x86_64/.
@@ -226,11 +229,23 @@ define Build/Exports/Native
 endef
 Build/Exports=$(Build/Exports/Native)
 
+# Inspect the final adapter selection, after package.mk. Keep the adapter
+# files and recipe flags stable so an existing no-op stays a no-op.
+native_ninja_subdir = $(strip $(if $(and $(filter $(INCLUDE_DIR)/cmake.mk,$(MAKEFILE_LIST)),$(filter 1,$(PKG_USE_NINJA))),\
+	$(filter openwrt-native-build openwrt-build build out/cmake build-openwrt-stock,$(CMAKE_BINARY_SUBDIR)),\
+	$(if $(filter $(INCLUDE_DIR)/meson.mk,$(MAKEFILE_LIST)),$(filter openwrt-build,$(MESON_BUILD_SUBDIR)))))
+native_ninja = $(and $(native_daily_inputs),$(NATIVE_OVERLAY_TICKET),$(filter $(PKG_BUILD_DIR),$(NATIVE_BUILD_DIR)),\
+	$(if $(strip $(NATIVE_RO_SRC)$(NATIVE_EXTRA_RO_BINDS)$(NATIVE_REPACK_ONLY)$(USE_SOURCE_DIR)$(USE_GIT_SRC_CHECKOUT)),,1),$(native_ninja_subdir))
+native_ninja_incremental = $(and $(filter 1,$(NATIVE_NINJA_INCREMENTAL)),$(native_ninja))
+native_ninja_tool = $(and $(filter 1,$(NATIVE_CPP_CACHE)),$(native_ninja),$(filter sccache,$(NATIVE_CPP_CACHE_TOOL)))
+native_ninja_launcher = $(and $(native_ninja),$(wildcard $(PKG_BUILD_DIR)/$(native_ninja)/.openwrt-sccache))
+native_overlay_required = $(strip $(NATIVE_RESOLVED_DEV_DEPENDS) $(NATIVE_RESOLVED_TOOL_DEPENDS) $(native_ninja_tool))
+
 ifeq ($(NATIVE_BOOTSTRAP_STAGE),)
 NATIVE_SANDBOX_ARGS = \
 	--root-dir "$(NATIVE_ROOT_DIR)" \
 	--root-manifest "$(NATIVE_ROOT_MANIFEST)" \
-	$(if $(strip $(NATIVE_RESOLVED_DEV_DEPENDS) $(NATIVE_RESOLVED_TOOL_DEPENDS)),--overlay-dir "$(NATIVE_OVERLAY_DIR)")
+	$(if $(native_overlay_required),--overlay-dir "$(NATIVE_OVERLAY_DIR)")
 else
 NATIVE_SANDBOX_ARGS = --stage "$(NATIVE_BOOTSTRAP_STAGE)" --seed-dir "$(NATIVE_BOOTSTRAP_SEED)" \
 	$(if $(NATIVE_BOOTSTRAP_UPPER),--overlay-upper "$(NATIVE_BOOTSTRAP_UPPER)",\
@@ -265,9 +280,22 @@ NATIVE_CONFIGURE_ARGS ?= \
 	--sysconfdir=/etc \
 	$(NATIVE_CONFIGURE_NLS)
 
+native_ninja_begin = python3 -B "$(SCRIPT_DIR)/native-ninja.py" --state "$(NATIVE_PKG_STATE_DIR)" \
+	--source "$(PKG_BUILD_DIR)" --binary "$(native_ninja)" \
+	--prepared "$(STAMP_PREPARED)" --configured "$(STAMP_CONFIGURED)" \
+	--epoch "$(PKG_SOURCE_DATE_EPOCH)" --root-manifest "$(NATIVE_ROOT_MANIFEST)" \
+	$(if $(NATIVE_COMPILER_STAMP),--compiler "$(NATIVE_COMPILER_STAMP)") \
+	$(if $(native_ninja_incremental),--incremental) $(if $(native_ninja_tool),--cache) \
+	$(if $(filter 1,$(NATIVE_EXPLAIN_REBUILD)),--explain)
+
 define Native/CleanBeforeReconfigure
+	$(if $(and $(native_ninja),$(or $(native_ninja_incremental),$(native_ninja_tool),$(native_ninja_launcher),$(filter 1,$(NATIVE_EXPLAIN_REBUILD)))),\
+		$(native_ninja_begin) --triggers "$$(notdir $$?)" \
+			$$(if $$(filter-out %.dev-hash FORCE,$$?),,$$(if $$(strip $$?),--dev-only)),\
+		$(if $(and $(native_daily_inputs),$(filter 1,$(NATIVE_EXPLAIN_REBUILD))),@echo "native-ninja: $(NATIVE_STATE_NAME) $(if $(native_ninja),disabled,unsupported-builder)"))
+	$(if $(native_ninja),rm -rf "$(PKG_INSTALL_DIR)")
 	if [ -f "$(STAMP_BUILT)" ] || [ -f "$(NATIVE_PKG_STATE_DIR)/configured.seen" ] || [ -d "$(PKG_BUILD_DIR)/openwrt-build" ] || [ -d "$(PKG_BUILD_DIR)/openwrt-native-build" ]; then \
-		rm -rf "$(PKG_INSTALL_DIR)" "$(PKG_BUILD_DIR)/openwrt-build" "$(PKG_BUILD_DIR)/openwrt-native-build"; \
+		rm -rf $(if $(native_ninja),,"$(PKG_INSTALL_DIR)") "$(PKG_BUILD_DIR)/openwrt-build" "$(PKG_BUILD_DIR)/openwrt-native-build"; \
 		if [ "$(NATIVE_BUILD_DIR)" != "$(PKG_BUILD_DIR)" ]; then \
 			rm -rf "$(NATIVE_BUILD_DIR)" && mkdir -p "$(NATIVE_BUILD_DIR)"; \
 		elif [ -f "$(PKG_BUILD_DIR)/Makefile" ]; then \
@@ -285,11 +313,18 @@ define Native/CleanBeforeReconfigure
 endef
 define Native/MarkConfiguredOnce
 	mkdir -p "$(NATIVE_PKG_STATE_DIR)" && touch "$(NATIVE_PKG_STATE_DIR)/configured.seen"
+	$(if $(native_ninja_tool),if [ -f "$(NATIVE_OVERLAY_TICKET)/ninja.json" ] && [ -f "$(PKG_BUILD_DIR)/$(native_ninja)/build.ninja" ]; then touch "$(PKG_BUILD_DIR)/$(native_ninja)/.openwrt-sccache"; fi)
+endef
+# A build-tree rdep can run Compile without Configure. Recreate the private
+# launcher environment for this ticket without importing any previous tree.
+define Native/ResumeNinja
+	$(if $(and $(native_ninja_tool),$(native_ninja_launcher)),\
+		if [ ! -f "$(NATIVE_OVERLAY_TICKET)/ninja.json" ]; then $(native_ninja_begin) --resume; fi)
 endef
 # Expand inside the recipe, so a no-op or packaging-only invocation never
 # assembles an overlay. Package submakes serialize these phases.
 define Native/RefreshOverlayForBuild
-	$$(if $$(and $$(NATIVE_DAILY_USERSPACE),$$(strip $$(NATIVE_RESOLVED_DEV_DEPENDS) $$(NATIVE_RESOLVED_TOOL_DEPENDS))),$$(if $$(native_overlay_started),,$$(eval native_overlay_started := 1)$$(Native/InstallOverlay)))
+	$$(if $$(and $$(NATIVE_DAILY_USERSPACE),$$(native_overlay_required)),$$(if $$(native_overlay_started),,$$(eval native_overlay_started := 1)$$(Native/InstallOverlay)))
 endef
 # LuCI minification and translation run during split-package installation.
 # Inspect the same payload expansion as the pack key, defer installation until
@@ -303,6 +338,7 @@ $(if $(and $(NATIVE_DAILY_USERSPACE),$(call native_uses_root,\
 endef
 Hooks/Configure/Pre += Native/CleanBeforeReconfigure
 Hooks/Configure/Post += Native/MarkConfiguredOnce
+Hooks/Compile/Pre += Native/ResumeNinja
 
 NATIVE_GLOBAL_FLAG_CONFIG_VARS := \
 	CONFIG_TARGET_OPTIMIZATION \
@@ -334,6 +370,9 @@ native-build-inputs:
 	$(if $(and $(NATIVE_GCC_CONFIG_OUTPUT),$(filter gcc,$(PKG_NAME))),$(file >$(NATIVE_GCC_CONFIG_OUTPUT),$(filter --%,$(Build/Configure))))
 	$(foreach v,$(native_input_vars),$(file >>$(NATIVE_INPUT_OUTPUT),$(v)=$($(v))))
 	$(foreach v,Build/Prepare Build/Configure Build/Compile Build/Install Download/gmp Download/mpfr Download/mpc,$(file >>$(NATIVE_INPUT_OUTPUT),$(v)=$(value $(v))))
+	$(if $(and $(native_daily_inputs),$(filter 1,$(NATIVE_EXPLAIN_INPUTS) $(if $(NATIVE_APK_REUSE_INPUTS),,$(NATIVE_EXPLAIN_REBUILD)))),\
+		$(file >>$(NATIVE_INPUT_OUTPUT),NINJA_BUILD_DIR=$(native_ninja_subdir))\
+		$(file >>$(NATIVE_INPUT_OUTPUT),NINJA_LAST_RESULT=$(file <$(NATIVE_PKG_STATE_DIR)/ninja-last.json)))
 	$(if $(and $(native_daily_inputs),$(filter 1,$(NATIVE_EXPLAIN_INPUTS))),\
 		$(file >>$(NATIVE_INPUT_OUTPUT),COMPILER_INPUT=$(NATIVE_COMPILER_STAMP))\
 		$(file >>$(NATIVE_INPUT_OUTPUT),COMPILER_REASONS=$(foreach p,$(sort $(IPKGS)),$(p)=$(native_compiler_reason/$(p))))\
@@ -381,6 +420,7 @@ define Native/OverlayInstallCommand
 		--state-dir "$(NATIVE_PKG_STATE_DIR)" \
 		--pkg-info-dir "$(PKG_INFO_DIR)" \
 		$(if $(NATIVE_DAILY_USERSPACE),--build-only) \
+		$(if $(native_ninja_incremental),--ninja-inputs) $(if $(native_ninja_tool),--cpp-cache) \
 		$(if $(NATIVE_OVERLAY_TOOL_INPUTS),--tool-inputs "$(NATIVE_OVERLAY_TOOL_INPUTS)") \
 		--lock-file "$(NATIVE_REPO_LOCK)" \
 		--dev-depends '$(NATIVE_RESOLVED_DEV_DEPENDS)' \
@@ -475,6 +515,13 @@ define Native/CoreTargets
   $$(STAMP_CONFIGURED): $(NATIVE_FLAGS_STAMP)
 
   ifeq ($(NATIVE_DAILY_USERSPACE),1)
+    # Cached CMake rules refer to sccache and Meson tracks a native file.
+    # Drop both when explicitly returning to an uncached build.
+    ifneq ($(native_ninja_launcher),)
+      ifeq ($(native_ninja_tool),)
+        $$(STAMP_CONFIGURED): FORCE
+      endif
+    endif
     # A retry after a failed compile/install must configure against the
     # newly selected overlay before reusing any upstream build state.
     ifeq ($(wildcard $(STAMP_BUILT)),)
@@ -592,7 +639,7 @@ native_build_step = $(or \
 	$(if $(strip $(Hooks/Prepare/Pre) $(Hooks/Prepare/Post) \
 		$(filter-out Native/CleanBeforeReconfigure,$(Hooks/Configure/Pre)) \
 		$(filter-out Native/MarkConfiguredOnce,$(Hooks/Configure/Post)) \
-		$(Hooks/Compile/Pre) $(Hooks/Compile/Post) $(Hooks/Install/Post)),hook),\
+		$(filter-out Native/ResumeNinja,$(Hooks/Compile/Pre)) $(Hooks/Compile/Post) $(Hooks/Install/Post)),hook),\
 	$(if $(or $(call native_custom_step,Build/Configure),$(call native_custom_step,Build/Configure/Default),\
 		$(wildcard $(PKG_BUILD_DIR)/configure $(PKG_BUILD_DIR)/Makefile)),configure))
 native_pack_only = $(if $(native_build_step),,$(native_pack_input/$(1)))

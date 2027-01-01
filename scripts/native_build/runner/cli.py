@@ -58,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--uid', type=int, default=None)
     parser.add_argument('--gid', type=int, default=None)
     parser.add_argument('--private-pid', action='store_true')
+    parser.add_argument('--as-pid-1', action='store_true')
     parser.add_argument('--jobserver-fifo', type=Path, default=None)
     parser.add_argument('--ro-bind-src', action='append', default=[])
     parser.add_argument('--bind-rw', action='append', default=[])
@@ -306,6 +307,7 @@ def main(argv: list[str] | None = None) -> int:
                 gid=eff_gid,
                 jobserver_fifo=jobserver_fifo,
                 private_pid=args.private_pid,
+                as_pid_1=args.as_pid_1,
             )
             return subprocess.run(bwrap_cmd).returncode
     except BlockingIOError as exc:

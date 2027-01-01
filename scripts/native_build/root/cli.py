@@ -286,6 +286,8 @@ def _overlay_install(args: argparse.Namespace) -> int:
             tool_depends=args.tool_depends.split(),
             build_only=args.build_only,
             tool_inputs=args.tool_inputs,
+            ninja_inputs=args.ninja_inputs,
+            cpp_cache=args.cpp_cache,
         )
         return 0
     overlay_install(
@@ -523,6 +525,8 @@ def _register_overlay(sub) -> None:
     p_ovl.add_argument('--tool-depends', default='')
     p_ovl.add_argument('--tool-inputs', type=Path)
     p_ovl.add_argument('--build-only', action='store_true')
+    p_ovl.add_argument('--ninja-inputs', action='store_true')
+    p_ovl.add_argument('--cpp-cache', action='store_true')
     p_ovl.add_argument('--extra-repo-dir', type=Path, action='append', default=[])
 
 

@@ -22,6 +22,8 @@ NATIVE_TARGET_SCAN_STAMP := $(NATIVE_TMP_DIR)/info/.scan-targetinfo.stamp
 NATIVE_SCAN_CONFIG_KEY := $(NATIVE_TMP_DIR)/info/.scan-config.key
 NATIVE_PACKAGEDEPS_KEY := $(NATIVE_TMP_DIR)/.packagedeps.key
 NATIVE_REQUESTED_PACKAGES := $(sort $(NATIVE_EXTRA_PACKAGES) $(NATIVE_REBUILD_PACKAGES))
+NATIVE_CPP_CACHE ?= 1
+native_cpp_cache = $(if $(strip $(NATIVE_BOOTSTRAP_STAGE)$(NATIVE_KERNEL_PHASE)$(NATIVE_KERNEL_TOOLS)$(filter 1,$(NATIVE_ALLOW_M2_EXPERIMENTAL))),0,$(NATIVE_CPP_CACHE))
 NATIVE_SCAN_DEPS := include rules.mk configs/apk-migrations.json configs/native-apk-releases.mk scripts/apk-migrations.py \
 	target/linux/generic/kernel-* target/linux/*/modules.mk target/linux/*/modules/*.mk feeds/*/*.mk
 NATIVE_GIT_FEEDS := $(patsubst %/.git,%,$(wildcard feeds/*/.git))
@@ -140,6 +142,7 @@ define native_gen_packagedeps
 		printf 'config=%s\n' "$(NATIVE_CONFIG_FILE)"; \
 		if [ -f "$(NATIVE_CONFIG_FILE)" ]; then sha256sum "$(NATIVE_CONFIG_FILE)"; fi; \
 		printf 'requested=%s\n' "$(NATIVE_REQUESTED_PACKAGES)"; \
+		printf 'cpp_cache=%s\n' "$(native_cpp_cache)"; \
 		printf 'kernel_manifest=%s\n' "$(NATIVE_KERNEL_MANIFEST)"; \
 		if [ -f "$(NATIVE_M2_MANIFEST)" ]; then sha256sum "$(NATIVE_M2_MANIFEST)"; fi; \
 		if [ -f "$(NATIVE_KERNEL_MANIFEST)" ]; then sha256sum "$(NATIVE_KERNEL_MANIFEST)"; fi; \
@@ -178,6 +181,13 @@ define native_gen_packagedeps
 		"$(TOPDIR)/scripts/package-metadata.pl" "$$@" mk "$(NATIVE_TMP_DIR)/.packageinfo" > "$$tmp" 2> "$$tmp.log" || { \
 			rc=$$?; cat "$$tmp.log" >&2; exit "$$rc"; \
 		}; \
+		if [ "$(native_cpp_cache)" = 1 ] && grep -q '^package-[ym] += feeds/packages/rust$$' "$$tmp" && \
+		   grep -q '^package- += custom/sccache$$' "$$tmp"; then \
+			"$(TOPDIR)/scripts/package-metadata.pl" "$$@" --extra-packages "$(NATIVE_REQUESTED_PACKAGES) sccache" \
+				mk "$(NATIVE_TMP_DIR)/.packageinfo" > "$$tmp" 2> "$$tmp.log" || { \
+				rc=$$?; cat "$$tmp.log" >&2; exit "$$rc"; \
+			}; \
+		fi; \
 		mv "$$tmp.log" "$$out.log"; \
 		mv "$$tmp" "$$out"; \
 		if [ -s "$$out.log" ]; then \

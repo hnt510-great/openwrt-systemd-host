@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import shlex
 import subprocess
@@ -180,6 +181,7 @@ def build_native_run_cmd(
     uid: int | None = None,
     gid: int | None = None,
     jobserver_fifo: Path | None = None,
+    private_pid: bool = False,
 ) -> list[str]:
     cmd = [
         sys.executable,
@@ -208,6 +210,10 @@ def build_native_run_cmd(
         cmd.extend(['--gid', str(gid)])
     if jobserver_fifo is not None:
         cmd.extend(['--jobserver-fifo', str(jobserver_fifo.resolve())])
+    if private_pid:
+        # Keep the Ninja supervisor and its compiler server in the parent's
+        # wait tree. A detached bwrap PID 1 drops their CPU accounting.
+        cmd.extend(['--private-pid', '--as-pid-1'])
     if nonblocking:
         cmd.append('--nonblocking')
     for host_path, sandbox_path in ro_binds:
@@ -344,6 +350,14 @@ def main(argv: list[str] | None = None) -> int:
             )
             chdir_sandbox = args.chdir or default_chdir
             jobserver_fifo = parse_jobserver_fifo(args.jobserver_auth)
+            ticket = os.environ.get('NATIVE_OVERLAY_TICKET')
+            ninja = (args.stage == 'native' and ticket and (Path(ticket) / 'ninja.json').is_file()
+                     and cmd[0] in ('/usr/bin/cmake', '/usr/bin/meson', '/usr/bin/ninja'))
+            private_pid = False
+            if ninja:
+                from native_build.runner.ninja_state import prepare_command, collect_report
+                cmd, private_pid = prepare_command(
+                    Path(ticket), args.src_dir, work_dir, cmd, env_overrides, ro_binds, rw_binds)
             run_cmd = build_native_run_cmd(
                 repo=repo,
                 stage=args.stage,
@@ -364,6 +378,7 @@ def main(argv: list[str] | None = None) -> int:
                 uid=args.uid,
                 gid=args.gid,
                 jobserver_fifo=jobserver_fifo,
+                private_pid=private_pid,
             )
             if args.dry_run:
                 print('native-pkg dry-run:', ' '.join(shlex.quote(tok) for tok in run_cmd))
@@ -372,6 +387,8 @@ def main(argv: list[str] | None = None) -> int:
             inherited_fd = checkout_lock.inherited_lock_matches(lock_path)
             pass_fds = (inherited_fd,) if inherited_fd is not None else ()
             res = subprocess.run(run_cmd, pass_fds=pass_fds)
+            if ninja:
+                collect_report(Path(ticket), work_dir)
             return res.returncode
     except ValueError as exc:
         print(f'native-pkg ERROR: {exc}', file=sys.stderr)

@@ -106,6 +106,13 @@ def register(ticket, source, success):
         data['current'] = entry
         if not path.is_file() or read(path) != data:
             write(path, data)
+        if (ticket / 'ninja.json').is_file():
+            from native_build.runner import ninja_state
+            try:
+                ninja_state.complete(ticket, state, Path(pkg), complete)
+            except ninja_state.INVALID as exc:
+                # A disposable receipt must never prevent overlay cleanup.
+                print(f'{source}: cannot save Ninja state: {exc}', file=sys.stderr)
 
 
 def finish(ticket, keep):
