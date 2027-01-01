@@ -25,16 +25,18 @@ class TestToolSelection(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             info = Path(tmp) / 'info'
             info.mkdir()
-            for name in ('cache', 'rust', 'llvm', 'application'):
-                (info / ('.scan-inputs-' + name)).write_text('/include/cmake.mk\n')
-            (info / '.scan-inputs-custom_lib').write_text('/include/meson.mk\n')
+            includes = ROOT / 'include'
+            (Path(tmp) / 'linked').symlink_to(includes, target_is_directory=True)
+            for name in ('custom_sccache', 'rust', 'llvm', 'application'):
+                (info / ('.scan-inputs-' + name)).write_text(f'{includes}/cmake.mk\n')
+            (info / '.scan-inputs-custom_lib').write_text(f'{includes}/meson.mk\n')
             rules = """
-INCLUDE_DIR := /include
+INCLUDE_DIR := $(CURDIR)/include
 package-m := $(TOOL) rust llvm application custom/lib other
 package/custom/sccache/compile := package/rust/compile
 package/rust/compile := package/llvm/compile
 package/llvm/compile := package/rust/compile
-include include/native-ninja.mk
+include $(INCLUDE_DIR)/native-ninja.mk
 package/application/compile: $(package/application/compile)
 	@echo app "$$NATIVE_CPP_CACHE_TOOL" $^
 package/custom/sccache/compile:
@@ -46,14 +48,65 @@ check: package/application/compile
             def check(*args):
                 return subprocess.check_output(
                     ['make', '-srR', '-f', '-', 'check', 'TMP_DIR=' + tmp, *args],
-                    cwd=ROOT, input=rules, env={'PATH': os.environ['PATH']}, text=True).splitlines()
+                    cwd=ROOT, input=rules, env={'PATH': os.environ['PATH'], 'TMPDIR': tmp}, text=True).splitlines()
 
             tool = 'TOOL=custom/sccache'
             self.assertEqual(check(tool), ['tool ', 'app sccache package/custom/sccache/compile',
                                            'selected package/application/compile package/custom/lib/compile'])
+            self.assertEqual(check(tool, 'INCLUDE_DIR=' + tmp + '/linked'), check(tool))
             for options in ([], [tool, 'NATIVE_CPP_CACHE=0'], [tool, 'NATIVE_KERNEL_PHASE=1'],
                             [tool, 'NATIVE_BOOTSTRAP_STAGE=m1'], [tool, 'NATIVE_ALLOW_M2_EXPERIMENTAL=1']):
                 self.assertEqual(check(*options), ['app ', 'selected'])
+
+    def test_parallel_variants_export_cache_only_to_selected_submakes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            info = work / 'tmp/info'
+            info.mkdir(parents=True)
+            (info / '.scan-inputs-custom_app').write_text(f'{ROOT}/include/meson.mk\n')
+            for name in ('custom/app', 'custom/sccache', 'helper'):
+                package = work / 'package' / name
+                package.mkdir(parents=True)
+                (package / 'Makefile').write_text(
+                    'compile:\n\t@echo "probe $(BUILD_SUBDIR):$(BUILD_VARIANT):$$NATIVE_CPP_CACHE_TOOL"\n')
+            rules = """
+DEFAULT_SUBDIR_TARGETS := compile
+SCRIPT_DIR := $(TOPDIR)/scripts
+INCLUDE_DIR := $(TOPDIR)/include
+NATIVE_WORK_DIR := $(CURDIR)
+TMP_DIR := $(CURDIR)/tmp
+NATIVE_BUILD := 1
+SUBMAKE := $(MAKE) --no-print-directory
+MESSAGE := :
+include $(INCLUDE_DIR)/debug.mk
+include $(INCLUDE_DIR)/subdir.mk
+package-m := custom/app custom/sccache helper
+package/builddirs := $(package-m)
+package/custom/app/parallel-variants := 1
+package/custom/app/variants := small large
+package/custom/app/compile := package/helper/compile
+include $(INCLUDE_DIR)/native-ninja.mk
+$(eval $(call subdir,package))
+"""
+
+            def check(target, *options):
+                output = subprocess.check_output(
+                    ['make', '-srR', '-j4', '-f', '-', 'TOPDIR=' + str(ROOT), target, *options],
+                    cwd=work, input=rules, env={'PATH': os.environ['PATH'], 'TMPDIR': tmp}, text=True)
+                return sorted(line.removeprefix('probe ') for line in output.splitlines() if line.startswith('probe '))
+
+            both = 'package/custom/app/compile'
+            deps = ['package/custom/sccache::', 'package/helper::']
+            small = 'package/custom/app:small:sccache'
+            large = 'package/custom/app:large:sccache'
+            self.assertEqual(check(both), [large, small, *deps])
+            self.assertEqual(check(both, 'BUILD_VARIANT=small'), [small, *deps])
+            self.assertEqual(check('package/custom/app/large/compile'), [large, *deps])
+            self.assertEqual(check(both, 'package/custom/app/variants=', 'package/custom/app/default-variant=large'),
+                             [large, *deps])
+            self.assertEqual(check(both, 'package/custom/app/variants='), ['package/custom/app::sccache', *deps])
+            self.assertEqual(check(both, 'NATIVE_CPP_CACHE=0'),
+                             ['package/custom/app:large:', 'package/custom/app:small:', 'package/helper::'])
 
 
 class TestDevelopment(unittest.TestCase):

@@ -10,12 +10,17 @@ ifneq ($(and $(filter 1,$(NATIVE_CPP_CACHE)),$(filter custom/sccache,$(package-y
 	$(call native_cache_closure,$(filter-out $(1) $(2),$(sort $(foreach node,$(1),$($(node))))),$(sort $(1) $(2))),$(2))
   native_cache_exclude := $(call native_cache_closure,package/custom/sccache/compile,) \
 	$(addprefix package/,$(addsuffix /compile,$(NATIVE_SATISFIED_BUILDDIRS)))
-  # The scan inventory includes indirect adapters (Qt, KDE, GNOME).
+  # dumpinfo records canonical paths, including indirect adapters (Qt, KDE, GNOME).
+  native_cache_adapters := $(realpath $(INCLUDE_DIR)/cmake.mk $(INCLUDE_DIR)/meson.mk)
   native_cache_consumers := $(filter-out $(native_cache_exclude),$(foreach src,$(sort $(package-y) $(package-m)),\
-	$(if $(filter $(INCLUDE_DIR)/cmake.mk $(INCLUDE_DIR)/meson.mk,$(file <$(TMP_DIR)/info/.scan-inputs-$(subst /,_,$(src)))),package/$(src)/compile)))
+	$(if $(filter $(native_cache_adapters),$(file <$(TMP_DIR)/info/.scan-inputs-$(subst /,_,$(src)))),package/$(src)/compile)))
   ifneq ($(strip $(native_cache_consumers)),)
     $(foreach target,$(native_cache_consumers),$(eval $(target) += package/custom/sccache/compile))
-    $(native_cache_consumers): private export NATIVE_CPP_CACHE_TOOL := sccache
+    # subdir.mk copies prerequisites to parallel variants, but private exports
+    # apply only to the target that actually starts each package submake.
+    native_cache_variant_targets := $(foreach recipe,$(patsubst %/compile,%,$(native_cache_consumers)),\
+	$(if $($(recipe)/parallel-variants),$(foreach variant,$(call subdir_variants,$(recipe)),$(recipe)/$(variant)/compile)))
+    $(native_cache_consumers) $(native_cache_variant_targets): private export NATIVE_CPP_CACHE_TOOL := sccache
   endif
 endif
 endif

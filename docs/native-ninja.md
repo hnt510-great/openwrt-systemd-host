@@ -69,6 +69,8 @@ Qt 的 `rcc` 会把 `SOURCE_DATE_EPOCH` 写入资源表。仅修正构建顺序�
   和它的全部构建依赖。未选 Rust 的小配置仍可使用 Ninja 层，避免单为编译缓存
   引入 Rust 和 LLVM。sccache 随已验证的离线工具一起安装，CMake 通过 C/C++
   compiler launcher 使用，Meson 通过临时 native file 使用。保持原有编译器和 PATH。
+  Make 按适配器的真实路径匹配扫描清单。启用 `PKG_PARALLEL_VARIANTS` 的配方
+  只向选中变体的编译子 Make 传递缓存工具变量，其他依赖按各自的条件选择缓存。
 - 每个配方和变体单独挂载 `pkg-state/<变体>/cpp-cache`，上限为 1 GiB。缓存键另含
   根、编译器、标志、源码时间基准和工具身份。使用 `SCCACHE_DIRECT=false` 重新预处理。
   各沙箱有独立 PID 空间和 Unix 套接字。Ninja 启动脚本在这个空间中作为 PID 1
