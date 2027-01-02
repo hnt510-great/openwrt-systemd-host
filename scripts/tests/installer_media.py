@@ -52,13 +52,24 @@ def check_iso(iso, work):
     unsquash = unsquashfs_tool()
     listing = subprocess.check_output([str(unsquash), '-o', str(offset), '-l', str(iso)], text=True)
     (work / 'squashfs-list.txt').write_text(listing)
+    paths = set(listing.splitlines())
     if manifest['kernel_release'].endswith('-amd64'):
         if 'kmodloader' in listing or b'kmodloader' in initrd or 'kmodloader-compat' in json.dumps(manifest):
             raise ValueError('Legacy loader on amd64 installer media')
-    if 'squashfs-root/etc/uci-defaults/99-multiuser' not in listing:
+        entries = [line.split() for line in grub.splitlines() if line.lstrip().startswith('linux ')]
+        if len(entries) != 2 or any('sysctl.kernel.firmware_config.force_sysfs_fallback=0' not in args
+                                    for args in entries):
+            raise ValueError('Both installer entries must disable forced sysfs firmware fallback')
+        # Coldplug happens before the installer mounts the offline APK repository.
+        firmware = ('regulatory.db', 'regulatory.db.p7s', 'i915/adlp_dmc.bin',
+                    'i915/adlp_guc_70.bin', 'i915/tgl_huc.bin')
+        missing = [name for name in firmware if 'squashfs-root/usr/lib/firmware/' + name not in paths]
+        if missing:
+            raise ValueError(f'Firmware missing from live installer squashfs: {missing}')
+    if 'squashfs-root/etc/uci-defaults/99-multiuser' not in paths:
         raise ValueError('Missing tracked multiuser defaults')
     for path in ('etc/uci-defaults/99-zz-example-user', 'etc/uci-defaults/99-zzz-local-settings', 'etc/config/passwall', 'etc/config/network'):
-        if 'squashfs-root/' + path in set(listing.splitlines()): raise ValueError('Personal overlay entered ISO: ' + path)
+        if 'squashfs-root/' + path in paths: raise ValueError('Personal overlay entered ISO: ' + path)
     passwd = subprocess.check_output([str(unsquash), '-o', str(offset), '-cat', str(iso), 'etc/passwd'], text=True)
     if any(line.startswith('example-user:') for line in passwd.splitlines()): raise ValueError('Personal account entered ISO')
     return {'hybrid_boot': 'pass', 'kernel_release': manifest['kernel_release'],
