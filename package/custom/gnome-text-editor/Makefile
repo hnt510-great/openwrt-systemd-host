@@ -1,11 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gnome-text-editor
-PKG_VERSION:=51.0
+PKG_VERSION:=51.1
 PKG_RELEASE:=1
-PKG_SOURCE:=gnome-text-editor-51.0.tar.xz
+PKG_SOURCE:=gnome-text-editor-51.1.tar.xz
 PKG_SOURCE_URL:=https://download.gnome.org/sources/gnome-text-editor/51/
-PKG_HASH:=2b76e6da1506346c54b36ba1a3aeedcd28f4cb7d6a8793d217f209456c92dd4c
+PKG_HASH:=16ce911c453f9eb7d881647d146f4aee0d34fe79964d36c419899b964fb337f6
 PKG_LICENSE:=GPL-3.0-or-later
 PKG_LICENSE_FILES:=COPYING
 NATIVE_DEV_DEPENDS:=gtk4-dev gtksourceview-dev libadwaita-dev libspelling-dev \
