@@ -31,7 +31,8 @@ class InstallerArtifacts(unittest.TestCase):
                 image = json.loads((IMAGES / 'openwrt-x86-64-generic-squashfs-combined-efi.manifest.json').read_text())
                 requested = {s.split('=', 1)[0] for s in image['requested_packages']}
                 firmware = {p['name'] for p in image['installed_packages']
-                            if p['source'].startswith('kernel:firmware/') and p['name'] in requested}
+                            if p['name'] in requested
+                            and p['source'].startswith(('kernel:firmware/', 'package/firmware/'))}
                 self.assertEqual(sorted(firmware), catalog['base_firmware'])
                 for component in catalog['components']:
                     if component['id'] == 'full-profile':

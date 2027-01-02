@@ -233,7 +233,7 @@ def build_image(
                     '--package-install-list', install_list, '--image-root', rootfs,
                     '--base-root-out', installer_root,
                     '--components-out', components_dir,
-                    *(['--base-firmware', *selected_firmware(km, install_specs)] if modern else []),
+                    *(['--base-firmware', *selected_firmware(repo_manifest, install_specs)] if modern else []),
                     '--additional-apks', *additional_apks,
                 ], env=dict(os.environ, PATH=tools_path, STAGING_DIR_HOST=str(host_dir)), capture=True)
 

@@ -12,11 +12,13 @@ Component catalog and validation:
 [KDE Plasma validation](kde-plasma-validation.md).
 
 The ISO selects a matching signed base package set during assembly.
-For amd64, the image builder includes every requested (`=y`) APK whose
-verified kernel support entry has a `firmware/` source path. The installer
-checks these packages in the live root and records them in
-`components.json` as `base_firmware`. This keeps firmware available before
-the menu starts and on the installed system even with no optional components.
+For amd64, the image builder selects requested (`=y`) firmware APKs from
+the verified unified repository. It recognizes both `kernel:firmware/`
+sources and `package/firmware/` sources built by userspace when importing
+a development kernel group. The installer checks these packages in the
+live root and records them in `components.json` as `base_firmware`.
+Firmware is available before the menu starts and on the installed system
+even with no optional components.
 Repository-only (`=m`) packages and QEMU firmware do not enter the base
 through this selection. Older kernels keep their kmod dependencies and the
 `legacy_firmware` list.
