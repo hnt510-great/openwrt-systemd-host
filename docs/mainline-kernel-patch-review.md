@@ -670,3 +670,28 @@ needed. After SHA-256 verification, `validate_patches()` applied the
 overlays and 634 Linux 6.18.71 and 333 Linux 7.4 patches with zero fuzz.
 All 462 mac80211 patches applied to backports 7.2 in recipe order with
 zero fuzz. Static checks only. No kernel generation was allocated.
+
+## OpenWrt upstream sync through `80e89d38d9`, 2027-01-02
+
+The [OpenWrt range](https://github.com/openwrt/openwrt/compare/dc90bac4ce...80e89d38d9)
+leaves x86, generic overlays and the generic backport, pending and hack
+stacks unchanged. The updater reported `current` for 7.4.
+[Kernel.org](https://www.kernel.org/releases.json) still lists 6.18.71,
+so there is no new stable interval to compare. The IPQ9574 PCS change
+applies only to qualcommbe.
+
+OpenWrt moves `ETHTOOL_NETLINK` out of the generic 6.18 config into a
+build option enabled by default outside small-flash targets. The full
+ethtool and PSE-PD recipes select it. Linux 7.4 already requires it for
+IGC and STMMAC and selects DIMLIB through it. The amd64 defconfig
+selects both drivers as modules. The local input and four native profiles
+request both drivers and enable mac80211 debugfs. The small-flash debugfs
+default change does not affect these profiles.
+
+The saved `7.4.0-7-amd64` config matches its manifest digest and has
+`ETHTOOL_NETLINK=y` and `DIMLIB=y`. Its 616-module inventory includes
+`igc.ko` and `stmmac.ko`. ICE, BNXT and MLX5_CORE are disabled, so the
+conditional dimlib package dependency requires no extra amd64 module.
+No backport was needed. After SHA-256 verification, `validate_patches()`
+applied the generic and x86 overlays and all 333 Linux 7.4 patches with
+zero fuzz. Static checks only. No kernel generation was allocated.
