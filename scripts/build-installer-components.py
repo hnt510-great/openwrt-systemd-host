@@ -206,12 +206,15 @@ def remaining_profile_component(image_packages, base_installed, needed, componen
     }
 
 
-def amd64_catalog(base):
+def amd64_catalog(base, firmware):
     result = dict(base, include_configured_kmods=False)
     for key in ('packages', 'configured_packages', 'required_packages'):
         result[key] = [{'linux-image-openwrt': 'linux-image-amd64',
                         'kernel-dev-headers': 'linux-headers-amd64'}.get(name, name)
                        for name in base.get(key, []) if name != 'kernel']
+    # The common module tree replaces the kmod APKs that used to pull in firmware.
+    result['packages'].extend(firmware)
+    result['required_packages'].extend(firmware)
     result['forbidden_packages'] = [*base.get('forbidden_packages', []), 'kmodloader-compat']
     return result
 
@@ -247,6 +250,8 @@ def main():
     p.add_argument('--kernel-version', required=True)
     p.add_argument('--package-install-list', type=Path)
     p.add_argument('--image-root', type=Path)
+    p.add_argument('--base-firmware', nargs='*', metavar='NAME',
+                   help='Firmware selected for the amd64 disk image')
     p.add_argument('--additional-apks', nargs='*', default=[], metavar='NAME=VERSION')
     p.add_argument('--base-root-out', required=True, type=Path)
     p.add_argument('--components-out', required=True, type=Path)
@@ -274,7 +279,11 @@ def main():
     base_cfg = cfg['base']
     modern = a.kernel_release.endswith('-amd64')
     if modern:
-        base_cfg = amd64_catalog(base_cfg)
+        if a.base_firmware is None:
+            p.error('amd64 installer requires --base-firmware from the image builder')
+        base_cfg = amd64_catalog(base_cfg, a.base_firmware)
+    else:
+        base_cfg['packages'].extend(base_cfg.get('legacy_firmware', []))
     components = cfg['components']
     repo_index = a.package_dir / 'packages.adb'
     if not repo_index.exists():
@@ -473,6 +482,7 @@ def main():
         'kernel_release': a.kernel_release,
         'arch': a.arch,
         'base_package_count': len(base_installed),
+        'base_firmware': a.base_firmware if modern else base_cfg.get('legacy_firmware', []),
         'base_packages_sha256': base_digest,
         'repo_index_sha256': sha256_file(offline_index),
         'additional_apks': [f'{name}={version}' for name, version in additional],

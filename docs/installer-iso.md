@@ -12,6 +12,17 @@ Component catalog and validation:
 [KDE Plasma validation](kde-plasma-validation.md).
 
 The ISO selects a matching signed base package set during assembly.
+For amd64, the image builder selects requested (`=y`) firmware APKs from
+the verified unified repository. It recognizes both `kernel:firmware/`
+sources and `package/firmware/` sources built by userspace when importing
+a development kernel group. The installer checks these packages in the
+live root and records them in `components.json` as `base_firmware`.
+Firmware is available before the menu starts and on the installed system
+even with no optional components.
+Repository-only (`=m`) packages and QEMU firmware do not enter the base
+through this selection. Older kernels keep their kmod dependencies and the
+`legacy_firmware` list.
+
 The installed APK world permits rolling updates of `base-files`, `libc`
 and `gcc`. Existing systems may still have exact constraints. See
 [checking and updating base-files](base-files-upgrade.md).
@@ -83,6 +94,27 @@ The x86_64 installer p3 uses the same plain LZ4 selection as the normal firmware
 and is copied unchanged to installed p2; guided ROM sizing follows the actual,
 larger payload. See [LZ4 squashfs images](squashfs-lz4.md) for compatibility and
 old-rescue-kernel restrictions.
+
+### If the local screen stops updating during boot
+
+Try **Alt+F2**, then press Enter for the live shell. Check
+`systemctl status openwrt-installer@tty1 --no-pager` and
+`dmesg | grep -Ei 'i915|firmware|regulatory'`. **Alt+F1** returns to the menu.
+If the display stays frozen, press **e** on the first GRUB entry, append
+`nomodeset` to the `linux /boot/vmlinuz` line and press **Ctrl+X** for a
+one-boot test with the firmware framebuffer.
+
+The desktop and full profiles include the signed wireless regulatory database
+and i915 DMC, GuC and HuC firmware for device discovery. Packages available only
+in the offline repository cannot satisfy these early requests. A pending
+asynchronous `regulatory.db` request alone does not show that the installer
+has stopped.
+
+Both installer entries set `sysctl.kernel.firmware_config.force_sysfs_fallback=0`.
+The live system has no helper to answer a forced sysfs request, which can
+otherwise delay each missing firmware lookup by 60 seconds. Drivers can
+still request sysfs loading explicitly. The installed system keeps its own
+GRUB command line.
 
 ### Testing in virt-manager
 

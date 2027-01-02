@@ -63,11 +63,27 @@ changes of uncertain origin. A pure upstream sync still uses quota and can
 return `approve` with a summary explaining that upstream code was skipped.
 The worker escapes invalid UTF-8 bytes and NUL as `\xNN` in `changes.diff`,
 `commits.txt` and `history.txt` so the reader can open them as text.
-Files in `tree/` retain their original bytes.
-Gemini has no shell tool or writable checkout. Symlinks and
-Git metadata are excluded from the source snapshot. The Google account
-used by `owrt-review` consumes Antigravity quota and review materials can
-be sent to Google. Only submit code suitable for that service.
+Files in `tree/` retain their original bytes. The source snapshot excludes
+symlinks and Git metadata. Bubblewrap mounts it read-only at `/workspace/tree`
+and provides a private `/tmp`. The reviewer can run shell commands in
+[agy's terminal sandbox](https://antigravity.google/docs/sandbox/?tab=cli)
+to check assumptions with small, independent examples. For instance, it
+can feed a minimal rule to `make -f -` and inspect the expanded value.
+The instructions prohibit running untrusted repository or website code.
+The worker asks for evidence and distinguishes unverified hypotheses from
+findings that warrant changes.
+
+The CLI uses `--sandbox` and `proceed-in-sandbox` without a blanket command
+grant. Commands outside the sandbox cannot be approved interactively in
+the background. The terminal cannot read the reviewer's login profile.
+The [URL read permission](https://antigravity.google/docs/permissions/)
+allows documentation lookup on any domain, including HTTPS requests from
+the terminal. The reviewer relies on prompt instructions to limit queries
+to public technical terms, avoid intranet access and keep private inputs
+out of requests to websites. Browser actions, browser downloads, direct file
+edits and MCP remain disabled. The Google account used by `owrt-review`
+consumes Antigravity quota and review materials can be sent to Google.
+Only submit code suitable for that service.
 
 To edit the defaults, sign in to [openwrt-review-settings](http://192.0.2.119:8080/job/openwrt-review-settings/)
 and choose **Build with Parameters**. Edit the multiline `GEMINI_PROMPT` and
@@ -95,14 +111,20 @@ records queue submission only. Match the build number in `review.json`
 before using a result for a retried SHA. Check `journalctl -u openwrt-review`
 for worker errors.
 `request_changes` is advice. `incomplete` includes authentication errors,
-timeouts (20 minutes for the CLI) and invalid responses. The worker has
-25 minutes total for checkout, dependency restoration, review and reporting.
+timeouts (20 minutes for the CLI) and invalid responses. The review service
+has 25 minutes total for checkout, dependency restoration, review and reporting.
+Its cgroup limits the worker and child commands to two CPUs worth of
+processing time, 4 GiB of memory and 256 tasks.
 Neither verdict blocks the existing checks or merge. Static failures skip review entirely.
 
 The Jenkins node runs the root-owned copies of `jenkins-push.py` and
 `jenkins_review.py` in `/opt/jenkins/openwrt/scripts`. Install the helper
 before switching the push script. Keep the official CLI at `/opt/jenkins/agy`
-and Bubblewrap at `/usr/bin/bwrap`. The system user `owrt-review` has a
+and Bubblewrap at `/usr/bin/bwrap`. Sandboxed commands require nested user
+namespaces and `/proc/self/exe` inside Bubblewrap. When upgrading agy,
+verify a read-only checkout, a working scratch file in `/tmp` and a public
+documentation query with synthetic input before processing new reviews.
+The system user `owrt-review` has a
 private home and traverse-only ACL on `/var/lib/openwrt-check`. The sudoers
 entry in `/etc/sudoers.d/openwrt-review` grants Jenkins just this command:
 

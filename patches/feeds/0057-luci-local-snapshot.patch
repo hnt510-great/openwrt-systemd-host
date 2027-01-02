@@ -53,7 +53,7 @@ index 2d58cc9b68458e37ae7da655482acc7bb4a77131..6ee7e6ba4bfefc6c3067674d3741cb42
  msgstr ""
  
 diff --git a/applications/luci-app-firewall/po/zh_Hans/firewall.po b/applications/luci-app-firewall/po/zh_Hans/firewall.po
-index 4ae4f7186cbf4d28b0f7bd02f59245cb9708bea8..e975690656023b1ca58981735464a0780dd3d2ba 100644
+index c2b6d9426a136f105cdd78b0b28c1e94c3ab75da..57552fb9d435ec754918e283f2c84a1cec0424b0 100644
 --- a/applications/luci-app-firewall/po/zh_Hans/firewall.po
 +++ b/applications/luci-app-firewall/po/zh_Hans/firewall.po
 @@ -253,6 +253,16 @@ msgstr ""
@@ -727,10 +727,10 @@ index 94cac64f978be36c880765d5d80e7511653dd822..b2c15b6cd604b6f357b2a2f229d8742b
  msgstr ""
  
 diff --git a/modules/luci-base/po/zh_Hans/base.po b/modules/luci-base/po/zh_Hans/base.po
-index 3230bb56fbd5a48dc01570a8127ad7bd5c739fdb..4741290f2af3749beac813c3d0437c9166d4c4c0 100644
+index aaf8ba01ba5a2802172a52f700c61db747bb8742..08de808d3c8e8e22572cabcd4deffeee67b18a36 100644
 --- a/modules/luci-base/po/zh_Hans/base.po
 +++ b/modules/luci-base/po/zh_Hans/base.po
-@@ -1642,6 +1642,12 @@ msgstr "CNAME"
+@@ -1644,6 +1644,12 @@ msgstr "CNAME"
  msgid "CNAME or fqdn"
  msgstr "CNAME 或 fqdn"
  
@@ -743,7 +743,7 @@ index 3230bb56fbd5a48dc01570a8127ad7bd5c739fdb..4741290f2af3749beac813c3d0437c91
  msgid "CPU usage (%)"
  msgstr "CPU 使用率（%）"
  
-@@ -11919,6 +11925,36 @@ msgstr "« 后退"
+@@ -11930,6 +11936,36 @@ msgstr "« 后退"
  msgid "… and %d more."
  msgstr "… 及另外 %d 个。"
  

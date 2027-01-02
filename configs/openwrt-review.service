@@ -8,3 +8,6 @@ WorkingDirectory=/var/lib/jenkins
 ExecStart=/usr/bin/python3 -B /opt/jenkins/openwrt/scripts/jenkins-push.py --review-next
 TimeoutStartSec=25min
 Nice=10
+CPUQuota=200%
+MemoryMax=4G
+TasksMax=256

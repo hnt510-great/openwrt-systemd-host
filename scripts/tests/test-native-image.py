@@ -21,13 +21,50 @@ sys.path.insert(0, str(REPO_ROOT / 'scripts'))
 from apk_world import finalize_world
 from native_build.apk import verify_apk_batches
 from native_build.hashing import sha256_file
-from native_build.image import audit, common, disk, repository, selection
+from native_build.image import audit, common, disk, installer, repository, selection
 from native_build.image.rootfs import check_amd64_modules, copy_installer_overlay, prepare_rootfs
-from native_build.kernel import verification
+from native_build.kernel import packaging, verification
 from native_build.root import toolchain_packages
 
 
 class NativeImageTest(unittest.TestCase):
+    def test_live_firmware_uses_only_requested_firmware_from_both_tracks(self):
+        repo = {'packages': [
+            {'name': 'ethernet-blob', 'source': 'kernel:firmware/vendor'},
+            {'name': 'wireless-regdb', 'source': 'package/firmware/wireless-regdb'},
+            {'name': 'repo-only', 'source': 'kernel:firmware/vendor'},
+            {'name': 'grub2-efi', 'source': 'kernel:boot/grub2'},
+            {'name': 'qemu-firmware-efi', 'source': 'package/feeds/packages/qemu'},
+        ]}
+        specs = ['wireless-regdb', 'grub2-efi', 'ethernet-blob=1-r2', 'qemu-firmware-efi']
+        self.assertEqual(installer.selected_firmware(repo, specs), ['ethernet-blob', 'wireless-regdb'])
+        self.assertEqual(installer.selected_firmware(repo, []), [])
+
+    def test_live_firmware_with_development_amd64_group(self):
+        # Imported development groups have no support_packages. Userspace builds the firmware.
+        release, version = '7.4.0-1-amd64', '7.4.0-r1'
+        km = dict(schema_version=3, kernel_release=release, sequence=1,
+                  packages={name: dict(version=version) for name in packaging.graph(release, version)})
+        repo = {'packages': [
+            dict(name=name, version=version, track='kernel', source='kernel:kernel/linux')
+            for name in km['packages']
+        ] + [
+            dict(name='base-files', version='1-r1', track='userspace', source='package/base-files'),
+            dict(name='libc', version='1-r1', track='m2', source='m2'),
+            dict(name='r8169-firmware', track='userspace', source='package/firmware/linux-firmware'),
+            dict(name='repo-only', track='userspace', source='package/firmware/linux-firmware'),
+        ]}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            info = root / '.packageinfo'
+            info.write_text('Source-Makefile: package/firmware/linux-firmware/Makefile\n'
+                            'Package: r8169-firmware\nPackage: repo-only\n')
+            specs, _ = selection.resolve_install_requests(
+                config={'CONFIG_PACKAGE_r8169-firmware': 'y', 'CONFIG_PACKAGE_repo-only': 'm'},
+                packageinfo_path=info, pkginfo_dir=root, repo_manifest=repo, kernel_manifest=km,
+                repo_root=root)
+        self.assertEqual(installer.selected_firmware(repo, specs), ['r8169-firmware'])
+
     def test_verify_batches_preserve_every_path_and_propagate_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

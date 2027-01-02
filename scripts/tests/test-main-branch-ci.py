@@ -213,6 +213,40 @@ class ReviewTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             reviewer.validate_settings({'prompt': text, 'effort': 'high', 'model': 'other'})
 
+    def test_review_can_use_a_sandboxed_terminal_and_read_documentation(self):
+        import jenkins_review as reviewer
+
+        options = {'prompt': '检查变更', 'effort': 'high'}
+        args = reviewer.arguments(options)
+        self.assertIn('--sandbox', args)
+        self.assertNotIn('--dangerously-skip-permissions', args)
+        settings = json.loads(args[args.index('--settings') + 1])
+        self.assertEqual(settings['agentMode'], '')
+        self.assertEqual(settings['toolPermission'], 'proceed-in-sandbox')
+        permissions = settings['permissions']
+        # A blanket command grant can authorize execution outside the sandbox.
+        self.assertEqual(permissions['allow'], ['read_url(*)'])
+        denied = set(permissions['deny'])
+        self.assertFalse(denied & {'command(*)', 'read_url(*)', 'read_file(/proc)', 'read_file(/tmp)'})
+        self.assertTrue({'unsandboxed(*)', 'write_file(*)', 'mcp(*)', 'execute_url(*)',
+                         'download_url(*)', 'read_file(/home)'} <= denied)
+        prompt = args[args.index('-p') + 1]
+        for part in ('Shell', '/tmp', '官方文档', '未验证'):
+            self.assertIn(part, prompt)
+        with self.assertRaises(ValueError):
+            reviewer.validate_settings(dict(options, permissions={'allow': ['command(*)']}))
+
+    def test_review_keeps_source_read_only_and_temporary_files_private(self):
+        from jenkins_review import sandbox
+
+        cmd = sandbox(Path('/review'), Path('/profile'))
+        self.assertIn('--unshare-all', cmd)
+        self.assertIn('--clearenv', cmd)
+        self.assertIn('--die-with-parent', cmd)
+        self.assertEqual(cmd[cmd.index('/workspace') - 2:cmd.index('/workspace')], ['--ro-bind', '/review'])
+        self.assertEqual(cmd[cmd.index('--tmpfs') + 1], '/tmp')
+        self.assertEqual(cmd[cmd.index('--proc') + 1], '/proc')
+
     def test_background_queue_pins_revision_and_keeps_ci_result(self):
         import jenkins_review as reviewer
 

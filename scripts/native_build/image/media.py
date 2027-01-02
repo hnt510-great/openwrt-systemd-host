@@ -19,7 +19,7 @@ from native_build.image.common import (
     commit_image_artifacts, make_public_keys_dir, run, verify_host_tools,
 )
 from native_build.image.disk import build_disk, prepare_esp
-from native_build.image.installer import build_iso
+from native_build.image.installer import build_iso, selected_firmware
 from native_build.image.repository import VALID_TRACKS, load_and_verify_unified_repo
 from native_build.image.rootfs import check_amd64_modules, prepare_rootfs
 from native_build.image.selection import (
@@ -233,6 +233,7 @@ def build_image(
                     '--package-install-list', install_list, '--image-root', rootfs,
                     '--base-root-out', installer_root,
                     '--components-out', components_dir,
+                    *(['--base-firmware', *selected_firmware(repo_manifest, install_specs)] if modern else []),
                     '--additional-apks', *additional_apks,
                 ], env=dict(os.environ, PATH=tools_path, STAGING_DIR_HOST=str(host_dir)), capture=True)
 
