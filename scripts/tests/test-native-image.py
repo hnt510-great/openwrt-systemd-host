@@ -21,13 +21,24 @@ sys.path.insert(0, str(REPO_ROOT / 'scripts'))
 from apk_world import finalize_world
 from native_build.apk import verify_apk_batches
 from native_build.hashing import sha256_file
-from native_build.image import audit, common, disk, repository, selection
+from native_build.image import audit, common, disk, installer, repository, selection
 from native_build.image.rootfs import check_amd64_modules, copy_installer_overlay, prepare_rootfs
 from native_build.kernel import verification
 from native_build.root import toolchain_packages
 
 
 class NativeImageTest(unittest.TestCase):
+    def test_live_firmware_uses_requested_track1_firmware_only(self):
+        km = {'support_packages': {
+            'ethernet-blob': {'source_path': 'firmware/vendor'},
+            'wireless-regdb': {'source_path': 'firmware/wireless-regdb'},
+            'repo-only': {'source_path': 'firmware/vendor'},
+            'grub2-efi': {'source_path': 'boot/grub2'},
+        }}
+        specs = ['wireless-regdb', 'grub2-efi', 'ethernet-blob=1-r2', 'qemu-firmware-efi']
+        self.assertEqual(installer.selected_firmware(km, specs), ['ethernet-blob', 'wireless-regdb'])
+        self.assertEqual(installer.selected_firmware(km, []), [])
+
     def test_verify_batches_preserve_every_path_and_propagate_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -14,6 +14,7 @@ import unittest
 from unittest.mock import patch
 
 from installer_fixture import HASH, INSTALLER_DIR, ROOT, core
+from installer_media import check_live_firmware
 import apply
 import tui
 
@@ -74,13 +75,41 @@ def sha256_bytes(data):
 class InstallerComponentsTests(unittest.TestCase):
     def test_legacy_loader_stays_out_of_amd64_media(self):
         compat = 'kmodloader-compat'
-        base = builder.amd64_catalog(CATALOG_CFG['base'])
+        base = builder.amd64_catalog(CATALOG_CFG['base'], [])
         self.assertIn(compat, base['forbidden_packages'])
         specs = ['extra=1', compat + '=2']
         self.assertEqual(builder.offline_extras(specs, [], True), [('extra', '1')])
         self.assertEqual(builder.offline_extras(specs, [], False), [('extra', '1'), (compat, '2')])
         with self.assertRaisesRegex(ValueError, 'Legacy loader'):
             builder.offline_extras([], [(compat, '2')], True)
+
+    def test_amd64_firmware_is_required_before_optional_components(self):
+        firmware = ['ethernet-blob', 'wireless-regdb']
+        base = builder.amd64_catalog(CATALOG_CFG['base'], firmware)
+        for key in ('packages', 'required_packages'):
+            self.assertTrue(set(firmware) <= set(base[key]))
+        unselected = set(base['legacy_firmware']) - set(firmware)
+        self.assertTrue(unselected.isdisjoint(base['packages']))
+        available = set(base['packages'] + base['required_packages']) - {'ethernet-blob'}
+        with self.assertRaisesRegex(RuntimeError, 'required base.*ethernet-blob'):
+            builder.check_catalog_availability(available, base, [])
+
+    def test_firmware_payload_allows_new_gpu_abis_and_compression(self):
+        packages = {'wireless-regdb', 'i915-firmware-dmc', 'i915-firmware-guc', 'i915-firmware-huc'}
+        names = ['regulatory.db.zst', 'regulatory.db.p7s', 'i915/new_dmc.bin',
+                 'i915/new_guc_99.bin.xz', 'i915/new_huc.bin.zst']
+
+        def listing(files):
+            return '\n'.join(f'-rw-r--r-- root/root 20 2027-01-01 00:00 squashfs-root/usr/lib/firmware/{n}'
+                             for n in files)
+
+        check_live_firmware(packages, listing(names))
+        check_live_firmware({'wireless-regdb'}, listing(names[:2]))
+        for name in names:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                check_live_firmware(packages, listing([n for n in names if n != name]))
+        with self.assertRaises(ValueError):
+            check_live_firmware(packages, listing(names).replace('root/root 20 ', 'root/root 0 '))
 
     def test_selection_defaults_and_empty(self):
         cat = sample_catalog()

@@ -27,6 +27,15 @@ class InstallerArtifacts(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='test-real-apk-iso-') as tmp:
             t = Path(tmp)
             checks, manifest, catalog = check_components(iso, t)
+            if manifest['kernel_release'].endswith('-amd64'):
+                image = json.loads((IMAGES / 'openwrt-x86-64-generic-squashfs-combined-efi.manifest.json').read_text())
+                requested = {s.split('=', 1)[0] for s in image['requested_packages']}
+                firmware = {p['name'] for p in image['installed_packages']
+                            if p['source'].startswith('kernel:firmware/') and p['name'] in requested}
+                self.assertEqual(sorted(firmware), catalog['base_firmware'])
+                for component in catalog['components']:
+                    if component['id'] == 'full-profile':
+                        self.assertFalse(firmware.intersection(component['packages']))
             subprocess.run(
                 [unsquash, '-o', str(checks['payload_offset']), '-d', t / 'rom', iso,
                  'usr/lib/apk/db/installed', 'etc/apk'],

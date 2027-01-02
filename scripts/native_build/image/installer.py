@@ -12,6 +12,13 @@ from native_build.image.disk import grub_boot_settings, kernel_media_identity
 from native_build.image.rootfs import check_amd64_modules, copy_installer_overlay, prepare_rootfs
 
 
+def selected_firmware(km, install_specs):
+    """Match image requests to verified Track 1 firmware, excluding repository-only APKs."""
+    requested = {spec.split('=', 1)[0] for spec in install_specs}
+    return sorted(name for name, entry in km['support_packages'].items()
+                  if name in requested and entry['source_path'].startswith('firmware/'))
+
+
 def build_iso(*, repo_root, work, config, host_tools, native_host_bin, tools_path, source_date_epoch,
               km, installer_root, components_dir, sqfs_options, esp, staged_iso):
     kernel_release = km['kernel_release']

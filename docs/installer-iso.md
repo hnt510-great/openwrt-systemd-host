@@ -12,6 +12,15 @@ Component catalog and validation:
 [KDE Plasma validation](kde-plasma-validation.md).
 
 The ISO selects a matching signed base package set during assembly.
+For amd64, the image builder includes every requested (`=y`) APK whose
+verified kernel support entry has a `firmware/` source path. The installer
+checks these packages in the live root and records them in
+`components.json` as `base_firmware`. This keeps firmware available before
+the menu starts and on the installed system even with no optional components.
+Repository-only (`=m`) packages and QEMU firmware do not enter the base
+through this selection. Older kernels keep their kmod dependencies and the
+`legacy_firmware` list.
+
 The installed APK world permits rolling updates of `base-files`, `libc`
 and `gcc`. Existing systems may still have exact constraints. See
 [checking and updating base-files](base-files-upgrade.md).
@@ -93,8 +102,8 @@ If the display stays frozen, press **e** on the first GRUB entry, append
 `nomodeset` to the `linux /boot/vmlinuz` line and press **Ctrl+X** for a
 one-boot test with the firmware framebuffer.
 
-The live squashfs needs the signed wireless regulatory database and i915
-DMC, GuC and HuC firmware during device discovery. Packages available only
+The desktop and full profiles include the signed wireless regulatory database
+and i915 DMC, GuC and HuC firmware for device discovery. Packages available only
 in the offline repository cannot satisfy these early requests. A pending
 asynchronous `regulatory.db` request alone does not show that the installer
 has stopped.
