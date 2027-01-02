@@ -31,6 +31,24 @@ reload_service $instance
 
 
 class DnsmasqReloadTests(unittest.TestCase):
+    def test_probe_cgroup_placement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            procs = root / 'cgroup.procs'
+            init = root / 'dnsmasq.init'
+            script = INIT.read_text().replace('/sys/fs/cgroup/cgroup.procs', './cgroup.procs')
+            init.write_text(script.replace('/run/systemd/system', './systemd'))
+            for systemd in (False, True):
+                if systemd:
+                    (root / 'systemd').mkdir()
+                for pid in ('', '123'):
+                    with self.subTest(systemd=systemd, pid=pid):
+                        procs.write_text('unchanged\n')
+                        subprocess.run(['sh', '-c', '. ./dnsmasq.init; dnsmasq_leave_cgroup "$1"',
+                                        'test', pid], cwd=root, check=True, timeout=10)
+                        expected = 'unchanged' if systemd else pid or '0'
+                        self.assertEqual(procs.read_text(), expected + '\n')
+
     def reload(self, **settings):
         with tempfile.TemporaryDirectory() as tmp:
             result = subprocess.run(['sh', '-c', FIXTURE, 'test', str(INIT)], cwd=tmp,

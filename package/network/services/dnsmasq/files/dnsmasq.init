@@ -154,6 +154,8 @@ dhcp_probe_running() {
 # it, as the caller may exit before it is scheduled. And it moves itself
 # before it starts anything, as that may be before the run has moved it.
 dnsmasq_leave_cgroup() {
+	# Under systemd, helpers inherit the rc.common scope after the shell exits.
+	[ -d /run/systemd/system ] && return 0
 	[ -w /sys/fs/cgroup/cgroup.procs ] || return 0
 	echo "${1:-0}" > /sys/fs/cgroup/cgroup.procs
 } 2>/dev/null
